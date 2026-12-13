@@ -1,0 +1,12 @@
+{
+  "nodes": [
+    {"name": "baseline", "role": "baseline", "ssh_port": 22401}
+  ],
+  "actions": [
+    {
+      "node": "baseline",
+      "command": ["sudo", "-n", "python3", "guest/stage01.py", "smoke", "--config", "smoke.json"],
+      "timeout_seconds": 240
+    }
+  ]
+}

@@ -440,8 +440,7 @@ AUTH_SILENT_REDIRECT_URI=/nb-silent-auth
 	`,
 		authAuthority,
 	)
-	log.Info("2. Make sure you restart the dashboard & management servers to pick up the new config and environment variables.")
-	log.Info("eg. docker compose up -d --force-recreate management dashboard")
+	log.Info("2. Reload the dashboard public configuration and restart the native management and dashboard services.")
 	log.Info("3. Optional: If you have a reverse proxy configured, make sure the path `/oauth2/*` points to the management api server.")
 }
 

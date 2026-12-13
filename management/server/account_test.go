@@ -2876,6 +2876,7 @@ func TestAccount_GetNextInactivePeerExpiration(t *testing.T) {
 }
 
 func TestAccount_SetJWTGroups(t *testing.T) {
+	testutil.RequireSQLFixture(t, "postgres")
 	t.Setenv("NETBIRD_STORE_ENGINE", "postgres")
 	manager, _, err := createManager(t)
 	require.NoError(t, err, "unable to create account manager")
@@ -3600,10 +3601,7 @@ func TestDefaultAccountManager_IsCacheCold(t *testing.T) {
 	})
 
 	t.Run("redis cache", func(t *testing.T) {
-		cleanup, redisURL, err := testutil.CreateRedisTestContainer()
-		require.NoError(t, err)
-		t.Cleanup(cleanup)
-		t.Setenv(cache.RedisStoreEnvVar, redisURL)
+		t.Setenv(cache.RedisStoreEnvVar, testutil.RedisFixture(t))
 
 		cacheStore, err := cache.NewStore(context.Background(), 100*time.Millisecond, 300*time.Millisecond, 100)
 		require.NoError(t, err)
@@ -3616,6 +3614,11 @@ func TestDefaultAccountManager_IsCacheCold(t *testing.T) {
 
 		account, err := manager.GetOrCreateAccountByUser(context.Background(), auth.UserAuth{UserId: userID})
 		require.NoError(t, err)
+		t.Cleanup(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			assert.NoError(t, cacheStore.Delete(ctx, account.Id))
+		})
 
 		t.Run("should return true when account is not found in cache", func(t *testing.T) {
 			cold, err := manager.isCacheCold(context.Background(), cacheStore)

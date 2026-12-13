@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/eko/gocache/lib/v4/store"
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 	"github.com/vmihailenco/msgpack/v5"
 
@@ -26,12 +27,7 @@ func TestNewIDPCacheManagers(t *testing.T) {
 	for _, tc := range tt {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.redis {
-				cleanup, redisURL, err := testutil.CreateRedisTestContainer()
-				if err != nil {
-					t.Fatalf("couldn't start redis container: %s", err)
-				}
-				t.Cleanup(cleanup)
-				t.Setenv(cache.RedisStoreEnvVar, redisURL)
+				t.Setenv(cache.RedisStoreEnvVar, testutil.RedisFixture(t))
 			}
 			cacheStore, err := cache.NewStore(context.Background(), cache.DefaultIDPCacheExpirationMax, cache.DefaultIDPCacheCleanupInterval, cache.DefaultIDPCacheOpenConn)
 			if err != nil {
@@ -41,14 +37,27 @@ func TestNewIDPCacheManagers(t *testing.T) {
 			simple := cache.NewUserDataCache(cacheStore)
 			loadable := cache.NewAccountUserDataCache(loader, cacheStore)
 
-			ctx := context.Background()
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			prefix := "nb-test-idp:" + uuid.NewString() + ":"
+			if tc.redis {
+				t.Cleanup(func() {
+					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+					defer cancel()
+					for _, key := range []string{"key1", "key2", "loadKey"} {
+						if err := cacheStore.Delete(ctx, prefix+key); err != nil {
+							t.Errorf("couldn't delete test data: %s", err)
+						}
+					}
+				})
+			}
 			value := &idp.UserData{ID: "v", Name: "vv"}
-			err = simple.Set(ctx, "key1", value, time.Minute)
+			err = simple.Set(ctx, prefix+"key1", value, time.Minute)
 			if err != nil {
 				t.Errorf("couldn't set testing data: %s", err)
 			}
 
-			result, err := simple.Get(ctx, "key1")
+			result, err := simple.Get(ctx, prefix+"key1")
 			if err != nil {
 				t.Errorf("couldn't get testing data: %s", err)
 			}
@@ -60,12 +69,12 @@ func TestNewIDPCacheManagers(t *testing.T) {
 				{ID: "v3", Name: "v3v3"},
 				{ID: "v4", Name: "v4v4"},
 			}
-			err = loadable.Set(ctx, "key2", values, time.Minute)
+			err = loadable.Set(ctx, prefix+"key2", values, time.Minute)
 
 			if err != nil {
 				t.Errorf("couldn't set testing data: %s", err)
 			}
-			result2, err := loadable.Get(ctx, "key2")
+			result2, err := loadable.Get(ctx, prefix+"key2")
 			if err != nil {
 				t.Errorf("couldn't get testing data: %s", err)
 			}
@@ -86,14 +95,15 @@ func TestNewIDPCacheManagers(t *testing.T) {
 				}
 
 				redisClient := redis.NewClient(options)
-				_, err = redisClient.Get(ctx, "loadKey").Result()
-				if err == nil {
-					t.Errorf("shouldn't find testing data from redis")
+				defer redisClient.Close()
+				_, err = redisClient.Get(ctx, prefix+"loadKey").Result()
+				if err != redis.Nil {
+					t.Errorf("loadable key should be absent in Redis, got %v", err)
 				}
 			}
 
 			// testing loadable capability
-			result2, err = loadable.Get(ctx, "loadKey")
+			result2, err = loadable.Get(ctx, prefix+"loadKey")
 			if err != nil {
 				t.Errorf("couldn't get testing data: %s", err)
 			}

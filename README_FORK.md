@@ -1,17 +1,3 @@
-# NetBird HA Fork
+# NetBird HA fork
 
-**⚠️ This is a fork of [netbirdio/netbird](https://github.com/netbirdio/netbird) with added horizontal scaling support.**
-
-## Changes from Upstream
-
-- **Signal Server**: Active-active scaling via Redis distributed registry and pub/sub
-- **Management Server**: Active-active scaling via Redis update broadcast and distributed locks
-- **Configuration**: All HA parameters externally configurable (env vars + YAML)
-
-## Rebase Strategy
-
-See [docs/REBASE_GUIDE.md](docs/REBASE_GUIDE.md) for per-file conflict guidance and step-by-step rebase instructions.
-
-## Original README
-
-See [original_readme.md](original_readme.md) for the upstream NetBird project documentation.
+See [the fork overview](README.md) for the supported lab and current qualification scope. The [phase audit](docs/ha-parity/) records the original Signal and Management changes, the upstream port boundaries, and the confirmed issues still being repaired. The [historical fork snapshot](https://github.com/bitwisexornot/netbird-ha/tree/f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442) remains available for comparison.

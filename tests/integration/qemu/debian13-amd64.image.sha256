@@ -1,0 +1,5 @@
+# tests/integration/qemu/debian13-amd64.image.sha256 | rev 1.0.0
+# Copyright 2024-2027 Brian Verre, All Rights Reserved.
+# https://cloud.debian.org/images/cloud/trixie/20261209-2687/debian-13-genericcloud-amd64-20261209-2687.qcow2
+# Published SHA-512: 5edd7292735159fc16780bd3a4316e35a3efd1cfd0bf4f8696ebb59142c764d793a4b274bbae704c7cf63b8de8dc8bff03ac8ec2c4f6e1d5e7bd0d13607afb9b
+003af4aaabaa9d85652a235b56ee2a15c8cfc2eb8f2c933d4d4223358e7e0bf0  debian-13-genericcloud-amd64.qcow2

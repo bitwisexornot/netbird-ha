@@ -48,7 +48,7 @@ func TestRelayDataTransfer(t *testing.T) {
 }
 
 // TestTurnDataTransfer run turn server:
-// docker run --rm --name coturn -d --network=host coturn/coturn --user test:test
+// Start a native coturn fixture inside the QEMU guest with the test credentials.
 func TestTurnDataTransfer(t *testing.T) {
 	t.SkipNow() // skip this test on CI because it is a benchmark test
 	testData, err := seedRandomData(dataSize)

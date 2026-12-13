@@ -1,0 +1,7 @@
+{
+  "redis": "packages/redis-server",
+  "coturn": "packages/turnserver",
+  "traefik": "packages/traefik",
+  "postgresql": "packages/postgresql-17-root_17.11-1+root1.0.0_amd64.deb",
+  "runtime_packages": []
+}

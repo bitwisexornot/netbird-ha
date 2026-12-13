@@ -1,0 +1,13 @@
+{
+  "nodes": [
+    {"name": "control-a", "role": "control", "ssh_port": 22401, "link_address": "172.30.0.10/24"},
+    {"name": "control-b", "role": "control", "ssh_port": 22402, "link_address": "172.30.0.11/24"}
+  ],
+  "peer_link_port": 22403,
+  "actions": [
+    {"node": "control-a", "command": ["sudo", "-n", "python3", "guest/stage01.py", "self-check"]},
+    {"node": "control-b", "command": ["sudo", "-n", "python3", "guest/stage01.py", "self-check"]},
+    {"node": "control-a", "command": ["ping", "-c", "2", "-W", "2", "172.30.0.11"]},
+    {"node": "control-b", "command": ["ping", "-c", "2", "-W", "2", "172.30.0.10"]}
+  ]
+}

@@ -31,6 +31,7 @@ import (
 	networkTypes "github.com/netbirdio/netbird/management/server/networks/types"
 	nbpeer "github.com/netbirdio/netbird/management/server/peer"
 	"github.com/netbirdio/netbird/management/server/posture"
+	"github.com/netbirdio/netbird/management/server/testutil"
 	"github.com/netbirdio/netbird/management/server/types"
 	"github.com/netbirdio/netbird/management/server/util"
 	nbroute "github.com/netbirdio/netbird/route"
@@ -44,14 +45,14 @@ func runTestForAllEngines(t *testing.T, testDataFile string, f func(t *testing.T
 		if os.Getenv("NETBIRD_STORE_ENGINE") != "" && os.Getenv("NETBIRD_STORE_ENGINE") != string(engine) {
 			continue
 		}
-		t.Setenv("NETBIRD_STORE_ENGINE", string(engine))
-		store, cleanUp, err := NewTestStoreFromSQL(context.Background(), testDataFile, t.TempDir())
-		t.Cleanup(cleanUp)
-		assert.NoError(t, err)
 		t.Run(string(engine), func(t *testing.T) {
+			testutil.RequireSQLFixture(t, string(engine))
+			t.Setenv("NETBIRD_STORE_ENGINE", string(engine))
+			store, cleanUp, err := NewTestStoreFromSQL(context.Background(), testDataFile, t.TempDir())
+			require.NoError(t, err)
+			t.Cleanup(cleanUp)
 			f(t, store)
 		})
-		os.Unsetenv("NETBIRD_STORE_ENGINE")
 	}
 }
 
@@ -798,6 +799,7 @@ func TestPostgresql_NewStore(t *testing.T) {
 		t.Skip("skip CI tests on darwin and windows")
 	}
 
+	testutil.RequireSQLFixture(t, "postgres")
 	t.Setenv("NETBIRD_STORE_ENGINE", string(types.PostgresStoreEngine))
 	store, cleanUp, err := NewTestStoreFromSQL(context.Background(), "", t.TempDir())
 	t.Cleanup(cleanUp)
@@ -813,6 +815,7 @@ func TestPostgresql_SaveAccount(t *testing.T) {
 		t.Skip("skip CI tests on darwin and windows")
 	}
 
+	testutil.RequireSQLFixture(t, "postgres")
 	t.Setenv("NETBIRD_STORE_ENGINE", string(types.PostgresStoreEngine))
 	store, cleanUp, err := NewTestStoreFromSQL(context.Background(), "", t.TempDir())
 	t.Cleanup(cleanUp)
@@ -886,6 +889,7 @@ func TestPostgresql_DeleteAccount(t *testing.T) {
 		t.Skip("skip CI tests on darwin and windows")
 	}
 
+	testutil.RequireSQLFixture(t, "postgres")
 	t.Setenv("NETBIRD_STORE_ENGINE", string(types.PostgresStoreEngine))
 	store, cleanUp, err := NewTestStoreFromSQL(context.Background(), "", t.TempDir())
 	t.Cleanup(cleanUp)
@@ -962,6 +966,7 @@ func TestPostgresql_TestGetAccountByPrivateDomain(t *testing.T) {
 		t.Skip("skip CI tests on darwin and windows")
 	}
 
+	testutil.RequireSQLFixture(t, "postgres")
 	t.Setenv("NETBIRD_STORE_ENGINE", string(types.PostgresStoreEngine))
 	store, cleanUp, err := NewTestStoreFromSQL(context.Background(), "../testdata/store.sql", t.TempDir())
 	t.Cleanup(cleanUp)
@@ -982,6 +987,7 @@ func TestPostgresql_GetTokenIDByHashedToken(t *testing.T) {
 		t.Skip("skip CI tests on darwin and windows")
 	}
 
+	testutil.RequireSQLFixture(t, "postgres")
 	t.Setenv("NETBIRD_STORE_ENGINE", string(types.PostgresStoreEngine))
 	store, cleanUp, err := NewTestStoreFromSQL(context.Background(), "../testdata/store.sql", t.TempDir())
 	t.Cleanup(cleanUp)
@@ -1408,6 +1414,7 @@ func TestSqlStore_CreateGroup(t *testing.T) {
 	if os.Getenv("CI") == "true" {
 		t.Log("Skipping MySQL test on CI")
 	}
+	testutil.RequireSQLFixture(t, "mysql")
 	t.Setenv("NETBIRD_STORE_ENGINE", string(types.MysqlStoreEngine))
 	store, cleanup, err := NewTestStoreFromSQL(context.Background(), "../testdata/extended-store.sql", t.TempDir())
 	t.Cleanup(cleanup)

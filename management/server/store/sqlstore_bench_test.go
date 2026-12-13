@@ -243,21 +243,23 @@ func connectDBforTest(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-func setupBenchmarkDB(b testing.TB) (*SqlStore, func(), string) {
-	cleanup, dsn, err := testutil.CreatePostgresTestContainer()
-	if err != nil {
-		b.Fatalf("failed to create test container: %v", err)
-	}
-
+func setupBenchmarkDB(b testing.TB) (*SqlStore, string) {
+	dsn := testutil.PostgresTestDatabase(b)
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
 	if err != nil {
 		b.Fatalf("failed to connect database: %v", err)
 	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		b.Fatalf("failed to get database connection: %v", err)
+	}
+	b.Cleanup(func() { _ = sqlDB.Close() })
 
 	pool, err := connectDBforTest(context.Background(), dsn)
 	if err != nil {
 		b.Fatalf("failed to connect database: %v", err)
 	}
+	b.Cleanup(pool.Close)
 
 	models := []interface{}{
 		&types.Account{}, &types.SetupKey{}, &nbpeer.Peer{}, &types.User{},
@@ -493,12 +495,11 @@ func setupBenchmarkDB(b testing.TB) (*SqlStore, func(), string) {
 		b.Fatalf("create onboarding: %v", err)
 	}
 
-	return store, cleanup, accountID
+	return store, accountID
 }
 
 func BenchmarkGetAccount(b *testing.B) {
-	store, cleanup, accountID := setupBenchmarkDB(b)
-	defer cleanup()
+	store, accountID := setupBenchmarkDB(b)
 	ctx := context.Background()
 	b.ResetTimer()
 	b.ReportAllocs()
@@ -526,12 +527,10 @@ func BenchmarkGetAccount(b *testing.B) {
 			}
 		}
 	})
-	store.pool.Close()
 }
 
 func TestAccountEquivalence(t *testing.T) {
-	store, cleanup, accountID := setupBenchmarkDB(t)
-	defer cleanup()
+	store, accountID := setupBenchmarkDB(t)
 	ctx := context.Background()
 
 	type getAccountFunc func(context.Context, string) (*types.Account, error)

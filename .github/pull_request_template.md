@@ -1,27 +1,14 @@
-## Describe your changes
+## Stage and objective
 
-## Issue ticket number and link
+## Base, head and upstream provenance
 
-## Stack
+## Changes and compatibility
 
-<!-- branch-stack -->
+## QEMU verification and evidence
 
-### Checklist
-- [ ] Is it a bug fix
-- [ ] Is a typo/documentation fix
-- [ ] Is a feature enhancement
-- [ ] It is a refactor
-- [ ] Created tests that fail without the change (if possible)
+## Remaining limitations and dependencies
 
-> By submitting this pull request, you confirm that you have read and agree to the terms of the [Contributor License Agreement](https://github.com/netbirdio/netbird/blob/main/CONTRIBUTOR_LICENSE_AGREEMENT.md).
-
-## Documentation
-Select exactly one:
-
-- [ ] I added/updated documentation for this change
-- [ ] Documentation is **not needed** for this change (explain why)
-
-### Docs PR URL (required if "docs added" is checked)
-Paste the PR link from https://github.com/netbirdio/docs here:
-
-https://github.com/netbirdio/docs/pull/__
+- [ ] The mailbox replays on the recorded base with matching output tree.
+- [ ] Required guest coverage is recorded with command, result and evidence.
+- [ ] No release, package publishing, cross-repository dispatch or container workflow can run from this stage branch.
+- [ ] Upstream authorship and license notices are preserved.
