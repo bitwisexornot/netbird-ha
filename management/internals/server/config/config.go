@@ -55,6 +55,9 @@ type Config struct {
 
 	StoreConfig StoreConfig
 
+	// CacheRedisURLFile is a private file containing the shared-cache Redis URL.
+	CacheRedisURLFile string
+
 	ReverseProxy ReverseProxy
 
 	AgentNetwork AgentNetwork

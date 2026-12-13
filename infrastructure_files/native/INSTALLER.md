@@ -1,0 +1,91 @@
+<!-- INSTALLER.md|infrastructure_files/native/INSTALLER.md|rev 1.0.0 -->
+<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
+
+# Native installer
+
+Run prerequisite setup on the supported Linux target using your verified
+local inputs, then execute `install.py` with a private JSON configuration.
+The required platform is Debian 13 Trixie amd64. Ubuntu 26.04 amd64 also
+passes the installer ABI policy and requires separate package validation.
+
+Use [install.example.json](install.example.json) as the field reference.
+Create a caller-owned copy with mode `0400` or `0600`. Give the installer
+canonical absolute paths for the private cache, staged input directory and
+installation root. Keep the three trees disjoint. Use root-owned, protected
+directories to install and activate native services.
+
+| Configuration field | Purpose |
+| --- | --- |
+| `schema` | Use `1`. |
+| `install_root` | Versioned releases and an active-generation pointer. |
+| `artifact_dir` | Local directory holding known source archives and precompiled payloads. |
+| `cache_dir` | Caller-owned source cache with mode `0700`, created only when fetching. |
+| `release` | Generation identifier, for example `0.85.1-ha.stage03`. |
+| `payloads` | Map destination names to a path relative to `artifact_dir`, verified SHA-256, and `executable` or `data` mode. Include `bin/netbird-server` for staging. The executable class requires a Linux amd64 ELF. |
+| `sources` | Optional list of exact basenames from the [source lock](sources.lock.json). Include all raw inputs the current run is intended to verify. |
+| `runtime` | Optional absolute path to the protected runtime profile. Required for `activate` and `recover`. |
+
+Payload files stage under the `bin/` and `share/` directories and become
+readable by the service users. Keep secrets, credential paths and database
+state in their dedicated persistent directories outside these generations.
+Generate build hashes from the exact staged binaries. Keep the reviewed build
+provenance with those hashes.
+
+```sh
+sudo python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install.json check
+sudo python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install.json dry-run
+sudo python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install.json stage
+sudo python3 infrastructure_files/native/services.py --profile /etc/netbird-ha/services.json check
+sudo python3 infrastructure_files/native/services.py --profile /etc/netbird-ha/services.json prepare
+sudo python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install.json activate
+sudo python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install.json recover
+```
+
+Run `check` and `dry-run` with the appropriate operating identity to read
+the private configuration and runtime profile. Both verify inputs
+without changing storage or services. `stage` creates the immutable
+release generation. Reusing a generation is safe when bytes and modes
+match. Record a different generation for changed bytes. The service
+preparer creates the unprivileged service users and writes the native
+units from its separate private profile. Configure the readiness checks
+and bound ports in a protected copy of [runtime.example.json](runtime.example.json)
+before activating. Match every declared port to the address and protocol in
+the corresponding service configuration. List dependencies before their
+consumers so that dependencies start and pass readiness first. The readiness
+endpoint must be a declared TCP port with a concrete local address. HTTP
+readiness requires a successful response from the specified path. TCP
+readiness verifies that the port accepts connections.
+Use `recover` after an interrupted activation before staging another generation.
+
+When the service profile selects a local PostgreSQL, start the prepared
+`netbird-ha-postgresql.service` and run `services.py --profile PATH provision`
+as root before activating a management configuration that needs the
+databases. The role credentials and database state persist across native
+installation generations. Use `services.py` to verify and stage the local
+package under its own exact lock.
+
+## Native gRPC source cache
+
+Native C++ gRPC is a separate source input. Installed Go binaries contain
+their verified Go module graph. For source-only retrieval, the installation
+JSON may omit `payloads` and `runtime`.
+
+```sh
+python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install.json fetch
+python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install.json extract-grpc
+```
+
+`fetch` verifies an existing cached archive or imports the verified archive
+from `artifact_dir` first. When the archive is absent, it can retrieve the
+pinned official gRPC 1.86.0 archive over HTTPS. The redirect policy admits
+the exact corresponding GitHub codeload URL. Other sources stay local. Add
+the pinned archive to `artifact_dir` and run `fetch` to seed the cache in
+an offline target. An invalid existing cache entry fails verification before
+it can replace or contaminate a verified generation.
+
+`extract-grpc` extracts from the verified cache in a temporary directory
+before atomic publication. The code retains only regular files, directories
+and relative in-tree symbolic links from the pinned source. Reuse checks the
+full tree, including file bytes, expected modes and link targets. The upstream
+source archive has independent providers and git submodules that any C++
+build must stage under separately verified locks before configuring CMake.

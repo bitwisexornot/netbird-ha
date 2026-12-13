@@ -1,0 +1,28 @@
+# postgresql.service.in|infrastructure_files/native/systemd/postgresql.service.in|rev 1.0.0
+# Copyright 2024-2027 Brian Verre, All Rights Reserved.
+[Unit]
+Description=NetBird HA PostgreSQL 17
+After=network.target
+Conflicts=postgresql-17-root.service
+
+[Service]
+Type=exec
+User=nbha-postgres
+Group=nbha-postgres
+RuntimeDirectory=netbird-ha-postgresql
+RuntimeDirectoryMode=0700
+UMask=0077
+Environment=LD_LIBRARY_PATH=@PG_LIB@
+ExecStart=@PG_BIN@/postgres -D @STATE@/data -c config_file=@STATE@/postgresql.conf
+KillSignal=SIGINT
+TimeoutStopSec=45
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=@STATE@/data
+
+[Install]
+WantedBy=multi-user.target

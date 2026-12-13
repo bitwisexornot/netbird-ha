@@ -81,11 +81,23 @@ func (s *BaseServer) Metrics() telemetry.AppMetrics {
 	})
 }
 
-// CacheStore returns a shared cache store backed by Redis or in-memory depending on the environment.
+type sharedCacheEndpoint struct{ redisURL string }
+
+func (s *BaseServer) cacheRedisURL() string {
+	return Create(s, func() sharedCacheEndpoint {
+		redisURL, err := nbcache.ResolveRedisURL(s.Config.CacheRedisURLFile)
+		if err != nil {
+			log.Fatalf("failed to resolve shared cache configuration: %v", err)
+		}
+		return sharedCacheEndpoint{redisURL: redisURL}
+	}).redisURL
+}
+
+// CacheStore returns the configured Redis-backed or in-memory cache.
 // All consumers should reuse this store to avoid creating multiple Redis connections.
 func (s *BaseServer) CacheStore() nbcache.Store {
 	return Create(s, func() nbcache.Store {
-		cs, err := nbcache.NewStore(context.Background(), nbcache.DefaultStoreMaxTimeout, nbcache.DefaultStoreCleanupInterval, nbcache.DefaultStoreMaxConn)
+		cs, err := nbcache.NewStoreWithRedisURL(context.Background(), s.cacheRedisURL(), nbcache.DefaultStoreMaxTimeout, nbcache.DefaultStoreCleanupInterval, nbcache.DefaultStoreMaxConn)
 		if err != nil {
 			log.Fatalf("failed to create shared cache store: %v", err)
 		}

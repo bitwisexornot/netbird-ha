@@ -21,7 +21,7 @@ type redisStore struct {
 func getRedisStore(ctx context.Context, redisEnvAddr string, maxConn int) (Store, error) {
 	options, err := redis.ParseURL(redisEnvAddr)
 	if err != nil {
-		return nil, fmt.Errorf("parsing redis cache url: %s", err)
+		return nil, fmt.Errorf("invalid Redis cache URL")
 	}
 
 	options.MaxIdleConns = int(math.Ceil(float64(maxConn) * 0.5)) // 50% of max conns

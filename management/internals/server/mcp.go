@@ -10,7 +10,6 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/netbirdio/netbird/management/internals/modules/mcpapi"
-	nbcache "github.com/netbirdio/netbird/management/server/cache"
 	"github.com/netbirdio/netbird/management/server/metrics"
 )
 
@@ -31,7 +30,7 @@ func (s *BaseServer) MCPBroker() *mcpapi.Broker {
 			log.Warnf("MCP OAuth disabled, MCP clients must use a personal access token: %v", err)
 			return nil
 		}
-		grants, err := mcpapi.NewGrantStore(context.Background(), nbcache.GetAddrFromEnv())
+		grants, err := mcpapi.NewGrantStore(context.Background(), s.cacheRedisURL())
 		if err != nil {
 			log.Warnf("MCP OAuth disabled, MCP clients must use a personal access token: %v", err)
 			return nil

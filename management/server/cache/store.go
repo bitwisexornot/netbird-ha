@@ -36,7 +36,11 @@ type Store interface {
 // NewStore creates a new cache store with the given max timeout and cleanup interval. It checks for the environment Variable RedisStoreEnvVar
 // to determine if a redis store should be used. If the environment variable is set, it will attempt to connect to the redis store.
 func NewStore(ctx context.Context, maxTimeout, cleanupInterval time.Duration, maxConn int) (Store, error) {
-	redisAddr := GetAddrFromEnv()
+	return NewStoreWithRedisURL(ctx, GetAddrFromEnv(), maxTimeout, cleanupInterval, maxConn)
+}
+
+// NewStoreWithRedisURL builds the cache selected by the resolved server configuration.
+func NewStoreWithRedisURL(ctx context.Context, redisAddr string, maxTimeout, cleanupInterval time.Duration, maxConn int) (Store, error) {
 	if redisAddr != "" {
 		return getRedisStore(ctx, redisAddr, maxConn)
 	}
