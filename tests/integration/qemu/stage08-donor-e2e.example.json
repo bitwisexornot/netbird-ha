@@ -1,0 +1,134 @@
+{
+  "boot_timeout_seconds": 360,
+  "nodes": [
+    {
+      "name": "e2e-full",
+      "role": "e2e",
+      "ssh_port": 23510,
+      "memory_mib": 2048,
+      "vcpus": 2
+    }
+  ],
+  "actions": [
+    {
+      "node": "e2e-full",
+      "timeout_seconds": 200,
+      "command": [
+        "sudo",
+        "-n",
+        "bin/e2e-mcp.test",
+        "-test.v",
+        "-test.timeout=180s",
+        "-test.run=^Test(OAuthThroughEmbeddedIdP|OAuthReadOnlyConsent|PATReadAndWriteTools)$"
+      ]
+    },
+    {
+      "node": "e2e-full",
+      "timeout_seconds": 250,
+      "command": [
+        "sudo",
+        "-n",
+        "bin/e2e-agentnetwork.test",
+        "-test.v",
+        "-test.timeout=230s",
+        "-test.run=^Test(CombinedBootstrap|ProviderLifecycle|ProviderValidation|SettingsRoundTrip|PolicyWindowFloor|ConsumptionList|SettingsBootstrapViaPost|SettingsBootstrapSelfAddressed)$"
+      ]
+    },
+    {
+      "node": "e2e-full",
+      "timeout_seconds": 300,
+      "command": [
+        "sudo",
+        "-n",
+        "bin/e2e-proxy.test",
+        "-test.v",
+        "-test.timeout=280s",
+        "-test.run=^TestTargetAccessControl_(PrivateServiceRejectsBypass|PublicServiceLifecycle)$"
+      ]
+    },
+    {
+      "node": "e2e-full",
+      "timeout_seconds": 190,
+      "command": [
+        "sudo",
+        "-n",
+        "bin/e2e-agentnetwork.test",
+        "-test.v",
+        "-test.timeout=170s",
+        "-test.run=^TestNBLink(WithoutManagement|Check)$"
+      ]
+    },
+    {
+      "node": "e2e-full",
+      "timeout_seconds": 200,
+      "command": [
+        "sudo",
+        "-n",
+        "bin/e2e-agentnetwork.test",
+        "-test.v",
+        "-test.timeout=180s",
+        "-test.run=^TestProviderSkipTLSVerification$"
+      ]
+    },
+    {
+      "node": "e2e-full",
+      "timeout_seconds": 200,
+      "command": [
+        "sudo",
+        "-n",
+        "bin/e2e-agentnetwork.test",
+        "-test.v",
+        "-test.timeout=180s",
+        "-test.run=^TestStreamingResponseMetersInputTokens$"
+      ]
+    },
+    {
+      "node": "e2e-full",
+      "timeout_seconds": 200,
+      "command": [
+        "sudo",
+        "-n",
+        "bin/e2e-agentnetwork.test",
+        "-test.v",
+        "-test.timeout=180s",
+        "-test.run=^TestVLLMProvider$"
+      ]
+    },
+    {
+      "node": "e2e-full",
+      "timeout_seconds": 245,
+      "command": [
+        "sudo",
+        "-n",
+        "bin/e2e-remotejobs.test",
+        "-test.v",
+        "-test.timeout=225s",
+        "-test.run=^TestRemoteJobsOptInAndBundleParams$"
+      ]
+    },
+    {
+      "node": "e2e-full",
+      "timeout_seconds": 430,
+      "command": [
+        "sudo",
+        "-n",
+        "bin/e2e-agentnetwork.test",
+        "-test.v",
+        "-test.timeout=400s",
+        "-test.run=^TestNBLinkReachesAgentNetwork$",
+        "-test.skip=^TestNBLinkReachesAgentNetwork$/^the_loopback_listener_refuses_browser-driven_callers$"
+      ]
+    },
+    {
+      "node": "e2e-full",
+      "timeout_seconds": 320,
+      "command": [
+        "sudo",
+        "-n",
+        "python3",
+        "guest/json_socket.py",
+        "bin/netbird"
+      ]
+    }
+  ]
+}

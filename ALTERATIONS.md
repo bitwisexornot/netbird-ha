@@ -34,9 +34,9 @@ All 3,797 archive files match the donor tree by path, Git blob ID and mode. The 
 | Relay listeners, readiness and forwarding trust | 3 | 6 | 0 | 0 | 9 |
 | Native installer, edge, Dashboard and systemd | 22 | 1 | 14 | 0 | 37 |
 | Donor test harness and native service fixtures | 4 | 54 | 0 | 0 | 58 |
-| QEMU runner, topologies and compatibility regressions | 87 | 0 | 0 | 0 | 87 |
+| QEMU runner, topologies and compatibility regressions | 88 | 0 | 0 | 0 | 88 |
 | Parity, review and operations documentation | 27 | 1 | 0 | 0 | 28 |
-| **Total** | **188** | **179** | **79** | **0** | **446** |
+| **Total** | **189** | **179** | **79** | **0** | **447** |
 
 To reproduce the exact path/status comparison, run this from the repository root at this revision. In a fresh clone, fetch `refs/tags/v0.85.1` from `netbirdio/netbird` and verify that it resolves to the donor commit above.
 
@@ -62,7 +62,7 @@ Use the comparison above when a subsequent change adds, deletes, moves or restor
 | Source boundary | Stage 08 change |
 | --- | --- |
 | `tests/integration/guest/stage08_ha.py` and `tests/integration/qemu/run.py` | Add the two-guest native soak, including bounded service faults and recovery checks for Management, Signal, PostgreSQL, Redis and Traefik. Register the soak’s private, restricted peer-link fixture. |
-| `tests/integration/qemu/stage08-focused.example.json` and `tests/integration/qemu/stage08-compatibility.example.json` | Define the final focused and legacy compatibility guest actions. See the [coverage crosswalk](docs/ha-parity/stage08-coverage.md) and [evidence index](docs/ha-parity/stage08-evidence.md) for the recorded results. |
+| `tests/integration/qemu/stage08-focused.example.json`, `tests/integration/qemu/stage08-compatibility.example.json` and `tests/integration/qemu/stage08-donor-e2e.example.json` | Define the focused, legacy compatibility and donor end-to-end guest actions. See the [coverage crosswalk](docs/ha-parity/stage08-coverage.md) and [evidence index](docs/ha-parity/stage08-evidence.md) for the recorded results. |
 | `README.md`, `docs/BUILD_DEPLOY.md`, `docs/TESTING.md` and `infrastructure_files/native/INSTALLER.md` | Document the native build and activation workflow, operating constraints and test boundary. |
 | [Stage 08 dependency and notice inventory](docs/ha-parity/stage08-dependencies.md) | Record the exact built Linux binaries, linked Go module versions and root notice hashes, and the separate native cache and Dashboard provisions. |
 
@@ -578,6 +578,7 @@ The fork adds the pinned Debian image manifest, the native guest runner, and sta
 | `A` | `tests/integration/qemu/stage07-store.example.json` |
 | `A` | `tests/integration/qemu/stage07-upgrade.example.json` |
 | `A` | `tests/integration/qemu/stage08-compatibility.example.json` |
+| `A` | `tests/integration/qemu/stage08-donor-e2e.example.json` |
 | `A` | `tests/integration/qemu/stage08-focused.example.json` |
 | `A` | `tests/integration/qemu/stage08-ha.example.json` |
 | `A` | `tests/integration/qemu/two-node.example.json` |
