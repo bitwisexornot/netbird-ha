@@ -276,18 +276,19 @@ def authenticate(http, discovery, callback, email, password):
     raise LabError("the local OAuth login exceeded its redirect limit")
 
 
-def load_smoke_config(path):
+def load_smoke_config(path, extra_binaries=()):
     try:
         data = json.loads(path.read_text())
     except (OSError, ValueError) as exc:
         raise LabError("the smoke configuration could not be read as JSON") from exc
-    keys = {"client", "server", "management_port", "health_port", "metrics_port", "stun_port"}
+    binaries = ("client", "server", *extra_binaries)
+    keys = set(binaries) | {"management_port", "health_port", "metrics_port", "stun_port"}
     if not isinstance(data, dict) or data.keys() != keys:
-        raise LabError("the smoke configuration must provide the client, server and four port fields")
+        raise LabError("the smoke configuration must provide the requested binaries and four port fields")
     ports = [data[key] for key in keys if key.endswith("_port")]
     if any(type(port) is not int or not 1024 <= port <= 65535 for port in ports) or len(set(ports)) != len(ports):
         raise LabError("the smoke configuration must use distinct unprivileged ports")
-    for product in ("client", "server"):
+    for product in binaries:
         if not isinstance(data[product], str) or not data[product]:
             raise LabError(f"the smoke configuration requires a staged {product} artifact path")
         binary = (path.parent / data[product]).resolve()
@@ -343,70 +344,97 @@ def self_check(work):
     emit("evidence_canary_contained", "PASS")
 
 
-def smoke(work, config_path):
-    settings = load_smoke_config(config_path)
-    if not Path("/dev/net/tun").exists():
-        checked_command(["modprobe", "tun"], "load the guest TUN module", timeout=5)
-        if not Path("/dev/net/tun").exists():
-            raise LabError("the QEMU guest must provide /dev/net/tun for the baseline client")
+def require_tun():
+    device = Path("/dev/net/tun")
+    if device.exists():
+        return
+    checked_command(["modprobe", "tun"], "load the guest TUN module", timeout=5)
+    if not device.exists():
+        raise LabError("the QEMU guest must provide /dev/net/tun for the baseline client")
+
+
+@contextlib.contextmanager
+def combined_server(work, config_path, settings, host="127.0.0.1", reuse_state=False):
     port = settings["management_port"]
-    base = f"http://127.0.0.1:{port}"
+    base = f"http://{host}:{port}"
     callback = f"{base}/nb-auth"
     server_config = work / "server.yml"
     data = work / "server-data"
-    data.mkdir(mode=0o700)
-    for name, expected in GEO_FIXTURES.items():
-        source = config_path.parent / "geo" / name
-        if not source.is_file():
-            raise LabError(f"the staged geolocation test fixture {name} is missing")
-        with source.open("rb") as stream:
-            if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
-                raise LabError(f"the staged geolocation test fixture {name} failed checksum verification")
-        shutil.copyfile(source, data / name)
-    # JSON is a subset of the server's YAML config format.
-    store_private(server_config, json.dumps({"server": {
-        "listenAddress": f"127.0.0.1:{port}", "exposedAddress": base,
-        "healthcheckAddress": f"127.0.0.1:{settings['health_port']}",
-        "metricsPort": settings["metrics_port"], "stunPorts": [settings["stun_port"]],
-        "logFile": "console", "logLevel": "warn", "authSecret": secrets.token_urlsafe(32),
-        "dataDir": str(data), "disableAnonymousMetrics": True, "disableGeoliteUpdate": True,
-        "store": {"engine": "sqlite", "encryptionKey": base64.b64encode(secrets.token_bytes(32)).decode()},
-        "auth": {"issuer": f"{base}/oauth2", "dashboardRedirectURIs": [callback]},
-    }}))
+    if not reuse_state:
+        data.mkdir(mode=0o700)
+        for name, expected in GEO_FIXTURES.items():
+            source = config_path.parent / "geo" / name
+            if not source.is_file():
+                raise LabError(f"the staged geolocation test fixture {name} is missing")
+            with source.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+                    raise LabError(f"the staged geolocation test fixture {name} failed checksum verification")
+            shutil.copyfile(source, data / name)
+        # JSON is a subset of the server's YAML config format.
+        store_private(server_config, json.dumps({"server": {
+            "listenAddress": f"{host}:{port}", "exposedAddress": base,
+            "healthcheckAddress": f"127.0.0.1:{settings['health_port']}",
+            "metricsPort": settings["metrics_port"], "stunPorts": [settings["stun_port"]],
+            "logFile": "console", "logLevel": "warn", "authSecret": secrets.token_urlsafe(32),
+            "dataDir": str(data), "disableAnonymousMetrics": True, "disableGeoliteUpdate": True,
+            "store": {"engine": "sqlite", "encryptionKey": base64.b64encode(secrets.token_bytes(32)).decode()},
+            "auth": {"issuer": f"{base}/oauth2", "dashboardRedirectURIs": [callback]},
+        }}))
+    elif not server_config.is_file() or not data.is_dir():
+        raise LabError("the restart fixture is missing its original private server configuration or SQLite state")
     http = GuestHTTP(base)
-    server_log = work / "server.log"
+    server_log = work / ("server-upgrade.log" if reuse_state else "server.log")
+    setup_required = not reuse_state
     with running([settings["server"], "--config", str(server_config)], server_log) as server:
-        ready("management API", 35, lambda: http.json("/api/instance", "instance status").get("setup_required"),
-              server, server_log)
+        def instance_ready():
+            return http.json("/api/instance", "instance status").get("setup_required") is setup_required
+
+        ready("management API", 35, instance_ready, server, server_log)
         discovery = http.json("/oauth2/.well-known/openid-configuration", "OIDC discovery")
         if discovery.get("issuer") != f"{base}/oauth2":
             raise LabError("the management issuer did not match the disposable fixture")
-        emit("management_and_oidc_ready", "PASS")
-        email = "stage01-owner@example.test"
-        password = "Aa!7-" + secrets.token_urlsafe(25)
-        created = http.json("/api/setup", "initial instance setup", {
-            "email": email, "password": password, "name": "Stage 01 owner",
-        })
-        if not created.get("user_id") or created.get("email") != email:
-            raise LabError("instance setup did not create the expected owner")
-        if http.json("/api/instance", "instance status after setup").get("setup_required") is not False:
-            raise LabError("management still reports setup required after creating the owner")
-        duplicate, _, _ = http.call("/api/setup", {"email": email, "password": password, "name": "Duplicate"})
-        if duplicate != 412:
-            raise LabError(f"management allowed unexpected repeat-bootstrap behavior (HTTP {duplicate})")
-        emit("management_bootstrap", "PASS")
-        token = authenticate(http, discovery, callback, email, password)
-        if http.json("/api/users/current", "authenticated owner API", token=token).get("id") != created["user_id"]:
-            raise LabError("the authenticated API did not resolve the bootstrapped owner")
-        setup_key = http.json("/api/setup-keys", "setup-key API", {
-            "name": "stage01-smoke", "type": "one-off", "expires_in": 900,
-            "usage_limit": 1, "auto_groups": [],
-        }, token=token).get("key")
-        if not isinstance(setup_key, str) or not setup_key:
-            raise LabError("the setup-key API did not return an enrollment key")
-        emit("oauth_and_setup_key_api", "PASS")
-        enroll_client(work, settings["client"], base, setup_key, token, http)
+        emit("management_and_oidc_ready", "PASS", existing_state=reuse_state)
+        yield http, discovery, callback
     emit("baseline_process_cleanup", "PASS")
+
+
+def bootstrap_owner(http, discovery, callback, stage):
+    email = f"{stage}-owner@example.test"
+    password = "Aa!7-" + secrets.token_urlsafe(25)
+    owner = {"email": email, "password": password, "name": "Lab owner"}
+    created = http.json("/api/setup", "initial instance setup", owner)
+    if not created.get("user_id") or created.get("email") != email:
+        raise LabError("instance setup did not create the expected owner")
+    if http.json("/api/instance", "instance status after setup").get("setup_required") is not False:
+        raise LabError("management still reports setup required after creating the owner")
+    duplicate, _, _ = http.call("/api/setup", owner)
+    if duplicate != 412:
+        raise LabError(f"management allowed unexpected repeat-bootstrap behavior (HTTP {duplicate})")
+    emit("management_bootstrap", "PASS")
+    token = authenticate(http, discovery, callback, email, password)
+    if http.json("/api/users/current", "authenticated owner API", token=token).get("id") != created["user_id"]:
+        raise LabError("the authenticated API did not resolve the bootstrapped owner")
+    return email, password, created["user_id"], token
+
+
+def create_setup_key(http, token, name):
+    key = http.json("/api/setup-keys", "setup-key API", {
+        "name": name, "type": "one-off", "expires_in": 900,
+        "usage_limit": 1, "auto_groups": [],
+    }, token=token).get("key")
+    if not isinstance(key, str) or not key:
+        raise LabError("the setup-key API did not return an enrollment key")
+    return key
+
+
+def smoke(work, config_path):
+    settings = load_smoke_config(config_path)
+    require_tun()
+    with combined_server(work, config_path, settings) as (http, discovery, callback):
+        _, _, _, token = bootstrap_owner(http, discovery, callback, "stage01")
+        setup_key = create_setup_key(http, token, "stage01-smoke")
+        emit("oauth_and_setup_key_api", "PASS")
+        enroll_client(work, settings["client"], http.base, setup_key, token, http)
 
 
 @contextlib.contextmanager
@@ -416,7 +444,7 @@ def client_state_directory(work):
     os.unshare(os.CLONE_NEWNS)
     checked_command(["mount", "--make-rprivate", "/"], "isolate client mount namespace")
     state = work / "client-state"
-    state.mkdir(mode=0o700)
+    state.mkdir(mode=0o700, exist_ok=True)
     created = not CLIENT_STATE.exists()
     if CLIENT_STATE.is_symlink():
         raise LabError("the fixture rejected a symbolic link at the legacy client state path")
@@ -433,21 +461,26 @@ def client_state_directory(work):
             CLIENT_STATE.rmdir()
 
 
-def enroll_client(work, binary, base, setup_key, token, http):
+def enroll_client(work, binary, base, setup_key, token, http, scenario="peer_enrollment_and_sync",
+                  hostname="stage01-peer"):
     secret = work / "setup-key"
-    store_private(secret, setup_key)
+    if setup_key is not None:
+        store_private(secret, setup_key)
     address = "unix://" + str(work / "agent.sock")
     options = [binary, "--daemon-addr", address, "--log-file", "console"]
     daemon = [*options, "service", "run", "--config", str(work / "client.json")]
-    client_log = work / "client.log"
+    client_log = work / f"{scenario}.log"
     with client_state_directory(work), running(daemon, client_log) as agent:
         ready("NetBird client daemon", 20, lambda: local_status(options).get("daemonStatus"), agent, client_log)
+        connect = [*options, "up", "--management-url", base, "--hostname", hostname,
+                   "--disable-dns", "--disable-client-routes", "--disable-server-routes", "--disable-firewall"]
+        if setup_key is not None:
+            connect += ["--setup-key-file", str(secret)]
         try:
-            checked_command([*options, "up", "--management-url", base, "--setup-key-file", str(secret),
-                             "--hostname", "stage01-peer", "--disable-dns", "--disable-client-routes",
-                             "--disable-server-routes", "--disable-firewall"], "client enrollment", timeout=40)
+            checked_command(connect, "client enrollment or reconnect", timeout=40)
         finally:
-            secret.unlink()
+            if setup_key is not None:
+                secret.unlink()
         status = ready("NetBird management and signal sync", 30, lambda: synced(options), agent, client_log)
         address = str(ipaddress.ip_interface(status["netbirdIp"]).ip)
 
@@ -456,8 +489,9 @@ def enroll_client(work, binary, base, setup_key, token, http):
             return any(peer.get("connected") and peer.get("ip") == address for peer in peers)
 
         ready("enrolled peer visible to Management", 15, registered_peer, agent, client_log)
-        emit("peer_enrollment_and_sync", "PASS", management_connected=True, signal_connected=True)
+        emit(scenario, "PASS", management_connected=True, signal_connected=True)
         checked_command([*options, "down"], "client teardown", timeout=12)
+        return address, status.get("publicKey")
 
 
 def local_status(options):

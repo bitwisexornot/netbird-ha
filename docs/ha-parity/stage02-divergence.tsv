@@ -1,0 +1,234 @@
+Change	Repository path	Reason
+D	.devcontainer/Dockerfile	Native deployment, development, UI or packaging path
+D	.devcontainer/devcontainer.json	Native deployment, development, UI or packaging path
+D	.dockerignore	Native deployment, development, UI or packaging path
+D	.dockerignore-client	Native deployment, development, UI or packaging path
+D	.github/DISCUSSION_TEMPLATE/ideas-feature-requests.yml	Fork CI and participation policy
+D	.github/DISCUSSION_TEMPLATE/issue-triage.yml	Fork CI and participation policy
+D	.github/DISCUSSION_TEMPLATE/q-a-support.yml	Fork CI and participation policy
+A	.github/ISSUE_TEMPLATE/bug-issue-report.md	Fork CI and participation policy
+M	.github/ISSUE_TEMPLATE/config.yml	Fork CI and participation policy
+A	.github/ISSUE_TEMPLATE/feature_request.md	Fork CI and participation policy
+D	.github/ISSUE_TEMPLATE/validated_issue.yml	Fork CI and participation policy
+A	.github/WORKFLOWS.md	Fork CI and participation policy
+D	.github/dependabot.yml	Fork CI and participation policy
+M	.github/pull_request_template.md	Fork CI and participation policy
+D	.github/scripts/test-homebrew-cask.sh	Fork CI and participation policy
+D	.github/workflows/agent-network-e2e.yml	Fork CI and participation policy
+D	.github/workflows/buf.yml	Fork CI and participation policy
+M	.github/workflows/check-license-dependencies.yml	Fork CI and participation policy
+D	.github/workflows/discord-release.yml	Fork CI and participation policy
+D	.github/workflows/docs-ack.yml	Fork CI and participation policy
+D	.github/workflows/forum.yml	Fork CI and participation policy
+D	.github/workflows/frontend-ui.yml	Fork CI and participation policy
+D	.github/workflows/git-town.yml	Fork CI and participation policy
+D	.github/workflows/golang-test-darwin.yml	Fork CI and participation policy
+D	.github/workflows/golang-test-freebsd.yml	Fork CI and participation policy
+D	.github/workflows/golang-test-linux.yml	Fork CI and participation policy
+D	.github/workflows/golang-test-windows.yml	Fork CI and participation policy
+M	.github/workflows/golangci-lint.yml	Fork CI and participation policy
+D	.github/workflows/install-script-test.yml	Fork CI and participation policy
+D	.github/workflows/mcp-catalog.yml	Fork CI and participation policy
+D	.github/workflows/mcp-e2e.yml	Fork CI and participation policy
+M	.github/workflows/mobile-build-validation.yml	Fork CI and participation policy
+D	.github/workflows/no-new-replace.yml	Fork CI and participation policy
+M	.github/workflows/pr-title-check.yml	Fork CI and participation policy
+M	.github/workflows/proto-version-check.yml	Fork CI and participation policy
+D	.github/workflows/redhat-certify.yml	Fork CI and participation policy
+D	.github/workflows/release-scripts-test.yml	Fork CI and participation policy
+D	.github/workflows/release.yml	Fork CI and participation policy
+D	.github/workflows/reverse-proxy-e2e.yml	Fork CI and participation policy
+D	.github/workflows/sync-main.yml	Fork CI and participation policy
+D	.github/workflows/sync-tag.yml	Fork CI and participation policy
+D	.github/workflows/test-homebrew-cask.yml	Fork CI and participation policy
+D	.github/workflows/test-infrastructure-files.yml	Fork CI and participation policy
+D	.github/workflows/ui-translations.yml	Fork CI and participation policy
+D	.github/workflows/update-docs.yml	Fork CI and participation policy
+M	.github/workflows/wasm-build-validation.yml	Fork CI and participation policy
+M	.goreleaser.yaml	Native deployment, development, UI or packaging path
+M	.goreleaser_ui.yaml	Native deployment, development, UI or packaging path
+M	.goreleaser_ui_darwin.yaml	Native deployment, development, UI or packaging path
+M	.goreleaser_ui_gtk3.yaml	Native deployment, development, UI or packaging path
+M	.goreleaser_ui_linux_arm64.yaml	Native deployment, development, UI or packaging path
+M	AGENTS.md	Fork CI and participation policy
+M	CONTRIBUTING.md	Fork CI and participation policy
+M	Makefile	Native deployment, development, UI or packaging path
+M	README.md	Fork audit or native workflow documentation
+A	README_FORK.md	Fork audit or native workflow documentation
+D	client/Dockerfile	Native deployment, development, UI or packaging path
+D	client/Dockerfile-nblink	Native deployment, development, UI or packaging path
+D	client/Dockerfile-rootless	Native deployment, development, UI or packaging path
+D	client/Dockerfile-rootless.ubi	Native deployment, development, UI or packaging path
+D	client/internal/metrics/infra/.env.example	Native deployment, development, UI or packaging path
+M	client/internal/metrics/infra/README.md	Native deployment, development, UI or packaging path
+D	client/internal/metrics/infra/docker-compose.yml	Native deployment, development, UI or packaging path
+M	client/internal/metrics/infra/grafana/provisioning/datasources/influxdb.yml	Native deployment, development, UI or packaging path
+D	client/internal/metrics/infra/ingest/Dockerfile	Native deployment, development, UI or packaging path
+M	client/link/README.md	Native deployment, development, UI or packaging path
+D	client/netbird-entrypoint.sh	Native deployment, development, UI or packaging path
+D	client/test/json-socket-docker.sh	Native QEMU test and fixture entry points
+D	client/testutil/privileged/runner_test.go	Native QEMU test and fixture entry points
+M	client/ui/Taskfile.yml	Native deployment, development, UI or packaging path
+M	client/ui/build/Taskfile.yml	Native deployment, development, UI or packaging path
+M	client/ui/build/darwin/Taskfile.yml	Native deployment, development, UI or packaging path
+D	client/ui/build/docker/Dockerfile.cross	Native deployment, development, UI or packaging path
+D	client/ui/build/docker/Dockerfile.server	Native deployment, development, UI or packaging path
+M	client/ui/build/linux/Taskfile.yml	Native deployment, development, UI or packaging path
+M	client/ui/build/windows/Taskfile.yml	Native deployment, development, UI or packaging path
+D	combined/Dockerfile	Native deployment, development, UI or packaging path
+D	combined/Dockerfile.multistage	Native deployment, development, UI or packaging path
+D	combined/Dockerfile.ubi	Native deployment, development, UI or packaging path
+M	combined/cmd/config.go	Legacy HA activation guard for parity control
+M	combined/cmd/root.go	Legacy HA activation guard for parity control
+A	docs/BUILD_DEPLOY.md	Fork audit or native workflow documentation
+A	docs/REBASE_GUIDE.md	Fork audit or native workflow documentation
+A	docs/TESTING.md	Fork audit or native workflow documentation
+A	docs/ha-parity/defect-ledger.md	Fork audit or native workflow documentation
+A	docs/ha-parity/docker-entrypoints.md	Fork audit or native workflow documentation
+A	docs/ha-parity/feature-contracts.md	Fork audit or native workflow documentation
+A	docs/ha-parity/fork-path-disposition.md	Fork audit or native workflow documentation
+A	docs/ha-parity/licenses-v0.85.1.md	Fork audit or native workflow documentation
+A	docs/ha-parity/stage02-contracts.md	Fork audit or native workflow documentation
+A	docs/ha-parity/stage02-divergence.tsv	Fork audit or native workflow documentation
+M	docs/testing-privileged.md	Fork audit or native workflow documentation
+A	e2e/README.md	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/account_delete_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/agent_config_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/bootstrap_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/chat_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/credential_check_live_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/custom_pricing_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/discovery_live_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/discovery_multipolicy_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/error_attribution_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/gateway_protocol_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/gateway_review_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/guardrail_block_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/guardrail_declared_ids_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/guardrail_groupswitch_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/guardrail_multipolicy_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/guardrail_pergroup_providers_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/guardrail_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/main_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/management_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/nblink_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/settings_bootstrap_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/settings_cluster_validation_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/skiptls_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/streaming_test.go	Native QEMU test and fixture entry points
+M	e2e/agentnetwork/vllm_test.go	Native QEMU test and fixture entry points
+A	e2e/artifacts.example.json	Native QEMU test and fixture entry points
+D	e2e/harness/Dockerfile.client	Native QEMU test and fixture entry points
+D	e2e/harness/Dockerfile.nblink	Native QEMU test and fixture entry points
+M	e2e/harness/agentnetwork.go	Native QEMU test and fixture entry points
+M	e2e/harness/bootstrap.go	Native QEMU test and fixture entry points
+M	e2e/harness/browser.go	Native QEMU test and fixture entry points
+M	e2e/harness/cert.go	Native QEMU test and fixture entry points
+M	e2e/harness/client.go	Native QEMU test and fixture entry points
+M	e2e/harness/combined.go	Native QEMU test and fixture entry points
+M	e2e/harness/config.go	Native QEMU test and fixture entry points
+M	e2e/harness/doc.go	Native QEMU test and fixture entry points
+M	e2e/harness/http_upstream.go	Native QEMU test and fixture entry points
+A	e2e/harness/native.go	Native QEMU test and fixture entry points
+M	e2e/harness/nblink.go	Native QEMU test and fixture entry points
+A	e2e/harness/nginx.go	Native QEMU test and fixture entry points
+M	e2e/harness/options_test.go	Native QEMU test and fixture entry points
+M	e2e/harness/paths.go	Native QEMU test and fixture entry points
+M	e2e/harness/proxy.go	Native QEMU test and fixture entry points
+M	e2e/harness/upstream.go	Native QEMU test and fixture entry points
+M	e2e/harness/vllm.go	Native QEMU test and fixture entry points
+M	e2e/mcp/README.md	Native QEMU test and fixture entry points
+M	e2e/mcp/main_test.go	Native QEMU test and fixture entry points
+M	e2e/mcp/oauth_client_test.go	Native QEMU test and fixture entry points
+M	e2e/mcp/oauth_test.go	Native QEMU test and fixture entry points
+M	e2e/mcp/pat_test.go	Native QEMU test and fixture entry points
+M	e2e/remotejobs/main_test.go	Native QEMU test and fixture entry points
+M	e2e/remotejobs/remotejobs_test.go	Native QEMU test and fixture entry points
+M	e2e/reverseproxy/README.md	Native QEMU test and fixture entry points
+M	e2e/reverseproxy/main_test.go	Native QEMU test and fixture entry points
+M	e2e/reverseproxy/target_access_control_test.go	Native QEMU test and fixture entry points
+M	go.mod	Container fixture dependency removal
+M	go.sum	Container fixture dependency removal
+A	infrastructure_files/README.md	Native deployment, development, UI or packaging path
+D	infrastructure_files/base.setup.env	Native deployment, development, UI or packaging path
+D	infrastructure_files/configure.sh	Native deployment, development, UI or packaging path
+D	infrastructure_files/docker-compose.yml.tmpl	Native deployment, development, UI or packaging path
+D	infrastructure_files/docker-compose.yml.tmpl.traefik	Native deployment, development, UI or packaging path
+D	infrastructure_files/getting-started-enterprise.sh	Native deployment, development, UI or packaging path
+D	infrastructure_files/getting-started-with-dex.sh	Native deployment, development, UI or packaging path
+D	infrastructure_files/getting-started-with-zitadel.sh	Native deployment, development, UI or packaging path
+M	infrastructure_files/getting-started.sh	Native deployment, development, UI or packaging path
+D	infrastructure_files/migrate-to-enterprise.sh	Native deployment, development, UI or packaging path
+D	infrastructure_files/migrate.sh	Native deployment, development, UI or packaging path
+D	infrastructure_files/setup.env.example	Native deployment, development, UI or packaging path
+D	infrastructure_files/tests/setup.env	Native deployment, development, UI or packaging path
+D	infrastructure_files/tests/test-getting-started-enterprise.sh	Native deployment, development, UI or packaging path
+D	infrastructure_files/tests/test-getting-started-networks.sh	Native deployment, development, UI or packaging path
+D	infrastructure_files/tests/test-getting-started.sh	Native deployment, development, UI or packaging path
+M	integration_tests/management/network_map_db/main_test.go	Native QEMU test and fixture entry points
+M	integration_tests/management/network_map_db/pg_test_store.go	Native QEMU test and fixture entry points
+M	integration_tests/management/network_map_db/sqlite_test_store.go	Native QEMU test and fixture entry points
+D	management/Dockerfile	Native deployment, development, UI or packaging path
+D	management/Dockerfile.multistage	Native deployment, development, UI or packaging path
+D	management/Dockerfile.ubi	Native deployment, development, UI or packaging path
+M	management/README.md	Native deployment, development, UI or packaging path
+M	management/cmd/management.go	Legacy HA activation guard for parity control
+M	management/internals/modules/mcpapi/grants_store_test.go	Native store fixture adaptation and resource cleanup
+M	management/internals/modules/reverseproxy/accesslogs/manager/conn_test.go	Native store fixture adaptation and resource cleanup
+M	management/internals/modules/reverseproxy/accesslogs/manager/repository_test.go	Native store fixture adaptation and resource cleanup
+M	management/internals/shared/db/timeout_test.go	Native store fixture adaptation and resource cleanup
+M	management/server/account_test.go	Native store fixture adaptation and resource cleanup
+M	management/server/activity/store/migration_test.go	Native store fixture adaptation and resource cleanup
+M	management/server/cache/idp_test.go	Native store fixture adaptation and resource cleanup
+M	management/server/cache/redis.go	Native store fixture adaptation and resource cleanup
+M	management/server/cache/redis_test.go	Native store fixture adaptation and resource cleanup
+M	management/server/migration/migration_test.go	Native store fixture adaptation and resource cleanup
+M	management/server/peer_test.go	Native store fixture adaptation and resource cleanup
+M	management/server/store/sql_store_account_test.go	Native store fixture adaptation and resource cleanup
+M	management/server/store/sql_store_get_account_test.go	Native store fixture adaptation and resource cleanup
+M	management/server/store/sql_store_personal_access_token_test.go	Native store fixture adaptation and resource cleanup
+M	management/server/store/sql_store_test.go	Native store fixture adaptation and resource cleanup
+M	management/server/store/sqlstore_bench_test.go	Native store fixture adaptation and resource cleanup
+M	management/server/store/store.go	Native store fixture adaptation and resource cleanup
+M	management/server/testutil/store.go	Native store fixture adaptation and resource cleanup
+D	management/server/testutil/store_ios.go	Native store fixture adaptation and resource cleanup
+D	proxy/Dockerfile	Native deployment, development, UI or packaging path
+D	proxy/Dockerfile.multistage	Native deployment, development, UI or packaging path
+D	proxy/Dockerfile.ubi	Native deployment, development, UI or packaging path
+D	relay/Dockerfile	Native deployment, development, UI or packaging path
+D	relay/Dockerfile.ubi	Native deployment, development, UI or packaging path
+M	relay/test/benchmark_test.go	Native deployment, development, UI or packaging path
+M	release_files/skip-latest.sh	Native deployment, development, UI or packaging path
+A	shared/legacyha/guard.go	Legacy HA activation guard for parity control
+A	shared/legacyha/guard_test.go	Legacy HA activation guard for parity control
+D	signal/Dockerfile	Native deployment, development, UI or packaging path
+D	signal/Dockerfile.ubi	Native deployment, development, UI or packaging path
+M	signal/README.md	Native deployment, development, UI or packaging path
+M	signal/cmd/root.go	Legacy HA activation guard for parity control
+M	signal/cmd/run.go	Legacy HA activation guard for parity control
+A	tests/integration/README.md	Native QEMU test and fixture entry points
+A	tests/integration/guest/README.md	Native QEMU test and fixture entry points
+A	tests/integration/guest/STAGE02.md	Native QEMU test and fixture entry points
+A	tests/integration/guest/json_socket.py	Native QEMU test and fixture entry points
+A	tests/integration/guest/legacy_ha.py	Native QEMU test and fixture entry points
+A	tests/integration/guest/mesh.py	Native QEMU test and fixture entry points
+A	tests/integration/guest/native-stores.example.json	Native QEMU test and fixture entry points
+A	tests/integration/guest/native_stores.py	Native QEMU test and fixture entry points
+A	tests/integration/guest/run_go_suite.py	Native QEMU test and fixture entry points
+A	tests/integration/guest/smoke.example.json	Native QEMU test and fixture entry points
+A	tests/integration/guest/stage01.py	Native QEMU test and fixture entry points
+A	tests/integration/guest/stage02-upgrade.example.json	Native QEMU test and fixture entry points
+A	tests/integration/guest/stage02.example.json	Native QEMU test and fixture entry points
+A	tests/integration/guest/stage02.py	Native QEMU test and fixture entry points
+A	tests/integration/guest/version_probe.py	Native QEMU test and fixture entry points
+A	tests/integration/guest/versions.example.json	Native QEMU test and fixture entry points
+A	tests/integration/qemu/debian13-amd64.image.sha256	Native QEMU test and fixture entry points
+A	tests/integration/qemu/ha-layout.plan.json	Native QEMU test and fixture entry points
+A	tests/integration/qemu/run.py	Native QEMU test and fixture entry points
+A	tests/integration/qemu/self-check.example.json	Native QEMU test and fixture entry points
+A	tests/integration/qemu/smoke.example.json	Native QEMU test and fixture entry points
+A	tests/integration/qemu/two-node.example.json	Native QEMU test and fixture entry points
+M	tools/idp-migrate/main.go	Native deployment, development, UI or packaging path
+D	upload-server/Dockerfile	Native deployment, development, UI or packaging path
+D	upload-server/Dockerfile.release	Native deployment, development, UI or packaging path
+M	upload-server/server/s3_test.go	Native store fixture adaptation and resource cleanup

@@ -8,6 +8,8 @@ const (
 	disableFirewallFlag     = "disable-firewall"
 	blockLANAccessFlag      = "block-lan-access"
 	blockInboundFlag        = "block-inbound"
+	disableIPv6Flag         = "disable-ipv6"
+	forceRelayFlag          = "force-relay"
 )
 
 var (
@@ -17,6 +19,8 @@ var (
 	disableFirewall     bool
 	blockLANAccess      bool
 	blockInbound        bool
+	disableIPv6         bool
+	forceRelay          bool
 )
 
 func init() {
@@ -39,4 +43,12 @@ func init() {
 	upCmd.PersistentFlags().BoolVar(&blockInbound, blockInboundFlag, false,
 		"Block inbound connections. If enabled, the client will not allow any inbound connections to the local machine nor routed networks.\n"+
 			"This overrides any policies received from the management service.")
+
+	upCmd.PersistentFlags().BoolVar(&disableIPv6, disableIPv6Flag, false,
+		"Disable IPv6 overlay. If enabled, the client won't request or use an IPv6 overlay address.")
+
+	upCmd.PersistentFlags().BoolVar(&forceRelay, forceRelayFlag, false,
+		"Force relay. If enabled, the client never tries a direct connection and always connects to peers through a relay.\n"+
+			"The value is saved in the profile configuration, whether set by this flag or by NB_FORCE_RELAY in the CLI environment.\n"+
+			"NB_FORCE_RELAY in the daemon environment overrides the saved value.")
 }

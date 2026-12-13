@@ -6,12 +6,18 @@ on:
     paths:
       - 'go.mod'
       - 'go.sum'
+      - '**/*.go'
+      - '**/LICENSE*'
+      - 'LICENSES/**'
       - '.github/workflows/check-license-dependencies.yml'
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
     paths:
       - 'go.mod'
       - 'go.sum'
+      - '**/*.go'
+      - '**/LICENSE*'
+      - 'LICENSES/**'
       - '.github/workflows/check-license-dependencies.yml'
 
 permissions:
@@ -83,7 +89,8 @@ jobs:
         echo ""
 
         # Check all Go packages for copyleft licenses, excluding internal netbird packages
-        COPYLEFT_DEPS=$(go-licenses report ./... 2>/dev/null | grep -E 'GPL|AGPL|LGPL' | grep -v 'github.com/netbirdio/netbird/' || true)
+        LICENSE_REPORT=$(go-licenses report ./...)
+        COPYLEFT_DEPS=$(printf '%s\n' "$LICENSE_REPORT" | awk '/GPL/ && !/github\.com\/netbirdio\/netbird\//')
 
         if [ -n "$COPYLEFT_DEPS" ]; then
           echo "Found copyleft licensed dependencies:"

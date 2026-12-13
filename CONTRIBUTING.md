@@ -55,6 +55,21 @@ Replace the image, digest and evidence paths with their real values before runni
 
 Run project test executables inside these guests. For a unit package with no fixture setup, it is permissible to compile the test binary on the host and stage it for execution by the guest runner. Record GitHub's static metadata checks and QEMU results in separate evidence rows. Reviewers schedule project tests by invoking the QEMU entry point on a reviewer-controlled host.
 
+## Native packaging
+
+The GoReleaser definitions retain local native builds, archives and package
+recipes. During parity development, build a local snapshot with one
+GoReleaser build job at a time and up to eight Go compiler jobs. Use the
+matching native operating system and SDK for Wails GUI packaging. The desktop
+frontend uses the pnpm version and frozen lockfile in `client/ui/frontend`.
+
+For the core package snapshot:
+
+```sh
+GOFLAGS='-p=8 -mod=readonly' CGO_CFLAGS=-O1 CGO_CXXFLAGS=-O1 \
+  goreleaser release --snapshot --clean --parallelism 1 --config .goreleaser.yaml
+```
+
 ## Pull requests
 
 - Open one draft per stage in this fork. Use titles such as `[infrastructure] Establish the native QEMU lab`.

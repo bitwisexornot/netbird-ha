@@ -16,6 +16,18 @@ type hostManager interface {
 	restoreHostDNS() error
 	supportCustomPort() bool
 	string() string
+	// getOriginalNameservers returns the OS-side resolvers used as PriorityFallback
+	// upstreams: pre-takeover snapshots on desktop, the OS-pushed list on Android,
+	// hardcoded Quad9, Cloudflare and Google on iOS, nil for noop / mock.
+	getOriginalNameservers() []netip.Addr
+}
+
+// originalNameserversRefresher is implemented by host managers that snapshot the
+// OS resolvers at construction, so the snapshot can follow the host to a new
+// network without rebuilding the manager.
+type originalNameserversRefresher interface {
+	captureOriginalNameservers() ([]netip.Addr, error)
+	setOriginalNameservers(nameservers []netip.Addr)
 }
 
 type SystemDNSSettings struct {
@@ -130,4 +142,12 @@ func (n noopHostConfigurator) supportCustomPort() bool {
 
 func (n noopHostConfigurator) string() string {
 	return "noop"
+}
+
+func (n noopHostConfigurator) getOriginalNameservers() []netip.Addr {
+	return nil
+}
+
+func (m *mockHostConfigurator) getOriginalNameservers() []netip.Addr {
+	return nil
 }

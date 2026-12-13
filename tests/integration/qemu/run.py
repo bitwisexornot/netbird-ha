@@ -168,7 +168,8 @@ def read_log(source):
 def redact(value, literals):
     for literal in literals:
         value = value.replace(literal, "[redacted]")
-    value = re.sub(r"(?i)(authorization[^\r\n]*?[=:]\s*)[^\r\n]+", r"\1[redacted]", value)
+    value = re.sub(r"(?im)^([ \t]*authorization[ \t]*[:=][ \t]*).+$", r"\1[redacted]", value)
+    value = re.sub(r'(?i)("authorization"\s*:\s*)"(?:[^"\\]|\\.)*"', r'\1"[redacted]"', value)
     value = re.sub(
         r"(?i)([\w-]*(?:password|passwd|secret|token|setup[-_ ]?key)[\w-]*[\s\"']*[=:]\s*).*",
         r"\1[redacted]",

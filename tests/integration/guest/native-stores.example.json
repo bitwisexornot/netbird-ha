@@ -1,0 +1,6 @@
+{
+  "redis_server": "packages/redis-server",
+  "postgres_deb": "packages/postgresql-17-root_17.11-1+root1.0.0_amd64.deb",
+  "libicu_deb": "packages/libicu76_76.1-4_amd64.deb",
+  "silo": "packages/silo"
+}

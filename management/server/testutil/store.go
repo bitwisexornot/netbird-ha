@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	mysql "github.com/go-sql-driver/mysql"
 	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/redis/go-redis/v9"
@@ -26,13 +25,13 @@ const fixtureFile = "/run/netbird-ha-test/fixtures.json"
 
 // FixtureConfig describes services provisioned in the test guest.
 type FixtureConfig struct {
-	Required    bool   `json:"required"`
-	PostgresDSN string `json:"postgres_dsn"`
-	MySQLDSN    string `json:"mysql_dsn"`
-	RedisURL    string `json:"redis_url"`
-	S3Endpoint  string `json:"s3_endpoint"`
-	S3AccessKey string `json:"s3_access_key"`
-	S3SecretKey string `json:"s3_secret_key"`
+	Required       bool   `json:"required"`
+	PostgresDSN    string `json:"postgres_dsn"`
+	LegacyMySQLDSN string `json:"mysql_dsn"` // Accepted for Stage 01 fixture file compatibility.
+	RedisURL       string `json:"redis_url"`
+	S3Endpoint     string `json:"s3_endpoint"`
+	S3AccessKey    string `json:"s3_access_key"`
+	S3SecretKey    string `json:"s3_secret_key"`
 }
 
 // LoadFixtures reads guest-owned fixture settings. A missing file indicates
@@ -93,24 +92,22 @@ func (cfg FixtureConfig) RequireFixture(t testing.TB, name, setting string) {
 	t.Skipf("%s fixture is not configured in %s", name, fixtureFile)
 }
 
-// RequireSQLFixture guards tests that select an external SQL backend explicitly.
-// Existing test DSN overrides continue to take precedence when present.
-func RequireSQLFixture(t testing.TB, backend string) {
+// RequirePostgresFixture guards tests using the store package's PostgreSQL path.
+// Existing test DSN overrides are accepted by that path.
+func RequirePostgresFixture(t testing.TB) {
 	t.Helper()
-	switch backend {
-	case "postgres":
-		if os.Getenv("NB_STORE_ENGINE_POSTGRES_DSN") != "" || os.Getenv("NETBIRD_STORE_ENGINE_POSTGRES_DSN") != "" {
-			return
-		}
-		cfg := Fixtures(t)
-		cfg.RequireFixture(t, "PostgreSQL", cfg.PostgresDSN)
-	case "mysql":
-		if os.Getenv("NB_STORE_ENGINE_MYSQL_DSN") != "" || os.Getenv("NETBIRD_STORE_ENGINE_MYSQL_DSN") != "" {
-			return
-		}
-		cfg := Fixtures(t)
-		cfg.RequireFixture(t, "MySQL", cfg.MySQLDSN)
+	dsn, ok := os.LookupEnv("NB_STORE_ENGINE_POSTGRES_DSN")
+	if !ok {
+		dsn = os.Getenv("NETBIRD_STORE_ENGINE_POSTGRES_DSN")
 	}
+	if dsn != "" {
+		return
+	}
+	cfg := Fixtures(t)
+	if os.Getenv("NETBIRD_STORE_ENGINE") == "postgres" {
+		cfg.Required = true
+	}
+	cfg.RequireFixture(t, "PostgreSQL", cfg.PostgresDSN)
 }
 
 // RedisFixture verifies the guest Redis service and returns its configured URL.
@@ -127,6 +124,7 @@ func RedisFixture(t testing.TB) string {
 	options.ReadTimeout = 2 * time.Second
 	options.WriteTimeout = 2 * time.Second
 	options.MaxRetries = -1
+	options.ContextTimeoutEnabled = true
 	client := redis.NewClient(options)
 	defer client.Close()
 
@@ -139,62 +137,58 @@ func RedisFixture(t testing.TB) string {
 }
 
 // PostgresTestDatabase creates a fresh database in the guest PostgreSQL service.
+// It only accepts a DSN from the fixture file to keep administrative operations
+// on the disposable guest instance.
 func PostgresTestDatabase(t testing.TB) string {
 	t.Helper()
 	cfg := Fixtures(t)
+	if os.Getenv("NETBIRD_STORE_ENGINE") == "postgres" {
+		cfg.Required = true
+	}
 	cfg.RequireFixture(t, "PostgreSQL", cfg.PostgresDSN)
-	dsn, err := url.Parse(cfg.PostgresDSN)
-	if err != nil || dsn.Host == "" || (dsn.Scheme != "postgres" && dsn.Scheme != "postgresql") {
-		t.Fatal("invalid PostgreSQL fixture URL")
-	}
-	name := createTestDatabase(t, "pgx", cfg.PostgresDSN, " WITH (FORCE)")
-	dsn.Path = "/" + name
-	return dsn.String()
-}
-
-// MySQLTestDatabase creates a fresh database in the guest MySQL-compatible service.
-func MySQLTestDatabase(t testing.TB) string {
-	t.Helper()
-	cfg := Fixtures(t)
-	cfg.RequireFixture(t, "MySQL", cfg.MySQLDSN)
-	dsn, err := mysql.ParseDSN(cfg.MySQLDSN)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	dsn, cleanup, err := NewPostgresFixtureDatabase(ctx, cfg.PostgresDSN)
 	if err != nil {
-		t.Fatal("invalid MySQL fixture DSN")
-	}
-	dsn.ParseTime = true
-	dsn.Timeout = 5 * time.Second
-	dsn.ReadTimeout = 5 * time.Second
-	dsn.WriteTimeout = 5 * time.Second
-	name := createTestDatabase(t, "mysql", dsn.FormatDSN(), "")
-	dsn.DBName = name
-	return dsn.FormatDSN()
-}
-
-func createTestDatabase(t testing.TB, driver, dsn, dropSuffix string) string {
-	t.Helper()
-	admin, err := sql.Open(driver, dsn)
-	if err != nil {
-		t.Fatal("could not open native SQL fixture")
+		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := admin.Close(); err != nil {
-			t.Error("could not close native SQL fixture")
+		if err := cleanup(); err != nil {
+			t.Error(err)
 		}
 	})
+	return dsn
+}
+
+// NewPostgresFixtureDatabase opens a disposable database on a guest fixture.
+// The caller must close its database connections before invoking cleanup.
+func NewPostgresFixtureDatabase(ctx context.Context, fixtureDSN string) (string, func() error, error) {
+	dsn, err := url.Parse(fixtureDSN)
+	if err != nil || dsn.Host == "" || (dsn.Scheme != "postgres" && dsn.Scheme != "postgresql") {
+		return "", nil, errors.New("invalid PostgreSQL fixture URL")
+	}
+
+	admin, err := sql.Open("pgx", fixtureDSN)
+	if err != nil {
+		return "", nil, errors.New("could not open native PostgreSQL fixture")
+	}
 
 	name := "nb_fixture_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
 	if _, err := admin.ExecContext(ctx, "CREATE DATABASE "+name); err != nil {
-		t.Fatalf("could not create disposable %s fixture database", driver)
+		_ = admin.Close()
+		return "", nil, errors.New("could not create a disposable PostgreSQL fixture database")
 	}
 
-	t.Cleanup(func() {
+	cleanup := func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if _, err := admin.ExecContext(ctx, "DROP DATABASE "+name+dropSuffix); err != nil {
-			t.Errorf("could not drop disposable %s fixture database %s", driver, name)
+		_, dropErr := admin.ExecContext(ctx, "DROP DATABASE "+name+" WITH (FORCE)")
+		closeErr := admin.Close()
+		if dropErr != nil {
+			dropErr = fmt.Errorf("could not drop disposable PostgreSQL fixture database %s", name)
 		}
-	})
-	return name
+		return errors.Join(dropErr, closeErr)
+	}
+	dsn.Path = "/" + name
+	return dsn.String(), cleanup, nil
 }

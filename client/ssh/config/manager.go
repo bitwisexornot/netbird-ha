@@ -3,16 +3,19 @@ package config
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	log "github.com/sirupsen/logrus"
 
 	nbssh "github.com/netbirdio/netbird/client/ssh"
+	"github.com/netbirdio/netbird/shared/management/domain"
 )
 
 const (
@@ -24,6 +27,8 @@ const (
 
 	fileWriteTimeout = 2 * time.Second
 )
+
+var spacePathWarnOnce sync.Once
 
 func isSSHConfigDisabled() bool {
 	value := os.Getenv(EnvDisableSSHConfig)
@@ -91,7 +96,8 @@ type Manager struct {
 // PeerSSHInfo represents a peer's SSH configuration information
 type PeerSSHInfo struct {
 	Hostname string
-	IP       string
+	IP       netip.Addr
+	IPv6     netip.Addr
 	FQDN     string
 }
 
@@ -187,13 +193,25 @@ func (m *Manager) buildPeerConfig(allHostPatterns []string) (string, error) {
 		return "", fmt.Errorf("get NetBird executable path: %w", err)
 	}
 
-	hostList := strings.Join(deduplicatedPatterns, ",")
-	config := fmt.Sprintf("Match host \"%s\" exec \"%s ssh detect %%h %%p\"\n", hostList, execPath)
-	config += "    PreferredAuthentications password,publickey,keyboard-interactive\n"
-	config += "    PasswordAuthentication yes\n"
-	config += "    PubkeyAuthentication yes\n"
+	return renderPeerConfig(strings.Join(deduplicatedPatterns, ","), execPath), nil
+}
+
+func renderPeerConfig(hostList, execPath string) string {
+	proxyExec := execPath
+	var config string
+	if strings.Contains(execPath, " ") {
+		proxyExec = `"` + execPath + `"`
+		config = "# WARNING: the NetBird executable path contains a space, so OpenSSH skips this block\n" +
+			"# and native ssh bypasses the NetBird proxy for these peers.\n"
+	}
+
+	config += fmt.Sprintf("Match host \"%s\" exec \"%s ssh detect %%h %%p\"\n", hostList, execPath)
+	config += "    PasswordAuthentication no\n"
+	config += "    KbdInteractiveAuthentication no\n"
+	config += "    ChallengeResponseAuthentication no\n"
+	config += "    PubkeyAuthentication no\n"
 	config += "    BatchMode no\n"
-	config += fmt.Sprintf("    ProxyCommand %s ssh proxy %%h %%p\n", execPath)
+	config += fmt.Sprintf("    ProxyCommand %s ssh proxy %%h %%p\n", proxyExec)
 	config += "    StrictHostKeyChecking no\n"
 
 	if runtime.GOOS == "windows" {
@@ -205,19 +223,31 @@ func (m *Manager) buildPeerConfig(allHostPatterns []string) (string, error) {
 	config += "    CheckHostIP no\n"
 	config += "    LogLevel ERROR\n\n"
 
-	return config, nil
+	return config
 }
 
 func (m *Manager) buildHostPatterns(peer PeerSSHInfo) []string {
 	var hostPatterns []string
-	if peer.IP != "" {
-		hostPatterns = append(hostPatterns, peer.IP)
+	if peer.IP.IsValid() {
+		hostPatterns = append(hostPatterns, peer.IP.String())
 	}
-	if peer.FQDN != "" {
+	if peer.IPv6.IsValid() {
+		hostPatterns = append(hostPatterns, peer.IPv6.String())
+	}
+	// Peer FQDNs and hostnames originate from remote peers, so they must be
+	// validated as plain DNS names before being embedded in the ssh_config
+	// "Match host" pattern list. This prevents injection of arbitrary
+	// ssh_config directives via embedded quotes, whitespace, newlines, the
+	// comma pattern separator, or the "*"/"?" pattern metacharacters.
+	if domain.IsValidDomainNoWildcard(peer.FQDN) {
 		hostPatterns = append(hostPatterns, peer.FQDN)
+	} else if peer.FQDN != "" {
+		log.Warnf("skipping peer FQDN with invalid characters in SSH config: %q", peer.FQDN)
 	}
-	if peer.Hostname != "" && peer.Hostname != peer.FQDN {
+	if peer.Hostname != peer.FQDN && domain.IsValidDomainNoWildcard(peer.Hostname) {
 		hostPatterns = append(hostPatterns, peer.Hostname)
+	} else if peer.Hostname != "" && peer.Hostname != peer.FQDN {
+		log.Warnf("skipping peer hostname with invalid characters in SSH config: %q", peer.Hostname)
 	}
 	return hostPatterns
 }
@@ -229,8 +259,30 @@ func (m *Manager) writeSSHConfig(sshConfig string) error {
 		return fmt.Errorf("create SSH config directory %s: %w", m.sshConfigDir, err)
 	}
 
-	if err := writeFileWithTimeout(sshConfigPath, []byte(sshConfig), 0644); err != nil {
-		return fmt.Errorf("write SSH config file %s: %w", sshConfigPath, err)
+	tmp, err := os.CreateTemp(m.sshConfigDir, m.sshConfigFile+".*.tmp")
+	if err != nil {
+		return fmt.Errorf("create temp SSH config: %w", err)
+	}
+	tmpPath := tmp.Name()
+	defer func() {
+		if err := os.Remove(tmpPath); err != nil && !os.IsNotExist(err) {
+			log.Debugf("remove temp SSH config %s: %v", tmpPath, err)
+		}
+	}()
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("close temp SSH config %s: %w", tmpPath, err)
+	}
+
+	if err := writeFileWithTimeout(tmpPath, []byte(sshConfig), 0644); err != nil {
+		return fmt.Errorf("write SSH config file %s: %w", tmpPath, err)
+	}
+
+	if err := os.Chmod(tmpPath, 0644); err != nil {
+		return fmt.Errorf("chmod SSH config file %s: %w", tmpPath, err)
+	}
+
+	if err := os.Rename(tmpPath, sshConfigPath); err != nil {
+		return fmt.Errorf("rename SSH config %s -> %s: %w", tmpPath, sshConfigPath, err)
 	}
 
 	log.Infof("Created NetBird SSH client config: %s", sshConfigPath)
@@ -256,13 +308,29 @@ func (m *Manager) getNetBirdExecutablePath() (string, error) {
 		return "", fmt.Errorf("retrieve executable path: %w", err)
 	}
 
-	realPath, err := filepath.EvalSymlinks(execPath)
-	if err != nil {
+	if realPath, err := filepath.EvalSymlinks(execPath); err != nil {
 		log.Debugf("symlink resolution failed: %v", err)
+	} else {
+		execPath = realPath
+	}
+
+	if !strings.Contains(execPath, " ") {
 		return execPath, nil
 	}
 
-	return realPath, nil
+	if shortPath, err := shortExecPath(execPath); err != nil {
+		log.Debugf("short path resolution for %s failed: %v", execPath, err)
+	} else {
+		execPath = shortPath
+	}
+
+	if strings.Contains(execPath, " ") {
+		spacePathWarnOnce.Do(func() {
+			log.Errorf("NetBird executable path %s contains a space and has no usable 8.3 short name; native OpenSSH will bypass the NetBird proxy for peers", execPath)
+		})
+	}
+
+	return execPath, nil
 }
 
 // GetSSHConfigDir returns the SSH config directory path

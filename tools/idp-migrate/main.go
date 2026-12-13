@@ -71,6 +71,10 @@ func run(cfg *migrationConfig) error {
 		return err
 	}
 
+	if err := preflightAccounts(cfg, mgmtConfig); err != nil {
+		return err
+	}
+
 	if !cfg.skipPopulateUserInfo {
 		err := populateUserInfoFromIDP(cfg, mgmtConfig)
 		if err != nil {
@@ -100,6 +104,22 @@ func run(cfg *migrationConfig) error {
 	}
 
 	return generateConfig(cfg, connectorConfig)
+}
+
+func preflightAccounts(cfg *migrationConfig, mgmtConfig *nbconfig.Config) error {
+	ctx := context.Background()
+	migStore, migEventStore, cleanup, err := openStores(ctx, mgmtConfig, cfg.dataDir)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+
+	srv := &migrationServer{store: migStore, eventStore: migEventStore}
+	if err := migration.RequireSingleAccount(srv); err != nil {
+		return err
+	}
+
+	return migration.CheckSingleAccountDomain(srv, cfg.singleAccountDomain)
 }
 
 // validateSchema opens the store and checks that all required tables and columns
@@ -224,6 +244,8 @@ func migrateDB(cfg *migrationConfig, mgmtConfig *nbconfig.Config, connectorConfi
 	}
 	defer cleanup()
 
+	srv := &migrationServer{store: migStore, eventStore: migEventStore}
+
 	pending, err := previewUsers(ctx, migStore)
 	if err != nil {
 		return err
@@ -243,9 +265,12 @@ func migrateDB(cfg *migrationConfig, mgmtConfig *nbconfig.Config, connectorConfi
 		}
 	}
 
-	srv := &migrationServer{store: migStore, eventStore: migEventStore}
 	if err := migration.MigrateUsersToStaticConnectors(srv, connectorConfig); err != nil {
 		return fmt.Errorf("migrate users: %w", err)
+	}
+
+	if err := migration.EnsureSingleAccountDomain(srv, cfg.singleAccountDomain); err != nil {
+		return fmt.Errorf("prepare single account mode: %w", err)
 	}
 
 	if !cfg.dryRun {
@@ -429,18 +454,18 @@ func printPostMigrationInstructions(cfg *migrationConfig) {
 
 	log.Info("Congratulations! You have successfully migrated your NetBird management server to the embedded Dex IdP.")
 	log.Info("Next steps:")
-	log.Info("1. Make sure the following environment variables are set for your dashboard server:")
+	log.Info("1. Set the following values in the dashboard configuration:")
 	log.Infof(`
-AUTH_AUDIENCE=netbird-dashboard
-AUTH_CLIENT_ID=netbird-dashboard
-AUTH_AUTHORITY=%s
-AUTH_SUPPORTED_SCOPES=openid profile email groups
-AUTH_REDIRECT_URI=/nb-auth
-AUTH_SILENT_REDIRECT_URI=/nb-silent-auth
+authAudience: netbird-dashboard
+authClientId: netbird-dashboard
+authAuthority: %s
+authScopesSupported: openid profile email groups
+redirectURI: /nb-auth
+silentRedirectURI: /nb-silent-auth
 	`,
 		authAuthority,
 	)
-	log.Info("2. Reload the dashboard public configuration and restart the native management and dashboard services.")
+	log.Info("2. Restart the native dashboard and Management services to apply their updated configuration.")
 	log.Info("3. Optional: If you have a reverse proxy configured, make sure the path `/oauth2/*` points to the management api server.")
 }
 
