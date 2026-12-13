@@ -1,9 +1,9 @@
-<!-- ALTERATIONS.md|ALTERATIONS.md|rev 1.0.0 -->
+<!-- ALTERATIONS.md|ALTERATIONS.md|rev 1.1.0 -->
 <!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
 
 # NetBird HA alterations
 
-This inventory records every tracked path changed in this NetBird HA revision relative to the original NetBird `v0.85.1` source archive. It includes product code, regression tests, build and deployment inputs, licensing and supporting documentation. For inherited fork paths, see the [56-path reconciliation](docs/ha-parity/fork-path-disposition.md). For design, upgrade and review evidence, see the [Stage 07 review](docs/ha-parity/stage07-review.md) and [defect ledger](docs/ha-parity/defect-ledger.md).
+This inventory records every tracked path changed in this NetBird HA revision relative to the original NetBird `v0.85.1` source archive. It includes product code, regression tests, build and deployment inputs, licensing and supporting documentation. For inherited fork paths, see the [56-path reconciliation](docs/ha-parity/fork-path-disposition.md). For design, upgrade and review evidence, see the [Stage 07 review](docs/ha-parity/stage07-review.md) and [defect ledger](docs/ha-parity/defect-ledger.md). See the [Stage 08 dependency and notice inventory](docs/ha-parity/stage08-dependencies.md) for the exact Linux build dependencies and separate native cache.
 
 ## Comparison basis
 
@@ -13,6 +13,7 @@ This inventory records every tracked path changed in this NetBird HA revision re
 | Donor revision | Annotated `v0.85.1` tag `cb2780ab4d6ccacabc82bf37a5dac83bc5168cd2`, commit `27ae3fa4dd0a6de7e9ace81dffa3b87d6de74c31` |
 | Donor Git tree | `881592761860d8b9dbfbd3fbdb453a104b720ec4` |
 | Stage 07 starting tree | Stage 06 merge `a95021e4fe57969a5ad718824ab2e0566e2d0df7`, tree `ff16f4c69c3b07e1f374321bfa3208e90da2d644` |
+| Stage 08 starting tree | Stage 07 merge `1a5e9c80c40bedce894418bdd7de8dad7ea769e4`, tree `17a583438161fb82c76e4b8d946b9f0f06f01bd0` |
 
 All 3,797 archive files match the donor tree by path, Git blob ID and mode. The comparison interprets ZIP entries with an omitted Unix mode as ordinary files. The donor records 3,757 ordinary files and 40 executables. [Original donor tree](https://github.com/netbirdio/netbird/tree/v0.85.1)
 
@@ -33,9 +34,9 @@ All 3,797 archive files match the donor tree by path, Git blob ID and mode. The 
 | Relay listeners, readiness and forwarding trust | 3 | 6 | 0 | 0 | 9 |
 | Native installer, edge, Dashboard and systemd | 22 | 1 | 14 | 0 | 37 |
 | Donor test harness and native service fixtures | 4 | 54 | 0 | 0 | 58 |
-| QEMU runner, topologies and compatibility regressions | 81 | 0 | 0 | 0 | 81 |
-| Parity, review and operations documentation | 23 | 1 | 0 | 0 | 24 |
-| **Total** | **178** | **179** | **79** | **0** | **436** |
+| QEMU runner, topologies and compatibility regressions | 88 | 0 | 0 | 0 | 88 |
+| Parity, review and operations documentation | 27 | 1 | 0 | 0 | 28 |
+| **Total** | **189** | **179** | **79** | **0** | **447** |
 
 To reproduce the exact path/status comparison, run this from the repository root at this revision. In a fresh clone, fetch `refs/tags/v0.85.1` from `netbirdio/netbird` and verify that it resolves to the donor commit above.
 
@@ -55,6 +56,15 @@ Use the comparison above when a subsequent change adds, deletes, moves or restor
 | `tests/integration/guest/stage07_proxy_token.py` and `tests/integration/guest/stage07proxy/main.go` | Issue a disposable legacy proxy credential through the operator CLI and validate its actual mapping stream using private guest state. |
 | [Stage 07 QEMU upgrade](tests/integration/guest/STAGE07.md) and [legacy cutover and recovery](docs/ha-parity/stage07-upgrade.md) | Translate legacy settings, separate incompatible Redis generations, and exercise the maintenance cutover and restoration of matching databases and original binaries. |
 | `tests/integration/qemu/run.py` and `tests/integration/guest/stage07_upgrade.py` | Redact legacy proxy credentials from guest evidence and check the filter with a synthetic value. Emit recovery and checkpoint loss timings separately from credential evidence. |
+
+## Stage 08 qualification and handoff entry points
+
+| Source boundary | Stage 08 change |
+| --- | --- |
+| `tests/integration/guest/stage08_ha.py` and `tests/integration/qemu/run.py` | Add the two-guest native soak, including bounded service faults and recovery checks for Management, Signal, PostgreSQL, Redis and Traefik. Register the soak’s private, restricted peer-link fixture. |
+| `tests/integration/qemu/stage08-focused.example.json`, `tests/integration/qemu/stage08-compatibility.example.json` and `tests/integration/qemu/stage08-donor-e2e.example.json` | Define the focused, legacy compatibility and donor end-to-end guest actions. See the [coverage crosswalk](docs/ha-parity/stage08-coverage.md) and [evidence index](docs/ha-parity/stage08-evidence.md) for the recorded results. |
+| `README.md`, `docs/BUILD_DEPLOY.md`, `docs/TESTING.md` and `infrastructure_files/native/INSTALLER.md` | Document the native build and activation workflow, operating constraints and test boundary. |
+| [Stage 08 dependency and notice inventory](docs/ha-parity/stage08-dependencies.md) | Record the exact built Linux binaries, linked Go module versions and root notice hashes, and the separate native cache and Dashboard provisions. |
 
 ## GitHub automation and contribution policy
 
@@ -492,6 +502,7 @@ The fork adds the pinned Debian image manifest, the native guest runner, and sta
 | `A` | `tests/integration/guest/STAGE05.md` |
 | `A` | `tests/integration/guest/STAGE06.md` |
 | `A` | `tests/integration/guest/STAGE07.md` |
+| `A` | `tests/integration/guest/STAGE08.md` |
 | `A` | `tests/integration/guest/dashboard_browser.py` |
 | `A` | `tests/integration/guest/ha_lease/client_test.go` |
 | `A` | `tests/integration/guest/ha_lease/combined_tls_test.go` |
@@ -540,6 +551,8 @@ The fork adds the pinned Debian image manifest, the native guest runner, and sta
 | `A` | `tests/integration/guest/stage07_proxy_token.py` |
 | `A` | `tests/integration/guest/stage07_upgrade.py` |
 | `A` | `tests/integration/guest/stage07proxy/main.go` |
+| `A` | `tests/integration/guest/stage08-focused.example.json` |
+| `A` | `tests/integration/guest/stage08_ha.py` |
 | `A` | `tests/integration/guest/transport/transport_test.go` |
 | `A` | `tests/integration/guest/turnprobe/turn_test.go` |
 | `A` | `tests/integration/guest/version_probe.py` |
@@ -564,6 +577,10 @@ The fork adds the pinned Debian image manifest, the native guest runner, and sta
 | `A` | `tests/integration/qemu/stage07-dex.example.json` |
 | `A` | `tests/integration/qemu/stage07-store.example.json` |
 | `A` | `tests/integration/qemu/stage07-upgrade.example.json` |
+| `A` | `tests/integration/qemu/stage08-compatibility.example.json` |
+| `A` | `tests/integration/qemu/stage08-donor-e2e.example.json` |
+| `A` | `tests/integration/qemu/stage08-focused.example.json` |
+| `A` | `tests/integration/qemu/stage08-ha.example.json` |
 | `A` | `tests/integration/qemu/two-node.example.json` |
 
 ## Parity, review and operations documentation
@@ -595,4 +612,8 @@ The fork documents provenance, migration paths, verified execution scope and rem
 | `A` | `docs/ha-parity/stage06-edge.md` |
 | `A` | `docs/ha-parity/stage07-review.md` |
 | `A` | `docs/ha-parity/stage07-upgrade.md` |
+| `A` | `docs/ha-parity/stage08-coverage.md` |
+| `A` | `docs/ha-parity/stage08-dependencies.md` |
+| `A` | `docs/ha-parity/stage08-evidence.md` |
+| `A` | `docs/ha-parity/stage08-runtime-dependencies.tsv` |
 | `M` | `docs/testing-privileged.md` |

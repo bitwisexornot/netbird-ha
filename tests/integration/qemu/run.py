@@ -92,7 +92,7 @@ def load_topology(path):
     ):
         raise ValueError("peer_link_ssh must be a boolean and requires two nodes")
     if "peer_link_ssh_fixture" in topology and (
-        not topology.get("peer_link_ssh") or topology["peer_link_ssh_fixture"] not in ("signal", "management", "edge")
+        not topology.get("peer_link_ssh") or topology["peer_link_ssh_fixture"] not in ("signal", "management", "edge", "soak")
     ):
         raise ValueError("peer_link_ssh_fixture requires peer_link_ssh and a known native fixture")
     actions = topology["actions"]
@@ -413,6 +413,7 @@ def provision_peer_ssh(path, topology, guests):
         "signal": ("stage04_signal.py", "signal-ha-lab.json"),
         "management": ("stage05_management.py", "management-ha-lab.json"),
         "edge": ("stage06_edge.py", "edge-lab.json"),
+        "soak": ("stage08_ha.py", "edge-lab.json"),
     }
     script, config = fixtures[topology.get("peer_link_ssh_fixture", "signal")]
     command = (
@@ -552,6 +553,7 @@ def execute(args):
                     code = execute_action(guests[name], action, path / log_name)
                     action_result["exit_code"] = code
                     if code != 0:
+                        ensure_running(guests[name])
                         raise RuntimeError(f"action {index} returned {code} on {name}")
                     action_result["status"] = "PASS"
                 finally:

@@ -3,10 +3,10 @@
 
 # Native installer
 
-Run prerequisite setup on the supported Linux target using your verified
-local inputs, then execute `install.py` with a private JSON configuration.
-The required platform is Debian 13 Trixie amd64. Ubuntu 26.04 amd64 also
-passes the installer ABI policy and requires separate package validation.
+Run prerequisite setup on Debian 13 Trixie amd64 using verified local
+inputs, then execute `install.py` with a private JSON configuration. Ubuntu
+26.04 amd64 is accepted by the installer ABI policy. Validate its runtime
+packages on that target before deployment.
 
 Use [install.example.json](install.example.json) as the field reference.
 Create a caller-owned copy with mode `0400` or `0600`. Give the installer
@@ -31,14 +31,17 @@ state in their dedicated persistent directories outside these generations.
 Generate build hashes from the exact staged binaries. Keep the reviewed build
 provenance with those hashes.
 
+## Commission the deployment
+
+Verify the inputs, stage the immutable release, and prepare the selected
+native units before activation.
+
 ```sh
 sudo python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install.json check
 sudo python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install.json dry-run
 sudo python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install.json stage
 sudo python3 infrastructure_files/native/services.py --profile /etc/netbird-ha/services.json check
 sudo python3 infrastructure_files/native/services.py --profile /etc/netbird-ha/services.json prepare
-sudo python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install.json activate
-sudo python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install.json recover
 ```
 
 Run `check` and `dry-run` with the appropriate operating identity to read
@@ -55,28 +58,53 @@ consumers so that dependencies start and pass readiness first. The readiness
 endpoint must be a declared TCP port with a concrete local address. HTTP
 readiness requires a successful response from the specified path. TCP
 readiness verifies that the port accepts connections.
-Use `recover` after an interrupted activation before staging another generation.
+
+For the first activation of a new local PostgreSQL store, start the prepared
+PostgreSQL unit and wait for its declared readiness endpoint before provisioning
+database roles. Copy the install configuration and point its `runtime` field
+to a PostgreSQL-only profile to have the installer wait for readiness. Provision
+the roles before activating a Management configuration that uses them. Keep
+PostgreSQL state and its role credentials with the protected configuration
+across release switches. [PostgreSQL provisioning](../../docs/ha-parity/stage03-postgresql.md)
+
+```sh
+sudo python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install-postgresql-first.json activate
+sudo python3 infrastructure_files/native/services.py --profile /etc/netbird-ha/services.json provision
+```
+
+Activate the prepared release and verify authenticated application access
+through the intended route. The installer starts the selected services for the
+current boot. Enable the intended units separately if they should start on
+reboot, and verify their startup dependencies and readiness after a boot.
+
+```sh
+sudo python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install.json activate
+```
+
+## Recover an interrupted activation
+
+Use the same protected runtime profile to recover an interrupted activation
+before staging another generation.
+
+```sh
+sudo python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install.json recover
+```
+
 Recovery retains the candidate when the current pointer and committed metadata
-agree on a new activation state. A repeat with identical generation and runtime
-settings commits when its pending journal is removed. Before either commit point,
-recovery restores the prior release and service set. A failed stop keeps the
-journal available for retry and prevents the installer from moving the release
-pointer during rollback.
+agree on a new activation state. For a repeat activation that writes a journal
+with identical generation and runtime settings, the commit point is journal
+removal. Before either commit point, recovery restores the prior release and
+service set. A failed stop keeps the journal available for retry and prevents
+the installer from moving the release pointer during rollback.
 
-When the service profile selects a local PostgreSQL, start the prepared
-`netbird-ha-postgresql.service` and run `services.py --profile PATH provision`
-as root before activating a management configuration that needs the
-databases. The role credentials and database state persist across native
-installation generations. Use `services.py` to verify and stage the local
-package under its own exact lock.
-
-For a maintenance cutover, quiesce writers and back up the main, identity and
-event stores together with the selected release, protected service configuration,
-systemd units, datastore and signing keys, and any Redis authority or durable
-state. If schema or service configuration changes require a restore, restore
-those inputs on a clean, stopped deployment before starting the old binaries.
-The installer controls release activation. Its recovery step does not reverse
-database migrations or restore files from a maintenance backup.
+For a maintenance cutover, quiesce writers and back up the main, identity,
+event and any dedicated access-log stores. Preserve the selected release,
+protected service configuration, systemd units, datastore and signing keys,
+and Redis authority or durable state with those backups. When a rollback
+requires restoring the databases or protected files, complete those steps on
+a clean, stopped deployment before starting the old binaries. Use the
+installer to recover release activation and the maintenance runbook to
+restore data. [Upgrade and rollback](../../docs/ha-parity/stage07-upgrade.md)
 
 ## Native edge
 

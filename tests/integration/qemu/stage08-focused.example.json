@@ -1,0 +1,7 @@
+{
+  "nodes": [{"name":"stage08-focused","role":"management","ssh_port":23405,"memory_mib":1856,"vcpus":2}],
+  "boot_timeout_seconds":400,
+  "actions": [
+    {"node":"stage08-focused","timeout_seconds":1050,"command":["sudo","-n","python3","guest/native_stores.py","--config","stores.json","--suite","suite.json"]}
+  ]
+}

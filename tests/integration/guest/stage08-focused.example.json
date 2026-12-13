@@ -1,0 +1,19 @@
+[
+  {"name":"stage08-management-grpc","binary":"management/internals/shared/grpc/stage08-management-grpc.test","run":"^Test(DurableSync|PeerUpdateGuard|CancelPeerRoutines_|SendPeerUpdates_|ManagementHA(JWT|Shared)|CredentialRefresh|LoginFilterTestSuite|TimeBasedAuthSecretsManager_|SingleUseStore|SessionCodeCannotConsumeOIDCState|ValidateState_|ValidateSession_(RedeemsSessionCode|InvalidSessionCode)|ProxyTokenCompatibilityUsesExactStoredDigest|ProxyTokenLookupDeadlineAndCancellation|ProxyHeartbeatStopsWithoutValidToken|ProxySnapshotSendHonorsCredentialDeadline|Server_GetDeviceAuthorizationFlow|ConnectionSendResponse_RoutesTo(Legacy|Sync)Stream|EncodeNetworkMapEnvelope_RoutesRoundTrip)","timeout":130},
+  {"name":"stage08-postgres-session-and-projection","binary":"management/server/store/stage08-store.test","run":"^TestSqlStore_(EphemeralCleanup|ConnectPeer|DisconnectPeerFencing|.*PrivateDomain|EmbeddedProxyRevisionsCommitWithLiveness|ReRegisterPeersFailedChunk)","timeout":175},
+  {"name":"stage08-protected-configuration","binary":"bin/stage08-ha-config.test","run":"^Test(LoadManagementHA|ReadManagementHASecret|LoadTURNConfigFile)$","timeout":45},
+  {"name":"stage08-dex-ha","binary":"bin/stage08-dex-ha.test","run":"^Test(HAOwnerBootstrapOnPostgres|HAStaticIdentityConfigurationPreservesSharedState|EmbeddedProviderStopsWithoutServingItsOwnListener|StaticConnectors_UpdatedOnRestart)$","timeout":80},
+  {"name":"stage08-mcp-shared-grants","binary":"bin/stage08-mcp.test","run":"^Test(ManagementHASharedMCPGrants|GrantStores|GoSDKSignsIn|BrokerFullLogin|ServeOverHTTP)","timeout":85},
+  {"name":"stage08-peer-delete-errors","binary":"bin/stage08-peers.test","run":"^TestManager_DeletePeers","timeout":55},
+  {"name":"stage08-native-cache","binary":"bin/stage08-cache.test","timeout":45},
+  {"name":"stage08-postgres-network-map","binary":"integration_tests/management/network_map_db/stage08-map-db.test","timeout":125},
+  {"name":"stage08-native-s3","binary":"bin/stage08-s3.test","run":"^Test_S3HandlerGetUploadURL$","timeout":65},
+  {"name":"stage08-privileged-firewall","binary":"bin/stage08-firewall.test","run":"^Test(InterfaceAllowerInputOnly|NftablesManagerDropsIPv6WithoutOverlayAddress)$","timeout":75},
+  {"name":"stage08-privileged-dns","binary":"bin/stage08-dns.test","run":"^Test(UpdateDNSServer|DNSFakeResolverHandleUpdates)$","timeout":95},
+  {"name":"stage08-privileged-routes","binary":"bin/stage08-routes.test","run":"^TestManagerUpdateRoutes$","timeout":75},
+  {"name":"stage08-relay-compatibility","binary":"bin/stage08-relay.test","run":"^TestRelay_(AuthV1ResponseIsUnchanged|AcceptsBoundTokenWithProof|PeerAuthRequiredRefusesLegacy|ReconnectClosesPreviousConnection|ReconnectDoesNotStallOnOldConnectionWrite)$","timeout":65},
+  {"name":"stage08-race-ephemeral-worker","binary":"bin/stage08-ephemeral-race.test","run":"^Test","timeout":90},
+  {"name":"stage08-race-map-worker","binary":"bin/stage08-projection-race.test","run":"^TestManagementHA","timeout":75},
+  {"name":"stage08-race-distributed","binary":"bin/stage08-distributed-race.test","run":"^Test(LoadSignalHAConfig|RedisNamespaceEncoding|SignalEnvelopeAuthentication|SignalReplayWindowBoundAndExpiry)$","timeout":70},
+  {"name":"stage08-race-signal","binary":"bin/stage08-signal-race.test","run":"^Test(ForwardMessageToPeerSerializesSend|Signal_AcceptsBoundCredentials|Signal_ProofCache|Signal_ProofCacheExpiry|Stage06SignalReadiness|Send_LegacyHealthCheckSucceeds|RegisterPeer_ValidIDIsSubscribed)$","timeout":80}
+]

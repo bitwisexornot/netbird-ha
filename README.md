@@ -1,18 +1,62 @@
-# NetBird HA fork
+<!-- README.md|README.md|rev 0.85.1 -->
+<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
+# NetBird HA
 
-This fork is preparing a staged port of its Redis-backed availability changes to [NetBird v0.85.1](https://github.com/netbirdio/netbird/tree/v0.85.1). Stage 02 imports the upstream v0.85.1 single-node baseline into the native QEMU lab. The legacy fork remains available for comparison. The parity branch refuses legacy HA activation until the Redis-backed Signal and Management implementations are restored and qualified. See the phase pull request for runtime evidence.
+**A dockerless implementation of self-hosted NetBird** with active-active Management and Signal on native Linux services. The fork rebases onto [NetBird v0.85.1](https://github.com/netbirdio/netbird/tree/v0.85.1), preserves the fork's Git history, and replaces the legacy deployment and test tooling with native builds, systemd services, and full-system QEMU tests.
 
-| Component | Responsibility |
+NetBird gives enrolled machines a private WireGuard network governed by centrally managed access policies. Clients discover direct paths with ICE and STUN, exchange encrypted negotiation messages through Signal, and use NetBird Relay when they cannot connect directly. Operators manage peers, groups, policy, routes, DNS and audit events through the Dashboard or Management API. The baseline also brings upstream identity-aware reverse proxy, device posture checks, and Agent Network capabilities. See the [upstream architecture](https://docs.netbird.io/about-netbird/how-netbird-works#architecture), [NetBird API](https://docs.netbird.io/api), and [Agent Network](agent-network/).
+
+## Native deployment
+
+| Component | Role in the fork |
 | --- | --- |
-| Management | Peer authentication, accounts, policies, network maps and durable store access |
-| Signal | Peer rendezvous and signaling, with fork-specific Redis routing |
-| Client | WireGuard peer, daemon IPC, routing, DNS and policy enforcement |
-| NetBird Relay and coturn | Separate relay and STUN/TURN paths |
-| Redis and PostgreSQL | Distributed coordination and durable state |
-| Traefik and Dashboard | Native ingress and browser administration planned for edge qualification |
+| [Combined](combined/), [Management](management/) and [Signal](signal/) | Run a Combined server or separate services. Enable each HA role explicitly through a protected file. Combined can also host local Relay, STUN and embedded Dex. |
+| [Management authority](docs/ha-parity/stage05-management-ha.md) | PostgreSQL owns account and peer state, liveness, and committed network-map revisions. Redis carries wakeups and shared admission and single-use state. An embedded HA identity deployment uses shared PostgreSQL Dex with a stable issuer. Management, Dex and audit events use separate databases. |
+| [Signal coordination](docs/ha-parity/stage04-signal-configuration.md) | Redis-backed per-peer leases route messages between active Signal replicas. Replicas in a namespace share PeerAuth trust and a protected envelope-signing key. Each replica has its own instance identity. |
+| [Clients](client/), [Relay](relay/) and [coturn](infrastructure_files/native/TURN.md) | Real peers use WireGuard directly or over NetBird Relay. NetBird Relay readiness and packet forwarding, STUN discovery, and authenticated coturn TURN are independent operations. |
+| [Traefik](docs/ha-parity/stage06-edge.md) and [Dashboard](infrastructure_files/native/dashboard/README.md) | Traefik's native file provider terminates public TLS and routes REST, OIDC, HTTP/2 gRPC and Relay WebSockets to private listeners. The static Dashboard uses a public runtime settings file and browser OAuth authorization code with PKCE. |
 
-- [Build and deployment](docs/BUILD_DEPLOY.md)
-- [QEMU tests and legacy scenario coverage](docs/TESTING.md)
-- [Upstream port and audit](docs/REBASE_GUIDE.md)
-- [Upstream licenses and attribution](docs/ha-parity/licenses-v0.85.1.md)
-- [Historical Stage 01 base](https://github.com/bitwisexornot/netbird-ha/tree/f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442)
+Combined and standalone services retain their single-instance paths when HA is disabled. Deployments with a single PostgreSQL, Redis or edge instance depend on that instance's availability. The QEMU reports record the replica, data-tier and ingress topology for each failure and recovery measurement. [Qualification evidence](docs/ha-parity/stage08-evidence.md)
+
+## Install and operate
+
+Use a systemd Linux host, a stable public DNS name and certificate for TLS ingress, and private addresses for the backends. If coturn is enabled, plan its public listener, relay address and UDP relay port range independently of the HTTPS edge. [Native edge](docs/ha-parity/stage06-edge.md) · [TURN listener and port configuration](infrastructure_files/native/TURN.md)
+
+1. Build the current NetBird executables on a compatible host and stage them with their SHA-256 digests. Reuse the pinned compiled dependency archive for Redis 8.12.2, coturn 4.19.2, Traefik 3.8.2, and the frozen legacy NetBird pair used for upgrade tests. Stage the supplied PostgreSQL 17.11 package and its ABI dependencies separately. [Native build and deployment](docs/BUILD_DEPLOY.md) · [Dependency inventory](docs/ha-parity/stage08-dependencies.md)
+2. Prepare a protected installation profile from the [example](infrastructure_files/native/install.example.json). Use the native installer to verify the source and payload digests and check the planned activation. The profile names the local source inputs. The installer can download the pinned C/C++ gRPC 1.86.0 source when it is absent from local inputs. PostgreSQL, xPack GCC, CMake and Ninja are supplied locally. [Installer and lifecycle](infrastructure_files/native/INSTALLER.md) · [Input lock](infrastructure_files/native/sources.lock.json)
+
+   ```sh
+   sudo python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install.json check
+   sudo python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install.json dry-run
+   ```
+
+3. Stage a versioned release, prepare the native systemd services, provision the stores, and activate with readiness checks. Keep state and secret files outside the release tree. The native PostgreSQL unit runs unprivileged. Follow the required service order, private listener and forwarding settings, and separate TURN, Relay and Dashboard configuration where deployed. [PostgreSQL provisioning](docs/ha-parity/stage03-postgresql.md) · [Backend listener and forwarding trust](docs/ha-parity/native-edge-trust.md) · [Installer and lifecycle](infrastructure_files/native/INSTALLER.md)
+4. For an existing deployment, translate legacy flags and environment settings into protected files. Move from the archived fork in a maintenance window with its own Redis generation. For rollback, restore one consistent checkpoint containing the original release, PostgreSQL stores, required Redis authority and state, and matching protected profiles and keys. For compatible versions within the current generation, the runbook gives the conditions for a rolling replacement and the checks after draining a replica. [Upgrade, rollback and restore](docs/ha-parity/stage07-upgrade.md)
+
+Debian 13 Trixie amd64 is the native qualification platform. The installer also recognizes the Ubuntu 26.04 amd64 ABI. The supplied PostgreSQL package depends on Debian's `libicu76`, so check the package and runtime evidence independently for Ubuntu. [Installer platform requirements](infrastructure_files/native/INSTALLER.md) · [Qualification evidence](docs/ha-parity/stage08-evidence.md)
+
+## What changed
+
+The archived upstream target is commit `27ae3fa4dd0a6de7e9ace81dffa3b87d6de74c31`. The rebase imports that verified snapshot and applies reviewed fork changes as separate commits. The legacy HA baseline is fork commit `f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442`. [Original NetBird tree](https://github.com/netbirdio/netbird/tree/v0.85.1) · [Original HA fork](https://github.com/bitwisexornot/netbird-ha/tree/f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442)
+
+| Area | Rebase, fixes and improvements |
+| --- | --- |
+| Native runtime and release tooling | Replaced container-dependent development, build, release, deployment and test entry points. Native test fixtures use disposable QEMU disks, isolated networks, bounded readiness and cleanup, and redacted evidence. Fork workflows use repository-scoped checks without upstream publication or dispatch. [Native lab PR](https://github.com/bitwisexornot/netbird-ha/pull/1) · [Workflow controls](.github/WORKFLOWS.md) |
+| Upstream compatibility | Imported Combined and standalone entry points, NetBird v0.85.1 protocols and generated API contracts, client and daemon surfaces, release assets, and licensing. Ported PostgreSQL, Redis, S3, Agent Network, MCP, reverse proxy, remote jobs, nblink and privileged network fixtures to native execution. Isolated peer DNS and identity and bounded fixture teardown. [Baseline PR](https://github.com/bitwisexornot/netbird-ha/pull/2) · [Native E2E follow-up](https://github.com/bitwisexornot/netbird-ha/pull/3) · [Compatibility audit](docs/ha-parity/stage02-contracts.md) |
+| Dependency and installer integration | Pinned Go 1.26.10, grpc-go 1.86.0 and go-redis 9.24.1. Locked native inputs and checksums, including xPack GCC 15.2.0-1, CMake 4.4.5 and Ninja 1.12.1. The installer verifies artifact ownership and digests, stages immutable releases, prepares least-privilege units and checks listener ownership and readiness before committing activation. [Dependencies and installer PR](https://github.com/bitwisexornot/netbird-ha/pull/4) · [Go and native dependency provenance](docs/ha-parity/stage03-dependencies.md) |
+| Signal HA and shared leases | Wired protected configuration into both launch modes. Added Redis TLS and mutual TLS, independent expiring peer leases, exact owner checks for renewal and release, scoped Redis inboxes, authenticated and bounded messages, and send-time generation checks. Signal reports HA readiness and limits local service during Redis loss to the last confirmed ownership deadline. Durable fencing rejects an older holder after the target records its successor. [Signal HA PR](https://github.com/bitwisexornot/netbird-ha/pull/5) · [Signal message transport](docs/ha-parity/stage04-envelope.md) · [Lease fencing](docs/ha-parity/stage04-locks.md) |
+| Management authority and map updates | Bound replica configuration to a durable PostgreSQL deployment identity and Redis authority marker. Serialized session handoff, private-domain provisioning and retryable ephemeral cleanup. Exact-session cancellation and fenced writes protect a replacement from the old stream. A PostgreSQL revision journal and independent polling reconcile missed Redis wakeups and deliver only changed, authorized peer views. Embedded-proxy liveness and the account revision commit together, including release and sweep operations. [Management HA PR](https://github.com/bitwisexornot/netbird-ha/pull/6) · [Map projection](docs/ha-parity/stage05-map-projection.md) |
+| Auth, integration grants and credentials | Shared admission handles cache misses and dependency faults explicitly. Proxy/PKCE claims and MCP grants use scoped atomic state transitions. Existing proxy tokens retain full-digest validation, expiry, revocation and scope checks. New tokens use the canonical format. CLI and REST reject expiry overflow. TURN, Relay and PeerAuth refresh follows the owning stream and effective expiry. [Proxy token compatibility](docs/ha-parity/stage05-proxy-tokens.md) · [Management HA PR](https://github.com/bitwisexornot/netbird-ha/pull/6) |
+| Ingress, browser and peer transport | Added native file-provider routes, explicit private listener addresses, bounded trusted forwarding, log redaction and independent Relay readiness. Kept qualified legacy listeners. HA replicas derive a common Management RPC key for encrypted Login and Sync. Native coturn uses protected short-lived credentials in Combined and standalone. Dashboard v2.101.0 uses a pinned Next.js 16.5.1 static export and checked WASM assets. [Native edge PR](https://github.com/bitwisexornot/netbird-ha/pull/7) · [Dashboard build](infrastructure_files/native/dashboard/README.md) |
+| Identity, rollback and first-party review | Serialized initial owner setup through shared Dex storage. Preserved committed owners, connectors and MFA during replica startup, and closed the embedded provider's resources on shutdown. Installer recovery retains a committed release after interruption and keeps the journal when a candidate service cannot stop. Added explicit legacy cutover, matching three-store backup and restore, real legacy proxy credential verification, and stronger QEMU evidence redaction. [Upgrade and recovery PR](https://github.com/bitwisexornot/netbird-ha/pull/8) · [First-party review](docs/ha-parity/stage07-review.md) |
+| Release qualification and operations | Added a paired QEMU workload with separately stoppable Management, Signal and dependency services, focused guest regression and race lanes, and a legacy compatibility replay. Updated native commissioning and recovery instructions and indexed actual build dependencies, upstream notices, test evidence and the mailbox replay chain. [Test coverage](docs/ha-parity/stage08-coverage.md) · [Qualification evidence](docs/ha-parity/stage08-evidence.md) |
+
+[ALTERATIONS.md](ALTERATIONS.md) inventories every tracked path changed from the archived NetBird source, including removed paths. The [legacy path reconciliation](docs/ha-parity/fork-path-disposition.md) traces the original 56 fork paths. The [defect ledger](docs/ha-parity/defect-ledger.md) records the confirmed defects and their regression evidence.
+
+## Testing, contributions and licenses
+
+Compile product and test binaries on the host, using the regular Go optimizer, `-O1` for C, C++ and CGO compilation, and at most eight shared build jobs. Run the test binaries and privileged, integration and browser fixtures inside full-system QEMU. The evidence index records tested artifacts, commands, outcomes and limitations, including the coverage of the original seven Signal and seven Management scenarios. [QEMU test guide](docs/TESTING.md) · [Qualification evidence](docs/ha-parity/stage08-evidence.md)
+
+Use this fork for native deployment and HA changes. Include the tested revision, platform, affected service and redacted evidence when reporting a regression. For an upstream issue or capability question, follow the original project's support process. [Fork contributions](CONTRIBUTING.md) · [Upstream support](https://github.com/netbirdio/netbird/blob/v0.85.1/SUPPORT.md)
+
+Credit to NetBird GmbH and the upstream AUTHORS, and to [WireGuard](https://www.wireguard.com/), [Pion ICE](https://github.com/pion/ice) and [Rosenpass](https://rosenpass.eu). The root BSD 3-Clause notice, component AGPLv3 licenses and relevant third-party notices apply to their respective files. The upstream attribution, license mapping, assets and font terms are retained. WireGuard and its logo are registered trademarks of Jason A. Donenfeld. [LICENSE](LICENSE) · [AUTHORS](AUTHORS) · [License mapping](LICENSES/REUSE.toml) · [License and asset provenance](docs/ha-parity/licenses-v0.85.1.md)

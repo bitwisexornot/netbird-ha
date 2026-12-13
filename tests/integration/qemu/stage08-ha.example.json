@@ -1,0 +1,13 @@
+{
+  "boot_timeout_seconds": 360,
+  "nodes": [
+    {"name": "soak-left", "role": "edge", "ssh_port": 23401, "link_address": "172.30.66.10/24", "memory_mib": 2048},
+    {"name": "soak-right", "role": "control", "ssh_port": 23402, "link_address": "172.30.66.11/24", "memory_mib": 1024}
+  ],
+  "peer_link_port": 23410,
+  "peer_link_ssh": true,
+  "peer_link_ssh_fixture": "soak",
+  "actions": [
+    {"node": "soak-left", "timeout_seconds": 825, "command": ["sudo", "-n", "python3", "guest/stage08_ha.py", "qualify"]}
+  ]
+}
