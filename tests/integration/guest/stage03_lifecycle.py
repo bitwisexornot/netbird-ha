@@ -180,6 +180,80 @@ def failed_activation(fixture, config):
     emit("installer_failed_activation_rollback", "PASS", restored_generation=FIRST)
 
 
+def fault_command(installer, config, fault):
+    program = """
+import os
+from pathlib import Path
+import runpy
+import signal
+import sys
+
+fault, installer, *arguments = sys.argv[1:]
+sys.argv = [installer, *arguments]
+sys.path.insert(0, str(Path(installer).parent))
+import activation
+
+if fault == 'commit':
+    unlink = Path.unlink
+
+    def interrupt_pending_removal(path, *args, **kwargs):
+        if path.name == activation.PENDING:
+            os.kill(os.getpid(), signal.SIGKILL)
+        return unlink(path, *args, **kwargs)
+
+    Path.unlink = interrupt_pending_removal
+elif fault == 'stop':
+    systemctl = activation.systemctl
+
+    def refuse_one_stop(*args, **kwargs):
+        if args == ('stop', 'netbird-ha-lab-fault.service'):
+            raise activation.InstallerError('fixture refused one native stop')
+        return systemctl(*args, **kwargs)
+
+    activation.systemctl = refuse_one_stop
+
+runpy.run_path(installer, run_name='__main__')
+"""
+    return [sys.executable, "-c", program, fault, str(installer), "--config", str(config), "activate"]
+
+
+def failed_stop_recovery(fixture, config):
+    active = fixture.root / ".activation-state.json"
+    before = active.read_bytes()
+    invoke(fault_command(fixture.installer, config, "stop"), "installer stop failure", timeout=80,
+           error=rb"fixture refused one native stop.*recovery remains pending")
+    if (fixture.current() != FIRST or active.read_bytes() != before
+            or not (fixture.root / ".activation-pending.json").is_file()):
+        raise LabError("a failed stop changed the generation or lost recovery metadata")
+    if any(control("is-active", "--quiet", unit).returncode == 0 for unit in SERVICES):
+        raise LabError("the failed stop left other selected services running")
+    fixture.run(config, "recover", timeout=80)
+    require_root(fixture, FIRST, "recovery did not restore state after the failed stop")
+    require_healthy(SERVICES)
+    emit("installer_failed_stop_retains_recovery", "PASS", remaining_services_stopped=True)
+
+
+def committed_activation_recovery(fixture, config):
+    with (fixture.work / "committed-activation.log").open("xb") as log:
+        result = subprocess.run(fault_command(fixture.installer, config, "commit"), stdout=log,
+                                stderr=subprocess.STDOUT,
+                                check=False, timeout=80)
+    state = json.loads((fixture.root / ".activation-state.json").read_bytes())
+    if (result.returncode != -signal.SIGKILL or fixture.current() != SECOND or state.get("generation") != SECOND
+            or not (fixture.root / ".activation-pending.json").is_file()):
+        raise LabError("the fixture did not interrupt final cleanup of a committed activation")
+    require_healthy(SERVICES)
+    processes = {unit: unit_stat(unit, "InvocationID") for unit in SERVICES}
+    recovered = json.loads(fixture.run(config, "recover", timeout=80))
+    require_root(fixture, SECOND, "recovery rolled back an already committed generation")
+    if recovered.get("generation") != SECOND or not recovered.get("recovered"):
+        raise LabError("recovery did not confirm the committed generation")
+    if any(not invocation or unit_stat(unit, "InvocationID") != invocation for unit, invocation in processes.items()):
+        raise LabError("committed activation recovery restarted a healthy service")
+    require_healthy(SERVICES)
+    emit("installer_committed_activation_recovery", "PASS", retained_generation=SECOND, restarted_services=False)
+
+
 def product_profiles(fixture, pg_package):
     state = fixture.root / "service-state"
     base = f"http://127.0.0.1:{MANAGEMENT_PORT}"
@@ -355,4 +429,8 @@ def run_lifecycle(fixture):
         failed_activation(fixture, fail)
         check_persistence(fixture, http, persisted)
         interrupted_activation(fixture, interrupt)
+        check_persistence(fixture, http, persisted)
+        failed_stop_recovery(fixture, fail)
+        check_persistence(fixture, http, persisted)
+        committed_activation_recovery(fixture, second)
         check_persistence(fixture, http, persisted)

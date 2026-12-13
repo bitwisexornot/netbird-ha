@@ -583,9 +583,15 @@ def start_services(services, timeout):
 
 
 def stop_services(services, timeout):
+    failures = []
     for service in reversed(services):
         unit = service["unit"]
-        systemctl("stop", unit, timeout=timeout, operation=f"stop of {unit}")
+        try:
+            systemctl("stop", unit, timeout=timeout, operation=f"stop of {unit}")
+        except InstallerError as error:
+            failures.append(str(error))
+    if failures:
+        raise InstallerError(", ".join(failures))
 
 
 def validate_state(state, current):
@@ -600,6 +606,15 @@ def validate_state(state, current):
 
 def state_for(root, current):
     return validate_state(read_json(root / ACTIVE, private=True, missing=True), current)
+
+
+def committed_state(generation, runtime):
+    return {"schema": 1, "generation": generation, "runtime": runtime}
+
+
+def clear_pending(root):
+    (root / PENDING).unlink()
+    sync_dir(root)
 
 
 def affected_services(previous_state, profile):
@@ -649,8 +664,7 @@ def rollback(root, journal):
         timeout = previous_state["runtime"]["readiness_timeout_seconds"]
     active = [planned[unit] for unit in journal["active_units"]]
     start_services(active, timeout)
-    (root / PENDING).unlink()
-    sync_dir(root)
+    clear_pending(root)
 
 
 def activate(root, generation, runtime):
@@ -683,21 +697,20 @@ def activate(root, generation, runtime):
             check_ports(services)
             write_current(root, generation)
             start_services(services, timeout)
-            write_json(root / ACTIVE, {"schema": 1, "generation": generation, "runtime": profile})
+            write_json(root / ACTIVE, committed_state(generation, profile))
         except (InstallerError, OSError, KeyboardInterrupt) as error:
             try:
                 rollback(root, journal)
             except (InstallerError, OSError, KeyboardInterrupt) as recovery_error:
                 raise InstallerError(f"activation failed ({error}); recovery remains pending ({recovery_error})") from None
             raise InstallerError(f"activation failed ({error}); previous installation state restored") from None
-        (root / PENDING).unlink()
-        sync_dir(root)
+        clear_pending(root)
         return {"generation": generation, "changed": True,
                 "ready_services": [service["unit"] for service in services]}
 
 
 def recover(root, runtime):
-    """Retry a durable rollback after an interrupted or unrecovered activation."""
+    """Finish a committed activation or roll back an interrupted switch."""
     host_abi()
     profile = runtime_profile(runtime)
     with locked_root(root):
@@ -706,5 +719,14 @@ def recover(root, runtime):
             current = read_current(root)
             state_for(root, current)
             return {"generation": current, "recovered": False}
+        candidate = journal["candidate"]
+        state = committed_state(candidate, profile)
+        # Identical metadata does not distinguish a repeated activation from
+        # its prior state. For that case journal removal is the commit point.
+        if (state != journal["previous_state"] and read_current(root) == candidate
+                and read_json(root / ACTIVE, private=True, missing=True) == state):
+            verify_generation(root, candidate)
+            clear_pending(root)
+            return {"generation": candidate, "recovered": True}
         rollback(root, journal)
         return {"generation": journal["previous"], "recovered": True}

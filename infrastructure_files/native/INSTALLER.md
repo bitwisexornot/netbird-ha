@@ -56,6 +56,12 @@ endpoint must be a declared TCP port with a concrete local address. HTTP
 readiness requires a successful response from the specified path. TCP
 readiness verifies that the port accepts connections.
 Use `recover` after an interrupted activation before staging another generation.
+Recovery retains the candidate when the current pointer and committed metadata
+agree on a new activation state. A repeat with identical generation and runtime
+settings commits when its pending journal is removed. Before either commit point,
+recovery restores the prior release and service set. A failed stop keeps the
+journal available for retry and prevents the installer from moving the release
+pointer during rollback.
 
 When the service profile selects a local PostgreSQL, start the prepared
 `netbird-ha-postgresql.service` and run `services.py --profile PATH provision`
@@ -63,6 +69,14 @@ as root before activating a management configuration that needs the
 databases. The role credentials and database state persist across native
 installation generations. Use `services.py` to verify and stage the local
 package under its own exact lock.
+
+For a maintenance cutover, quiesce writers and back up the main, identity and
+event stores together with the selected release, protected service configuration,
+systemd units, datastore and signing keys, and any Redis authority or durable
+state. If schema or service configuration changes require a restore, restore
+those inputs on a clean, stopped deployment before starting the old binaries.
+The installer controls release activation. Its recovery step does not reverse
+database migrations or restore files from a maintenance backup.
 
 ## Native edge
 

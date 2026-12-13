@@ -142,13 +142,12 @@ func (am *DefaultAccountManager) markPeerConnected(ctx context.Context, peerPubK
 	return peer, true, nil
 }
 
-// writePeerStatus runs a peer connection write. The connection state of an embedded
-// proxy peer is part of the network map, so for those peers the account network serial is
-// incremented first: a failed increment leaves the connection state unchanged, and a
-// write that then does not apply only costs a redundant map recompute. The write runs
-// outside any transaction because the controller must not be called while one is open.
+// writePeerStatus runs a peer connection write outside an account transaction.
+// PostgreSQL advances the network serial with an applied embedded-proxy write
+// in the store, including liveness-controller retries. Other stores retain
+// their pre-write revision for the embedded proxy's network map.
 func (am *DefaultAccountManager) writePeerStatus(ctx context.Context, accountID string, peer *nbpeer.Peer, write func() (bool, error)) (bool, error) {
-	if peer.ProxyMeta.Embedded {
+	if peer.ProxyMeta.Embedded && am.Store.GetStoreEngine() != types.PostgresStoreEngine {
 		if err := am.Store.IncrementNetworkSerial(ctx, accountID); err != nil {
 			return false, fmt.Errorf("increment network serial: %w", err)
 		}

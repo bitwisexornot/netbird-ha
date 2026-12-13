@@ -403,22 +403,28 @@ func (p *Provider) EnableLocalAuth(ctx context.Context) error {
 	return ensureLocalConnector(ctx, p.storage)
 }
 
-// ensureStaticConnectors creates or updates static connectors in storage
-func ensureStaticConnectors(ctx context.Context, stor storage.Storage, connectors []Connector) error {
+// ensureStaticConnectors creates configured connectors and reconciles an
+// existing connector only when that configuration owns its stored definition.
+func ensureStaticConnectors(ctx context.Context, stor storage.Storage, connectors []Connector, bootstrapOnly bool) error {
 	for _, conn := range connectors {
+		_, err := stor.GetConnector(ctx, conn.ID)
+		missing := errors.Is(err, storage.ErrNotFound)
+		if err != nil && !missing {
+			return fmt.Errorf("failed to get connector %s: %w", conn.ID, err)
+		}
+		if bootstrapOnly && !missing {
+			continue
+		}
 		storConn, err := conn.ToStorageConnector()
 		if err != nil {
 			return fmt.Errorf("failed to convert connector %s: %w", conn.ID, err)
 		}
-		_, err = stor.GetConnector(ctx, conn.ID)
-		if err == storage.ErrNotFound {
-			if err := stor.CreateConnector(ctx, storConn); err != nil {
+		if missing {
+			err := stor.CreateConnector(ctx, storConn)
+			if err != nil && !(bootstrapOnly && errors.Is(err, storage.ErrAlreadyExists)) {
 				return fmt.Errorf("failed to create connector %s: %w", conn.ID, err)
 			}
 			continue
-		}
-		if err != nil {
-			return fmt.Errorf("failed to get connector %s: %w", conn.ID, err)
 		}
 		if err := stor.UpdateConnector(ctx, conn.ID, func(old storage.Connector) (storage.Connector, error) {
 			old.Name = storConn.Name

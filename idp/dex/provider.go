@@ -53,12 +53,14 @@ type Provider struct {
 	grpcListener net.Listener
 	storage      storage.Storage
 	logger       *slog.Logger
+	cancel       context.CancelFunc
 	mu           sync.Mutex
 	running      bool
+	stopped      bool
 }
 
 // NewProvider creates and initializes the Dex server
-func NewProvider(ctx context.Context, config *Config) (*Provider, error) {
+func NewProvider(ctx context.Context, config *Config) (_ *Provider, resultErr error) {
 	if config.Issuer == "" {
 		return nil, fmt.Errorf("issuer is required")
 	}
@@ -83,10 +85,16 @@ func NewProvider(ctx context.Context, config *Config) (*Provider, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to open storage: %w", err)
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer func() {
+		if resultErr != nil {
+			cancel()
+			_ = stor.Close()
+		}
+	}()
 
 	// Ensure a local connector exists (for password authentication)
 	if err := ensureLocalConnector(ctx, stor); err != nil {
-		stor.Close()
 		return nil, fmt.Errorf("failed to ensure local connector: %w", err)
 	}
 
@@ -99,7 +107,6 @@ func NewProvider(ctx context.Context, config *Config) (*Provider, error) {
 	// Build refresh token policy (required to avoid nil pointer panics)
 	refreshPolicy, err := server.NewRefreshTokenPolicy(logger, false, "", "", "")
 	if err != nil {
-		stor.Close()
 		return nil, fmt.Errorf("failed to create refresh token policy: %w", err)
 	}
 
@@ -131,7 +138,6 @@ func NewProvider(ctx context.Context, config *Config) (*Provider, error) {
 
 	dexSrv, err := server.NewServer(ctx, dexConfig)
 	if err != nil {
-		stor.Close()
 		return nil, fmt.Errorf("failed to create dex server: %w", err)
 	}
 
@@ -140,11 +146,25 @@ func NewProvider(ctx context.Context, config *Config) (*Provider, error) {
 		dexServer: dexSrv,
 		storage:   stor,
 		logger:    logger,
+		cancel:    cancel,
 	}, nil
 }
 
 // NewProviderFromYAML creates and initializes the Dex server from a YAMLConfig
 func NewProviderFromYAML(ctx context.Context, yamlConfig *YAMLConfig) (*Provider, error) {
+	return newProviderFromYAML(ctx, yamlConfig, nil)
+}
+
+// NewPostgresHAProviderFromYAML keeps shared identity records authoritative
+// once seeded. countAccounts reads the committed Management account count.
+func NewPostgresHAProviderFromYAML(ctx context.Context, yamlConfig *YAMLConfig, countAccounts func(context.Context) (int64, error)) (*Provider, error) {
+	if yamlConfig.Storage.Type != "postgres" || countAccounts == nil {
+		return nil, errors.New("shared identity startup requires PostgreSQL and a Management account store")
+	}
+	return newProviderFromYAML(ctx, yamlConfig, countAccounts)
+}
+
+func newProviderFromYAML(ctx context.Context, yamlConfig *YAMLConfig, countAccounts func(context.Context) (int64, error)) (_ *Provider, resultErr error) {
 	// Configure log level from config, default to WARN to avoid logging sensitive data (emails)
 	logLevel := slog.LevelWarn
 	if yamlConfig.Logger.Level != "" {
@@ -165,22 +185,26 @@ func NewProviderFromYAML(ctx context.Context, yamlConfig *YAMLConfig) (*Provider
 	if err != nil {
 		return nil, fmt.Errorf("failed to open storage: %w", err)
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer func() {
+		if resultErr != nil {
+			cancel()
+			_ = stor.Close()
+		}
+	}()
 
-	if err := initializeStorage(ctx, stor, yamlConfig); err != nil {
-		stor.Close()
+	if err := initializeStorage(ctx, stor, yamlConfig, countAccounts); err != nil {
 		return nil, err
 	}
 
 	dexConfig := buildDexConfig(yamlConfig, stor, logger)
 	dexConfig.RefreshTokenPolicy, err = yamlConfig.GetRefreshTokenPolicy(logger)
 	if err != nil {
-		stor.Close()
 		return nil, fmt.Errorf("failed to create refresh token policy: %w", err)
 	}
 
 	localSigner, err := getSigner(ctx, stor, yamlConfig, logger)
 	if err != nil {
-		stor.Close()
 		return nil, fmt.Errorf("failed to create local signer: %w", err)
 	}
 
@@ -188,7 +212,6 @@ func NewProviderFromYAML(ctx context.Context, yamlConfig *YAMLConfig) (*Provider
 
 	dexSrv, err := server.NewServer(ctx, dexConfig)
 	if err != nil {
-		stor.Close()
 		return nil, fmt.Errorf("failed to create dex server: %w", err)
 	}
 
@@ -198,6 +221,7 @@ func NewProviderFromYAML(ctx context.Context, yamlConfig *YAMLConfig) (*Provider
 		dexServer:  dexSrv,
 		storage:    stor,
 		logger:     logger,
+		cancel:     cancel,
 	}, nil
 }
 
@@ -228,19 +252,26 @@ func getSigner(ctx context.Context, stor storage.Storage, yamlConfig *YAMLConfig
 }
 
 // initializeStorage sets up connectors, passwords, and clients in storage
-func initializeStorage(ctx context.Context, stor storage.Storage, cfg *YAMLConfig) error {
+func initializeStorage(ctx context.Context, stor storage.Storage, cfg *YAMLConfig, countAccounts func(context.Context) (int64, error)) error {
+	shared := countAccounts != nil
 	if cfg.EnablePasswordDB {
-		if err := ensureLocalConnector(ctx, stor); err != nil {
+		if err := ensureLocalConnector(ctx, stor); err != nil && !(shared && errors.Is(err, storage.ErrAlreadyExists)) {
 			return fmt.Errorf("failed to ensure local connector: %w", err)
 		}
 	}
-	if err := ensureStaticPasswords(ctx, stor, cfg.StaticPasswords); err != nil {
+	if countAccounts == nil {
+		if err := ensureStaticPasswords(ctx, stor, cfg.StaticPasswords); err != nil {
+			return err
+		}
+	} else if cfg.EnablePasswordDB && len(cfg.StaticPasswords) != 0 {
+		if err := seedPostgresHAOwner(ctx, cfg, countAccounts); err != nil {
+			return err
+		}
+	}
+	if err := ensureStaticClients(ctx, stor, cfg.StaticClients, shared); err != nil {
 		return err
 	}
-	if err := ensureStaticClients(ctx, stor, cfg.StaticClients); err != nil {
-		return err
-	}
-	return ensureStaticConnectors(ctx, stor, cfg.StaticConnectors)
+	return ensureStaticConnectors(ctx, stor, cfg.StaticConnectors, shared)
 }
 
 // ensureStaticPasswords creates or updates static passwords in storage
@@ -270,11 +301,11 @@ func ensureStaticPasswords(ctx context.Context, stor storage.Storage, passwords 
 }
 
 // ensureStaticClients creates or updates static clients in storage
-func ensureStaticClients(ctx context.Context, stor storage.Storage, clients []storage.Client) error {
+func ensureStaticClients(ctx context.Context, stor storage.Storage, clients []storage.Client, shared bool) error {
 	for _, client := range clients {
 		_, err := stor.GetClient(ctx, client.ID)
 		if errors.Is(err, storage.ErrNotFound) {
-			if err := stor.CreateClient(ctx, client); err != nil {
+			if err := stor.CreateClient(ctx, client); err != nil && !(shared && errors.Is(err, storage.ErrAlreadyExists)) {
 				return fmt.Errorf("failed to create client %s: %w", client.ID, err)
 			}
 			continue
@@ -287,7 +318,9 @@ func ensureStaticClients(ctx context.Context, stor storage.Storage, clients []st
 			old.Name = client.Name
 			old.Public = client.Public
 			old.PostLogoutRedirectURIs = client.PostLogoutRedirectURIs
-			old.MFAChain = client.MFAChain
+			if !shared {
+				old.MFAChain = client.MFAChain
+			}
 			return old, nil
 		}); err != nil {
 			return fmt.Errorf("failed to update client %s: %w", client.ID, err)
@@ -318,6 +351,9 @@ func (p *Provider) Start(_ context.Context) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
+	if p.stopped {
+		return errors.New("Dex provider is stopped")
+	}
 	if p.running {
 		return fmt.Errorf("already running")
 	}
@@ -398,9 +434,10 @@ func (p *Provider) Stop(ctx context.Context) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if !p.running {
+	if p.stopped {
 		return nil
 	}
+	p.stopped = true
 
 	var errs []error
 
@@ -431,6 +468,9 @@ func (p *Provider) Stop(ctx context.Context) error {
 		p.listener = nil
 	}
 
+	if p.cancel != nil {
+		p.cancel()
+	}
 	if p.storage != nil {
 		if err := p.storage.Close(); err != nil {
 			errs = append(errs, err)

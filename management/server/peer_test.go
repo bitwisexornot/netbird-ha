@@ -3535,6 +3535,9 @@ func TestPeerWrites_BumpNetworkSerial(t *testing.T) {
 	})
 
 	t.Run("embedded proxy write is not applied when the increment fails", func(t *testing.T) {
+		if manager.Store.GetStoreEngine() == types.PostgresStoreEngine {
+			t.Skip("PostgreSQL couples the revision and connection in the SQL store")
+		}
 		embedded, err := manager.Store.GetPeerByID(ctx, nbstore.LockingStrengthNone, account.Id, peer2.ID)
 		require.NoError(t, err)
 		require.True(t, embedded.ProxyMeta.Embedded)

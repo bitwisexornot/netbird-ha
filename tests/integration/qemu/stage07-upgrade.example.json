@@ -1,0 +1,7 @@
+{
+  "nodes": [{"name": "stage07-upgrade", "role": "migration", "ssh_port": 23201, "memory_mib": 2048, "vcpus": 2}],
+  "boot_timeout_seconds": 350,
+  "actions": [
+    {"node": "stage07-upgrade", "timeout_seconds": 840, "command": ["sudo", "-n", "python3", "guest/stage07_upgrade.py", "qualify"]}
+  ]
+}

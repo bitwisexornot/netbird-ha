@@ -1,0 +1,7 @@
+{
+  "nodes": [{"name": "stage07-dex", "role": "management", "ssh_port": 23322, "memory_mib": 1344, "vcpus": 2}],
+  "boot_timeout_seconds": 350,
+  "actions": [
+    {"node": "stage07-dex", "timeout_seconds": 250, "command": ["sudo", "-n", "python3", "guest/native_stores.py", "--config", "stores.json", "--suite", "suite.json"]}
+  ]
+}

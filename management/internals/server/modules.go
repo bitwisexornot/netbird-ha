@@ -125,13 +125,20 @@ func (s *BaseServer) IdpManager() idp.Manager {
 		// Legacy IdpManager won't be used anymore even if configured.
 		embeddedEnabled := s.Config.EmbeddedIdP != nil && s.Config.EmbeddedIdP.Enabled
 		if embeddedEnabled {
-			embeddedMgr, err := idp.NewEmbeddedIdPManager(context.Background(), s.Config.EmbeddedIdP, s.Metrics())
+			ctx := context.Background()
+			var embeddedMgr *idp.EmbeddedIdPManager
+			var err error
+			if s.managementHA != nil {
+				embeddedMgr, err = idp.NewHAEmbeddedIdPManager(ctx, s.Config.EmbeddedIdP, s.Metrics(), s.Store().GetAccountsCounter)
+			} else {
+				embeddedMgr, err = idp.NewEmbeddedIdPManager(ctx, s.Config.EmbeddedIdP, s.Metrics())
+			}
 			if err != nil {
 				log.Fatalf("failed to create embedded IDP service: %v", err)
 			}
 
-			if val := isMFAEnabledForAccount(s.Store().GetAllAccounts(context.Background())); val {
-				if err := embeddedMgr.SetMFAEnabled(context.Background(), val); err != nil {
+			if val := isMFAEnabledForAccount(s.Store().GetAllAccounts(ctx)); val {
+				if err := embeddedMgr.SetMFAEnabled(ctx, val); err != nil {
 					log.Errorf("failed to set MFA enabled on embedded IDP: %v", err)
 				}
 			}

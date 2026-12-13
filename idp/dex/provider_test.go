@@ -24,6 +24,24 @@ type updateFailingStorage struct {
 	failClientID string
 }
 
+// concurrentCreateStorage records the winner's row before returning the
+// duplicate-create result that a competing initializer would receive.
+type concurrentCreateStorage struct{ storage.Storage }
+
+func (s concurrentCreateStorage) CreateClient(ctx context.Context, client storage.Client) error {
+	if err := s.Storage.CreateClient(ctx, client); err != nil {
+		return err
+	}
+	return storage.ErrAlreadyExists
+}
+
+func (s concurrentCreateStorage) CreateConnector(ctx context.Context, connector storage.Connector) error {
+	if err := s.Storage.CreateConnector(ctx, connector); err != nil {
+		return err
+	}
+	return storage.ErrAlreadyExists
+}
+
 func (s *updateFailingStorage) UpdateClient(ctx context.Context, id string, updater func(storage.Client) (storage.Client, error)) error {
 	if id == s.failClientID {
 		return errors.New("forced update failure")
@@ -328,7 +346,7 @@ connectors:
 	stor := openTestStorage(t, tmpDir)
 	defer stor.Close()
 
-	err = initializeStorage(ctx, stor, yamlConfig)
+	err = initializeStorage(ctx, stor, yamlConfig, nil)
 	require.NoError(t, err)
 
 	// Verify connector was created in storage
@@ -382,7 +400,7 @@ connectors:
 	require.NoError(t, err)
 
 	stor := openTestStorage(t, tmpDir)
-	err = initializeStorage(ctx, stor, yamlConfig1)
+	err = initializeStorage(ctx, stor, yamlConfig1, nil)
 	require.NoError(t, err)
 
 	// Verify initial state
@@ -426,7 +444,7 @@ connectors:
 	stor2 := openTestStorage(t, tmpDir)
 	defer stor2.Close()
 
-	err = initializeStorage(ctx, stor2, yamlConfig2)
+	err = initializeStorage(ctx, stor2, yamlConfig2, nil)
 	require.NoError(t, err)
 
 	// Verify connector was updated, not duplicated
@@ -449,6 +467,61 @@ connectors:
 	err = json.Unmarshal(conn2.Config, &configMap2)
 	require.NoError(t, err)
 	assert.Equal(t, "updated-client-id", configMap2["clientID"])
+}
+
+func TestHAStaticIdentityConfigurationPreservesSharedState(t *testing.T) {
+	ctx := t.Context()
+	stor := memory.New(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	countAccounts := func(context.Context) (int64, error) { return 1, nil }
+	clientID, connectorID := "dashboard", "configured-oidc"
+	config := &YAMLConfig{
+		EnablePasswordDB: true,
+		StaticClients:    []storage.Client{{ID: clientID, Name: "Dashboard"}},
+		StaticConnectors: []Connector{{ID: connectorID, Name: "Configured identity", Type: "oidc",
+			Config: map[string]any{"clientID": "bootstrap-client"}}},
+	}
+	require.NoError(t, initializeStorage(ctx, concurrentCreateStorage{stor}, config, countAccounts))
+	require.NoError(t, stor.UpdateConnector(ctx, connectorID, func(connector storage.Connector) (storage.Connector, error) {
+		connector.Name = "Current identity"
+		connector.Config = []byte(`{"clientID":"current-client"}`)
+		return connector, nil
+	}))
+	require.NoError(t, stor.UpdateClient(ctx, clientID, func(client storage.Client) (storage.Client, error) {
+		client.MFAChain = []string{"default-totp"}
+		return client, nil
+	}))
+
+	config.StaticClients[0].RedirectURIs = []string{"https://netbird.example/callback"}
+	require.NoError(t, initializeStorage(ctx, stor, config, countAccounts))
+	connector, err := stor.GetConnector(ctx, connectorID)
+	require.NoError(t, err)
+	assert.Equal(t, "Current identity", connector.Name)
+	assert.JSONEq(t, `{"clientID":"current-client"}`, string(connector.Config))
+	client, err := stor.GetClient(ctx, clientID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"default-totp"}, client.MFAChain)
+	assert.Equal(t, config.StaticClients[0].RedirectURIs, client.RedirectURIs)
+}
+
+func TestEmbeddedProviderStopsWithoutServingItsOwnListener(t *testing.T) {
+	ctx := t.Context()
+	config := &YAMLConfig{
+		Issuer:           "http://127.0.0.1:5556/oauth2",
+		Storage:          Storage{Type: "sqlite3", Config: map[string]any{"file": filepath.Join(t.TempDir(), "dex.db")}},
+		EnablePasswordDB: true,
+	}
+	provider, err := NewProviderFromYAML(ctx, config)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = provider.Stop(context.Background()) })
+	require.NotNil(t, provider.Handler())
+	_, err = provider.ListUsers(ctx)
+	require.NoError(t, err)
+
+	require.NoError(t, provider.Stop(ctx))
+	_, err = provider.ListUsers(ctx)
+	require.Error(t, err)
+	require.NoError(t, provider.Stop(ctx))
+	require.ErrorContains(t, provider.Start(ctx), "provider is stopped")
 }
 
 func TestStaticConnectors_MultipleConnectors(t *testing.T) {
@@ -492,7 +565,7 @@ connectors:
 	stor := openTestStorage(t, tmpDir)
 	defer stor.Close()
 
-	err = initializeStorage(ctx, stor, yamlConfig)
+	err = initializeStorage(ctx, stor, yamlConfig, nil)
 	require.NoError(t, err)
 
 	allConnectors, err := stor.ListConnectors(ctx)
@@ -621,7 +694,7 @@ enablePasswordDB: true
 	require.NoError(t, err)
 	defer stor.Close()
 
-	err = initializeStorage(ctx, stor, yamlConfig)
+	err = initializeStorage(ctx, stor, yamlConfig, nil)
 	require.NoError(t, err)
 
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))

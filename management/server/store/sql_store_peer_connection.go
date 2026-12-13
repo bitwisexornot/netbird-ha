@@ -124,17 +124,17 @@ func (s *SqlStore) SweepInstanceChunk(ctx context.Context, instanceID string, la
 	}
 	args = append(args, instanceID, instanceID, limit, instanceID, arg)
 
-	result := s.db.WithContext(ctx).Exec(
+	rows, err := writeProjectedPeerConnections(s.db.WithContext(ctx),
 		`UPDATE peer_connections SET last_seen = `+raiseLastSeenTo(stamp)+`, instance_id = NULL
 		WHERE instance_id = ?
 		AND peer_id IN (SELECT peer_id FROM peer_connections WHERE instance_id = ? LIMIT ?)
 		AND NOT EXISTS (SELECT 1 FROM management_instances WHERE id = ? AND last_seen >= `+threshold+`)`,
 		args...,
 	)
-	if result.Error != nil {
-		return 0, status.Errorf(status.Internal, "sweep instance %s: %v", instanceID, result.Error)
+	if err != nil {
+		return 0, status.Errorf(status.Internal, "sweep instance %s: %v", instanceID, err)
 	}
-	return int(result.RowsAffected), nil
+	return int(rows), nil
 }
 
 // DeleteInstanceIfStale removes the instance row when its LastSeen is still older than
@@ -156,9 +156,9 @@ func (s *SqlStore) DeleteInstanceIfStale(ctx context.Context, id string) (bool, 
 // deleted.
 func (s *SqlStore) ReleaseInstance(ctx context.Context, id string) error {
 	err := s.transaction(ctx, func(tx *gorm.DB) error {
-		err := tx.Exec(
+		_, err := writeProjectedPeerConnections(tx,
 			"UPDATE peer_connections SET last_seen = "+raiseLastSeenTo("CURRENT_TIMESTAMP")+", instance_id = NULL WHERE instance_id = ?", id,
-		).Error
+		)
 		if err != nil {
 			return fmt.Errorf("release connections: %w", err)
 		}
@@ -192,16 +192,16 @@ func (s *SqlStore) ConnectPeer(ctx context.Context, accountID, peerID, instanceI
 // longer matches. It returns false when a newer session has replaced it or the peer does
 // not exist.
 func (s *SqlStore) DisconnectPeer(ctx context.Context, accountID, peerID string, session int64) (bool, error) {
-	result := s.db.WithContext(ctx).Exec(
+	rows, err := writeProjectedPeerConnections(s.db.WithContext(ctx),
 		`UPDATE peer_connections
 		SET last_seen = `+raiseLastSeenTo("CURRENT_TIMESTAMP")+`, instance_id = NULL, session_started_at = session_started_at + 1
 		WHERE account_id = ? AND peer_id = ? AND session_started_at = ?`,
 		accountID, peerID, session,
 	)
-	if result.Error != nil {
-		return false, status.Errorf(status.Internal, "disconnect peer: %v", result.Error)
+	if err != nil {
+		return false, status.Errorf(status.Internal, "disconnect peer: %v", err)
 	}
-	return result.RowsAffected > 0, nil
+	return rows > 0, nil
 }
 
 // ReleasePeerConnection ends the account's peer connection of session on behalf of a login
@@ -210,17 +210,17 @@ func (s *SqlStore) DisconnectPeer(ctx context.Context, accountID, peerID string,
 // session no longer matches, while any later session still claims the peer. It returns
 // false when a newer session has replaced it or the peer has no such connection.
 func (s *SqlStore) ReleasePeerConnection(ctx context.Context, accountID, peerID string, session int64) (bool, error) {
-	result := s.db.WithContext(ctx).Exec(
+	rows, err := writeProjectedPeerConnections(s.db.WithContext(ctx),
 		`UPDATE peer_connections
 		SET last_seen = CASE WHEN instance_id IS NOT NULL THEN CURRENT_TIMESTAMP ELSE last_seen END,
 		instance_id = NULL, session_started_at = session_started_at + 1
 		WHERE account_id = ? AND peer_id = ? AND session_started_at = ?`,
 		accountID, peerID, session,
 	)
-	if result.Error != nil {
-		return false, status.Errorf(status.Internal, "release peer connection: %v", result.Error)
+	if err != nil {
+		return false, status.Errorf(status.Internal, "release peer connection: %v", err)
 	}
-	return result.RowsAffected > 0, nil
+	return rows > 0, nil
 }
 
 // RefreshPeerLastSeen stamps the LastSeen of the peer's connection record with the
@@ -287,7 +287,7 @@ func upsertPeerConnections(tx *gorm.DB, instanceID string, sessions []types.Peer
 	if tx.Dialector.Name() == "postgres" {
 		peerLocks = " ORDER BY incoming.peer_id FOR KEY SHARE OF peers"
 	}
-	result := tx.Exec(
+	return writeProjectedPeerConnections(tx,
 		`WITH incoming (peer_id, account_id, instance_id, session_started_at) AS (VALUES `+placeholders+`)
 		INSERT INTO peer_connections (peer_id, account_id, instance_id, session_started_at, last_seen)
 		SELECT incoming.peer_id, incoming.account_id, incoming.instance_id, incoming.session_started_at, CURRENT_TIMESTAMP
@@ -298,10 +298,32 @@ func upsertPeerConnections(tx *gorm.DB, instanceID string, sessions []types.Peer
 		WHERE peer_connections.session_started_at `+fence+` excluded.session_started_at`,
 		args...,
 	)
-	if result.Error != nil {
-		return 0, fmt.Errorf("upsert connections: %w", result.Error)
+}
+
+// writeProjectedPeerConnections advances the account revision in the same
+// PostgreSQL statement as a fenced liveness write. A replica that sees the new
+// serial must therefore also see the new state used to synthesize service DNS.
+// A concurrent account-first writer may already hold an account row while
+// waiting for peer work. NOWAIT rolls back this statement instead of waiting
+// in the opposite order. The existing liveness callers can safely retry it.
+func writeProjectedPeerConnections(tx *gorm.DB, mutation string, args ...any) (int64, error) {
+	if tx.Dialector.Name() != "postgres" {
+		result := tx.Exec(mutation, args...)
+		return result.RowsAffected, result.Error
 	}
-	return result.RowsAffected, nil
+	var changed int64
+	err := tx.Raw(`WITH changed AS (`+mutation+` RETURNING account_id, peer_id),
+	accounts_to_bump AS MATERIALIZED (
+		SELECT accounts.id FROM accounts WHERE EXISTS (
+			SELECT 1 FROM changed JOIN peers ON peers.id = changed.peer_id AND peers.account_id = changed.account_id
+			WHERE changed.account_id = accounts.id AND peers.proxy_meta_embedded
+		) ORDER BY accounts.id FOR NO KEY UPDATE OF accounts NOWAIT
+	), revisions AS (
+		UPDATE accounts SET network_serial = COALESCE(accounts.network_serial, 0) + 1
+		FROM accounts_to_bump WHERE accounts.id = accounts_to_bump.id
+	)
+	SELECT COUNT(*) FROM changed`, args...).Scan(&changed).Error
+	return changed, err
 }
 
 // createPeerConnections records the liveness of newly created peers: no instance holds
