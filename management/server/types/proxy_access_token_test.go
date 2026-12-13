@@ -1,6 +1,7 @@
 package types
 
 import (
+	"hash/crc32"
 	"strings"
 	"testing"
 	"time"
@@ -91,6 +92,25 @@ func TestPlainProxyToken_Hash(t *testing.T) {
 	assert.Equal(t, hash1, hash2, "same token should produce same hash")
 	assert.NotEqual(t, hash1, hash3, "different tokens should produce different hashes")
 	assert.NotEmpty(t, hash1)
+}
+
+func TestProxyTokenForkCompatibility(t *testing.T) {
+	// Synthetic vector checked against the checksum algorithm in fork f1cf7f6.
+	legacy := PlainProxyToken("nbx_StageFiveLegacyFormatVector1233MFzL7")
+	canonical := PlainProxyToken("nbx_StageFiveLegacyFormatVector1230PCjjf")
+	require.NoError(t, legacy.Validate())
+	require.NoError(t, canonical.Validate())
+	assert.Equal(t, HashedProxyToken("8PCKgQ+jt1hoaMXxsewPxZ7ecdaKArvJCh47eWkLLdI="), legacy.Hash())
+	assert.NotEqual(t, legacy.Hash(), canonical.Hash())
+
+	secret := strings.Repeat("A", ProxyTokenSecretLength-1) + "_"
+	assert.ErrorContains(t, PlainProxyToken(ProxyTokenPrefix+secret+legacyProxyTokenChecksum(secret)).Validate(), "alphabet")
+	_, issued, err := GenerateProxyToken()
+	require.NoError(t, err)
+	end := ProxyTokenLength - ProxyTokenChecksumLength
+	assert.Equal(t, proxyTokenChecksum(crc32.ChecksumIEEE([]byte(issued[len(ProxyTokenPrefix):end]))), string(issued[end:]))
+	_, err = CreateNewProxyAccessToken("negative", -time.Second, nil, "fixture")
+	assert.Error(t, err)
 }
 
 func TestCreateNewProxyAccessToken(t *testing.T) {

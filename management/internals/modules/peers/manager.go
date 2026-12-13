@@ -4,9 +4,9 @@ package peers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
-	"time"
 
 	"github.com/rs/xid"
 	log "github.com/sirupsen/logrus"
@@ -153,9 +153,22 @@ func (m *managerImpl) DeletePeers(ctx context.Context, accountID string, peerIDs
 	}
 	dnsDomain := m.networkMapController.GetDNSDomain(settings)
 
+	var failures []error
+	applied := false
 	for _, peerID := range peerIDs {
+		if err := ctx.Err(); err != nil {
+			failures = append(failures, err)
+			break
+		}
 		var eventsToStore []func()
+		deleted := false
 		err = m.store.ExecuteInTransaction(ctx, func(transaction store.Store) error {
+			if checkConnected {
+				eligible, err := transaction.LockEphemeralPeerCleanup(ctx, accountID, peerID, ephemeral.EphemeralLifeTime)
+				if err != nil || !eligible {
+					return err
+				}
+			}
 			peer, err := transaction.GetPeerByID(ctx, store.LockingStrengthNone, accountID, peerID)
 			if err != nil {
 				if e, ok := status.FromError(err); ok && e.Type() == status.NotFound {
@@ -165,17 +178,8 @@ func (m *managerImpl) DeletePeers(ctx context.Context, accountID string, peerIDs
 				return err
 			}
 
-			if checkConnected && (peer.Status.Connected || peer.Status.LastSeen.After(time.Now().Add(-(ephemeral.EphemeralLifeTime - 10*time.Second)))) {
-				log.WithContext(ctx).Tracef("DeletePeers: peer %s skipped (connected=%t, lastSeen=%s, threshold=%s, ephemeral=%t)",
-					peerID, peer.Status.Connected,
-					peer.Status.LastSeen.Format(time.RFC3339),
-					time.Now().Add(-(ephemeral.EphemeralLifeTime - 10*time.Second)).Format(time.RFC3339),
-					peer.Ephemeral)
-				return nil
-			}
-
 			if err := transaction.RemovePeerFromAllGroups(ctx, peerID); err != nil {
-				return fmt.Errorf("failed to remove peer %s from groups", peerID)
+				return fmt.Errorf("failed to remove peer %s from groups: %w", peerID, err)
 			}
 
 			peerPolicyRules, err := transaction.GetPolicyRulesByResourceID(ctx, store.LockingStrengthNone, accountID, peerID)
@@ -210,20 +214,24 @@ func (m *managerImpl) DeletePeers(ctx context.Context, accountID string, peerIDs
 				return fmt.Errorf("increment network serial: %w", err)
 			}
 
-			log.WithContext(ctx).Debugf("DeletePeers: deleted peer %s", peerID)
-
 			if !(peer.ProxyMeta.Embedded || peer.Meta.KernelVersion == "wasm") {
 				eventsToStore = append(eventsToStore, func() {
 					m.accountManager.StoreEvent(ctx, userID, peer.ID, accountID, activity.PeerRemovedByUser, peer.EventMeta(dnsDomain))
 				})
 			}
 
+			deleted = true
 			return nil
 		})
 		if err != nil {
-			log.WithContext(ctx).Errorf("DeletePeers: failed to delete peer %s: %v", peerID, err)
+			failures = append(failures, fmt.Errorf("delete peer %s: %w", peerID, err))
 			continue
 		}
+		if !deleted {
+			continue
+		}
+		applied = true
+		log.WithContext(ctx).Debugf("DeletePeers: deleted peer %s", peerID)
 
 		if m.integratedPeerValidator != nil {
 			if err = m.integratedPeerValidator.PeerDeleted(ctx, accountID, peerID, settings.Extra); err != nil {
@@ -236,9 +244,10 @@ func (m *managerImpl) DeletePeers(ctx context.Context, accountID string, peerIDs
 		}
 	}
 
-	m.accountManager.UpdateAccountPeers(ctx, accountID, types.UpdateReason{Resource: types.UpdateResourcePeer, Operation: types.UpdateOperationDelete})
-
-	return nil
+	if applied {
+		m.accountManager.UpdateAccountPeers(ctx, accountID, types.UpdateReason{Resource: types.UpdateResourcePeer, Operation: types.UpdateOperationDelete})
+	}
+	return errors.Join(failures...)
 }
 
 func (m *managerImpl) GetPeerID(ctx context.Context, peerKey string) (string, error) {

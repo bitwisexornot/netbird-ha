@@ -36,6 +36,21 @@ func TestParseDuration(t *testing.T) {
 			expected: 365 * 24 * time.Hour,
 		},
 		{
+			name:     "maximum whole days",
+			input:    "106751d",
+			expected: 106751 * 24 * time.Hour,
+		},
+		{
+			name:    "days that overflow a duration",
+			input:   "106752d",
+			wantErr: true,
+		},
+		{
+			name:    "maximum integer days cannot become unbounded",
+			input:   "9223372036854775807d",
+			wantErr: true,
+		},
+		{
 			name:     "hours via Go duration",
 			input:    "24h",
 			expected: 24 * time.Hour,

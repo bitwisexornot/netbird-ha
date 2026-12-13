@@ -192,12 +192,13 @@ func initializeConfig() error {
 		return fmt.Errorf("failed to initialize log: %w", err)
 	}
 
-	applyServerStoreEnv(config.Server.Store)
-
-	if err := applyActivityStoreEnv(config.Server.ActivityStore); err != nil {
-		return err
+	if config.Server.ManagementHAConfigFile == "" {
+		applyServerStoreEnv(config.Server.Store)
+		if err := applyActivityStoreEnv(config.Server.ActivityStore); err != nil {
+			return err
+		}
+		applyAccessLogStoreEnv(config.Server.AccessLogStore)
 	}
-	applyAccessLogStoreEnv(config.Server.AccessLogStore)
 
 	log.Infof("Starting combined NetBird server")
 	logConfig(config)

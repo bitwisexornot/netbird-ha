@@ -8,5 +8,5 @@ package distributed
 import "errors"
 
 func readHAFile(_ string, _ bool, _ int64) ([]byte, error) {
-	return nil, errors.New("protected Signal HA inputs require Unix file ownership and permissions")
+	return nil, errors.New("protected HA inputs require Unix file ownership and permissions")
 }

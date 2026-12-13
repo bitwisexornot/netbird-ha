@@ -59,8 +59,12 @@ func (h *AuthCallbackHandler) handleCallback(w http.ResponseWriter, r *http.Requ
 
 	state := r.URL.Query().Get("state")
 
-	codeVerifier, originalURL, useSessionCode, err := h.proxyService.ValidateState(state)
+	codeVerifier, originalURL, useSessionCode, err := h.proxyService.ValidateStateContext(r.Context(), state)
 	if err != nil {
+		if errors.Is(err, nbgrpc.ErrAuthStoreUnavailable) {
+			http.Error(w, "Authentication temporarily unavailable", http.StatusServiceUnavailable)
+			return
+		}
 		log.WithError(err).Error("OAuth callback state validation failed")
 		http.Error(w, "Invalid state parameter", http.StatusBadRequest)
 		return
@@ -120,8 +124,13 @@ func (h *AuthCallbackHandler) handleCallback(w http.ResponseWriter, r *http.Requ
 
 	query := redirectURL.Query()
 	if useSessionCode {
-		code, ok := h.proxyService.GenerateSessionCode(sessionToken)
-		if !ok {
+		code, err := h.proxyService.GenerateSessionCodeContext(r.Context(), sessionToken)
+		if errors.Is(err, nbgrpc.ErrAuthStoreUnavailable) {
+			http.Error(w, "Authentication temporarily unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		if err != nil {
+			log.WithError(err).Error("Failed to create session code")
 			http.Error(w, "Failed to create session", http.StatusInternalServerError)
 			return
 		}

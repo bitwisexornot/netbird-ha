@@ -1,0 +1,7 @@
+{
+  "nodes": [{"name": "stage05-standalone", "role": "management", "ssh_port": 22903, "memory_mib": 2048, "vcpus": 2}],
+  "boot_timeout_seconds": 350,
+  "actions": [
+    {"node": "stage05-standalone", "timeout_seconds": 330, "command": ["sudo", "-n", "python3", "guest/stage05_standalone.py", "--config", "stores.json"]}
+  ]
+}

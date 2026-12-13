@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -84,6 +85,7 @@ type ServerConfig struct {
 	Auth                    AuthConfig         `yaml:"auth"`
 	Store                   StoreConfig        `yaml:"store"`
 	CacheRedisURLFile       string             `yaml:"cacheRedisURLFile"`
+	ManagementHAConfigFile  string             `yaml:"managementHAConfigFile" env:"-"`
 	ActivityStore           StoreConfig        `yaml:"activityStore"`
 	AccessLogStore          StoreConfig        `yaml:"accessLogStore"`
 	AuthStore               StoreConfig        `yaml:"authStore"`
@@ -497,7 +499,7 @@ func applyServerSecretEnv(cfg *CombinedConfig) {
 		cfg.Server.AuthSecret = secret
 		log.Infof("server.authSecret taken from %s", envRelayAuthSecret)
 	}
-	if key := os.Getenv(envStoreEncryptionKey); key != "" {
+	if key := os.Getenv(envStoreEncryptionKey); key != "" && cfg.Server.ManagementHAConfigFile == "" {
 		cfg.Server.Store.EncryptionKey = key
 		log.Infof("server.store.encryptionKey taken from %s", envStoreEncryptionKey)
 	}
@@ -510,6 +512,12 @@ func (c *CombinedConfig) Validate() error {
 	}
 	if c.Server.DataDir == "" {
 		return fmt.Errorf("server.dataDir is required")
+	}
+	if c.Server.ManagementHAConfigFile != "" {
+		accessLogs := c.Server.AccessLogStore
+		if accessLogs.DSN != "" || accessLogs.File != "" || (accessLogs.Engine != "" && !strings.EqualFold(accessLogs.Engine, "postgres")) {
+			return errors.New("Management HA requires accessLogPostgresDSNFile for a dedicated access log store; omit server.accessLogStore")
+		}
 	}
 	if c.Server.SignalHAConfigFile != "" {
 		if c.Server.SignalURI != "" {
@@ -781,6 +789,7 @@ func (c *CombinedConfig) ToManagementConfig() (*nbconfig.Config, error) {
 		HttpConfig:                         httpConfig,
 		StoreConfig:                        storeConfig,
 		CacheRedisURLFile:                  c.Server.CacheRedisURLFile,
+		ManagementHAConfigFile:             c.Server.ManagementHAConfigFile,
 		ReverseProxy:                       reverseProxy,
 		DisableDefaultPolicy:               mgmt.DisableDefaultPolicy,
 		EmbeddedIdP:                        embeddedIdP,
@@ -842,6 +851,9 @@ func ApplyEmbeddedIdPConfig(ctx context.Context, cfg *nbconfig.Config, mgmtPort 
 func EnsureEncryptionKey(ctx context.Context, cfg *nbconfig.Config) error {
 	if cfg.DataStoreEncryptionKey != "" {
 		return nil
+	}
+	if cfg.ManagementHAConfigFile != "" {
+		return errors.New("Management HA requires server.store.encryptionKey to be shared through the configuration file")
 	}
 
 	log.WithContext(ctx).Infof("DataStoreEncryptionKey is not set, generating a new key")

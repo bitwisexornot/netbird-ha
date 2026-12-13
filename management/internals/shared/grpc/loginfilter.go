@@ -1,11 +1,16 @@
 package grpc
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"hash/fnv"
-	"math"
 	"sync"
 	"time"
 
+	"github.com/eko/gocache/lib/v4/store"
+
+	nbcache "github.com/netbirdio/netbird/management/server/cache"
 	nbpeer "github.com/netbirdio/netbird/management/server/peer"
 )
 
@@ -15,6 +20,8 @@ const (
 	reconnLimitForBan = 30               // Number of reconnections within the reconnTreshold that triggers a ban
 	metaChangeLimit   = 5                // Number of reconnections with different metadata that triggers a ban of one peer
 	maxBanLevel       = 6                // Highest ban level; the ban duration doubles per level up to this one
+	loginStatePrefix  = "login-filter:v1:"
+	loginCASAttempts  = 12
 )
 
 type lfConfig struct {
@@ -39,18 +46,19 @@ type loginFilter struct {
 	mu     sync.RWMutex
 	cfg    *lfConfig
 	logged map[string]*peerState
+	shared nbcache.Store
 }
 
 type peerState struct {
-	currentHash           uint64
-	sessionCounter        int
-	sessionStart          time.Time
-	lastSeen              time.Time
-	isBanned              bool
-	banLevel              int
-	banExpiresAt          time.Time
-	metaChangeCounter     int
-	metaChangeWindowStart time.Time
+	CurrentHash           uint64
+	SessionCounter        int
+	SessionStart          time.Time
+	LastSeen              time.Time
+	IsBanned              bool
+	BanLevel              int
+	BanExpiresAt          time.Time
+	MetaChangeCounter     int
+	MetaChangeWindowStart time.Time
 }
 
 func newLoginFilter() *loginFilter {
@@ -66,18 +74,19 @@ func newLoginFilterWithCfg(cfg *lfConfig) *loginFilter {
 
 func (l *loginFilter) allowLogin(wgPubKey string, metaHash uint64) bool {
 	l.mu.RLock()
-	defer func() {
-		l.mu.RUnlock()
-	}()
-	state, ok := l.logged[wgPubKey]
-	if !ok {
+	defer l.mu.RUnlock()
+	return l.cfg.allows(l.logged[wgPubKey], metaHash, time.Now())
+}
+
+func (cfg *lfConfig) allows(state *peerState, metaHash uint64, now time.Time) bool {
+	if state == nil {
 		return true
 	}
-	if state.isBanned && time.Now().Before(state.banExpiresAt) {
+	if state.IsBanned && now.Before(state.BanExpiresAt) {
 		return false
 	}
-	if metaHash != state.currentHash {
-		if time.Now().Before(state.metaChangeWindowStart.Add(l.cfg.reconnThreshold)) && state.metaChangeCounter >= l.cfg.metaChangeLimit {
+	if metaHash != state.CurrentHash {
+		if now.Before(state.MetaChangeWindowStart.Add(cfg.reconnThreshold)) && state.MetaChangeCounter >= cfg.metaChangeLimit {
 			return false
 		}
 	}
@@ -87,73 +96,143 @@ func (l *loginFilter) allowLogin(wgPubKey string, metaHash uint64) bool {
 func (l *loginFilter) addLogin(wgPubKey string, metaHash uint64) {
 	now := time.Now()
 	l.mu.Lock()
-	defer func() {
-		l.mu.Unlock()
-	}()
+	defer l.mu.Unlock()
+	l.logged[wgPubKey] = l.cfg.record(l.logged[wgPubKey], metaHash, now)
+}
 
-	state, ok := l.logged[wgPubKey]
-
-	if !ok {
-		l.logged[wgPubKey] = &peerState{
-			currentHash:           metaHash,
-			sessionCounter:        1,
-			sessionStart:          now,
-			lastSeen:              now,
-			metaChangeWindowStart: now,
-			metaChangeCounter:     1,
+func (cfg *lfConfig) record(state *peerState, metaHash uint64, now time.Time) *peerState {
+	if state == nil {
+		return &peerState{
+			CurrentHash:           metaHash,
+			SessionCounter:        1,
+			SessionStart:          now,
+			LastSeen:              now,
+			MetaChangeWindowStart: now,
+			MetaChangeCounter:     1,
 		}
-		return
 	}
 
-	if state.isBanned {
-		if now.Before(state.banExpiresAt) {
-			return
+	if state.IsBanned {
+		if now.Before(state.BanExpiresAt) {
+			return state
 		}
-		state.isBanned = false
+		state.IsBanned = false
 	}
 
-	quietSince := state.lastSeen
-	if state.banExpiresAt.After(quietSince) {
-		quietSince = state.banExpiresAt
+	quietSince := state.LastSeen
+	if state.BanExpiresAt.After(quietSince) {
+		quietSince = state.BanExpiresAt
 	}
-	if state.banLevel > 0 && now.Sub(quietSince) > (2*l.cfg.baseBlockDuration) {
-		state.banLevel = 0
+	if state.BanLevel > 0 && now.Sub(quietSince) > (2*cfg.baseBlockDuration) {
+		state.BanLevel = 0
 	}
 
-	if metaHash != state.currentHash {
-		if now.After(state.metaChangeWindowStart.Add(l.cfg.reconnThreshold)) {
-			state.metaChangeWindowStart = now
-			state.metaChangeCounter = 1
+	if metaHash != state.CurrentHash {
+		if !now.Before(state.MetaChangeWindowStart.Add(cfg.reconnThreshold)) {
+			state.MetaChangeWindowStart = now
+			state.MetaChangeCounter = 1
 		} else {
-			state.metaChangeCounter++
+			state.MetaChangeCounter++
 		}
-		state.currentHash = metaHash
-		state.sessionCounter = 1
-		state.sessionStart = now
-		state.lastSeen = now
-		return
+		state.CurrentHash = metaHash
+		state.SessionCounter = 1
+		state.SessionStart = now
+		state.LastSeen = now
+		return state
 	}
 
-	if now.Sub(state.sessionStart) >= l.cfg.reconnThreshold {
-		state.sessionStart = now
-		state.sessionCounter = 0
+	if now.Sub(state.SessionStart) >= cfg.reconnThreshold {
+		state.SessionStart = now
+		state.SessionCounter = 0
 	}
 
-	state.sessionCounter++
-	if state.sessionCounter > l.cfg.reconnLimitForBan {
-		state.isBanned = true
-		if state.banLevel < l.cfg.maxBanLevel {
-			state.banLevel++
+	state.SessionCounter++
+	if state.SessionCounter > cfg.reconnLimitForBan {
+		state.IsBanned = true
+		if state.BanLevel < cfg.maxBanLevel {
+			state.BanLevel++
 		}
 
-		backoffFactor := math.Pow(2, float64(state.banLevel-1))
-		duration := time.Duration(float64(l.cfg.baseBlockDuration) * backoffFactor)
-		state.banExpiresAt = now.Add(duration)
+		state.BanExpiresAt = now.Add(cfg.baseBlockDuration << (state.BanLevel - 1))
 
-		state.sessionCounter = 0
-		state.sessionStart = now
+		state.SessionCounter = 0
+		state.SessionStart = now
 	}
-	state.lastSeen = now
+	state.LastSeen = now
+	return state
+}
+
+func (l *loginFilter) loadShared(ctx context.Context, key string) (*peerState, string, error) {
+	value, err := l.shared.Get(ctx, key)
+	if errors.Is(err, store.NotFound{}) {
+		return nil, "", nil
+	}
+	if err != nil {
+		return nil, "", ErrAuthStoreUnavailable
+	}
+	raw, ok := value.(string)
+	var state peerState
+	if !ok || json.Unmarshal([]byte(raw), &state) != nil || state.LastSeen.IsZero() ||
+		state.SessionStart.IsZero() || state.MetaChangeWindowStart.IsZero() ||
+		state.BanLevel < 0 || state.BanLevel > l.cfg.maxBanLevel ||
+		state.SessionCounter < 0 || state.SessionCounter > l.cfg.reconnLimitForBan ||
+		state.MetaChangeCounter < 1 || (state.IsBanned && state.BanExpiresAt.IsZero()) {
+		return nil, "", ErrAuthStoreUnavailable
+	}
+	return &state, raw, nil
+}
+
+func (l *loginFilter) allowLoginContext(ctx context.Context, wgPubKey string, metaHash uint64) (bool, error) {
+	if l.shared == nil {
+		return l.allowLogin(wgPubKey, metaHash), nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, authCacheTimeout)
+	defer cancel()
+	state, _, err := l.loadShared(ctx, loginStatePrefix+wgPubKey)
+	if err != nil {
+		return false, err
+	}
+	return l.cfg.allows(state, metaHash, time.Now()), nil
+}
+
+// recordSharedSync checks and advances the same admission record across
+// replicas. Comparing the serialized predecessor makes the Redis mutation
+// the ownership boundary, without a separate lease around a cache write.
+func (l *loginFilter) recordSharedSync(ctx context.Context, wgPubKey string, metaHash uint64) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, authCacheTimeout)
+	defer cancel()
+	key := loginStatePrefix + wgPubKey
+	for range loginCASAttempts {
+		state, previous, err := l.loadShared(ctx, key)
+		if err != nil {
+			return false, err
+		}
+		now := time.Now()
+		if !l.cfg.allows(state, metaHash, now) {
+			return false, nil
+		}
+		missing := state == nil
+		next := l.cfg.record(state, metaHash, now)
+		encoded, err := json.Marshal(next)
+		if err != nil {
+			return false, ErrAuthStoreUnavailable
+		}
+		// Keep ban escalation history until the quiet-period rule can reset it.
+		ttl := max(l.cfg.reconnThreshold, 2*l.cfg.baseBlockDuration, next.BanExpiresAt.Sub(now)+2*l.cfg.baseBlockDuration)
+		var recorded bool
+		if missing {
+			recorded, err = l.shared.SetNX(ctx, key, string(encoded), ttl)
+		} else {
+			recorded, err = l.shared.CompareAndSwap(ctx, key, previous, string(encoded), ttl)
+		}
+		if err != nil {
+			return false, ErrAuthStoreUnavailable
+		}
+		if recorded {
+			return true, nil
+		}
+	}
+	return false, ErrAuthStoreUnavailable
 }
 
 func metaHash(meta nbpeer.PeerSystemMeta) uint64 {

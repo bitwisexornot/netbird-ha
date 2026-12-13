@@ -2,6 +2,7 @@ package grpc
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -55,11 +56,24 @@ type PeerUpdateHandler struct {
 	encrypter          encryption.Encrypter
 	debouncer          Debouncer
 	cleanupFunc        func()
+	cleanupOnce        sync.Once
+	sessionCheck       syncSessionCheck
 }
 
 func (pu *PeerUpdateHandler) WithMetrics(appMetrics telemetry.AppMetrics) *PeerUpdateHandler {
 	pu.appMetrics = appMetrics
 	return pu
+}
+
+func (pu *PeerUpdateHandler) withSyncSessionCheck(check syncSessionCheck) *PeerUpdateHandler {
+	pu.sessionCheck = check
+	return pu
+}
+
+func (pu *PeerUpdateHandler) cleanup() {
+	if pu.cleanupFunc != nil {
+		pu.cleanupOnce.Do(pu.cleanupFunc)
+	}
 }
 
 //go:generate go tool mockgen -source=./peer_update_handler.go -destination=./sync_sender_mock.go -package=grpc
@@ -72,9 +86,21 @@ func (pu *PeerUpdateHandler) HandleUpdates(ctx context.Context) error {
 	log.WithContext(ctx).Tracef("starting to handle updates for peer %s", pu.peerKey.String())
 
 	defer pu.debouncer.Stop()
+	defer pu.cleanup()
+
+	var reconciliation <-chan time.Time
+	if pu.sessionCheck != nil {
+		ticker := time.NewTicker(syncSessionCheckInterval)
+		defer ticker.Stop()
+		reconciliation = ticker.C
+	}
 
 	for {
 		select {
+		case <-reconciliation:
+			if err := pu.sessionCheck.verify(ctx); err != nil {
+				return err
+			}
 		// condition when there are some updates
 		// todo set the updates channel size to 1
 		case update, open := <-pu.updates:
@@ -84,7 +110,6 @@ func (pu *PeerUpdateHandler) HandleUpdates(ctx context.Context) error {
 
 			if !open {
 				log.WithContext(ctx).Debugf("updates channel for peer %s was closed", pu.peerKey.String())
-				pu.cleanupFunc()
 				return nil
 			}
 
@@ -115,7 +140,6 @@ func (pu *PeerUpdateHandler) HandleUpdates(ctx context.Context) error {
 		case <-pu.srv.Context().Done():
 			// happens when connection drops, e.g. client disconnects
 			log.WithContext(ctx).Debugf("stream of peer %s has been closed", pu.peerKey.String())
-			pu.cleanupFunc()
 			return pu.srv.Context().Err()
 		}
 	}
@@ -124,7 +148,7 @@ func (pu *PeerUpdateHandler) HandleUpdates(ctx context.Context) error {
 func (pu *PeerUpdateHandler) SendUpdate(ctx context.Context, update *network_map.UpdateMessage) error {
 	key, err := pu.secretsManager.GetWGKey()
 	if err != nil {
-		pu.cleanupFunc()
+		pu.cleanup()
 		return status.Errorf(codes.Internal, "failed processing update message")
 	}
 
@@ -133,15 +157,20 @@ func (pu *PeerUpdateHandler) SendUpdate(ctx context.Context, update *network_map
 	}
 	encryptedResp, err := pu.encrypter.EncryptMessage(pu.peerKey, key, update.Update)
 	if err != nil {
-		pu.cleanupFunc()
+		pu.cleanup()
 		return status.Errorf(codes.Internal, "failed processing update message")
 	}
-	err = pu.srv.Send(&proto.EncryptedMessage{
-		WgPubKey: key.PublicKey().String(),
-		Body:     encryptedResp,
+	err = pu.sessionCheck.send(ctx, func() error {
+		return pu.srv.Send(&proto.EncryptedMessage{
+			WgPubKey: key.PublicKey().String(),
+			Body:     encryptedResp,
+		})
 	})
 	if err != nil {
-		pu.cleanupFunc()
+		pu.cleanup()
+		if _, ok := status.FromError(err); ok && pu.sessionCheck != nil {
+			return err
+		}
 		return status.Errorf(codes.Internal, "failed sending update message")
 	}
 	log.WithContext(ctx).Tracef("sent an update to peer %s", pu.peerKey.String())

@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 	"text/tabwriter"
 	"time"
@@ -164,14 +165,18 @@ func ParseDuration(s string) (time.Duration, error) {
 	}
 
 	if s[len(s)-1] == 'd' {
-		d, err := strconv.Atoi(s[:len(s)-1])
+		const day = 24 * time.Hour
+		d, err := strconv.ParseInt(s[:len(s)-1], 10, 64)
 		if err != nil {
 			return 0, fmt.Errorf("invalid day format: %s", s)
 		}
 		if d <= 0 {
 			return 0, fmt.Errorf("duration must be positive: %s", s)
 		}
-		return time.Duration(d) * 24 * time.Hour, nil
+		if d > math.MaxInt64/int64(day) {
+			return 0, fmt.Errorf("duration in days is out of range")
+		}
+		return time.Duration(d) * day, nil
 	}
 
 	d, err := time.ParseDuration(s)

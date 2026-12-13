@@ -45,7 +45,7 @@ func (s *LoginFilterTestSuite) TestFirstLoginIsAlwaysAllowed() {
 
 	s.filter.addLogin(pubKey, meta)
 	s.Require().Contains(s.filter.logged, pubKey)
-	s.Equal(1, s.filter.logged[pubKey].sessionCounter)
+	s.Equal(1, s.filter.logged[pubKey].SessionCounter)
 }
 
 func (s *LoginFilterTestSuite) TestFlappingSameHashTriggersBan() {
@@ -59,7 +59,7 @@ func (s *LoginFilterTestSuite) TestFlappingSameHashTriggersBan() {
 
 	s.False(s.filter.allowLogin(pubKey, meta))
 	s.Require().Contains(s.filter.logged, pubKey)
-	s.True(s.filter.logged[pubKey].isBanned)
+	s.True(s.filter.logged[pubKey].IsBanned)
 }
 
 func (s *LoginFilterTestSuite) TestBanDurationIncreasesExponentially() {
@@ -72,20 +72,20 @@ func (s *LoginFilterTestSuite) TestBanDurationIncreasesExponentially() {
 		s.filter.addLogin(pubKey, meta)
 	}
 	s.Require().Contains(s.filter.logged, pubKey)
-	s.True(s.filter.logged[pubKey].isBanned)
-	s.Equal(1, s.filter.logged[pubKey].banLevel)
-	firstBanDuration := s.filter.logged[pubKey].banExpiresAt.Sub(s.filter.logged[pubKey].lastSeen)
+	s.True(s.filter.logged[pubKey].IsBanned)
+	s.Equal(1, s.filter.logged[pubKey].BanLevel)
+	firstBanDuration := s.filter.logged[pubKey].BanExpiresAt.Sub(s.filter.logged[pubKey].LastSeen)
 	s.InDelta(baseBan, firstBanDuration, float64(time.Millisecond))
 
-	s.filter.logged[pubKey].banExpiresAt = time.Now().Add(-time.Second)
-	s.filter.logged[pubKey].isBanned = false
+	s.filter.logged[pubKey].BanExpiresAt = time.Now().Add(-time.Second)
+	s.filter.logged[pubKey].IsBanned = false
 
 	for i := 0; i <= limit; i++ {
 		s.filter.addLogin(pubKey, meta)
 	}
-	s.True(s.filter.logged[pubKey].isBanned)
-	s.Equal(2, s.filter.logged[pubKey].banLevel)
-	secondBanDuration := s.filter.logged[pubKey].banExpiresAt.Sub(s.filter.logged[pubKey].lastSeen)
+	s.True(s.filter.logged[pubKey].IsBanned)
+	s.Equal(2, s.filter.logged[pubKey].BanLevel)
+	secondBanDuration := s.filter.logged[pubKey].BanExpiresAt.Sub(s.filter.logged[pubKey].LastSeen)
 	// nolint
 	expectedSecondDuration := time.Duration(float64(baseBan) * math.Pow(2, 1))
 	s.InDelta(expectedSecondDuration, secondBanDuration, float64(time.Millisecond))
@@ -96,15 +96,15 @@ func (s *LoginFilterTestSuite) TestPeerIsAllowedAfterBanExpires() {
 	meta := uint64(1)
 
 	s.filter.logged[pubKey] = &peerState{
-		isBanned:     true,
-		banExpiresAt: time.Now().Add(-(s.filter.cfg.baseBlockDuration + time.Second)),
+		IsBanned:     true,
+		BanExpiresAt: time.Now().Add(-(s.filter.cfg.baseBlockDuration + time.Second)),
 	}
 
 	s.True(s.filter.allowLogin(pubKey, meta))
 
 	s.filter.addLogin(pubKey, meta)
 	s.Require().Contains(s.filter.logged, pubKey)
-	s.False(s.filter.logged[pubKey].isBanned)
+	s.False(s.filter.logged[pubKey].IsBanned)
 }
 
 func (s *LoginFilterTestSuite) TestBanLevelResetsAfterGoodBehavior() {
@@ -112,14 +112,14 @@ func (s *LoginFilterTestSuite) TestBanLevelResetsAfterGoodBehavior() {
 	meta := uint64(1)
 
 	s.filter.logged[pubKey] = &peerState{
-		currentHash: meta,
-		banLevel:    3,
-		lastSeen:    time.Now().Add(-3 * s.filter.cfg.baseBlockDuration),
+		CurrentHash: meta,
+		BanLevel:    3,
+		LastSeen:    time.Now().Add(-3 * s.filter.cfg.baseBlockDuration),
 	}
 
 	s.filter.addLogin(pubKey, meta)
 	s.Require().Contains(s.filter.logged, pubKey)
-	s.Equal(0, s.filter.logged[pubKey].banLevel)
+	s.Equal(0, s.filter.logged[pubKey].BanLevel)
 }
 
 func (s *LoginFilterTestSuite) TestFlappingDifferentHashesTriggersBlock() {
@@ -131,7 +131,7 @@ func (s *LoginFilterTestSuite) TestFlappingDifferentHashesTriggersBlock() {
 	}
 
 	s.Require().Contains(s.filter.logged, pubKey)
-	s.Equal(limit, s.filter.logged[pubKey].metaChangeCounter)
+	s.Equal(limit, s.filter.logged[pubKey].MetaChangeCounter)
 
 	isAllowed := s.filter.allowLogin(pubKey, uint64(limit+1))
 
@@ -147,15 +147,15 @@ func (s *LoginFilterTestSuite) TestMetaChangeIsAllowedAfterWindowResets() {
 	s.filter.addLogin(pubKey, meta1)
 	s.filter.addLogin(pubKey, meta2)
 	s.Require().Contains(s.filter.logged, pubKey)
-	s.Equal(s.filter.cfg.metaChangeLimit, s.filter.logged[pubKey].metaChangeCounter)
+	s.Equal(s.filter.cfg.metaChangeLimit, s.filter.logged[pubKey].MetaChangeCounter)
 	s.False(s.filter.allowLogin(pubKey, meta3), "should be blocked inside window")
 
-	s.filter.logged[pubKey].metaChangeWindowStart = time.Now().Add(-(s.filter.cfg.reconnThreshold + time.Second))
+	s.filter.logged[pubKey].MetaChangeWindowStart = time.Now().Add(-(s.filter.cfg.reconnThreshold + time.Second))
 
 	s.True(s.filter.allowLogin(pubKey, meta3), "should be allowed after window expires")
 
 	s.filter.addLogin(pubKey, meta3)
-	s.Equal(1, s.filter.logged[pubKey].metaChangeCounter, "meta change counter should reset")
+	s.Equal(1, s.filter.logged[pubKey].MetaChangeCounter, "meta change counter should reset")
 }
 
 func (s *LoginFilterTestSuite) TestReconnectStormAfterQuietPeriodTriggersBan() {
@@ -165,21 +165,21 @@ func (s *LoginFilterTestSuite) TestReconnectStormAfterQuietPeriodTriggersBan() {
 
 	s.filter.addLogin(pubKey, meta)
 	s.Require().Contains(s.filter.logged, pubKey)
-	s.filter.logged[pubKey].sessionStart = time.Now().Add(-(s.filter.cfg.reconnThreshold + time.Second))
+	s.filter.logged[pubKey].SessionStart = time.Now().Add(-(s.filter.cfg.reconnThreshold + time.Second))
 
 	s.filter.addLogin(pubKey, meta)
-	s.Equal(1, s.filter.logged[pubKey].sessionCounter, "expired window should restart the count")
+	s.Equal(1, s.filter.logged[pubKey].SessionCounter, "expired window should restart the count")
 
 	for i := 1; i < limit; i++ {
 		s.filter.addLogin(pubKey, meta)
 	}
 	s.True(s.filter.allowLogin(pubKey, meta))
-	s.False(s.filter.logged[pubKey].isBanned)
+	s.False(s.filter.logged[pubKey].IsBanned)
 
 	s.filter.addLogin(pubKey, meta)
 
 	s.False(s.filter.allowLogin(pubKey, meta))
-	s.True(s.filter.logged[pubKey].isBanned)
+	s.True(s.filter.logged[pubKey].IsBanned)
 }
 
 func (s *LoginFilterTestSuite) TestReconnectStormAfterBanExpiresTriggersBanAgain() {
@@ -191,18 +191,18 @@ func (s *LoginFilterTestSuite) TestReconnectStormAfterBanExpiresTriggersBanAgain
 		s.filter.addLogin(pubKey, meta)
 	}
 	s.Require().Contains(s.filter.logged, pubKey)
-	s.Require().True(s.filter.logged[pubKey].isBanned)
+	s.Require().True(s.filter.logged[pubKey].IsBanned)
 
 	expired := time.Now().Add(-(s.filter.cfg.baseBlockDuration + time.Second))
-	s.filter.logged[pubKey].banExpiresAt = expired
-	s.filter.logged[pubKey].sessionStart = expired
+	s.filter.logged[pubKey].BanExpiresAt = expired
+	s.filter.logged[pubKey].SessionStart = expired
 
 	for i := 0; i <= limit; i++ {
 		s.filter.addLogin(pubKey, meta)
 	}
 
-	s.True(s.filter.logged[pubKey].isBanned)
-	s.Equal(2, s.filter.logged[pubKey].banLevel)
+	s.True(s.filter.logged[pubKey].IsBanned)
+	s.Equal(2, s.filter.logged[pubKey].BanLevel)
 }
 
 func (s *LoginFilterTestSuite) TestSlowReconnectsAcrossWindowsDoNotBan() {
@@ -214,14 +214,14 @@ func (s *LoginFilterTestSuite) TestSlowReconnectsAcrossWindowsDoNotBan() {
 		s.filter.addLogin(pubKey, meta)
 	}
 	s.Require().Contains(s.filter.logged, pubKey)
-	s.filter.logged[pubKey].sessionStart = time.Now().Add(-(s.filter.cfg.reconnThreshold + time.Second))
+	s.filter.logged[pubKey].SessionStart = time.Now().Add(-(s.filter.cfg.reconnThreshold + time.Second))
 
 	for i := 0; i < limit; i++ {
 		s.filter.addLogin(pubKey, meta)
 	}
 
 	s.True(s.filter.allowLogin(pubKey, meta))
-	s.False(s.filter.logged[pubKey].isBanned)
+	s.False(s.filter.logged[pubKey].IsBanned)
 }
 
 func (s *LoginFilterTestSuite) TestBanLevelEscalatesWhenStormResumesRightAfterBan() {
@@ -231,20 +231,20 @@ func (s *LoginFilterTestSuite) TestBanLevelEscalatesWhenStormResumesRightAfterBa
 	banTime := time.Now().Add(-3 * s.filter.cfg.baseBlockDuration)
 
 	s.filter.logged[pubKey] = &peerState{
-		currentHash:  meta,
-		isBanned:     true,
-		banLevel:     1,
-		banExpiresAt: time.Now().Add(-time.Millisecond),
-		sessionStart: banTime,
-		lastSeen:     banTime,
+		CurrentHash:  meta,
+		IsBanned:     true,
+		BanLevel:     1,
+		BanExpiresAt: time.Now().Add(-time.Millisecond),
+		SessionStart: banTime,
+		LastSeen:     banTime,
 	}
 
 	for i := 0; i <= limit; i++ {
 		s.filter.addLogin(pubKey, meta)
 	}
 
-	s.True(s.filter.logged[pubKey].isBanned)
-	s.Equal(2, s.filter.logged[pubKey].banLevel)
+	s.True(s.filter.logged[pubKey].IsBanned)
+	s.Equal(2, s.filter.logged[pubKey].BanLevel)
 }
 
 func (s *LoginFilterTestSuite) TestBanLevelResetsAfterQuietPeriodFollowingBan() {
@@ -253,20 +253,20 @@ func (s *LoginFilterTestSuite) TestBanLevelResetsAfterQuietPeriodFollowingBan() 
 	quiet := 2*s.filter.cfg.baseBlockDuration + time.Second
 
 	s.filter.logged[pubKey] = &peerState{
-		currentHash:  meta,
-		banLevel:     2,
-		banExpiresAt: time.Now().Add(-s.filter.cfg.baseBlockDuration),
-		lastSeen:     time.Now().Add(-2 * quiet),
+		CurrentHash:  meta,
+		BanLevel:     2,
+		BanExpiresAt: time.Now().Add(-s.filter.cfg.baseBlockDuration),
+		LastSeen:     time.Now().Add(-2 * quiet),
 	}
 
 	s.filter.addLogin(pubKey, meta)
-	s.Equal(2, s.filter.logged[pubKey].banLevel, "ban ended more recently than the quiet period")
+	s.Equal(2, s.filter.logged[pubKey].BanLevel, "ban ended more recently than the quiet period")
 
-	s.filter.logged[pubKey].banExpiresAt = time.Now().Add(-quiet)
-	s.filter.logged[pubKey].lastSeen = time.Now().Add(-2 * quiet)
+	s.filter.logged[pubKey].BanExpiresAt = time.Now().Add(-quiet)
+	s.filter.logged[pubKey].LastSeen = time.Now().Add(-2 * quiet)
 
 	s.filter.addLogin(pubKey, meta)
-	s.Equal(0, s.filter.logged[pubKey].banLevel)
+	s.Equal(0, s.filter.logged[pubKey].BanLevel)
 }
 
 func (s *LoginFilterTestSuite) TestBanDurationIsCappedAtMaxLevel() {
@@ -276,20 +276,20 @@ func (s *LoginFilterTestSuite) TestBanDurationIsCappedAtMaxLevel() {
 	maxLevel := s.filter.cfg.maxBanLevel
 
 	s.filter.logged[pubKey] = &peerState{
-		currentHash:  meta,
-		banLevel:     maxLevel,
-		sessionStart: time.Now(),
-		lastSeen:     time.Now(),
+		CurrentHash:  meta,
+		BanLevel:     maxLevel,
+		SessionStart: time.Now(),
+		LastSeen:     time.Now(),
 	}
 
 	for i := 0; i <= limit; i++ {
 		s.filter.addLogin(pubKey, meta)
 	}
 
-	s.True(s.filter.logged[pubKey].isBanned)
-	s.Equal(maxLevel, s.filter.logged[pubKey].banLevel)
+	s.True(s.filter.logged[pubKey].IsBanned)
+	s.Equal(maxLevel, s.filter.logged[pubKey].BanLevel)
 	expected := s.filter.cfg.baseBlockDuration << (maxLevel - 1)
-	s.InDelta(expected, s.filter.logged[pubKey].banExpiresAt.Sub(s.filter.logged[pubKey].lastSeen), float64(time.Millisecond))
+	s.InDelta(expected, s.filter.logged[pubKey].BanExpiresAt.Sub(s.filter.logged[pubKey].LastSeen), float64(time.Millisecond))
 }
 
 func (s *LoginFilterTestSuite) TestEstablishedPeerReconnectingOnceIsAllowed() {
@@ -298,20 +298,20 @@ func (s *LoginFilterTestSuite) TestEstablishedPeerReconnectingOnceIsAllowed() {
 	longAgo := time.Now().Add(-time.Hour)
 
 	s.filter.logged[pubKey] = &peerState{
-		currentHash:           meta,
-		sessionCounter:        1,
-		sessionStart:          longAgo,
-		lastSeen:              longAgo,
-		metaChangeWindowStart: longAgo,
-		metaChangeCounter:     1,
+		CurrentHash:           meta,
+		SessionCounter:        1,
+		SessionStart:          longAgo,
+		LastSeen:              longAgo,
+		MetaChangeWindowStart: longAgo,
+		MetaChangeCounter:     1,
 	}
 
 	s.True(s.filter.allowLogin(pubKey, meta))
 	s.filter.addLogin(pubKey, meta)
 
 	s.True(s.filter.allowLogin(pubKey, meta))
-	s.False(s.filter.logged[pubKey].isBanned)
-	s.Equal(1, s.filter.logged[pubKey].sessionCounter)
+	s.False(s.filter.logged[pubKey].IsBanned)
+	s.Equal(1, s.filter.logged[pubKey].SessionCounter)
 }
 
 func (s *LoginFilterTestSuite) TestLoginsDuringActiveBanDoNotExtendIt() {
@@ -323,20 +323,20 @@ func (s *LoginFilterTestSuite) TestLoginsDuringActiveBanDoNotExtendIt() {
 		s.filter.addLogin(pubKey, meta)
 	}
 	s.Require().Contains(s.filter.logged, pubKey)
-	s.Require().True(s.filter.logged[pubKey].isBanned)
+	s.Require().True(s.filter.logged[pubKey].IsBanned)
 	expiresAt := time.Now().Add(time.Hour)
-	s.filter.logged[pubKey].banExpiresAt = expiresAt
-	lastSeen := s.filter.logged[pubKey].lastSeen
+	s.filter.logged[pubKey].BanExpiresAt = expiresAt
+	LastSeen := s.filter.logged[pubKey].LastSeen
 
 	for i := 0; i <= limit; i++ {
 		s.filter.addLogin(pubKey, meta)
 	}
 
-	s.True(s.filter.logged[pubKey].isBanned)
-	s.Equal(1, s.filter.logged[pubKey].banLevel)
-	s.Equal(expiresAt, s.filter.logged[pubKey].banExpiresAt)
-	s.Equal(lastSeen, s.filter.logged[pubKey].lastSeen)
-	s.Equal(0, s.filter.logged[pubKey].sessionCounter)
+	s.True(s.filter.logged[pubKey].IsBanned)
+	s.Equal(1, s.filter.logged[pubKey].BanLevel)
+	s.Equal(expiresAt, s.filter.logged[pubKey].BanExpiresAt)
+	s.Equal(LastSeen, s.filter.logged[pubKey].LastSeen)
+	s.Equal(0, s.filter.logged[pubKey].SessionCounter)
 }
 
 func BenchmarkHashingMethods(b *testing.B) {

@@ -1268,6 +1268,20 @@ func (mr *MockStoreMockRecorder) GetAccountIDByPrivateDomain(ctx, lockStrength, 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAccountIDByPrivateDomain", reflect.TypeOf((*MockStore)(nil).GetAccountIDByPrivateDomain), ctx, lockStrength, arg2)
 }
 
+// WithPrivateDomainProvisioning mocks base method.
+func (m *MockStore) WithPrivateDomainProvisioning(ctx context.Context, domain string, operation func(Store) error) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "WithPrivateDomainProvisioning", ctx, domain, operation)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// WithPrivateDomainProvisioning indicates an expected call of WithPrivateDomainProvisioning.
+func (mr *MockStoreMockRecorder) WithPrivateDomainProvisioning(ctx, domain, operation any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "WithPrivateDomainProvisioning", reflect.TypeOf((*MockStore)(nil).WithPrivateDomainProvisioning), ctx, domain, operation)
+}
+
 // GetAccountIDBySetupKey mocks base method.
 func (m *MockStore) GetAccountIDBySetupKey(ctx context.Context, peerKey string) (string, error) {
 	m.ctrl.T.Helper()
@@ -1898,6 +1912,36 @@ func (m *MockStore) GetAllEphemeralPeers(ctx context.Context, lockStrength Locki
 func (mr *MockStoreMockRecorder) GetAllEphemeralPeers(ctx, lockStrength any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAllEphemeralPeers", reflect.TypeOf((*MockStore)(nil).GetAllEphemeralPeers), ctx, lockStrength)
+}
+
+// ListEphemeralPeersDue mocks base method.
+func (m *MockStore) ListEphemeralPeersDue(ctx context.Context, idle time.Duration, afterID string, limit int) ([]*peer.Peer, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListEphemeralPeersDue", ctx, idle, afterID, limit)
+	ret0, _ := ret[0].([]*peer.Peer)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListEphemeralPeersDue indicates an expected call of ListEphemeralPeersDue.
+func (mr *MockStoreMockRecorder) ListEphemeralPeersDue(ctx, idle, afterID, limit any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListEphemeralPeersDue", reflect.TypeOf((*MockStore)(nil).ListEphemeralPeersDue), ctx, idle, afterID, limit)
+}
+
+// LockEphemeralPeerCleanup mocks base method.
+func (m *MockStore) LockEphemeralPeerCleanup(ctx context.Context, accountID, peerID string, idle time.Duration) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LockEphemeralPeerCleanup", ctx, accountID, peerID, idle)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LockEphemeralPeerCleanup indicates an expected call of LockEphemeralPeerCleanup.
+func (mr *MockStoreMockRecorder) LockEphemeralPeerCleanup(ctx, accountID, peerID, idle any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockEphemeralPeerCleanup", reflect.TypeOf((*MockStore)(nil).LockEphemeralPeerCleanup), ctx, accountID, peerID, idle)
 }
 
 // GetAllProxies mocks base method.

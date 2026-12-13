@@ -46,7 +46,8 @@ def fields(value, required, optional, label):
 def load_topology(path):
     with path.open(encoding="utf-8") as handle:
         topology = json.load(handle)
-    fields(topology, {"nodes", "actions"}, {"peer_link_port", "peer_link_ssh", "boot_timeout_seconds"}, "topology")
+    fields(topology, {"nodes", "actions"},
+           {"peer_link_port", "peer_link_ssh", "peer_link_ssh_fixture", "boot_timeout_seconds"}, "topology")
     topology["boot_timeout_seconds"] = integer(
         topology.get("boot_timeout_seconds", 240), "boot_timeout_seconds", 15, 1800
     )
@@ -90,6 +91,10 @@ def load_topology(path):
         type(topology["peer_link_ssh"]) is not bool or len(nodes) != 2
     ):
         raise ValueError("peer_link_ssh must be a boolean and requires two nodes")
+    if "peer_link_ssh_fixture" in topology and (
+        not topology.get("peer_link_ssh") or topology["peer_link_ssh_fixture"] not in ("signal", "management")
+    ):
+        raise ValueError("peer_link_ssh_fixture requires peer_link_ssh and must be signal or management")
     actions = topology["actions"]
     if not isinstance(actions, list) or not actions:
         raise ValueError("topology requires at least one action")
@@ -367,9 +372,14 @@ def provision_peer_ssh(path, topology, guests):
     target_ip = ipaddress.IPv4Interface(second["link_address"]).ip
     private_key = path / "fixture-peer-key"
     public_key = make_key(private_key)
+    fixtures = {
+        "signal": ("stage04_signal.py", "signal-ha-lab.json"),
+        "management": ("stage05_management.py", "management-ha-lab.json"),
+    }
+    script, config = fixtures[topology.get("peer_link_ssh_fixture", "signal")]
     command = (
-        f"/usr/bin/sudo -n -- /usr/bin/python3 {GUEST_WORK}/guest/stage04_signal.py "
-        f'--config {GUEST_WORK}/signal-ha-lab.json remote-control "$SSH_ORIGINAL_COMMAND"'
+        f"/usr/bin/sudo -n -- /usr/bin/python3 {GUEST_WORK}/guest/{script} "
+        f'--config {GUEST_WORK}/{config} remote-control "$SSH_ORIGINAL_COMMAND"'
     )
     forced = command.replace("\\", "\\\\").replace('"', '\\"')
     authorization = f'from="{source_ip}",restrict,command="{forced}" {" ".join(public_key)}'
@@ -470,6 +480,7 @@ def execute(args):
         metadata["peer_link_port"] = topology["peer_link_port"]
     if topology.get("peer_link_ssh"):
         metadata["peer_link_ssh"] = True
+        metadata["peer_link_ssh_fixture"] = topology.get("peer_link_ssh_fixture", "signal")
     with tempfile.TemporaryDirectory(prefix="netbird-ha-qemu-") as local:
         path = Path(local)
         guests = {}

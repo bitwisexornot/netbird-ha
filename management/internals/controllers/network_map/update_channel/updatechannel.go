@@ -35,6 +35,19 @@ func NewPeersUpdateManager(metrics telemetry.AppMetrics) *PeersUpdateManager {
 
 // SendUpdate sends update message to the peer's channel
 func (p *PeersUpdateManager) SendUpdate(ctx context.Context, peerID string, update *network_map.UpdateMessage) {
+	p.sendUpdate(ctx, peerID, nil, update)
+}
+
+// SendSessionUpdate enqueues only on the exact stream for which a snapshot was
+// built. It returns false for replacement, closure, or queue backpressure.
+func (p *PeersUpdateManager) SendSessionUpdate(ctx context.Context, peerID string, session chan *network_map.UpdateMessage, update *network_map.UpdateMessage) bool {
+	if session == nil {
+		return false
+	}
+	return p.sendUpdate(ctx, peerID, session, update)
+}
+
+func (p *PeersUpdateManager) sendUpdate(ctx context.Context, peerID string, session chan *network_map.UpdateMessage, update *network_map.UpdateMessage) bool {
 	start := time.Now()
 	var found, dropped bool
 
@@ -47,11 +60,12 @@ func (p *PeersUpdateManager) SendUpdate(ctx context.Context, peerID string, upda
 		}
 	}()
 
-	if channel, ok := p.peerChannels[peerID]; ok {
+	if channel, ok := p.peerChannels[peerID]; ok && (session == nil || session == channel) {
 		found = true
 		select {
 		case channel <- update:
 			log.WithContext(ctx).Tracef("update was sent to channel for peer %s", peerID)
+			return true
 		default:
 			dropped = true
 			log.WithContext(ctx).Warnf("channel for peer %s is %d full or closed", peerID, len(channel))
@@ -59,6 +73,7 @@ func (p *PeersUpdateManager) SendUpdate(ctx context.Context, peerID string, upda
 	} else {
 		log.WithContext(ctx).Debugf("peer %s has no channel", peerID)
 	}
+	return false
 }
 
 // CreateChannel creates a go channel for a given peer used to deliver updates relevant to the peer.

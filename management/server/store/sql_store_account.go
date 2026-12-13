@@ -257,7 +257,7 @@ func (s *SqlStore) GetAccountByPrivateDomain(ctx context.Context, domain string)
 }
 
 func (s *SqlStore) GetAccountIDByPrivateDomain(ctx context.Context, lockStrength LockingStrength, domain string) (string, error) {
-	tx := s.db
+	tx := s.db.WithContext(ctx)
 	if lockStrength != LockingStrengthNone {
 		tx = tx.Clauses(clause.Locking{Strength: string(lockStrength)})
 	}
@@ -276,6 +276,25 @@ func (s *SqlStore) GetAccountIDByPrivateDomain(ctx context.Context, lockStrength
 	}
 
 	return accountID, nil
+}
+
+// WithPrivateDomainProvisioning serializes the first primary assignment for a
+// domain on the same database session that reads and writes the assignment.
+func (s *SqlStore) WithPrivateDomainProvisioning(ctx context.Context, domain string, operation func(Store) error) error {
+	if s.GetStoreEngine() != types.PostgresStoreEngine {
+		unlock := s.AcquireGlobalLock(ctx)
+		defer unlock()
+		return operation(s)
+	}
+
+	return s.ExecuteInTransaction(ctx, func(tx Store) error {
+		key := "netbird.management.private-domain:" + strings.ToLower(domain)
+		err := tx.(*SqlStore).db.WithContext(ctx).Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", key).Error
+		if err != nil {
+			return fmt.Errorf("lock private domain provisioning: %w", err)
+		}
+		return operation(tx)
+	})
 }
 
 func (s *SqlStore) GetAccountsCounter(ctx context.Context) (int64, error) {

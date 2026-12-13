@@ -862,6 +862,56 @@ func TestSqlStore_UpdateAccountDomainAttributes(t *testing.T) {
 
 }
 
+func TestSqlStore_PrivateDomainProvisioningTransaction(t *testing.T) {
+	runTestForAllEngines(t, "", func(t *testing.T, store Store) {
+		if store.GetStoreEngine() != types.PostgresStoreEngine {
+			t.Skip("exercises PostgreSQL transaction advisory locks")
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+		defer cancel()
+		const domain = "stage05-domain.example"
+		const accountID = "stage05-primary"
+		started := make(chan struct{})
+		second := make(chan error, 1)
+
+		require.NoError(t, store.WithPrivateDomainProvisioning(ctx, domain, func(tx Store) error {
+			account := newAccountWithId(ctx, accountID, "stage05-owner", domain)
+			account.DomainCategory = types.PrivateCategory
+			account.IsDomainPrimaryAccount = true
+			if err := tx.SaveAccount(ctx, account); err != nil {
+				return err
+			}
+
+			go func() {
+				close(started)
+				second <- store.WithPrivateDomainProvisioning(ctx, "Stage05-Domain.Example", func(tx Store) error {
+					id, err := tx.GetAccountIDByPrivateDomain(ctx, LockingStrengthNone, domain)
+					if err != nil {
+						return err
+					}
+					if id != accountID {
+						return fmt.Errorf("provisioning retry saw primary %q, want %q", id, accountID)
+					}
+					return nil
+				})
+			}()
+			<-started
+			select {
+			case err := <-second:
+				return fmt.Errorf("second provisioner escaped the first transaction: %v", err)
+			case <-time.After(150 * time.Millisecond):
+			}
+			return nil
+		}))
+		select {
+		case err := <-second:
+			require.NoError(t, err)
+		case <-ctx.Done():
+			t.Fatal("second provisioner did not observe the committed primary")
+		}
+	})
+}
+
 func TestSqlStore_GetDNSSettings(t *testing.T) {
 	store, cleanup, err := NewTestStoreFromSQL(context.Background(), "../testdata/store.sql", t.TempDir())
 	t.Cleanup(cleanup)

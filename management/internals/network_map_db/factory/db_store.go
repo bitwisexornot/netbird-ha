@@ -77,6 +77,7 @@ func NewNetworkMapDBStore(
 		if meter != nil {
 			impl.Metrics, err = networkmapdb.NewMetrics(meter, pools)
 			if err != nil {
+				_ = store.Close()
 				return nil, fmt.Errorf("create network map data metrics: %w", err)
 			}
 		}

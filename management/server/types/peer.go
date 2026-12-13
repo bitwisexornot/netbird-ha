@@ -21,6 +21,9 @@ type PeerSync struct {
 	// Settings are the account settings the caller already read for this request.
 	// When nil they are loaded from the store.
 	Settings *Settings
+	// SessionStartedAt is the durable owner fence for an active Sync stream.
+	// Zero leaves stream-independent metadata calls on their existing path.
+	SessionStartedAt int64
 }
 
 // PeerLogin used as a data object between the gRPC API and Manager on Login request.

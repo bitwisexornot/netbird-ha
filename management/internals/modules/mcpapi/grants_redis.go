@@ -13,7 +13,9 @@ import (
 // redisGrants keeps each grant as a hash and runs every change as a script, which Redis
 // executes atomically. Keys are passed in KEYS, never built inside a script.
 type redisGrants struct {
-	client *redis.Client
+	client    *redis.Client
+	namespace string
+	ownsPool  bool
 }
 
 // startScript: KEYS[1] is the code's use marker, KEYS[2] the new grant. ARGV[1] is the grant
@@ -23,9 +25,9 @@ local previous = redis.call('GET', KEYS[1])
 if previous then
   return {0, previous}
 end
-redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
 redis.call('HSET', KEYS[2], unpack(ARGV, 4))
 redis.call('PEXPIRE', KEYS[2], ARGV[3])
+redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
 return {1, ''}
 `)
 
@@ -59,6 +61,8 @@ func newRedisGrants(ctx context.Context, redisURL string) (*redisGrants, error) 
 		// The parse error quotes the URL, which may hold a password.
 		return nil, errors.New("the redis URL does not parse")
 	}
+	options.ContextTimeoutEnabled = true
+	options.MaxRetries = -1
 	client := redis.NewClient(options)
 	pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
@@ -66,17 +70,26 @@ func newRedisGrants(ctx context.Context, redisURL string) (*redisGrants, error) 
 		_ = client.Close()
 		return nil, fmt.Errorf("reach redis: %w", err)
 	}
-	return &redisGrants{client: client}, nil
+	return &redisGrants{client: client, ownsPool: true}, nil
 }
 
-// Close closes the connection to Redis.
+// NewRedisGrantStore uses the caller's already-configured shared Redis pool.
+// Start, claim, refresh and revocation all use the same namespace on every replica.
+func NewRedisGrantStore(client *redis.Client, namespacePrefix string) GrantStore {
+	return &redisGrants{client: client, namespace: namespacePrefix}
+}
+
+// Close closes the connection to Redis only when the store created it.
 func (s *redisGrants) Close() error {
+	if !s.ownsPool {
+		return nil
+	}
 	return s.client.Close()
 }
 
 func (s *redisGrants) start(ctx context.Context, codeID string, codeTTL time.Duration, grantID string, record grantRecord, ttl time.Duration) (string, bool, error) {
 	args := append([]any{grantID, codeTTL.Milliseconds(), ttl.Milliseconds()}, grantFields(record)...)
-	res, err := startScript.Run(ctx, s.client, []string{usedCodeKeyPrefix + codeID, grantKeyPrefix + grantID}, args...).Slice()
+	res, err := startScript.Run(ctx, s.client, []string{s.namespace + usedCodeKeyPrefix + codeID, s.namespace + grantKeyPrefix + grantID}, args...).Slice()
 	if err != nil {
 		return "", false, fmt.Errorf("%w: start grant: %v", errStoreUnavailable, err)
 	}
@@ -88,7 +101,7 @@ func (s *redisGrants) start(ctx context.Context, codeID string, codeTTL time.Dur
 }
 
 func (s *redisGrants) claim(ctx context.Context, key string, ttl time.Duration) (bool, error) {
-	first, err := s.client.SetNX(ctx, key, "1", ttl).Result()
+	first, err := s.client.SetNX(ctx, s.namespace+key, "1", ttl).Result()
 	if err != nil {
 		return false, fmt.Errorf("%w: claim: %v", errStoreUnavailable, err)
 	}
@@ -96,7 +109,7 @@ func (s *redisGrants) claim(ctx context.Context, key string, ttl time.Duration) 
 }
 
 func (s *redisGrants) load(ctx context.Context, grantID string) (grantRecord, bool, error) {
-	fields, err := s.client.HGetAll(ctx, grantKeyPrefix+grantID).Result()
+	fields, err := s.client.HGetAll(ctx, s.namespace+grantKeyPrefix+grantID).Result()
 	if err != nil {
 		return grantRecord{}, false, fmt.Errorf("%w: load grant: %v", errStoreUnavailable, err)
 	}
@@ -118,7 +131,7 @@ func (s *redisGrants) load(ctx context.Context, grantID string) (grantRecord, bo
 
 func (s *redisGrants) rotate(ctx context.Context, grantID, presented, next string, now time.Time) (rotationOutcome, string, error) {
 	args := []any{presented, next, now.UnixMilli(), refreshGrace.Milliseconds()}
-	res, err := rotateScript.Run(ctx, s.client, []string{grantKeyPrefix + grantID}, args...).Slice()
+	res, err := rotateScript.Run(ctx, s.client, []string{s.namespace + grantKeyPrefix + grantID}, args...).Slice()
 	if err != nil {
 		return grantGone, "", fmt.Errorf("%w: rotate grant: %v", errStoreUnavailable, err)
 	}
@@ -130,7 +143,7 @@ func (s *redisGrants) rotate(ctx context.Context, grantID, presented, next strin
 }
 
 func (s *redisGrants) revoke(ctx context.Context, grantID string) (bool, error) {
-	deleted, err := s.client.Del(ctx, grantKeyPrefix+grantID).Result()
+	deleted, err := s.client.Del(ctx, s.namespace+grantKeyPrefix+grantID).Result()
 	if err != nil {
 		return false, fmt.Errorf("%w: revoke grant: %v", errStoreUnavailable, err)
 	}
@@ -154,6 +167,9 @@ func scriptReply(res []any) (int64, string, error) {
 	if !ok {
 		return 0, "", fmt.Errorf("%w: unexpected script reply", errStoreUnavailable)
 	}
-	s, _ := res[1].(string)
+	s, ok := res[1].(string)
+	if !ok {
+		return 0, "", fmt.Errorf("%w: unexpected script reply", errStoreUnavailable)
+	}
 	return n, s, nil
 }

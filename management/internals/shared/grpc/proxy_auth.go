@@ -14,6 +14,7 @@ import (
 
 	"github.com/netbirdio/netbird/management/server/store"
 	"github.com/netbirdio/netbird/management/server/types"
+	nbstatus "github.com/netbirdio/netbird/shared/management/status"
 )
 
 const (
@@ -21,6 +22,7 @@ const (
 	lastUsedUpdateInterval = time.Minute
 	// lastUsedCleanupInterval is how often stale lastUsed entries are removed.
 	lastUsedCleanupInterval = 2 * time.Minute
+	proxyTokenStoreTimeout  = 5 * time.Second
 )
 
 type proxyTokenContextKey struct{}
@@ -115,7 +117,7 @@ func (i *proxyAuthInterceptor) validateProxyToken(ctx context.Context) (*types.P
 
 	token, err := i.doValidateProxyToken(ctx)
 	if err != nil {
-		if clientIP != "" {
+		if clientIP != "" && status.Code(err) == codes.Unauthenticated {
 			i.failureLimiter.recordFailure(clientIP)
 		}
 		return nil, err
@@ -136,6 +138,9 @@ func (i *proxyAuthInterceptor) doValidateProxyToken(ctx context.Context) (*types
 	if len(authValues) == 0 {
 		return nil, status.Errorf(codes.Unauthenticated, "missing authorization header")
 	}
+	if len(authValues) != 1 {
+		return nil, status.Errorf(codes.Unauthenticated, "multiple authorization headers")
+	}
 
 	authValue := authValues[0]
 	if !strings.HasPrefix(authValue, "Bearer ") {
@@ -148,9 +153,17 @@ func (i *proxyAuthInterceptor) doValidateProxyToken(ctx context.Context) (*types
 		return nil, status.Errorf(codes.Unauthenticated, "invalid token format")
 	}
 
-	token, err := i.store.GetProxyAccessTokenByHashedToken(ctx, store.LockingStrengthNone, plainToken.Hash())
+	lookupCtx, cancel := context.WithTimeout(ctx, proxyTokenStoreTimeout)
+	defer cancel()
+	token, err := i.store.GetProxyAccessTokenByHashedToken(lookupCtx, store.LockingStrengthNone, plainToken.Hash())
 	if err != nil {
-		return nil, status.Errorf(codes.Unauthenticated, "invalid token")
+		if ctx.Err() != nil {
+			return nil, status.FromContextError(ctx.Err()).Err()
+		}
+		if s, ok := nbstatus.FromError(err); ok && s.Type() == nbstatus.NotFound {
+			return nil, status.Errorf(codes.Unauthenticated, "invalid token")
+		}
+		return nil, status.Errorf(codes.Unavailable, "proxy token verification unavailable")
 	}
 
 	if !token.IsValid() {
@@ -173,7 +186,9 @@ func (i *proxyAuthInterceptor) maybeUpdateLastUsed(ctx context.Context, tokenID 
 	i.lastUsedTimes[tokenID] = now
 	i.lastUsedMu.Unlock()
 
-	if err := i.store.MarkProxyAccessTokenUsed(ctx, tokenID); err != nil {
+	updateCtx, cancel := context.WithTimeout(ctx, proxyTokenStoreTimeout)
+	defer cancel()
+	if err := i.store.MarkProxyAccessTokenUsed(updateCtx, tokenID); err != nil {
 		log.WithContext(ctx).Debugf("failed to mark proxy token as used: %v", err)
 	}
 }

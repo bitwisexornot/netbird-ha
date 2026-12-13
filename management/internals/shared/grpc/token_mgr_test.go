@@ -380,8 +380,8 @@ func TestTimeBasedAuthSecretsManager_RefreshCarriesAuthToken(t *testing.T) {
 			updates := peersManager.CreateChannel(ctx, "peer")
 			t.Cleanup(func() { peersManager.CloseChannel(ctx, "peer") })
 
-			tested.pushNewRelayTokens(ctx, "account", "peer", keys)
-			tested.pushNewTURNAndRelayTokens(ctx, "account", "peer", keys)
+			tested.pushNewRelayTokens(ctx, "account", "peer", keys, nil)
+			tested.pushNewTURNAndRelayTokens(ctx, "account", "peer", keys, nil)
 
 			for _, kind := range []string{"relay refresh", "TURN refresh"} {
 				var update *network_map.UpdateMessage
@@ -426,7 +426,7 @@ func TestTimeBasedAuthSecretsManager_TURNRefreshWithoutRelayCarriesAuthToken(t *
 	updates := peersManager.CreateChannel(ctx, "peer")
 	t.Cleanup(func() { peersManager.CloseChannel(ctx, "peer") })
 
-	tested.pushNewTURNAndRelayTokens(ctx, "account", "peer", keys)
+	tested.pushNewTURNAndRelayTokens(ctx, "account", "peer", keys, nil)
 
 	var update *network_map.UpdateMessage
 	select {
@@ -462,7 +462,7 @@ func TestTimeBasedAuthSecretsManager_AuthTokenRefreshWithoutRelay(t *testing.T) 
 
 	updates := peersManager.CreateChannel(ctx, "peer")
 	t.Cleanup(func() { peersManager.CloseChannel(ctx, "peer") })
-	tested.pushNewAuthToken(ctx, "account", "peer", keys)
+	tested.pushNewAuthToken(ctx, "account", "peer", keys, nil)
 
 	var update *network_map.UpdateMessage
 	select {
@@ -495,4 +495,37 @@ func validateMAC(t *testing.T, algo func() hash.Hash, username string, actualMAC
 	if !equal {
 		t.Errorf("expected password MAC to be %s. got %s", expectedMAC, decodedMAC)
 	}
+}
+
+func TestCredentialRefreshUsesEffectiveTTLAndExactSession(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	settingsManager := settings.NewMockManager(ctrl)
+	groupsManager := groups.NewManagerMock()
+	updateManager := update_channel.NewPeersUpdateManager(nil)
+	manager, err := NewTimeBasedAuthSecretsManager(updateManager, &config.TURNConfig{
+		TimeBasedCredentials: true,
+		Secret:               "test-turn-secret",
+	}, &config.Relay{CredentialsTTL: util.Duration{Duration: time.Nanosecond}, Secret: "test-relay-secret"}, settingsManager, groupsManager)
+	require.NoError(t, err)
+	require.Equal(t, defaultDuration, manager.turnTTL)
+	require.Equal(t, defaultDuration, manager.relayTTL)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	const peer = "stage05-credential-peer"
+	oldSession := updateManager.CreateChannel(ctx, peer)
+	manager.SetupSessionRefresh(ctx, "fixture-account", peer, PeerAuthKeys{}, oldSession)
+	newSession := updateManager.CreateChannel(ctx, peer)
+	message := &proto.SyncResponse{NetbirdConfig: &proto.NetbirdConfig{}}
+	manager.sendCredentials(ctx, peer, oldSession, message)
+	require.Empty(t, newSession, "the previous stream must never publish credentials to its replacement")
+	manager.sendCredentials(ctx, peer, newSession, message)
+	require.Len(t, newSession, 1)
+
+	cancel()
+	require.Eventually(t, func() bool {
+		manager.mux.Lock()
+		defer manager.mux.Unlock()
+		return len(manager.turnCancelMap) == 0 && len(manager.relayCancelMap) == 0
+	}, time.Second, 10*time.Millisecond, "cancelling a stream must retire both refresh workers")
 }

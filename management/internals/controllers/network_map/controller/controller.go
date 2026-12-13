@@ -41,6 +41,7 @@ const defaultNetworkMapDataBufferInterval = 100 * time.Millisecond
 type Controller struct {
 	repo    Repository
 	metrics *metrics
+	ha      atomic.Pointer[haMapProjection]
 	// This should not be here, but we need to maintain it for the time being
 	accountManagerMetrics *telemetry.AccountManagerMetrics
 	peersUpdateManager    network_map.PeersUpdateManager
@@ -126,6 +127,9 @@ func (c *Controller) OnPeerConnected(ctx context.Context, accountID string, peer
 // cleanup. It returns false without touching anything when a newer session owns the peer. A nil
 // session closes any registered channel.
 func (c *Controller) OnPeerDisconnected(ctx context.Context, accountID string, peerID string, session chan *network_map.UpdateMessage) bool {
+	if ha := c.ha.Load(); ha != nil {
+		ha.forget(peerID, session)
+	}
 	if !c.peersUpdateManager.CloseSessionChannel(ctx, peerID, session) {
 		return false
 	}
@@ -203,6 +207,18 @@ func (c *Controller) connectedPeersFromData(nmData *networkmap.NetworkMapData, a
 }
 
 func (c *Controller) sendUpdatesFromData(ctx context.Context, accountID string, nmData *networkmap.NetworkMapData, peersToUpdate []*nmdata.Peer, reason types.UpdateReason) error {
+	return c.buildUpdatesFromData(ctx, accountID, nmData, peersToUpdate, reason, func(peerID string, update *proto.SyncResponse) {
+		c.peersUpdateManager.SendUpdate(ctx, peerID, &network_map.UpdateMessage{
+			Update:      update,
+			MessageType: network_map.MessageTypeNetworkMap,
+		})
+	})
+}
+
+func (c *Controller) buildUpdatesFromData(ctx context.Context, accountID string, nmData *networkmap.NetworkMapData, peersToUpdate []*nmdata.Peer, reason types.UpdateReason, deliver func(string, *proto.SyncResponse)) error {
+	if len(peersToUpdate) == 0 {
+		return nil
+	}
 	globalStart := time.Now()
 
 	extraSettings, err := c.settingsManager.GetExtraSettings(ctx, accountID)
@@ -260,10 +276,7 @@ func (c *Controller) sendUpdatesFromData(ctx context.Context, accountID string, 
 				update = grpc.ToComponentSyncResponse(ctx, nil, c.config.HttpConfig, c.config.DeviceAuthorizationFlow, p, nil, nil, components, dnsDomain, postureChecks, nmData.AccountSettings, extraSettings, peerGroups, dnsFwdPort)
 				c.metrics.CountToComponentSyncResponseDuration(time.Since(start))
 
-				c.peersUpdateManager.SendUpdate(ctx, p.ID, &network_map.UpdateMessage{
-					Update:      update,
-					MessageType: network_map.MessageTypeNetworkMap,
-				})
+				deliver(p.ID, update)
 
 				return
 			}
@@ -276,10 +289,7 @@ func (c *Controller) sendUpdatesFromData(ctx context.Context, accountID string, 
 			update = grpc.ToSyncResponse(ctx, nil, c.config.HttpConfig, c.config.DeviceAuthorizationFlow, p, nil, nil, nmap, dnsDomain, postureChecks, dnsCache, nmData.AccountSettings, extraSettings, peerGroups, dnsFwdPort)
 			c.metrics.CountToSyncResponseDuration(time.Since(start))
 
-			c.peersUpdateManager.SendUpdate(ctx, p.ID, &network_map.UpdateMessage{
-				Update:      update,
-				MessageType: network_map.MessageTypeNetworkMap,
-			})
+			deliver(p.ID, update)
 		}(peer)
 	}
 
@@ -422,6 +432,9 @@ func (c *Controller) UpdateAccountPeers(ctx context.Context, accountID string, r
 	if c.accountManagerMetrics != nil {
 		c.accountManagerMetrics.CountUpdateAccountPeersTriggered(string(reason.Resource), string(reason.Operation))
 	}
+	if ha := c.ha.Load(); ha != nil {
+		return ha.publish(ctx, accountID, nil, reason)
+	}
 	return c.sendUpdateAccountPeers(ctx, accountID, reason)
 }
 
@@ -432,6 +445,9 @@ func (c *Controller) UpdateAffectedPeers(ctx context.Context, accountID string, 
 	}
 	if c.accountManagerMetrics != nil {
 		c.accountManagerMetrics.CountUpdateAccountPeersTriggered(string(reason.Resource), string(reason.Operation))
+	}
+	if ha := c.ha.Load(); ha != nil {
+		return ha.publish(ctx, accountID, peerIDs, reason)
 	}
 	return c.sendUpdateForAffectedPeers(ctx, accountID, peerIDs, reason)
 }
@@ -475,6 +491,10 @@ func (c *Controller) hasConnectedPeers(peerIDs []string) bool {
 }
 
 func (c *Controller) UpdateAccountPeer(ctx context.Context, accountId string, peerId string) error {
+	reason := types.UpdateReason{Resource: types.UpdateResourcePeer, Operation: types.UpdateOperationUpdate}
+	if ha := c.ha.Load(); ha != nil {
+		return ha.publish(ctx, accountId, []string{peerId}, reason)
+	}
 	if !c.peersUpdateManager.HasChannel(peerId) {
 		return fmt.Errorf("peer %s doesn't have a channel, skipping network map update", peerId)
 	}
@@ -489,8 +509,7 @@ func (c *Controller) UpdateAccountPeer(ctx context.Context, accountId string, pe
 		return fmt.Errorf("peer %s doesn't exists in account %s", peerId, accountId)
 	}
 
-	return c.sendUpdatesFromData(ctx, accountId, nmData, []*nmdata.Peer{peer},
-		types.UpdateReason{Resource: types.UpdateResourcePeer, Operation: types.UpdateOperationUpdate})
+	return c.sendUpdatesFromData(ctx, accountId, nmData, []*nmdata.Peer{peer}, reason)
 }
 
 func (c *Controller) BufferUpdateAccountPeers(ctx context.Context, accountID string, reason types.UpdateReason) error {
@@ -498,6 +517,9 @@ func (c *Controller) BufferUpdateAccountPeers(ctx context.Context, accountID str
 
 	if c.accountManagerMetrics != nil {
 		c.accountManagerMetrics.CountUpdateAccountPeersTriggered(string(reason.Resource), string(reason.Operation))
+	}
+	if ha := c.ha.Load(); ha != nil {
+		return ha.publish(ctx, accountID, nil, reason)
 	}
 
 	bufUpd, _ := c.accountUpdateLocks.LoadOrStore(accountID, &bufferUpdate{})
@@ -569,6 +591,9 @@ func (c *Controller) BufferUpdateAffectedPeers(ctx context.Context, accountID st
 
 	if c.accountManagerMetrics != nil {
 		c.accountManagerMetrics.CountUpdateAccountPeersTriggered(string(reason.Resource), string(reason.Operation))
+	}
+	if ha := c.ha.Load(); ha != nil {
+		return ha.publish(ctx, accountID, peerIDs, reason)
 	}
 
 	log.WithContext(ctx).Tracef("buffer updating %d affected peers for account %s from %s with reason %s/%s", len(peerIDs), accountID, util.GetCallerName(), reason.Operation, reason.Resource)

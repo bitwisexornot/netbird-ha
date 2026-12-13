@@ -58,6 +58,9 @@ type Config struct {
 	// CacheRedisURLFile is a private file containing the shared-cache Redis URL.
 	CacheRedisURLFile string
 
+	// ManagementHAConfigFile is an absolute path to protected Management HA settings.
+	ManagementHAConfigFile string
+
 	ReverseProxy ReverseProxy
 
 	AgentNetwork AgentNetwork

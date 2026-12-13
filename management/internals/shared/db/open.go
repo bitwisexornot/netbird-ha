@@ -144,8 +144,14 @@ func openGormPostgres(ctx context.Context, dsn string) (*gorm.DB, error) {
 		return nil, fmt.Errorf("parse database config: %w", err)
 	}
 	sqlDB := stdlib.OpenDB(*config, stdlib.OptionAfterConnect(sessionTimeouts()))
-	gormDB, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), GormConfig())
+	gormConfig := GormConfig()
+	gormConfig.DisableAutomaticPing = true
+	gormDB, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), gormConfig)
 	if err != nil {
+		_ = sqlDB.Close()
+		return nil, err
+	}
+	if err := sqlDB.PingContext(ctx); err != nil {
 		_ = sqlDB.Close()
 		return nil, err
 	}

@@ -60,7 +60,7 @@ def peer_network():
 
 
 @contextlib.contextmanager
-def start_peer(work, namespace, binary, http, token, hostname, force_relay):
+def start_peer(work, namespace, binary, http, token, hostname, force_relay, enforce_firewall=False):
     work.mkdir(mode=0o700)
     state = work / "state"
     state.mkdir(mode=0o700)
@@ -77,8 +77,10 @@ def start_peer(work, namespace, binary, http, token, hostname, force_relay):
         up = [
             *options, "up", "--management-url", http.base, "--setup-key-file", str(key),
             "--hostname", hostname, "--interface-name", TUNNEL, "--disable-dns",
-            "--disable-client-routes", "--disable-server-routes", "--disable-firewall",
+            "--disable-client-routes", "--disable-server-routes",
         ]
+        if not enforce_firewall:
+            up.append("--disable-firewall")
         if force_relay:
             up.append("--force-relay")
         try:

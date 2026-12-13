@@ -17,7 +17,7 @@ import (
 // MCP endpoint is off or no PKCE flow is configured to log users in with.
 func (s *BaseServer) MCPBroker() *mcpapi.Broker {
 	return Create(s, func() *mcpapi.Broker {
-		if !mcpapi.EnabledByEnv() {
+		if !s.mcpEnabled() {
 			return nil
 		}
 		flow := mcpapi.FlowFromConfig(s.Config, s.OAuthConfigProvider())
@@ -25,15 +25,24 @@ func (s *BaseServer) MCPBroker() *mcpapi.Broker {
 			log.Infof("MCP OAuth disabled: no PKCE authorization flow is configured, MCP clients must use a personal access token")
 			return nil
 		}
-		secrets, err := mcpapi.ResolveSecrets(s.Config.DataStoreEncryptionKey)
-		if err != nil {
-			log.Warnf("MCP OAuth disabled, MCP clients must use a personal access token: %v", err)
-			return nil
-		}
-		grants, err := mcpapi.NewGrantStore(context.Background(), s.cacheRedisURL())
-		if err != nil {
-			log.Warnf("MCP OAuth disabled, MCP clients must use a personal access token: %v", err)
-			return nil
+		var secrets mcpapi.Secrets
+		var grants mcpapi.GrantStore
+		if h := s.managementHA; h != nil {
+			key := []byte(s.Config.DataStoreEncryptionKey)
+			secrets = mcpapi.Secrets{Tokens: key, Registrations: key}
+			grants = mcpapi.NewRedisGrantStore(h.redis, h.keyPrefix("mcp"))
+		} else {
+			var err error
+			secrets, err = mcpapi.ResolveSecrets(s.Config.DataStoreEncryptionKey)
+			if err != nil {
+				log.Warnf("MCP OAuth disabled, MCP clients must use a personal access token: %v", err)
+				return nil
+			}
+			grants, err = mcpapi.NewGrantStore(context.Background(), s.cacheRedisURL())
+			if err != nil {
+				log.Warnf("MCP OAuth disabled, MCP clients must use a personal access token: %v", err)
+				return nil
+			}
 		}
 		broker, err := mcpapi.NewBroker(mcpapi.BrokerConfig{
 			Flow:           flow,
@@ -55,6 +64,13 @@ func (s *BaseServer) MCPBroker() *mcpapi.Broker {
 		s.OnStop(broker.Close)
 		return broker
 	})
+}
+
+func (s *BaseServer) mcpEnabled() bool {
+	if h := s.managementHA; h != nil {
+		return h.mcpEnabled
+	}
+	return mcpapi.EnabledByEnv()
 }
 
 // closeGrantStore closes the Redis connection of a grant store no broker took over.
@@ -83,10 +99,15 @@ func (s *BaseServer) mcpBaseURL() string {
 // authentication, and the broker's endpoints, which bypass it. Tool calls are replayed
 // against the API router, so they run the same handlers and permission checks as the REST API.
 func (s *BaseServer) registerMCPEndpoints(apiRouter *mux.Router) error {
-	if !mcpapi.EnabledByEnv() {
+	if !s.mcpEnabled() {
 		return nil
 	}
-	opts := mcpapi.OptionsFromEnv()
+	var opts mcpapi.Options
+	if h := s.managementHA; h != nil {
+		opts.Tools = h.mcpTools
+	} else {
+		opts = mcpapi.OptionsFromEnv()
+	}
 	opts.Usage = s.mcpUsage()
 	if err := mcpapi.RegisterEndpoints(apiRouter, apiRouter, opts); err != nil {
 		return err
@@ -105,7 +126,7 @@ func (s *BaseServer) mcpUsage() *mcpapi.Usage {
 // mcpMetrics reports the MCP endpoint to the self-hosted metrics. It resolves the server's
 // dependencies here, since the metrics worker calls it from its own goroutine.
 func (s *BaseServer) mcpMetrics() func() metrics.MCPMetrics {
-	enabled := mcpapi.EnabledByEnv()
+	enabled := s.mcpEnabled()
 	oauthEnabled := enabled && s.MCPBroker() != nil
 	usage := s.mcpUsage()
 	return func() metrics.MCPMetrics {

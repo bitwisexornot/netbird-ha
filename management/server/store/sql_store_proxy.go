@@ -49,7 +49,7 @@ func (s *SqlStore) GetProxyMetrics(ctx context.Context) (ProxyMetrics, error) {
 
 // SaveProxy saves or updates a proxy in the database
 func (s *SqlStore) SaveProxy(ctx context.Context, p *proxy.Proxy) error {
-	tx := s.db
+	tx := s.db.WithContext(ctx)
 
 	if p.ID == "" {
 		return status.Errorf(status.InvalidArgument, "ID is a required field on proxy create/update")
@@ -103,7 +103,7 @@ func valOrNull(v *string) string {
 // This prevents a slow-to-close old session from overwriting a newer reconnection.
 func (s *SqlStore) DisconnectProxy(ctx context.Context, proxyID, sessionID string) error {
 	now := time.Now()
-	result := s.db.
+	result := s.db.WithContext(ctx).
 		Model(&proxy.Proxy{}).
 		Where("id = ? AND session_id = ?", proxyID, sessionID).
 		Updates(map[string]any{
@@ -156,7 +156,7 @@ func (s *SqlStore) DisconnectAllProxies(ctx context.Context) (int64, error) {
 func (s *SqlStore) UpdateProxyHeartbeat(ctx context.Context, p *proxy.Proxy) error {
 	now := time.Now()
 
-	result := s.db.
+	result := s.db.WithContext(ctx).
 		Model(&proxy.Proxy{}).
 		Where("id = ? AND session_id = ?", p.ID, p.SessionID).
 		Updates(map[string]any{
@@ -174,7 +174,7 @@ func (s *SqlStore) UpdateProxyHeartbeat(ctx context.Context, p *proxy.Proxy) err
 		p.LastSeen = now
 		p.ConnectedAt = &now
 		p.Status = proxy.StatusConnected
-		if err := s.db.Create(p).Error; err != nil {
+		if err := s.db.WithContext(ctx).Create(p).Error; err != nil {
 			log.WithContext(ctx).Debugf("proxy %s session %s: heartbeat fallback insert skipped: %v", p.ID, p.SessionID, err)
 		}
 	}
