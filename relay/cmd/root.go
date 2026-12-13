@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/netbirdio/netbird/encryption"
 	"github.com/netbirdio/netbird/relay/healthcheck"
 	"github.com/netbirdio/netbird/relay/server"
+	"github.com/netbirdio/netbird/shared/distributed"
 	"github.com/netbirdio/netbird/shared/metrics"
 	"github.com/netbirdio/netbird/shared/peerauth"
 	"github.com/netbirdio/netbird/shared/relay/auth"
@@ -44,6 +46,7 @@ type Config struct {
 	TlsCertFile              string
 	TlsKeyFile               string
 	AuthSecret               string
+	AuthSecretFile           string
 	LogLevel                 string
 	LogFile                  string
 	HealthcheckListenAddress string
@@ -66,11 +69,15 @@ func (c Config) Validate() error {
 		return fmt.Errorf("exposed address is required")
 	}
 	// Legacy tokens need the secret; after the flag day only bound tokens are accepted.
-	if c.AuthSecret == "" && !c.PeerAuthRequired {
-		return fmt.Errorf("--auth-secret is required unless --peer-auth-required is set")
+	if c.AuthSecret != "" && c.AuthSecretFile != "" {
+		return errors.New("--auth-secret and --auth-secret-file are mutually exclusive")
 	}
-	if c.AuthSecret != "" && c.PeerAuthRequired {
-		return fmt.Errorf("--auth-secret and --peer-auth-required are mutually exclusive: drop the secret on the flag day")
+	hasSecret := c.AuthSecret != "" || c.AuthSecretFile != ""
+	if !hasSecret && !c.PeerAuthRequired {
+		return errors.New("--auth-secret-file or --auth-secret is required unless --peer-auth-required is set")
+	}
+	if hasSecret && c.PeerAuthRequired {
+		return errors.New("legacy relay authentication and --peer-auth-required are mutually exclusive")
 	}
 
 	// Validate STUN configuration
@@ -92,6 +99,21 @@ func (c Config) Validate() error {
 	}
 
 	return nil
+}
+
+func (c Config) legacyAuthSecret() (string, error) {
+	if c.AuthSecretFile == "" {
+		return c.AuthSecret, nil
+	}
+	raw, err := distributed.ReadPrivateFile(c.AuthSecretFile, 4096)
+	if err != nil {
+		return "", fmt.Errorf("read --auth-secret-file: %w", err)
+	}
+	secret := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
+	if strings.TrimSpace(secret) == "" || strings.ContainsAny(secret, "\x00\r\n") {
+		return "", errors.New("--auth-secret-file must contain one nonempty line")
+	}
+	return secret, nil
 }
 
 func (c Config) HasCertConfig() bool {
@@ -127,6 +149,7 @@ func init() {
 	rootCmd.PersistentFlags().StringVarP(&cobraConfig.TlsCertFile, "tls-cert-file", "c", "", "")
 	rootCmd.PersistentFlags().StringVarP(&cobraConfig.TlsKeyFile, "tls-key-file", "k", "", "")
 	rootCmd.PersistentFlags().StringVarP(&cobraConfig.AuthSecret, "auth-secret", "s", "", "secret Management signs legacy relay tokens with; required unless --peer-auth-required is set, and not allowed with it")
+	rootCmd.PersistentFlags().StringVar(&cobraConfig.AuthSecretFile, "auth-secret-file", "", "absolute protected file containing the legacy Relay auth secret; mutually exclusive with --auth-secret and --peer-auth-required")
 	rootCmd.PersistentFlags().StringVar(&cobraConfig.LogLevel, "log-level", "info", "log level")
 	rootCmd.PersistentFlags().StringVar(&cobraConfig.LogFile, "log-file", "console", "log file")
 	rootCmd.PersistentFlags().StringVarP(&cobraConfig.HealthcheckListenAddress, "health-listen-address", "H", ":9000", "listen address of healthcheck server")
@@ -159,6 +182,10 @@ func execute(cmd *cobra.Command, args []string) error {
 		log.Debugf("invalid config: %s", err)
 		return fmt.Errorf("invalid config: %s", err)
 	}
+	secret, err := cobraConfig.legacyAuthSecret()
+	if err != nil {
+		return err
+	}
 
 	err = util.InitLog(cobraConfig.LogLevel, cobraConfig.LogFile)
 	if err != nil {
@@ -176,8 +203,10 @@ func execute(cmd *cobra.Command, args []string) error {
 
 	trustedProxies, err := trustedproxy.Parse(cobraConfig.TrustedProxies)
 	if err != nil {
-		log.Debugf("failed to parse trusted proxies: %s", err)
-		return fmt.Errorf("failed to parse trusted proxies: %s", err)
+		return errors.New("invalid --trusted-proxies: expected a comma-separated list of IP CIDRs or addresses")
+	}
+	if err := trustedProxies.ValidateForwardingTrust(); err != nil {
+		return fmt.Errorf("invalid --trusted-proxies: %w", err)
 	}
 
 	srvListenerCfg := server.ListenerConfig{
@@ -198,7 +227,7 @@ func execute(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	authenticator := legacyValidator(cobraConfig.AuthSecret)
+	authenticator := legacyValidator(secret)
 
 	peerAuthKeys, err := peerAuthTokenKeys(cobraConfig)
 	if err != nil {

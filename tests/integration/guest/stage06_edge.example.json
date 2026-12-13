@@ -1,0 +1,29 @@
+{
+  "combined": "bin/netbird-server",
+  "relay": "bin/netbird-relay",
+  "client": "bin/netbird",
+  "traefik": "bin/traefik",
+  "redis": "bin/redis-server",
+  "postgres": "packages/postgresql-17-root_17.11-1+root1.0.0_amd64.deb",
+  "icu": "packages/libicu76_76.1-4_amd64.deb",
+  "credentials": "stage06-credentials",
+  "native": "native",
+  "dashboard": {
+    "runtime": "dashboard/serve.py",
+    "site": "dashboard/out"
+  },
+  "left": "172.30.66.10",
+  "right": "172.30.66.11",
+  "management_port": 19643,
+  "edge_port": 19644,
+  "stun_port": 19646,
+  "dashboard_port": 19647,
+  "edge_readiness_port": 19648,
+  "health_port": 19649,
+  "metrics_port": 19650,
+  "relay_port": 19651,
+  "relay_health_port": 19652,
+  "relay_metrics_port": 19653,
+  "pg_port": 26632,
+  "redis_port": 26685
+}

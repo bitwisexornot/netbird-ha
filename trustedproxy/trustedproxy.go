@@ -54,6 +54,20 @@ func FromPrefixes(prefixes []netip.Prefix) *List {
 	return &List{prefixes: prefixes}
 }
 
+// ValidateForwardingTrust rejects prefixes that bypass or obscure the
+// immediate-peer address boundary. The empty list trusts no forwarding peer.
+func (l *List) ValidateForwardingTrust() error {
+	if l.Empty() {
+		return nil
+	}
+	for i, prefix := range l.prefixes {
+		if !prefix.IsValid() || prefix.Bits() <= 0 || prefix.Addr().Is4In6() {
+			return fmt.Errorf("prefix at index %d must be a non-default IPv4 or IPv6 CIDR", i)
+		}
+	}
+	return nil
+}
+
 // Empty reports whether the list contains no prefixes.
 func (l *List) Empty() bool {
 	return l == nil || len(l.prefixes) == 0

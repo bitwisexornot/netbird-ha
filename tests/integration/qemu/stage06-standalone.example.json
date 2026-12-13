@@ -1,0 +1,8 @@
+{
+  "nodes": [{"name": "stage06-standalone", "role": "management", "ssh_port": 22907, "memory_mib": 1536, "vcpus": 2}],
+  "boot_timeout_seconds": 350,
+  "actions": [
+    {"node": "stage06-standalone", "timeout_seconds": 45, "command": ["bin/stage06-combined.test", "-test.v", "-test.timeout=30s", "-test.run=^TestStage06ExternalRelayOwnsHealthListener$"]},
+    {"node": "stage06-standalone", "timeout_seconds": 370, "command": ["sudo", "-n", "python3", "guest/stage06_standalone.py", "--config", "stores.json"]}
+  ]
+}

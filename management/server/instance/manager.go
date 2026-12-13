@@ -31,7 +31,8 @@ const (
 	versionCacheTTL = 60 * time.Minute
 
 	// HTTP client timeout
-	httpTimeout = 5 * time.Second
+	httpTimeout        = 5 * time.Second
+	setupStatusTimeout = 5 * time.Second
 )
 
 // VersionInfo contains version information for NetBird components
@@ -78,8 +79,10 @@ type instanceStore interface {
 
 type embeddedIdP interface {
 	CreateUserWithPassword(ctx context.Context, email, password, name string) (*idp.UserData, error)
+	CreateFirstPostgresUser(ctx context.Context, email, password, name string, checkAccounts func(context.Context) error) (*idp.UserData, error)
 	DeleteUser(ctx context.Context, userID string) error
 	GetAllAccounts(ctx context.Context) (map[string][]*idp.UserData, error)
+	HasPostgresLocalUsers(ctx context.Context) (bool, error)
 }
 
 // DefaultManager is the default implementation of Manager.
@@ -89,6 +92,7 @@ type DefaultManager struct {
 
 	setupRequired bool
 	setupMu       sync.RWMutex
+	sharedSetup   bool
 
 	// Version caching
 	httpClient       *http.Client
@@ -97,9 +101,17 @@ type DefaultManager struct {
 	lastVersionFetch time.Time
 }
 
+// Option configures instance-level behavior at startup.
+type Option func(*DefaultManager)
+
+// WithSharedSetupState reads setup status from the shared stores on every request.
+func WithSharedSetupState() Option {
+	return func(m *DefaultManager) { m.sharedSetup = true }
+}
+
 // NewManager creates a new instance manager.
 // If idpManager is not an EmbeddedIdPManager, setup-related operations will return appropriate defaults.
-func NewManager(ctx context.Context, store store.Store, idpManager idp.Manager) (Manager, error) {
+func NewManager(ctx context.Context, store store.Store, idpManager idp.Manager, options ...Option) (Manager, error) {
 	embeddedIdp, ok := idpManager.(*idp.EmbeddedIdPManager)
 
 	m := &DefaultManager{
@@ -108,6 +120,9 @@ func NewManager(ctx context.Context, store store.Store, idpManager idp.Manager) 
 		httpClient: &http.Client{
 			Timeout: httpTimeout,
 		},
+	}
+	for _, option := range options {
+		option(m)
 	}
 
 	if ok && embeddedIdp != nil {
@@ -147,9 +162,22 @@ func (m *DefaultManager) loadSetupRequired(ctx context.Context) error {
 // Setup is required when:
 // 1. Embedded IDP is enabled
 // 2. No accounts exist in the store
-func (m *DefaultManager) IsSetupRequired(_ context.Context) (bool, error) {
+func (m *DefaultManager) IsSetupRequired(ctx context.Context) (bool, error) {
 	if m.embeddedIdpManager == nil {
 		return false, nil
+	}
+	if m.sharedSetup {
+		ctx, cancel := context.WithTimeout(ctx, setupStatusTimeout)
+		defer cancel()
+		err := m.checkAccountsForSetup(ctx)
+		if setupAlreadyCompleted(err) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		hasUsers, err := m.embeddedIdpManager.HasPostgresLocalUsers(ctx)
+		return !hasUsers && err == nil, err
 	}
 
 	m.setupMu.RLock()
@@ -168,6 +196,13 @@ func (m *DefaultManager) CreateOwnerUser(ctx context.Context, email, password, n
 	if err := m.validateSetupInfo(email, password, name); err != nil {
 		return nil, err
 	}
+	if m.sharedSetup {
+		user, err := m.embeddedIdpManager.CreateFirstPostgresUser(ctx, email, password, name, m.checkAccountsForSetup)
+		if errors.Is(err, storage.ErrAlreadyExists) {
+			return nil, status.Errorf(status.PreconditionFailed, "setup already completed")
+		}
+		return user, err
+	}
 
 	m.setupMu.Lock()
 	defer m.setupMu.Unlock()
@@ -177,8 +212,7 @@ func (m *DefaultManager) CreateOwnerUser(ctx context.Context, email, password, n
 	}
 
 	if err := m.checkSetupRequiredFromDB(ctx); err != nil {
-		var sErr *status.Error
-		if errors.As(err, &sErr) && sErr.Type() == status.PreconditionFailed {
+		if setupAlreadyCompleted(err) {
 			m.setupRequired = false
 		}
 		return nil, err
@@ -194,6 +228,11 @@ func (m *DefaultManager) CreateOwnerUser(ctx context.Context, email, password, n
 	log.WithContext(ctx).Infof("created owner user %s in embedded IdP", email)
 
 	return userData, nil
+}
+
+func setupAlreadyCompleted(err error) bool {
+	var sErr *status.Error
+	return errors.As(err, &sErr) && sErr.Type() == status.PreconditionFailed
 }
 
 // RollbackSetup undoes a successful CreateOwnerUser: deletes the user from the
@@ -242,12 +281,8 @@ func isNotFoundError(err error) bool {
 }
 
 func (m *DefaultManager) checkSetupRequiredFromDB(ctx context.Context) error {
-	numAccounts, err := m.store.GetAccountsCounter(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to check accounts: %w", err)
-	}
-	if numAccounts > 0 {
-		return status.Errorf(status.PreconditionFailed, "setup already completed")
+	if err := m.checkAccountsForSetup(ctx); err != nil {
+		return err
 	}
 
 	users, err := m.embeddedIdpManager.GetAllAccounts(ctx)
@@ -258,6 +293,17 @@ func (m *DefaultManager) checkSetupRequiredFromDB(ctx context.Context) error {
 		return status.Errorf(status.PreconditionFailed, "setup already completed")
 	}
 
+	return nil
+}
+
+func (m *DefaultManager) checkAccountsForSetup(ctx context.Context) error {
+	numAccounts, err := m.store.GetAccountsCounter(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to check accounts: %w", err)
+	}
+	if numAccounts > 0 {
+		return status.Errorf(status.PreconditionFailed, "setup already completed")
+	}
 	return nil
 }
 

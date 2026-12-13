@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/coder/websocket"
@@ -107,7 +108,11 @@ func (l *Listener) Shutdown(ctx context.Context) error {
 }
 
 func (l *Listener) onAccept(w http.ResponseWriter, r *http.Request) {
-	connRemoteAddr := remoteAddr(r, l.TrustedProxies)
+	rAddr, err := RemoteAddr(r, l.TrustedProxies)
+	if err != nil {
+		http.Error(w, "invalid remote address", http.StatusBadRequest)
+		return
+	}
 
 	acceptOptions := &websocket.AcceptOptions{
 		OriginPatterns: []string{"*"},
@@ -115,16 +120,7 @@ func (l *Listener) onAccept(w http.ResponseWriter, r *http.Request) {
 
 	wsConn, err := websocket.Accept(w, r, acceptOptions)
 	if err != nil {
-		log.Errorf("failed to accept ws connection from %s: %s", connRemoteAddr, err)
-		return
-	}
-
-	rAddr, err := net.ResolveTCPAddr("tcp", connRemoteAddr)
-	if err != nil {
-		err = wsConn.Close(websocket.StatusInternalError, "internal error")
-		if err != nil {
-			log.Errorf("failed to close ws connection: %s", err)
-		}
+		log.Errorf("failed to accept ws connection from %s: %s", rAddr, err)
 		return
 	}
 
@@ -134,17 +130,24 @@ func (l *Listener) onAccept(w http.ResponseWriter, r *http.Request) {
 	l.acceptFn(conn)
 }
 
-func remoteAddr(r *http.Request, trustedProxies *trustedproxy.List) string {
-	realIP := r.Header.Get("X-Real-Ip")
-	realPort := r.Header.Get("X-Real-Port")
-	if realIP == "" || realPort == "" {
-		return r.RemoteAddr
+// RemoteAddr returns the transport address unless a trusted, immediate peer
+// supplied a single, valid forwarded IP literal and port. Both standalone and
+// Combined Relay use the same rule, without resolving names from headers.
+func RemoteAddr(r *http.Request, trustedProxies *trustedproxy.List) (*net.TCPAddr, error) {
+	remote, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil {
+		return nil, errors.New("invalid Relay socket peer address")
 	}
-
-	if !trustedProxies.IsTrusted(r.RemoteAddr) {
-		log.Debugf("ignoring X-Real-Ip header from untrusted peer %s", r.RemoteAddr)
-		return r.RemoteAddr
+	if !trustedProxies.Contains(remote.Addr().Unmap()) {
+		return net.TCPAddrFromAddrPort(remote), nil
 	}
-
-	return net.JoinHostPort(realIP, realPort)
+	forwardedIP := r.Header.Values("X-Real-Ip")
+	forwardedPort := r.Header.Values("X-Real-Port")
+	if len(forwardedIP) == 1 && len(forwardedPort) == 1 {
+		forwarded, err := netip.ParseAddrPort(net.JoinHostPort(forwardedIP[0], forwardedPort[0]))
+		if err == nil && forwarded.Port() != 0 && forwarded.Addr().Zone() == "" {
+			remote = forwarded
+		}
+	}
+	return net.TCPAddrFromAddrPort(remote), nil
 }

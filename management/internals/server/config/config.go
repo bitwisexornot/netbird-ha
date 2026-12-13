@@ -40,10 +40,15 @@ type Config struct {
 	Relay      *Relay
 	Signal     *Host
 
+	// TURNConfigFile contains protected TURN REST settings and a secret file reference.
+	TURNConfigFile string
+
 	PeerAuth PeerAuth
 
 	Datadir                string
 	DataStoreEncryptionKey string
+	// ListenAddress optionally binds standalone Management to a literal IP and port.
+	ListenAddress string
 
 	HttpConfig *HttpServerConfig
 
@@ -225,9 +230,7 @@ type AgentNetwork struct {
 
 // ReverseProxy contains reverse proxy configuration in front of management.
 type ReverseProxy struct {
-	// TrustedHTTPProxies represents a list of trusted HTTP proxies by their IP prefixes.
-	// When extracting the real IP address from request headers, the middleware will verify
-	// if the peer's address falls within one of these trusted IP prefixes.
+	// TrustedHTTPProxies holds the allowed HTTP proxy CIDRs and gRPC forwarding-chain CIDRs.
 	TrustedHTTPProxies []netip.Prefix
 
 	// TrustedHTTPProxiesCount specifies the count of trusted HTTP proxies between the internet
@@ -236,11 +239,8 @@ type ReverseProxy struct {
 	// minus one.
 	TrustedHTTPProxiesCount uint
 
-	// TrustedPeers represents a list of trusted peers by their IP prefixes.
-	// These peers are considered trustworthy by the gRPC server operator,
-	// and the middleware will attempt to extract the real IP address from
-	// request headers if the peer's address falls within one of these
-	// trusted IP prefixes.
+	// TrustedPeers holds the immediate proxy CIDRs permitted to supply gRPC forwarding metadata.
+	// An empty list uses the remote socket address for every gRPC peer.
 	TrustedPeers []netip.Prefix
 
 	// AccessLogRetentionDays specifies the number of days to retain access logs.

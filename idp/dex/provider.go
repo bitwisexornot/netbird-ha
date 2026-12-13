@@ -569,26 +569,27 @@ func (p *Provider) Handler() http.Handler {
 // CreateUser creates a new user with the given email, username, and password.
 // Returns the encoded user ID in Dex's format (base64-encoded protobuf with connector ID).
 func (p *Provider) CreateUser(ctx context.Context, email, username, password string) (string, error) {
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		return "", fmt.Errorf("failed to hash password: %w", err)
-	}
-
-	userID := uuid.New().String()
-	err = p.storage.CreatePassword(ctx, storage.Password{
-		Email:    email,
-		Username: username,
-		UserID:   userID,
-		Hash:     hash,
-	})
+	record, err := newLocalPassword(email, username, password)
 	if err != nil {
 		return "", err
 	}
+	if err := p.storage.CreatePassword(ctx, record); err != nil {
+		return "", err
+	}
+	return EncodeDexUserID(record.UserID, LocalConnectorID), nil
+}
 
-	// Encode the user ID in Dex's format: base64(protobuf{user_id, connector_id})
-	// This matches the format Dex uses in JWT tokens
-	encodedID := EncodeDexUserID(userID, LocalConnectorID)
-	return encodedID, nil
+func newLocalPassword(email, username, password string) (storage.Password, error) {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return storage.Password{}, fmt.Errorf("failed to hash password: %w", err)
+	}
+	return storage.Password{
+		Email:    email,
+		Username: username,
+		UserID:   uuid.New().String(),
+		Hash:     hash,
+	}, nil
 }
 
 // EncodeDexUserID encodes user ID and connector ID into Dex's base64-encoded protobuf format.

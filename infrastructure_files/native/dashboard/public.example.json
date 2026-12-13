@@ -1,0 +1,7 @@
+{
+  "publicOrigin": "https://netbird.example.test",
+  "oidcAuthority": "https://netbird.example.test/oauth2",
+  "oidcClientId": "netbird-dashboard",
+  "oidcAudience": "netbird-dashboard",
+  "oidcScopes": ["openid", "profile", "email", "offline_access"]
+}

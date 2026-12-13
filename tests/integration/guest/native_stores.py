@@ -90,8 +90,8 @@ def directory_for_service(parent, name, identity):
     return path
 
 
-def wait_ready(process, check, name):
-    deadline = time.monotonic() + 20
+def wait_ready(process, check, name, seconds=20):
+    deadline = time.monotonic() + seconds
     while time.monotonic() < deadline and process.poll() is None:
         if check():
             return
@@ -110,10 +110,28 @@ def redis_ping():
 
 
 def postgres_ready(pg, sockets):
-    return subprocess.run(
-        pg("pg_isready", "-h", str(sockets), "-p", str(POSTGRES_PORT), "-U", "postgres"),
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=2,
-    ).returncode == 0
+    try:
+        return subprocess.run(
+            pg("pg_isready", "-h", str(sockets), "-p", str(POSTGRES_PORT), "-U", "postgres"),
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=2,
+        ).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def postgres_startup_diagnostic(process, log):
+    state = "readiness timeout" if process.poll() is None else f"process exited {process.returncode}"
+    with log.open("rb") as stream:
+        diagnostic = stream.read(64 << 10).lower()
+    labels = (
+        (b"no space left on device", "disk or shared-memory capacity"),
+        (b"permission denied", "runtime permissions"),
+        (b"could not bind", "socket or listener bind"),
+        (b"could not create lock file", "socket lock file"),
+        (b"database system is ready to accept connections", "server started; readiness probe failed"),
+    )
+    detail = next((label for marker, label in labels if marker in diagnostic), None)
+    return f"{state} ({detail})" if detail else state
 
 
 def silo_ready():
@@ -146,7 +164,7 @@ def redis_store(work, paths, identity, unprivileged):
 
 
 @contextlib.contextmanager
-def postgres_store(work, paths, identity, unprivileged):
+def postgres_store(work, paths, identity, unprivileged, ready_seconds=20):
     payload = work / "payload"
     payload.mkdir(mode=0o755)
     for option in ("postgres_deb", "libicu_deb"):
@@ -184,8 +202,12 @@ def postgres_store(work, paths, identity, unprivileged):
             f"\nlisten_addresses = '127.0.0.1'\nport = {POSTGRES_PORT}\n"
             f"unix_socket_directories = '{sockets}'\nunix_socket_permissions = 0700\n"
         )
-    with running(pg("postgres", "-D", str(data)), work / "postgres.log") as process:
-        wait_ready(process, lambda: postgres_ready(pg, sockets), "PostgreSQL")
+    log = work / "postgres.log"
+    with running(pg("postgres", "-D", str(data)), log) as process:
+        try:
+            wait_ready(process, lambda: postgres_ready(pg, sockets), "PostgreSQL", ready_seconds)
+        except LabError as error:
+            raise LabError(f"{error} ({postgres_startup_diagnostic(process, log)})") from error
         password = secrets.token_hex(24)
         statement = f"CREATE ROLE netbird_test WITH LOGIN CREATEDB PASSWORD '{password}';\n"
         result = subprocess.run(

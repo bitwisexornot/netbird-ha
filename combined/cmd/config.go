@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/netip"
 	"os"
 	filePath "path/filepath"
 	"strings"
@@ -75,6 +74,8 @@ type ServerConfig struct {
 	Stuns     []HostConfig `yaml:"stuns"`     // External STUN servers (disables local STUN)
 	Relays    RelaysConfig `yaml:"relays"`    // External relay servers (disables local relay)
 	SignalURI string       `yaml:"signalUri"` // External signal server (disables local signal)
+	// TURNConfigFile selects external TURN and its protected REST credential inputs.
+	TURNConfigFile string `yaml:"turnConfigFile" env:"-"`
 
 	// SignalHAConfigFile selects the protected configuration for local Signal HA.
 	SignalHAConfigFile string `yaml:"signalHAConfigFile" env:"-"`
@@ -483,7 +484,15 @@ func LoadConfig(configPath string) (*CombinedConfig, error) {
 		Transform:         legacyha.CheckCombinedYAML,
 	})
 	if err != nil {
-		return nil, err
+		if errors.Is(err, legacyha.ErrUnavailable) {
+			return nil, legacyha.ErrUnavailable
+		}
+		var pathErr *os.PathError
+		if errors.As(err, &pathErr) {
+			return nil, fmt.Errorf("read Combined configuration file: %w", pathErr.Err)
+		}
+		// The YAML and environment decoders can quote their input in errors.
+		return nil, errors.New("failed to parse config file: invalid Combined YAML or field value")
 	}
 
 	applyServerSecretEnv(cfg)
@@ -507,6 +516,12 @@ func applyServerSecretEnv(cfg *CombinedConfig) {
 
 // Validate validates the configuration
 func (c *CombinedConfig) Validate() error {
+	if _, _, err := nbconfig.ParseListenAddress(c.Server.ListenAddress); err != nil {
+		return fmt.Errorf("invalid server.listenAddress: %w", err)
+	}
+	if _, err := c.Server.ReverseProxy.managementConfig(); err != nil {
+		return fmt.Errorf("invalid server.reverseProxy: %w", err)
+	}
 	if c.Server.ExposedAddress == "" {
 		return fmt.Errorf("server.exposedAddress is required")
 	}
@@ -703,6 +718,25 @@ func (c *CombinedConfig) buildEmbeddedIdPConfig(mgmt ManagementConfig) (*idp.Emb
 	return cfg, nil
 }
 
+func (rp ReverseProxyConfig) managementConfig() (nbconfig.ReverseProxy, error) {
+	proxies, err := nbconfig.ParseTrustedProxyPrefixes("trustedHTTPProxies", rp.TrustedHTTPProxies)
+	if err != nil {
+		return nbconfig.ReverseProxy{}, err
+	}
+	peers, err := nbconfig.ParseTrustedProxyPrefixes("trustedPeers", rp.TrustedPeers)
+	if err != nil {
+		return nbconfig.ReverseProxy{}, err
+	}
+	settings := nbconfig.ReverseProxy{
+		TrustedHTTPProxies:            proxies,
+		TrustedHTTPProxiesCount:       rp.TrustedHTTPProxiesCount,
+		TrustedPeers:                  peers,
+		AccessLogRetentionDays:        rp.AccessLogRetentionDays,
+		AccessLogCleanupIntervalHours: rp.AccessLogCleanupIntervalHours,
+	}
+	return settings, settings.ValidateForwardingTrust()
+}
+
 // ToManagementConfig converts CombinedConfig to management server config
 func (c *CombinedConfig) ToManagementConfig() (*nbconfig.Config, error) {
 	mgmt := c.Management
@@ -742,21 +776,9 @@ func (c *CombinedConfig) ToManagementConfig() (*nbconfig.Config, error) {
 		Engine: types.Engine(mgmt.Store.Engine),
 	}
 
-	// Build reverse proxy config
-	reverseProxy := nbconfig.ReverseProxy{
-		TrustedHTTPProxiesCount:       mgmt.ReverseProxy.TrustedHTTPProxiesCount,
-		AccessLogRetentionDays:        mgmt.ReverseProxy.AccessLogRetentionDays,
-		AccessLogCleanupIntervalHours: mgmt.ReverseProxy.AccessLogCleanupIntervalHours,
-	}
-	for _, p := range mgmt.ReverseProxy.TrustedHTTPProxies {
-		if prefix, err := netip.ParsePrefix(p); err == nil {
-			reverseProxy.TrustedHTTPProxies = append(reverseProxy.TrustedHTTPProxies, prefix)
-		}
-	}
-	for _, p := range mgmt.ReverseProxy.TrustedPeers {
-		if prefix, err := netip.ParsePrefix(p); err == nil {
-			reverseProxy.TrustedPeers = append(reverseProxy.TrustedPeers, prefix)
-		}
+	reverseProxy, err := mgmt.ReverseProxy.managementConfig()
+	if err != nil {
+		return nil, fmt.Errorf("invalid server.reverseProxy: %w", err)
 	}
 
 	// Build HTTP config (required, even if empty)
@@ -790,6 +812,7 @@ func (c *CombinedConfig) ToManagementConfig() (*nbconfig.Config, error) {
 		StoreConfig:                        storeConfig,
 		CacheRedisURLFile:                  c.Server.CacheRedisURLFile,
 		ManagementHAConfigFile:             c.Server.ManagementHAConfigFile,
+		TURNConfigFile:                     c.Server.TURNConfigFile,
 		ReverseProxy:                       reverseProxy,
 		DisableDefaultPolicy:               mgmt.DisableDefaultPolicy,
 		EmbeddedIdP:                        embeddedIdP,
@@ -862,8 +885,7 @@ func EnsureEncryptionKey(ctx context.Context, cfg *nbconfig.Config) error {
 		return fmt.Errorf("failed to generate datastore encryption key: %v", err)
 	}
 	cfg.DataStoreEncryptionKey = key
-	keyPreview := key[:8] + "..."
-	log.WithContext(ctx).Warnf("DataStoreEncryptionKey generated (%s); add it to your config file under 'server.store.encryptionKey' to persist across restarts", keyPreview)
+	log.WithContext(ctx).Warn("generated an ephemeral datastore encryption key; configure server.store.encryptionKey for persistent state")
 
 	return nil
 }
@@ -892,16 +914,16 @@ func EnsurePeerAuthSigningKey(ctx context.Context, cfg *CombinedConfig) error {
 	if err := util.WriteBytesWithRestrictedPermission(ctx, path, data); err != nil {
 		return fmt.Errorf("write peer auth signing key: %w", err)
 	}
-	log.Infof("generated peer auth signing key %s", path)
+	log.Info("generated peer auth signing key at its configured path")
 	return nil
 }
 
 // LogConfigInfo logs informational messages about the loaded configuration
 func LogConfigInfo(cfg *nbconfig.Config) {
 	if cfg.EmbeddedIdP != nil && cfg.EmbeddedIdP.Enabled {
-		log.Infof("running with the embedded IdP: %v", cfg.EmbeddedIdP.Issuer)
+		log.Info("embedded IdP configured")
 	}
 	if cfg.Relay != nil {
-		log.Infof("Relay addresses: %v", cfg.Relay.Addresses)
+		log.WithField("count", len(cfg.Relay.Addresses)).Info("Relay endpoints configured")
 	}
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
+	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
 	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/accesslogs"
 	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
@@ -47,6 +48,7 @@ type managementHAState struct {
 	redis          *redis.Client
 	networkMapDSN  string
 	networkMapPool *pgxpool.Pool
+	transportKey   wgtypes.Key
 	mcpEnabled     bool
 	mcpTools       []string
 	stopUpdates    func()
@@ -187,6 +189,10 @@ func (s *BaseServer) prepareManagementHA(parent context.Context) (_ func(), resu
 		return nil, err
 	}
 	expected.Store(&authorityID)
+	h.transportKey, err = managementHATransportKey(s.Config.DataStoreEncryptionKey, authorityID)
+	if err != nil {
+		return nil, err
+	}
 
 	if h.networkMapDSN != inputs.primaryDSN {
 		if err := verifyManagementHAMapPrimary(ctx, h.networkMapDSN, authorityID); err != nil {
@@ -227,6 +233,26 @@ func (s *BaseServer) prepareManagementHA(parent context.Context) (_ func(), resu
 	Inject[store.Store](s, mainStore)
 	s.OnStop(h.close)
 	return release, nil
+}
+
+// managementHATransportKey binds the encrypted Management RPC identity to the
+// shared datastore secret and the durable PostgreSQL deployment identity.
+func managementHATransportKey(dataStoreKey, authorityID string) (wgtypes.Key, error) {
+	var key wgtypes.Key
+	rawKey, err := base64.StdEncoding.DecodeString(dataStoreKey)
+	if err != nil || len(rawKey) != len(key) || authorityID == "" {
+		return key, errors.New("Management HA cannot derive the transport key without a datastore key and authority identity")
+	}
+	material, err := hkdf.Key(sha256.New, rawKey, []byte(authorityID), "netbird-management-ha-rpc-wireguard-v1", len(key))
+	if err != nil {
+		return key, errors.New("Management HA could not derive the transport key")
+	}
+	copy(key[:], material)
+	// Keep the RFC 7748 scalar encoding used by the WireGuard key generator.
+	key[0] &= 248
+	key[31] &= 127
+	key[31] |= 64
+	return key, nil
 }
 
 func postgresWritablePrimary(ctx context.Context, conn *pgx.Conn) (bool, error) {

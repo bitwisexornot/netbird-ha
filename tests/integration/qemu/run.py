@@ -92,14 +92,14 @@ def load_topology(path):
     ):
         raise ValueError("peer_link_ssh must be a boolean and requires two nodes")
     if "peer_link_ssh_fixture" in topology and (
-        not topology.get("peer_link_ssh") or topology["peer_link_ssh_fixture"] not in ("signal", "management")
+        not topology.get("peer_link_ssh") or topology["peer_link_ssh_fixture"] not in ("signal", "management", "edge")
     ):
-        raise ValueError("peer_link_ssh_fixture requires peer_link_ssh and must be signal or management")
+        raise ValueError("peer_link_ssh_fixture requires peer_link_ssh and a known native fixture")
     actions = topology["actions"]
     if not isinstance(actions, list) or not actions:
         raise ValueError("topology requires at least one action")
     for action in actions:
-        fields(action, {"node", "command"}, {"timeout_seconds"}, "action")
+        fields(action, {"node", "command"}, {"timeout_seconds", "reboot_before"}, "action")
         command = action["command"]
         if action["node"] not in names:
             raise ValueError("action references an unknown node")
@@ -110,6 +110,9 @@ def load_topology(path):
             or any(not isinstance(arg, str) or "\0" in arg for arg in command)
         ):
             raise ValueError("action command must be a nonempty argv list without NUL")
+        reboot = action.get("reboot_before", False)
+        if type(reboot) is not bool or (reboot and len(nodes) != 1):
+            raise ValueError("reboot_before must be a boolean and requires a single-node topology")
         action["timeout_seconds"] = integer(action.get("timeout_seconds", 120), "timeout_seconds", 1, 3600)
     return topology, ports
 
@@ -291,7 +294,7 @@ def start_guest(path, node, index, topology, tools, args, user_key, disk_size):
         "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none",
         "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={known_hosts}",
         "-o", "GlobalKnownHostsFile=/dev/null", "-o", "ConnectTimeout=4",
-        "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2",
+        "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4",
     ]
     return {
         "process": process,
@@ -357,11 +360,45 @@ def execute_action(guest, action, log_file):
     # All user-provided arguments reach the guest as individually quoted argv.
     command = shlex.join(["timeout", "--kill-after=5s", f"{timeout}s", *action["command"]])
     with log_file.open("wb") as log:
+        if action.get("reboot_before"):
+            reboot_guest(guest, timeout, log)
         result = subprocess.run(
             guest["ssh"] + [f"cd {GUEST_WORK} && exec {command}"], timeout=timeout + 15,
             stdout=log, stderr=subprocess.STDOUT, check=False,
         )
     return result.returncode
+
+
+def reboot_guest(guest, timeout, log):
+    boot_id_command = guest["ssh"] + ["cat /proc/sys/kernel/random/boot_id"]
+    initial = run(boot_id_command, timeout=10, stdout=subprocess.PIPE, stderr=log).stdout.strip()
+    if not initial:
+        raise RuntimeError("cannot determine the QEMU guest boot identity")
+    reboot = subprocess.run(
+        guest["ssh"] + ["sudo -n systemctl reboot --no-block"], timeout=12,
+        stdout=log, stderr=subprocess.STDOUT, check=False,
+    )
+    # The valid request can close SSH before its exit status is received.
+    # A successful action still requires an independently observed new boot.
+    if reboot.returncode not in (0, 255):
+        raise RuntimeError("the QEMU guest rejected its reboot request")
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        ensure_running(guest)
+        try:
+            attempt = subprocess.run(
+                boot_id_command, timeout=6, stdout=subprocess.PIPE, stderr=log, check=False,
+            )
+        except subprocess.TimeoutExpired:
+            continue
+        current = attempt.stdout.strip()
+        if attempt.returncode == 0 and current and current != initial:
+            command = shlex.join(["sudo", "-n", "install", "-o", "root", "-g", "root", "-m",
+                                  "0600", "/dev/null", MARKER])
+            run(guest["ssh"] + [command], timeout=10, stdout=log, stderr=subprocess.STDOUT)
+            return
+        time.sleep(1)
+    raise TimeoutError(f"timed out waiting for the rebooted QEMU guest {guest['path'].name}")
 
 
 def provision_peer_ssh(path, topology, guests):
@@ -375,6 +412,7 @@ def provision_peer_ssh(path, topology, guests):
     fixtures = {
         "signal": ("stage04_signal.py", "signal-ha-lab.json"),
         "management": ("stage05_management.py", "management-ha-lab.json"),
+        "edge": ("stage06_edge.py", "edge-lab.json"),
     }
     script, config = fixtures[topology.get("peer_link_ssh_fixture", "signal")]
     command = (
@@ -471,6 +509,7 @@ def execute(args):
                 "index": index, "node": action["node"], "status": "UNVERIFIED",
                 "command": redact(shlex.join(action["command"]), literals),
                 "timeout_seconds": action["timeout_seconds"],
+                **({"reboot_before": True} if action.get("reboot_before") else {}),
             }
             for index, action in enumerate(topology["actions"], 1)
         ],

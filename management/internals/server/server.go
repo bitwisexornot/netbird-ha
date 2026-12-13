@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -84,6 +85,7 @@ type BaseServer struct {
 	mgmtSingleAccModeDomain     string
 	mgmtMetricsPort             int
 	mgmtPort                    int
+	listenAddress               string
 	disableLegacyManagementPort bool
 	letsEncryptListenAddress    string
 	autoResolveDomains          bool
@@ -117,6 +119,7 @@ type Config struct {
 	DNSDomain                   string
 	MgmtSingleAccModeDomain     string
 	MgmtPort                    int
+	ListenAddress               string
 	MgmtMetricsPort             int
 	DisableLegacyManagementPort bool
 	DisableMetrics              bool
@@ -140,6 +143,7 @@ func NewServer(cfg *Config) *BaseServer {
 		disableGeoliteUpdate:        cfg.DisableGeoliteUpdate,
 		userDeleteFromIDPEnabled:    cfg.UserDeleteFromIDPEnabled,
 		mgmtPort:                    cfg.MgmtPort,
+		listenAddress:               cfg.ListenAddress,
 		disableLegacyManagementPort: cfg.DisableLegacyManagementPort,
 		letsEncryptListenAddress:    cfg.LetsEncryptListenAddress,
 		mgmtMetricsPort:             cfg.MgmtMetricsPort,
@@ -180,10 +184,29 @@ func (s *BaseServer) Start(ctx context.Context) error {
 }
 
 func (s *BaseServer) start(ctx context.Context) (err error) {
+	listenHost := ""
+	listenAddress := net.JoinHostPort("", strconv.Itoa(s.mgmtPort))
+	if s.listenAddress != "" {
+		host, port, err := nbconfig.ParseListenAddress(s.listenAddress)
+		if err != nil {
+			return fmt.Errorf("Management listener: %w", err)
+		}
+		listenHost, s.mgmtPort, listenAddress = host, port, s.listenAddress
+	}
+	if err := s.Config.ReverseProxy.ValidateForwardingTrust(); err != nil {
+		return fmt.Errorf("invalid Management reverse proxy settings: %w", err)
+	}
 	srvCtx, cancel := context.WithCancel(ctx)
 	s.cancel = cancel
 	s.errCh = make(chan error, 4)
 
+	if s.Config.TURNConfigFile != "" {
+		clientConfig := *s.Config
+		if err := clientConfig.LoadTURNConfig(); err != nil {
+			return err
+		}
+		s.Config = &clientConfig
+	}
 	releaseHALock, err := s.prepareManagementHA(srvCtx)
 	if err != nil {
 		return err
@@ -290,7 +313,8 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 	if s.mgmtPort != ManagementLegacyPort && !s.disableLegacyManagementPort {
 		// The Management gRPC server was running on port 33073 previously. Old clients that are already connected to it
 		// are using port 33073. For compatibility purposes we keep running a 2nd gRPC server on port 33073.
-		compatListener, err = s.serveGRPC(srvCtx, s.GRPCServer(), ManagementLegacyPort)
+		compatAddress := net.JoinHostPort(listenHost, strconv.Itoa(ManagementLegacyPort))
+		compatListener, err = s.serveGRPC(srvCtx, s.GRPCServer(), compatAddress)
 		if err != nil {
 			return err
 		}
@@ -302,25 +326,25 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 		if s.mgmtPort == 443 {
 			// CertManager, HTTP and gRPC API all on the same port
 			rootHandler = s.certManager.HTTPHandler(rootHandler)
-			s.listener = s.certManager.Listener()
-		} else {
-			s.listener, err = tls.Listen("tcp", fmt.Sprintf(":%d", s.mgmtPort), s.certManager.TLSConfig())
-			if err != nil {
-				return fmt.Errorf("failed creating TLS listener on port %d: %v", s.mgmtPort, err)
-			}
+		}
+		s.listener, err = tls.Listen("tcp", listenAddress, s.certManager.TLSConfig())
+		if err != nil {
+			return fmt.Errorf("failed creating TLS listener on %s: %w", listenAddress, err)
+		}
+		if s.mgmtPort != 443 {
 			if err := s.serveLetsEncryptChallenges(ctx); err != nil {
 				return err
 			}
 		}
 	case s.tlsConfig != nil:
-		s.listener, err = tls.Listen("tcp", fmt.Sprintf(":%d", s.mgmtPort), s.tlsConfig)
+		s.listener, err = tls.Listen("tcp", listenAddress, s.tlsConfig)
 		if err != nil {
-			return fmt.Errorf("failed creating TLS listener on port %d: %v", s.mgmtPort, err)
+			return fmt.Errorf("failed creating TLS listener on %s: %w", listenAddress, err)
 		}
 	default:
-		s.listener, err = net.Listen("tcp", fmt.Sprintf(":%d", s.mgmtPort))
+		s.listener, err = net.Listen("tcp", listenAddress)
 		if err != nil {
-			return fmt.Errorf("failed creating TCP listener on port %d: %v", s.mgmtPort, err)
+			return fmt.Errorf("failed creating TCP listener on %s: %w", listenAddress, err)
 		}
 	}
 
@@ -532,8 +556,8 @@ func (s *BaseServer) handlerFunc(_ context.Context, gRPCHandler *grpc.Server, ht
 	})
 }
 
-func (s *BaseServer) serveGRPC(ctx context.Context, grpcServer *grpc.Server, port int) (net.Listener, error) {
-	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
+func (s *BaseServer) serveGRPC(ctx context.Context, grpcServer *grpc.Server, address string) (net.Listener, error) {
+	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		return nil, err
 	}

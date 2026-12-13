@@ -1034,7 +1034,7 @@ func TestLoadConfigPreservesLegacyStrictYAMLTyping(t *testing.T) {
 			if !assert.Error(t, err, "Legacy yaml.v3 decoding rejected values whose YAML type did not match the Go field") {
 				return
 			}
-			assert.ErrorContains(t, err, "cannot unmarshal", "Legacy error came from yaml.v3 strict typing")
+			assert.ErrorContains(t, err, "invalid Combined YAML or field value", "Strict YAML typing reports a redacted startup diagnostic")
 		})
 	}
 }
@@ -1056,6 +1056,7 @@ func TestLoadConfigPreservesLegacyUnquotedStringScalarText(t *testing.T) {
 func TestLoadConfigPreservesLegacyEmptyIntegerEnvironmentKeepsFileValue(t *testing.T) {
 	clearCombinedConfigEnvironment(t)
 	const contents = legacyCombinedServerFile + `  reverseProxy:
+    trustedPeers: ["192.0.2.7/32"]
     trustedHTTPProxiesCount: 3
     accessLogRetentionDays: 30
     accessLogCleanupIntervalHours: 12
@@ -1234,6 +1235,6 @@ metricsPort = 9191
 		return
 	}
 	assert.ErrorContains(t, err, "failed to parse config file:", "Legacy parse errors were prefixed with 'failed to parse config file:'")
-	assert.ErrorContains(t, err, "cannot unmarshal !!seq into cmd.CombinedConfig",
-		"Legacy yaml.v3 rejected the TOML table header '[server]' as a sequence at the document root")
+	assert.ErrorContains(t, err, "invalid Combined YAML or field value",
+		"Startup diagnostics omit input content from the YAML decoder error")
 }

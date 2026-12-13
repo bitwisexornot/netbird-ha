@@ -13,6 +13,7 @@ import pwd
 import re
 import secrets
 import shutil
+import ssl
 import stat
 import subprocess
 import sys
@@ -90,20 +91,26 @@ def check_parents(path):
             raise ServiceError(f"unsafe parent for service path {path}")
 
 
-def private_read(path, limit=1024 * 1024):
+def protected_read(path, limit=1024 * 1024, *, private=True):
     check_parents(path)
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as file:
             info = os.fstat(file.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o077:
-                raise ServiceError(f"{path} must be a root-owned private regular file")
+            unsafe = 0o077 if private else 0o022
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0
+                    or info.st_nlink != 1 or info.st_mode & (unsafe | 0o7000)):
+                raise ServiceError("service input must be a protected root-owned regular file")
             raw = file.read(limit + 1)
     except OSError as exc:
-        raise ServiceError(f"cannot read protected file {path}") from exc
+        raise ServiceError("cannot read protected service input") from exc
     if not raw or len(raw) > limit:
-        raise ServiceError(f"{path} is empty or exceeds its size limit")
+        raise ServiceError("service input is empty or exceeds its size limit")
     return raw
+
+
+def private_read(path, limit=1024 * 1024):
+    return protected_read(path, limit)
 
 
 def verify_directory(path, mode, uid=0, gid=0, create=True):
@@ -190,9 +197,47 @@ def get_user(name):
     return user
 
 
+def managed_edge_files(root, profile):
+    try:
+        import edge
+    except ModuleNotFoundError as exc:
+        raise ServiceError("the native edge renderer must accompany services.py") from exc
+    try:
+        files = edge.render_config(profile, root / "service-config")
+    except edge.EdgeError as exc:
+        raise ServiceError(str(exc)) from exc
+    certificate = protected_read(checked_path(profile["tls"]["certificate"]), private=False)
+    key = private_read(checked_path(profile["tls"]["key"]))
+    hostname = profile["hostname"]
+    match = checked_command(
+        ["/usr/bin/openssl", "x509", "-noout", "-checkhost", hostname],
+        "validate native edge certificate hostname", stdin=certificate,
+    )
+    if match.strip() != f"Hostname {hostname} does match certificate".encode("ascii"):
+        raise ServiceError("native edge certificate must cover the configured hostname")
+    checked_command(
+        ["/usr/bin/openssl", "x509", "-noout", "-checkend", "0"],
+        "validate native edge certificate expiration", stdin=certificate,
+    )
+    bundle = certificate.rstrip() + b"\n" + key.rstrip() + b"\n"
+    # Parse the exact definitive payload before creating unit files. One
+    # managed bundle lets rotation replace the cert and key in a single rename.
+    try:
+        with tempfile.TemporaryFile() as pem:
+            pem.write(bundle)
+            pem.flush()
+            ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(
+                f"/proc/self/fd/{pem.fileno()}", password=lambda: b"",
+            )
+    except (OSError, ValueError) as exc:
+        raise ServiceError("native edge certificate and key must be a matching unencrypted PEM pair") from exc
+    files[edge.TLS_FILE] = bundle
+    return files
+
+
 def load_profile(path):
     profile = parse_json(private_read(checked_path(path)), "service profile")
-    if not set(profile) <= {"schema", "install_root", "services", "postgresql"} or type(profile.get("schema")) is not int or profile["schema"] != 1:
+    if not set(profile) <= {"schema", "install_root", "services", "postgresql", "edge"} or type(profile.get("schema")) is not int or profile["schema"] != 1:
         raise ServiceError("service profile requires schema 1 and only recognized settings")
 
     root = checked_path(profile.get("install_root"))
@@ -202,7 +247,11 @@ def load_profile(path):
     services = profile.get("services", {})
     if not isinstance(services, dict) or not set(services) <= UNITS.keys():
         raise ServiceError("services must be a map of supported service names to configuration files")
-    configs = {name: private_read(checked_path(path)) for name, path in services.items()}
+    if "traefik" in services:
+        raise ServiceError("configure Traefik through the checked edge settings")
+    configs = {name: {f"{name}.conf": private_read(checked_path(path))} for name, path in services.items()}
+    if "edge" in profile:
+        configs["traefik"] = managed_edge_files(root, profile["edge"])
 
     pg = profile.get("postgresql")
     if pg is not None:
@@ -246,14 +295,21 @@ def install_unit(name, data):
     return publish(path, data, 0o644)
 
 
-def native_layout(root, name, postgres):
+def native_layout(root, name, postgres, files):
     suffix, account, description, executable, flag, bind = UNITS[name]
     state = root / "service-state" / name
-    config = root / "service-config" / f"{name}.conf"
+    filename = f"{name}.conf"
+    if name == "traefik":
+        from edge import STATIC_FILE
+
+        filename = STATIC_FILE
+        entry_points = json.loads(files[filename])["entryPoints"].values()
+        bind = any(int(entry["address"].rsplit(":", 1)[1]) < 1024 for entry in entry_points)
+    config = root / "service-config" / filename
     arguments = f"{flag}{config}" if flag.endswith("=") else " ".join(filter(None, (flag, str(config))))
     if name == "redis":
         arguments += f" --daemonize no --supervised no --dir {state}"
-    capability = ""
+    capability = "CapabilityBoundingSet="
     if bind:
         capability = "AmbientCapabilities=CAP_NET_BIND_SERVICE\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE"
     data = render("native.service.in", {
@@ -268,11 +324,12 @@ def native_layout(root, name, postgres):
 
 
 def prepare_native(root, configs, postgres):
-    for name, contents in configs.items():
-        unit, account, state, config, data = native_layout(root, name, postgres)
+    for name, files in configs.items():
+        unit, account, state, config, data = native_layout(root, name, postgres, files)
         user = get_user(account)
         verify_directory(state, 0o700, user.pw_uid, user.pw_gid)
-        publish(config, contents, 0o640, gid=user.pw_gid)
+        for filename, contents in files.items():
+            publish(config.parent / filename, contents, 0o640, gid=user.pw_gid)
         install_unit(unit, data)
 
 
@@ -298,9 +355,11 @@ def require_active_match(unit, files):
 
 
 def guard_active_settings(root, configs, postgres):
-    for name, contents in configs.items():
-        unit, _, _, config, data = native_layout(root, name, postgres)
-        require_active_match(unit, {UNIT_DIR / unit: data, config: contents})
+    for name, configs_by_name in configs.items():
+        unit, _, _, config, data = native_layout(root, name, postgres, configs_by_name)
+        files = {config.parent / filename: contents for filename, contents in configs_by_name.items()}
+        files[UNIT_DIR / unit] = data
+        require_active_match(unit, files)
     if postgres:
         _, address, port, names = postgres
         state = root / "service-state" / "postgresql"
