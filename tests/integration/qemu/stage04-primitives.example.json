@@ -1,0 +1,5 @@
+{
+  "nodes":[{"name":"stage04-primitives","role":"signal","ssh_port":22803,"memory_mib":2048,"vcpus":2}],
+  "boot_timeout_seconds":350,
+  "actions":[{"node":"stage04-primitives","timeout_seconds":430,"command":["sudo","-n","python3","guest/run_go_suite.py","suite.json"]}]
+}

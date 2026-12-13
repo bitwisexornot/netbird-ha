@@ -11,6 +11,8 @@ import (
 	// nolint:gosec
 	_ "net/http/pprof"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
@@ -19,6 +21,7 @@ import (
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c" //nolint:staticcheck
 
+	"github.com/netbirdio/netbird/shared/distributed"
 	"github.com/netbirdio/netbird/shared/legacyha"
 	"github.com/netbirdio/netbird/shared/metrics"
 	"github.com/netbirdio/netbird/shared/peerauth"
@@ -57,6 +60,7 @@ var (
 	signalLetsencryptListen  string
 	signalCertFile           string
 	signalCertKey            string
+	signalHAConfigFile       string
 
 	// Peer auth: tokens bound to the peer keys, signed with Management's Ed25519 key
 	peerAuthPublicKeys []string
@@ -110,132 +114,168 @@ var (
 
 			return nil
 		},
-		RunE: func(cmd *cobra.Command, args []string) error {
-			flag.Parse()
-
-			startPprof()
-
-			opts, certManager, tlsConfig, err := getTLSConfigurations()
-			if err != nil {
-				return err
-			}
-
-			metricsServer, err := metrics.NewServer(metricsPort, "")
-			if err != nil {
-				return fmt.Errorf("setup metrics: %v", err)
-			}
-
-			opts = append(opts, signalKaep, signalKasp, grpc.StatsHandler(otelgrpc.NewServerHandler()))
-			grpcServer := grpc.NewServer(opts...)
-
-			go func() {
-				log.Infof("running metrics server: %s%s", metricsServer.Addr, metricsServer.Endpoint)
-				if err := metricsServer.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-					log.Fatalf("Failed to start metrics server: %v", err)
-				}
-			}()
-
-			peerAuthCfg, err := peerAuthConfig()
-			if err != nil {
-				return err
-			}
-			srv, err := server.NewServerWithPeerAuth(cmd.Context(), metricsServer.Meter, peerAuthCfg)
-			if err != nil {
-				return fmt.Errorf("creating signal server: %v", err)
-			}
-			defer srv.Stop()
-			proto.RegisterSignalExchangeServer(grpcServer, srv)
-
-			grpcRootHandler := grpcHandlerFunc(grpcServer, metricsServer.Meter)
-
-			var certListener net.Listener
-			switch {
-			case certManager == nil:
-			case signalPort != 443 && signalLetsencryptListen == "":
-				// The main TLS listener uses the cert manager's TLS config, so it still
-				// answers TLS-ALPN-01 challenges when public port 443 is forwarded to it.
-				log.Infof("LetsEncrypt challenge server disabled, challenges are answered on port %d", signalPort)
-			default:
-				certListener, err = startServerWithCertManager(certManager, grpcRootHandler)
-				if err != nil {
-					return err
-				}
-			}
-
-			var compatListener net.Listener
-			var grpcListener net.Listener
-			var httpListener net.Listener
-
-			// Start the main server - always serve HTTP with WebSocket proxy support
-			// If certManager is configured and signalPort == 443, it's already handled by startServerWithCertManager
-			if tlsConfig == nil {
-				// Without TLS, serve plain HTTP
-				httpListener, err = net.Listen("tcp", fmt.Sprintf(":%d", signalPort))
-				if err != nil {
-					return err
-				}
-				log.Infof("running HTTP server with WebSocket proxy (no TLS): %s", httpListener.Addr().String())
-				serveHTTP(httpListener, grpcRootHandler)
-			} else if certManager == nil || signalPort != 443 {
-				// Serve HTTPS if not already handled by startServerWithCertManager
-				// (custom certificates or Let's Encrypt with custom port)
-				httpListener, err = tls.Listen("tcp", fmt.Sprintf(":%d", signalPort), tlsConfig)
-				if err != nil {
-					return err
-				}
-				log.Infof("running HTTPS server with WebSocket proxy: %s", httpListener.Addr().String())
-				serveHTTP(httpListener, grpcRootHandler)
-			}
-
-			if signalPort != legacyGRPCPort {
-				// The Signal gRPC server was running on port 10000 previously. Old clients that are already connected to Signal
-				// are using port 10000. For compatibility purposes we keep running a 2nd gRPC server on port 10000.
-				compatListener, err = serveGRPC(grpcServer, legacyGRPCPort)
-				if err != nil {
-					return err
-				}
-				log.Infof("running gRPC backward compatibility server: %s", compatListener.Addr().String())
-			}
-
-			log.Infof("signal server version %s", version.NetbirdVersion())
-			log.Infof("started Signal Service")
-
-			SetupCloseHandler()
-
-			stopCode := <-stopCh
-			if certListener != nil {
-				_ = certListener.Close()
-				log.Infof("stopped LetsEncrypt challenge server")
-			}
-			if grpcListener != nil {
-				_ = grpcListener.Close()
-				log.Infof("stopped gRPC server")
-			}
-			if httpListener != nil {
-				_ = httpListener.Close()
-				log.Infof("stopped HTTP server")
-			}
-			if compatListener != nil {
-				_ = compatListener.Close()
-				log.Infof("stopped gRPC backward compatibility server")
-			}
-
-			ctx, cancel := context.WithTimeout(cmd.Context(), 5*time.Second)
-			defer cancel()
-			if err := metricsServer.Shutdown(ctx); err != nil {
-				log.Errorf("Failed to stop metrics server: %v", err)
-			}
-			log.Infof("stopped metrics server")
-
-			log.Infof("stopped Signal Service")
-
-			if stopCode != 0 {
-				return errors.New("signal service stopped after a server failure")
-			}
-			return nil
-		},
+		RunE: runSignal,
 	}
 )
+
+type signalHTTPListener struct {
+	server   *http.Server
+	listener net.Listener
+	name     string
+}
+
+func runSignal(cmd *cobra.Command, _ []string) error {
+	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	var haConfig *distributed.Config
+	if cmd.Flags().Changed("signal-ha-config") {
+		cfg, err := distributed.LoadConfig(signalHAConfigFile)
+		if err != nil {
+			return fmt.Errorf("load Signal HA configuration: %w", err)
+		}
+		haConfig = &cfg
+	}
+
+	peerAuthCfg, err := peerAuthConfig()
+	if err != nil {
+		return err
+	}
+	opts, certManager, tlsConfig, err := getTLSConfigurations()
+	if err != nil {
+		return err
+	}
+	metricsServer, err := metrics.NewServer(metricsPort, "")
+	if err != nil {
+		return fmt.Errorf("setup metrics: %w", err)
+	}
+	opts = append(opts, signalKaep, signalKasp, grpc.StatsHandler(otelgrpc.NewServerHandler()))
+	grpcServer := grpc.NewServer(opts...)
+
+	var listeners []signalHTTPListener
+	var compatListener net.Listener
+	var srv *server.Server
+	defer func() {
+		stop()
+		for _, endpoint := range listeners {
+			_ = endpoint.listener.Close()
+		}
+		if compatListener != nil {
+			_ = compatListener.Close()
+		}
+		grpcServer.Stop()
+		if srv != nil {
+			srv.Stop()
+		}
+		for _, endpoint := range listeners {
+			_ = endpoint.server.Close()
+		}
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := metricsServer.Shutdown(shutdownCtx); err != nil {
+			log.Errorf("failed to stop metrics server: %v", err)
+		}
+	}()
+
+	srv, err = server.NewServerWithHA(ctx, metricsServer.Meter, peerAuthCfg, haConfig)
+	if err != nil {
+		return fmt.Errorf("creating signal server: %w", err)
+	}
+	proto.RegisterSignalExchangeServer(grpcServer, srv)
+
+	handler := srv.WithHAReadiness(grpcHandlerFunc(grpcServer, metricsServer.Meter), haConfig != nil)
+	var primaryListener net.Listener
+	if certManager != nil && signalPort == 443 {
+		handler = certManager.HTTPHandler(handler)
+	}
+	address := fmt.Sprintf(":%d", signalPort)
+	if tlsConfig == nil {
+		primaryListener, err = net.Listen("tcp", address)
+	} else {
+		primaryListener, err = tls.Listen("tcp", address, tlsConfig)
+	}
+	if err != nil {
+		return fmt.Errorf("bind Signal listener: %w", err)
+	}
+	listeners = append(listeners, signalHTTPListener{
+		server: newSignalHTTPServer(ctx, handler), listener: primaryListener, name: "Signal HTTP",
+	})
+
+	if certManager != nil && signalPort != 443 && signalLetsencryptListen != "" {
+		challengeListener, err := bindLetsEncryptChallenge(certManager)
+		if err != nil {
+			return err
+		}
+		listeners = append(listeners, signalHTTPListener{
+			server: newSignalHTTPServer(ctx, certManager.HTTPHandler(nil)), listener: challengeListener, name: "Let's Encrypt challenge",
+		})
+	}
+	if signalPort != legacyGRPCPort {
+		// Keep the old port available for clients already using it.
+		compatListener, err = net.Listen("tcp", fmt.Sprintf(":%d", legacyGRPCPort))
+		if err != nil {
+			return fmt.Errorf("bind legacy Signal gRPC listener: %w", err)
+		}
+	}
+	metricsListener, err := net.Listen("tcp", metricsServer.Addr)
+	if err != nil {
+		return fmt.Errorf("bind Signal metrics listener: %w", err)
+	}
+	listeners = append(listeners, signalHTTPListener{
+		server: metricsServer.Server, listener: metricsListener, name: "Signal metrics",
+	})
+	if address := os.Getenv("NB_PPROF_ADDR"); address != "" {
+		pprofListener, err := net.Listen("tcp", address)
+		if err != nil {
+			return fmt.Errorf("bind Signal pprof listener: %w", err)
+		}
+		listeners = append(listeners, signalHTTPListener{
+			server: &http.Server{}, listener: pprofListener, name: "Signal pprof",
+		})
+	}
+
+	// All sockets and the selected HA resources are ready before we accept traffic.
+	errCh := make(chan error, 1)
+	for _, endpoint := range listeners {
+		log.Infof("running %s: %s", endpoint.name, endpoint.listener.Addr())
+		go func() {
+			reportServeError(errCh, endpoint.name, endpoint.server.Serve(endpoint.listener))
+		}()
+	}
+	if compatListener != nil {
+		log.Infof("running legacy Signal gRPC: %s", compatListener.Addr())
+		go func() {
+			reportServeError(errCh, "legacy Signal gRPC", grpcServer.Serve(compatListener))
+		}()
+	}
+	log.Infof("started Signal Service version %s", version.NetbirdVersion())
+
+	select {
+	case <-ctx.Done():
+		return nil
+	case err := <-errCh:
+		return err
+	}
+}
+
+func newSignalHTTPServer(ctx context.Context, handler http.Handler) *http.Server {
+	return &http.Server{
+		BaseContext: func(net.Listener) context.Context { return ctx },
+		//nolint:staticcheck // h2c supports HTTP/1 Upgrade in addition to HTTP/2 prior knowledge.
+		Handler: h2c.NewHandler(handler, &http2.Server{MaxReadFrameSize: h2cMaxReadFrameSize}),
+	}
+}
+
+func reportServeError(errCh chan<- error, name string, err error) {
+	if err == nil || errors.Is(err, net.ErrClosed) || errors.Is(err, http.ErrServerClosed) || errors.Is(err, grpc.ErrServerStopped) {
+		return
+	}
+	select {
+	case errCh <- fmt.Errorf("run %s: %w", name, err):
+	default:
+		// The run loop will shut down after receiving the first server failure.
+	}
+}
 
 func peerAuthConfig() (server.PeerAuthConfig, error) {
 	cfg := server.PeerAuthConfig{Hostnames: peerAuthHostnames, Required: peerAuthRequired, CheckTime: peerAuthCheckTime}
@@ -249,17 +289,6 @@ func peerAuthConfig() (server.PeerAuthConfig, error) {
 	log.Infof("peer auth tokens verified with Management Ed25519 key ids %v", keys.KeyIDs())
 	cfg.Keys = keys
 	return cfg, nil
-}
-
-func startPprof() {
-	if pprofAddr := os.Getenv("NB_PPROF_ADDR"); pprofAddr != "" {
-		log.Infof("pprof enabled, listening on: %s", pprofAddr)
-		go func() {
-			if err := http.ListenAndServe(pprofAddr, nil); err != nil {
-				log.Fatalf("pprof server failed: %v", err)
-			}
-		}()
-	}
 }
 
 func getTLSConfigurations() ([]grpc.ServerOption, *autocert.Manager, *tls.Config, error) {
@@ -300,24 +329,12 @@ func getTLSConfigurations() ([]grpc.ServerOption, *autocert.Manager, *tls.Config
 	return []grpc.ServerOption{grpc.Creds(transportCredentials)}, certManager, tlsConfig, err
 }
 
-func startServerWithCertManager(certManager *autocert.Manager, grpcRootHandler http.Handler) (net.Listener, error) {
-	if signalPort == 443 {
-		// a call to certManager.Listener() always creates a new listener so we do it once
-		httpListener := certManager.Listener()
-		// running gRPC and HTTP cert manager on the same port
-		serveHTTP(httpListener, certManager.HTTPHandler(grpcRootHandler))
-		log.Infof("running HTTP server (LetsEncrypt challenge handler) and gRPC server on the same port: %s", httpListener.Addr().String())
-		return httpListener, nil
-	}
-
-	httpListener, err := tls.Listen("tcp", signalLetsencryptListen, certManager.TLSConfig())
+func bindLetsEncryptChallenge(certManager *autocert.Manager) (net.Listener, error) {
+	listener, err := tls.Listen("tcp", signalLetsencryptListen, certManager.TLSConfig())
 	if err != nil {
-		return nil, fmt.Errorf("create LetsEncrypt challenge listener on %s: %w", signalLetsencryptListen, err)
+		return nil, fmt.Errorf("create Let's Encrypt challenge listener on %s: %w", signalLetsencryptListen, err)
 	}
-	// Start the HTTP cert manager server separately
-	serveHTTP(httpListener, certManager.HTTPHandler(nil))
-	log.Infof("running HTTP server (LetsEncrypt challenge handler): %s", httpListener.Addr().String())
-	return httpListener, nil
+	return listener, nil
 }
 
 func grpcHandlerFunc(grpcServer *grpc.Server, meter metric.Meter) http.Handler {
@@ -331,44 +348,6 @@ func grpcHandlerFunc(grpcServer *grpc.Server, meter metric.Meter) http.Handler {
 			grpcServer.ServeHTTP(w, r)
 		}
 	})
-}
-
-func notifyStop(msg string) {
-	select {
-	case stopCh <- 1:
-		log.Error(msg)
-	default:
-		// stop has been already called, nothing to report
-	}
-}
-
-func serveHTTP(httpListener net.Listener, handler http.Handler) {
-	go func() {
-		// Use h2c to support HTTP/2 without TLS (needed for gRPC)
-		h1s := &http.Server{
-			//nolint:staticcheck // h2c also handles the HTTP/1 Upgrade mechanism, which http.Server's UnencryptedHTTP2 does not
-			Handler: h2c.NewHandler(handler, &http2.Server{MaxReadFrameSize: h2cMaxReadFrameSize}),
-		}
-		err := h1s.Serve(httpListener)
-		// Closing the listener on shutdown is not a failure.
-		if err != nil && !errors.Is(err, net.ErrClosed) {
-			notifyStop(fmt.Sprintf("failed running HTTP server %v", err))
-		}
-	}()
-}
-
-func serveGRPC(grpcServer *grpc.Server, port int) (net.Listener, error) {
-	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
-	if err != nil {
-		return nil, err
-	}
-	go func() {
-		err := grpcServer.Serve(listener)
-		if err != nil && !errors.Is(err, net.ErrClosed) {
-			notifyStop(fmt.Sprintf("failed running gRPC server on port %d: %v", port, err))
-		}
-	}()
-	return listener, nil
 }
 
 func loadTLSConfig(certFile string, certKey string) (*tls.Config, error) {
@@ -392,6 +371,7 @@ func loadTLSConfig(certFile string, certKey string) (*tls.Config, error) {
 
 func init() {
 	runCmd.PersistentFlags().IntVar(&signalPort, "port", 80, "Server port to listen on (defaults to 443 if TLS is enabled, 80 otherwise")
+	runCmd.Flags().StringVar(&signalHAConfigFile, "signal-ha-config", "", "absolute path to the protected Signal HA YAML configuration")
 	runCmd.Flags().IntVar(&metricsPort, "metrics-port", 9090, "metrics endpoint http port. Metrics are accessible under host:metrics-port/metrics")
 	runCmd.PersistentFlags().StringVar(&signalLetsencryptDataDir, "letsencrypt-data-dir", "", "a directory to store Let's Encrypt data. Required if Let's Encrypt is enabled.")
 	runCmd.PersistentFlags().StringVar(&signalLetsencryptDataDir, "ssl-dir", "", "server ssl directory location. *Required only for Let's Encrypt certificates. Deprecated: use --letsencrypt-data-dir")

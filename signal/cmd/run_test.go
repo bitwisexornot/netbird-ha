@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"crypto/tls"
+	"errors"
 	"net"
 	"net/http"
 	"testing"
@@ -21,21 +22,10 @@ func setLetsencryptListen(t *testing.T, port int, address string) {
 	})
 }
 
-func drainStopCh(t *testing.T) {
-	t.Helper()
-	t.Cleanup(func() {
-		select {
-		case <-stopCh:
-		default:
-		}
-	})
-}
-
-func TestStartServerWithCertManager_CustomAddress(t *testing.T) {
-	drainStopCh(t)
+func TestBindLetsEncryptChallenge_CustomAddress(t *testing.T) {
 	setLetsencryptListen(t, 10000, "127.0.0.1:0")
 
-	listener, err := startServerWithCertManager(&autocert.Manager{}, http.NotFoundHandler())
+	listener, err := bindLetsEncryptChallenge(&autocert.Manager{})
 	require.NoError(t, err)
 	require.NotNil(t, listener, "challenge listener should be created on the configured address")
 	t.Cleanup(func() { _ = listener.Close() })
@@ -45,13 +35,13 @@ func TestStartServerWithCertManager_CustomAddress(t *testing.T) {
 	require.NoError(t, conn.Close())
 }
 
-func TestStartServerWithCertManager_BindFailure(t *testing.T) {
+func TestBindLetsEncryptChallenge_BindFailure(t *testing.T) {
 	occupied, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = occupied.Close() })
 	setLetsencryptListen(t, 10000, occupied.Addr().String())
 
-	listener, err := startServerWithCertManager(&autocert.Manager{}, http.NotFoundHandler())
+	listener, err := bindLetsEncryptChallenge(&autocert.Manager{})
 	require.Error(t, err)
 	require.Nil(t, listener, "no listener should be returned when the bind fails")
 }
@@ -64,28 +54,41 @@ func TestCertManagerTLSConfigAnswersTLSALPN01(t *testing.T) {
 }
 
 func TestServeHTTP_ClosedListenerIsNotAFailure(t *testing.T) {
-	drainStopCh(t)
 	listener, err := tls.Listen("tcp", "127.0.0.1:0", (&autocert.Manager{}).TLSConfig())
 	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+	server := newSignalHTTPServer(t.Context(), http.NotFoundHandler())
+	t.Cleanup(func() { _ = server.Close() })
+	done := make(chan struct{})
+	errCh := make(chan error, 1)
 
-	serveHTTP(listener, http.NotFoundHandler())
+	go func() {
+		defer close(done)
+		reportServeError(errCh, "Signal HTTP", server.Serve(listener))
+	}()
 	require.NoError(t, listener.Close())
 
 	select {
-	case code := <-stopCh:
-		t.Fatalf("closing the listener reported a failure with code %d", code)
-	case <-time.After(200 * time.Millisecond):
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Signal HTTP server did not exit after closing its listener")
+	}
+	select {
+	case err := <-errCh:
+		t.Fatalf("closing the listener reported a failure: %v", err)
+	default:
 	}
 }
 
-func TestNotifyStop_KeepsEarlyFailure(t *testing.T) {
-	drainStopCh(t)
-
-	notifyStop("failed before the run loop waits")
+func TestReportServeError_KeepsEarlyFailure(t *testing.T) {
+	errCh := make(chan error, 1)
+	want := errors.New("failed before the run loop waits")
+	reportServeError(errCh, "Signal HTTP", want)
+	reportServeError(errCh, "other listener", errors.New("secondary failure"))
 
 	select {
-	case code := <-stopCh:
-		require.Equal(t, 1, code, "an early failure should be reported with stop code 1")
+	case err := <-errCh:
+		require.ErrorIs(t, err, want)
 	default:
 		t.Fatal("a failure reported before the run loop waits was dropped")
 	}

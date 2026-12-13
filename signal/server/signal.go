@@ -17,6 +17,7 @@ import (
 
 	"github.com/netbirdio/signal-dispatcher/dispatcher"
 
+	"github.com/netbirdio/netbird/shared/distributed"
 	"github.com/netbirdio/netbird/shared/lifecycle"
 	"github.com/netbirdio/netbird/shared/profiling"
 	"github.com/netbirdio/netbird/shared/signal/proto"
@@ -83,6 +84,7 @@ type Server struct {
 	sendTimeout time.Duration
 
 	peerAuth *peerAuth
+	ha       *signalHA
 }
 
 // NewServer creates a new Signal server
@@ -92,19 +94,23 @@ func NewServer(ctx context.Context, meter metric.Meter, metricsPrefix ...string)
 
 // NewServerWithPeerAuth creates a new Signal server that checks the token bound to the peer keys.
 func NewServerWithPeerAuth(ctx context.Context, meter metric.Meter, peerAuthCfg PeerAuthConfig, metricsPrefix ...string) (*Server, error) {
+	return NewServerWithHA(ctx, meter, peerAuthCfg, nil, metricsPrefix...)
+}
+
+// NewServerWithHA enables Redis-backed ownership and cross-node routing when
+// the operator has supplied a Signal HA configuration.
+func NewServerWithHA(ctx context.Context, meter metric.Meter, peerAuthCfg PeerAuthConfig, haCfg *distributed.Config, metricsPrefix ...string) (*Server, error) {
 	pa, err := newPeerAuth(peerAuthCfg)
 	if err != nil {
 		return nil, fmt.Errorf("peer auth: %w", err)
+	}
+	if haCfg != nil && pa == nil {
+		return nil, errors.New("Signal HA requires configured peer authentication keys")
 	}
 
 	appMetrics, err := metrics.NewAppMetrics(meter, metricsPrefix...)
 	if err != nil {
 		return nil, fmt.Errorf("creating app metrics: %v", err)
-	}
-
-	d, err := dispatcher.NewDispatcher(ctx, meter)
-	if err != nil {
-		return nil, fmt.Errorf("creating dispatcher: %v", err)
 	}
 
 	sTimeout := sendTimeout
@@ -115,17 +121,30 @@ func NewServerWithPeerAuth(ctx context.Context, meter metric.Meter, peerAuthCfg 
 	}
 
 	s := &Server{
-		dispatcher:    d,
 		registry:      peer.NewRegistry(appMetrics),
 		metrics:       appMetrics,
 		successHeader: metadata.Pairs(proto.HeaderRegistered, "1"),
 		sendTimeout:   sTimeout,
 		peerAuth:      pa,
 	}
+
+	if haCfg == nil {
+		d, err := dispatcher.NewDispatcher(ctx, meter)
+		if err != nil {
+			return nil, fmt.Errorf("creating dispatcher: %w", err)
+		}
+		s.dispatcher = d
+	} else if err := s.startHA(ctx, *haCfg); err != nil {
+		return nil, fmt.Errorf("initializing Signal HA: %w", err)
+	}
+
 	s.OnStop(pa.start())
 
 	stopProfiling := profiling.Start(applicationName)
 	s.OnStop(stopProfiling)
+	if s.ha != nil {
+		s.OnStop(s.ha.close)
+	}
 
 	return s, nil
 }
@@ -160,6 +179,12 @@ func (s *Server) Send(ctx context.Context, msg *proto.EncryptedMessage) (*proto.
 		if p, found := s.registry.Get(msg.Key); found && p.Authenticated {
 			return nil, legacyTakeoverError(msg.Key)
 		}
+	}
+	if s.ha != nil {
+		if err := validatePeerKey(msg.GetKey()); err != nil {
+			return nil, err
+		}
+		return s.sendHA(ctx, msg, authenticated)
 	}
 
 	if _, found := s.registry.Get(msg.RemoteKey); found {
@@ -202,6 +227,7 @@ func (s *Server) recordSendResult(ctx context.Context, route, result string) {
 // ConnectStream connects to the exchange stream
 func (s *Server) ConnectStream(stream proto.SignalExchange_ConnectStreamServer) error {
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	p, err := s.RegisterPeer(stream, cancel)
 	if err != nil {
 		return err
@@ -214,6 +240,9 @@ func (s *Server) ConnectStream(stream proto.SignalExchange_ConnectStreamServer) 
 	if err != nil {
 		s.metrics.RegistrationFailures.Add(stream.Context(), 1, metric.WithAttributes(attribute.String(labelError, labelErrorFailedHeader)))
 		return err
+	}
+	if s.ha != nil {
+		s.ha.setReady(p)
 	}
 
 	log.Debugf("peer connected [%s] [streamID %d] [authenticated: %t]", p.Id, p.StreamID, p.Authenticated)
@@ -231,7 +260,7 @@ func (s *Server) RegisterPeer(stream proto.SignalExchange_ConnectStreamServer, c
 	log.Debugf("registering new peer")
 	start := time.Now()
 	id := metadata.ValueFromIncomingContext(stream.Context(), proto.HeaderId)
-	if id == nil {
+	if len(id) == 0 {
 		s.metrics.RegistrationFailures.Add(stream.Context(), 1, metric.WithAttributes(attribute.String(labelError, labelErrorMissingId)))
 		return nil, status.Errorf(codes.FailedPrecondition, "missing connection header: %s", proto.HeaderId)
 	}
@@ -249,22 +278,32 @@ func (s *Server) RegisterPeer(stream proto.SignalExchange_ConnectStreamServer, c
 
 	p := peer.NewPeer(id[0], stream, cancel)
 	p.Authenticated = authenticated
-	if err := s.registry.Register(p); err != nil {
+	register := s.registry.Register
+	if s.ha != nil {
+		register = s.registerHA
+	}
+	if err := register(p); err != nil {
 		if errors.Is(err, peer.ErrAuthenticatedPeerExists) {
 			s.metrics.RegistrationFailures.Add(stream.Context(), 1, metric.WithAttributes(attribute.String(labelError, labelErrorPeerAuth)))
 			return nil, legacyTakeoverError(p.Id)
 		}
-		s.metrics.RegistrationFailures.Add(stream.Context(), 1, metric.WithAttributes(attribute.String(labelError, labelErrorAlreadyRegistered)))
+		reason := labelErrorAlreadyRegistered
+		if s.ha != nil && status.Code(err) == codes.Unavailable {
+			reason = labelErrorFailedRegistration
+		}
+		s.metrics.RegistrationFailures.Add(stream.Context(), 1, metric.WithAttributes(attribute.String(labelError, reason)))
 		return nil, err
 	}
-	err = s.dispatcher.ListenForMessages(stream.Context(), p.Id, func(ctx context.Context, msg *proto.EncryptedMessage) {
-		s.forwardMessageToPeer(ctx, msg)
-	})
-	if err != nil {
-		s.registry.Deregister(p)
-		s.metrics.RegistrationFailures.Add(stream.Context(), 1, metric.WithAttributes(attribute.String(labelError, labelErrorFailedRegistration)))
-		log.Errorf("error while registering message listener for peer [%s] %v", p.Id, err)
-		return nil, status.Errorf(codes.Internal, "error while registering message listener")
+	if s.ha == nil {
+		err = s.dispatcher.ListenForMessages(stream.Context(), p.Id, func(ctx context.Context, msg *proto.EncryptedMessage) {
+			s.forwardMessageToPeer(ctx, msg)
+		})
+		if err != nil {
+			s.registry.Deregister(p)
+			s.metrics.RegistrationFailures.Add(stream.Context(), 1, metric.WithAttributes(attribute.String(labelError, labelErrorFailedRegistration)))
+			log.Errorf("error while registering message listener for peer [%s] %v", p.Id, err)
+			return nil, status.Errorf(codes.Internal, "error while registering message listener")
+		}
 	}
 	s.metrics.RegistrationDelay.Record(stream.Context(), float64(time.Since(start).Nanoseconds())/1e6)
 	return p, nil
@@ -274,55 +313,43 @@ func (s *Server) DeregisterPeer(p *peer.Peer) {
 	log.Debugf("peer disconnected [%s] [streamID %d] ", p.Id, p.StreamID)
 	s.metrics.PeerConnectionDuration.Record(p.Stream.Context(), int64(time.Since(p.RegisteredAt).Seconds()))
 	s.registry.Deregister(p)
+	if s.ha != nil {
+		s.ha.stopPeer(p)
+	}
 }
 
 // forwardMessageToPeer writes msg to its destination stream on this node and
 // returns labelResultDelivered or the failure type.
 func (s *Server) forwardMessageToPeer(ctx context.Context, msg *proto.EncryptedMessage) string {
-	log.Tracef("forwarding a new message from peer [%s] to peer [%s]", msg.Key, msg.RemoteKey)
-	getRegistrationStart := time.Now()
+	lookupStart := time.Now()
+	dstPeer, _ := s.registry.Get(msg.RemoteKey)
+	result, _ := s.forwardMessage(ctx, msg, dstPeer, lookupStart, nil)
+	return result
+}
 
-	// lookup the target peer where the message is going to
-	dstPeer, found := s.registry.Get(msg.RemoteKey)
-
-	if !found {
-		s.metrics.GetRegistrationDelay.Record(ctx, float64(time.Since(getRegistrationStart).Nanoseconds())/1e6, metric.WithAttributes(attribute.String(labelType, labelTypeStream), attribute.String(labelRegistrationStatus, labelRegistrationNotFound)))
+func (s *Server) forwardMessage(ctx context.Context, msg *proto.EncryptedMessage, dstPeer *peer.Peer, lookupStart time.Time, check func(context.Context) error) (string, error) {
+	if dstPeer == nil {
+		s.metrics.GetRegistrationDelay.Record(ctx, float64(time.Since(lookupStart).Nanoseconds())/1e6, metric.WithAttributes(attribute.String(labelType, labelTypeStream), attribute.String(labelRegistrationStatus, labelRegistrationNotFound)))
 		s.metrics.MessageForwardFailures.Add(ctx, 1, metric.WithAttributes(attribute.String(labelType, labelTypeNotConnected)))
 		log.Tracef("message from peer [%s] can't be forwarded to peer [%s] because destination peer is not connected", msg.Key, msg.RemoteKey)
 		// todo respond to the sender?
-		return labelTypeNotConnected
+		return labelTypeNotConnected, nil
 	}
 
-	s.metrics.GetRegistrationDelay.Record(ctx, float64(time.Since(getRegistrationStart).Nanoseconds())/1e6, metric.WithAttributes(attribute.String(labelType, labelTypeStream), attribute.String(labelRegistrationStatus, labelRegistrationFound)))
+	s.metrics.GetRegistrationDelay.Record(ctx, float64(time.Since(lookupStart).Nanoseconds())/1e6, metric.WithAttributes(attribute.String(labelType, labelTypeStream), attribute.String(labelRegistrationStatus, labelRegistrationFound)))
 	start := time.Now()
 
-	sendResultChan := make(chan error, 1)
-	go func() {
-		select {
-		case sendResultChan <- dstPeer.Send(msg):
-			return
-		case <-dstPeer.Stream.Context().Done():
-			return
-		}
-	}()
-
-	var result string
-	select {
-	case err := <-sendResultChan:
-		result = labelResultDelivered
-		if err != nil {
-			log.Tracef("error while forwarding message from peer [%s] to peer [%s]: %v", msg.Key, msg.RemoteKey, err)
-			result = labelTypeError
-		}
-
-	case <-dstPeer.Stream.Context().Done():
-		log.Tracef("failed to forward message from peer [%s] to peer [%s]: destination peer disconnected", msg.Key, msg.RemoteKey)
+	err := dstPeer.SendContext(ctx, msg, s.sendTimeout, check)
+	result := labelResultDelivered
+	switch {
+	case err == nil:
+	case errors.Is(err, context.Canceled):
 		result = labelTypeDisconnected
-
-	case <-time.After(s.sendTimeout):
-		dstPeer.Cancel() // cancel the peer context to trigger deregistration
-		log.Tracef("failed to forward message from peer [%s] to peer [%s]: send timeout", msg.Key, msg.RemoteKey)
+	case errors.Is(err, context.DeadlineExceeded):
 		result = labelTypeTimeout
+	default:
+		log.Tracef("error while forwarding message from peer [%s] to peer [%s]: %v", msg.Key, msg.RemoteKey, err)
+		result = labelTypeError
 	}
 
 	s.metrics.MessageForwardLatency.Record(ctx, float64(time.Since(start).Nanoseconds())/1e6, metric.WithAttributes(attribute.String(labelType, labelTypeStream), attribute.String(labelResult, result)))
@@ -331,5 +358,5 @@ func (s *Server) forwardMessageToPeer(ctx context.Context, msg *proto.EncryptedM
 	} else {
 		s.metrics.MessageForwardFailures.Add(ctx, 1, metric.WithAttributes(attribute.String(labelType, result)))
 	}
-	return result
+	return result, err
 }

@@ -40,6 +40,8 @@ type Peer struct {
 	// the same ServerStream, and a peer can be the target of many senders at
 	// once.
 	sendMu sync.Mutex
+	// sendSlot bounds asynchronous stream writes to one goroutine per peer.
+	sendSlot chan struct{}
 
 	// registration time
 	RegisteredAt time.Time
@@ -57,6 +59,61 @@ func (p *Peer) Send(msg *proto.EncryptedMessage) error {
 	return p.Stream.Send(msg)
 }
 
+// SendContext bounds waiting for the stream and the time for a write. The
+// optional check runs in the send slot immediately before writing. A blocked
+// write closes the owning stream so it cannot strand later senders.
+func (p *Peer) SendContext(ctx context.Context, msg *proto.EncryptedMessage, timeout time.Duration, check func(context.Context) error) error {
+	deadline := time.Now().Add(timeout)
+	ctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+
+	streamCtx := p.Stream.Context()
+	select {
+	case p.sendSlot <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-streamCtx.Done():
+		return streamCtx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		<-p.sendSlot
+		return err
+	}
+	if err := streamCtx.Err(); err != nil {
+		<-p.sendSlot
+		return err
+	}
+
+	result := make(chan error, 1)
+	watchdog := time.AfterFunc(time.Until(deadline), p.Cancel)
+	go func() {
+		defer func() {
+			watchdog.Stop()
+			<-p.sendSlot
+		}()
+		if err := ctx.Err(); err != nil {
+			result <- err
+			return
+		}
+		if check != nil {
+			if err := check(ctx); err != nil {
+				result <- err
+				return
+			}
+		}
+		result <- p.Send(msg)
+	}()
+
+	select {
+	case err := <-result:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-streamCtx.Done():
+		return streamCtx.Err()
+	}
+}
+
 // NewPeer creates a new instance of a connected Peer
 func NewPeer(id string, stream proto.SignalExchange_ConnectStreamServer, cancel context.CancelFunc) *Peer {
 	return &Peer{
@@ -65,6 +122,7 @@ func NewPeer(id string, stream proto.SignalExchange_ConnectStreamServer, cancel 
 		StreamID:     time.Now().UnixNano(),
 		RegisteredAt: time.Now(),
 		Cancel:       cancel,
+		sendSlot:     make(chan struct{}, 1),
 	}
 }
 

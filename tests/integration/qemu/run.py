@@ -46,7 +46,7 @@ def fields(value, required, optional, label):
 def load_topology(path):
     with path.open(encoding="utf-8") as handle:
         topology = json.load(handle)
-    fields(topology, {"nodes", "actions"}, {"peer_link_port", "boot_timeout_seconds"}, "topology")
+    fields(topology, {"nodes", "actions"}, {"peer_link_port", "peer_link_ssh", "boot_timeout_seconds"}, "topology")
     topology["boot_timeout_seconds"] = integer(
         topology.get("boot_timeout_seconds", 240), "boot_timeout_seconds", 15, 1800
     )
@@ -86,6 +86,10 @@ def load_topology(path):
         ports.add(peer_port)
     elif "peer_link_port" in topology:
         raise ValueError("peer_link_port requires two nodes")
+    if "peer_link_ssh" in topology and (
+        type(topology["peer_link_ssh"]) is not bool or len(nodes) != 2
+    ):
+        raise ValueError("peer_link_ssh must be a boolean and requires two nodes")
     actions = topology["actions"]
     if not isinstance(actions, list) or not actions:
         raise ValueError("topology requires at least one action")
@@ -355,6 +359,31 @@ def execute_action(guest, action, log_file):
     return result.returncode
 
 
+def provision_peer_ssh(path, topology, guests):
+    """Give the first guest its own one-run login on the private link."""
+    first, second = topology["nodes"]
+    controller, target = guests[first["name"]], guests[second["name"]]
+    source_ip = ipaddress.IPv4Interface(first["link_address"]).ip
+    target_ip = ipaddress.IPv4Interface(second["link_address"]).ip
+    private_key = path / "fixture-peer-key"
+    public_key = make_key(private_key)
+    command = (
+        f"/usr/bin/sudo -n -- /usr/bin/python3 {GUEST_WORK}/guest/stage04_signal.py "
+        f'--config {GUEST_WORK}/signal-ha-lab.json remote-control "$SSH_ORIGINAL_COMMAND"'
+    )
+    forced = command.replace("\\", "\\\\").replace('"', '\\"')
+    authorization = f'from="{source_ip}",restrict,command="{forced}" {" ".join(public_key)}'
+    authorized_keys = f"{GUEST_HOME}/.ssh/authorized_keys"
+    append_key = f"printf '\\n%s\\n' {shlex.quote(authorization)} >> {authorized_keys}"
+    run(target["ssh"] + [append_key], timeout=20)
+    known_hosts = path / "fixture-peer-known-hosts"
+    host_public = (target["path"] / "known-hosts").read_text(encoding="ascii").split()[1:3]
+    known_hosts.write_text(f"{target_ip} {' '.join(host_public)}\n", encoding="ascii")
+    for credential in (private_key, known_hosts):
+        destination = f"{GUEST_USER}@127.0.0.1:{GUEST_HOME}/.ssh/{credential.name}"
+        run(controller["scp"] + [str(credential), destination], timeout=30)
+
+
 def stop_guests(guests):
     for guest in guests.values():
         if guest["process"].poll() is not None:
@@ -439,6 +468,8 @@ def execute(args):
     }
     if "peer_link_port" in topology:
         metadata["peer_link_port"] = topology["peer_link_port"]
+    if topology.get("peer_link_ssh"):
+        metadata["peer_link_ssh"] = True
     with tempfile.TemporaryDirectory(prefix="netbird-ha-qemu-") as local:
         path = Path(local)
         guests = {}
@@ -458,6 +489,8 @@ def execute(args):
                         time.sleep(0.1)
             for guest in guests.values():
                 provision(guest, archive, metadata["artifacts"]["sha256"], topology["boot_timeout_seconds"])
+            if topology.get("peer_link_ssh"):
+                provision_peer_ssh(path, topology, guests)
             for action, action_result in zip(topology["actions"], metadata["actions"], strict=True):
                 name = action["node"]
                 index = action_result["index"]

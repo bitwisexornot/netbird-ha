@@ -1,0 +1,14 @@
+{
+  "signal": "bin/netbird-signal",
+  "combined": "bin/netbird-server",
+  "redis": "bin/redis-server",
+  "probe": "bin/stage04-signal.test",
+  "credentials": "stage04-credentials",
+  "left": "172.30.44.10",
+  "right": "172.30.44.11",
+  "signal_port": 19443,
+  "metrics_port": 19091,
+  "redis_port": 26385,
+  "combined_health_port": 19092,
+  "combined_stun_port": 19347
+}
