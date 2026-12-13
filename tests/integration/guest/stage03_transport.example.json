@@ -1,0 +1,13 @@
+{
+  "client": "bin/netbird",
+  "client_stage02": "bin/netbird-stage02",
+  "server": "bin/netbird-server",
+  "redis_server": "bin/redis-server",
+  "probe": "bin/stage03-transport.test",
+  "management_port": 23370,
+  "health_port": 23371,
+  "metrics_port": 23372,
+  "stun_port": 23373,
+  "redis_port": 26383,
+  "redis_tls_port": 26384
+}

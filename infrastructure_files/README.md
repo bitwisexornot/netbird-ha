@@ -17,8 +17,10 @@ The configuration must be a regular file with mode `0400` or `0600`. It controls
 
 Management and Signal can also run as native standalone services. Their [Management](../management/README.md) and [Signal](../signal/README.md) guides describe the service flags.
 
+For versioned native installation and systemd activation on Debian 13, use the [installer guide](native/INSTALLER.md). It describes verified local inputs, the gRPC source cache and recovery after an interrupted activation. Follow the [PostgreSQL profile guide](../docs/ha-parity/stage03-postgresql.md) when the deployment uses the separately staged PostgreSQL package.
+
 ## Existing deployments
 
 Before the upgrade stage, assemble deployment inputs from an operator-controlled export. Preserve the management and identity configuration, enrollment and signing keys, TLS configuration, database backups and independent auth and event state, and the current DNS and edge inventory. Record source versions and checksums. Preserve ownership and restricted modes for secrets. Keep existing data separate from the disposable parity reference. Use the planned restoration qualification before attempting an existing deployment's migration or enterprise cutover.
 
-The parity baseline includes the community source tree. The later installer, edge integration and rollout stages own persistent service activation, the public dashboard, and migration validation.
+The parity baseline includes the community source tree. The edge integration and rollout stages qualify the public dashboard, migration and multi-node failover.

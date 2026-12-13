@@ -1,0 +1,25 @@
+# native.service.in|infrastructure_files/native/systemd/native.service.in|rev 1.0.0
+# Copyright 2024-2027 Brian Verre, All Rights Reserved.
+[Unit]
+Description=@DESCRIPTION@
+After=network.target @AFTER@
+
+[Service]
+Type=exec
+User=@USER@
+Group=@USER@
+WorkingDirectory=@STATE@
+UMask=0077
+ExecStart=@EXEC@
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=@STATE@
+@CAPABILITIES@
+
+[Install]
+WantedBy=multi-user.target

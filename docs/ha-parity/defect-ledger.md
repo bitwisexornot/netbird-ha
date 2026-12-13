@@ -36,3 +36,15 @@ The baseline wire-up and failure findings below were reviewed against immutable 
 ## Stage 01 build observation
 
 The optional host compile with CGO disabled failed at `idp/dex/config.go:246` and `idp/dex/provider.go:79` with `unknown field File` in Dex's `SQLite3` type. The pinned fork configuration uses SQLite-backed embedded identity in the legacy smoke, so the required host build enables CGO and uses native `-O1` compile flags. Treat the unsupported CGO-disabled embedded SQLite configuration as a build boundary. Record the actual CGO-enabled artifact build and QEMU result independently.
+
+## Stage 03 dependency and installer findings
+
+The Stage 03 pull request records the exact repair tree and test run hashes. The [guest guide](../../tests/integration/guest/STAGE03.md) describes the regressions.
+
+| ID | Severity, owner, stage | Source finding and violated invariant | Verification |
+| --- | --- | --- | --- |
+| HA-025 | Medium · Management configuration · 03 | `management/internals/server` discovered shared Redis separately for the cache and MCP grants through process environment. Native Combined and standalone Management now resolve one protected credential reference for both consumers. | The guest cache test covers file permissions and sanitized errors. The Combined transport fixture exercises the file-backed endpoint against a scoped Redis ACL. |
+| HA-026 | High · native install · 03 | Review found that changing stable config or unit bytes during deployment could leave a previous binary paired with a candidate configuration after rollback. The service preparer now checks all selected active services before modifying files. | The lifecycle test changes an input config while the service is active and checks that preparation refuses it and preserves the installed configuration and data. |
+| HA-027 | High · native install · 03 | Review found that a service could disappear after its sequential readiness probe or a separate process could satisfy the port probe. Activation now verifies stable unprivileged MainPIDs, their TCP listeners and continuing readiness before committing. | The lifecycle fixture distinguishes occupied ports, startup, failed readiness and journal recovery. |
+| HA-028 | Medium · native PostgreSQL · 03 | The first lifecycle run rejected the pinned PostgreSQL package because the executable reports the supplier's `17.11-root1.0.0` CLI version. Preparation now recognizes the exact version string from that package. | Startup verifies the pinned package and the running server's independent `server_version_num` value of `170011`. |
+| HA-029 | Medium · native activation · 03 | The first clean activation passed port preflight and then observed PostgreSQL's systemd MainPID before the service had taken its nonroot identity. Managed units now wait for execution, and activation checks real and effective UID for the process that owns the readiness listener. | The lifecycle fixture checks three independent live service UIDs after activation. |

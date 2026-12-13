@@ -26,4 +26,6 @@ Stage `native_stores.py`, `stage01.py`, `version_probe.py`, and `run_go_suite.py
 
 ## Native deployment boundaries
 
-Treat existing deployments and credentials as migration inputs. Leave their databases, appliance keys, routes, and running services untouched when running the lab. The v0.85.1 parity branch rejects legacy HA configuration until the HA overlay is restored. The pinned production installer, durable-store migration ownership, edge routing, and multi-node failover have separate phase gates.
+Use the [native installer guide](../infrastructure_files/native/INSTALLER.md) to verify staged inputs, prepare systemd services and activate or recover a versioned release on Debian 13 amd64. Use the [PostgreSQL guide](ha-parity/stage03-postgresql.md) for the separately staged package, store credentials and migration prerequisites. The [Stage 03 dependency record](ha-parity/stage03-dependencies.md) lists the selected Go modules and the reused native artifacts.
+
+Treat existing deployments and credentials as migration inputs. Leave their databases, appliance keys, routes, and running services untouched when running the lab. The v0.85.1 parity branch rejects legacy HA configuration until the HA overlay is restored. Durable-store migration, edge routing, and multi-node failover have separate phase gates.

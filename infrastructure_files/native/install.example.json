@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "install_root": "/opt/netbird-ha",
+  "cache_dir": "/var/cache/netbird-ha",
+  "artifact_dir": "/srv/netbird-ha-inputs",
+  "release": "0.85.1-ha.stage03",
+  "payloads": {
+    "bin/netbird-server": {
+      "path": "bin/netbird-server",
+      "sha256": "REPLACE_WITH_SHA256_OF_STAGED_BINARY",
+      "mode": "executable"
+    }
+  },
+  "runtime": "/etc/netbird-ha/runtime.json",
+  "sources": ["grpc-1.86.0.tar.gz"]
+}

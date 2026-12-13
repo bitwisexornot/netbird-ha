@@ -80,6 +80,7 @@ type ServerConfig struct {
 	DisableGeoliteUpdate    bool               `yaml:"disableGeoliteUpdate"`
 	Auth                    AuthConfig         `yaml:"auth"`
 	Store                   StoreConfig        `yaml:"store"`
+	CacheRedisURLFile       string             `yaml:"cacheRedisURLFile"`
 	ActivityStore           StoreConfig        `yaml:"activityStore"`
 	AccessLogStore          StoreConfig        `yaml:"accessLogStore"`
 	AuthStore               StoreConfig        `yaml:"authStore"`
@@ -768,6 +769,7 @@ func (c *CombinedConfig) ToManagementConfig() (*nbconfig.Config, error) {
 		DataStoreEncryptionKey:             mgmt.Store.EncryptionKey,
 		HttpConfig:                         httpConfig,
 		StoreConfig:                        storeConfig,
+		CacheRedisURLFile:                  c.Server.CacheRedisURLFile,
 		ReverseProxy:                       reverseProxy,
 		DisableDefaultPolicy:               mgmt.DisableDefaultPolicy,
 		EmbeddedIdP:                        embeddedIdP,

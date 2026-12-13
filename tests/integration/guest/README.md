@@ -2,6 +2,8 @@
 <!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
 # Stage 01 guest evidence
 
+For dependency and native installer qualification, see [Stage 03 QEMU fixtures](STAGE03.md).
+
 Run these commands through [`../qemu`](../qemu) in disposable Debian 13 QEMU guests. They require Python 3.13, a root-owned guest marker created by the harness, and root inside the guest. The product smoke also needs a kernel providing `/dev/net/tun` and native Management/Signal and client binaries compiled on the host from the same fork revision.
 
 ## Harness self-check
