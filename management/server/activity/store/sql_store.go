@@ -16,6 +16,7 @@ import (
 	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
 
+	nbdb "github.com/netbirdio/netbird/management/internals/shared/db"
 	"github.com/netbirdio/netbird/management/server/activity"
 	"github.com/netbirdio/netbird/management/server/types"
 	"github.com/netbirdio/netbird/util/crypt"
@@ -53,7 +54,6 @@ type Store struct {
 func NewSqlStore(ctx context.Context, dataDir string, encryptionKey string) (*Store, error) {
 	fieldEncrypt, err := crypt.NewFieldEncrypt(encryptionKey)
 	if err != nil {
-
 		return nil, err
 	}
 
@@ -61,13 +61,35 @@ func NewSqlStore(ctx context.Context, dataDir string, encryptionKey string) (*St
 	if err != nil {
 		return nil, fmt.Errorf("initialize database: %w", err)
 	}
+	return migrateActivityStore(ctx, db, fieldEncrypt)
+}
 
-	if err = migrate(ctx, fieldEncrypt, db); err != nil {
+// NewPostgresStore opens the explicitly configured activity database.
+func NewPostgresStore(ctx context.Context, dsn, encryptionKey string) (*Store, error) {
+	fieldEncrypt, err := crypt.NewFieldEncrypt(encryptionKey)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := nbdb.OpenPostgresWithoutPool(ctx, dsn)
+	if err != nil {
+		return nil, fmt.Errorf("connect to activity database: %w", err)
+	}
+	return migrateActivityStore(ctx, conn.DB(nil), fieldEncrypt)
+}
+
+func migrateActivityStore(ctx context.Context, db *gorm.DB, fieldEncrypt *crypt.FieldEncrypt) (_ *Store, resultErr error) {
+	defer func() {
+		if resultErr != nil {
+			if sqlDB, err := db.DB(); err == nil {
+				_ = sqlDB.Close()
+			}
+		}
+	}()
+	if err := migrate(ctx, fieldEncrypt, db); err != nil {
 		return nil, fmt.Errorf("events database migration: %w", err)
 	}
 
-	err = db.AutoMigrate(&activity.Event{}, &activity.DeletedUser{})
-	if err != nil {
+	if err := db.WithContext(ctx).AutoMigrate(&activity.Event{}, &activity.DeletedUser{}); err != nil {
 		return nil, fmt.Errorf("events auto migrate: %w", err)
 	}
 

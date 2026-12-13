@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"go.uber.org/mock/gomock"
 	"github.com/gorilla/mux"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 
 	nbcontext "github.com/netbirdio/netbird/management/server/context"
 	"github.com/netbirdio/netbird/management/server/permissions"
@@ -110,6 +110,18 @@ func TestCreateToken_WithExpiration(t *testing.T) {
 	require.NotNil(t, savedToken)
 	require.NotNil(t, savedToken.ExpiresAt)
 	assert.True(t, savedToken.ExpiresAt.After(time.Now()))
+}
+
+func TestCreateToken_RejectsOverflowExpiration(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	permsMgr := permissions.NewMockManager(ctrl)
+	permsMgr.EXPECT().ValidateUserPermissions(gomock.Any(), "acc-123", "user-1", modules.Services, operations.Create).
+		Return(true, context.Background(), nil)
+	h := &handler{store: store.NewMockStore(ctrl), permissionsManager: permsMgr}
+	req := httptest.NewRequest(http.MethodPost, "/reverse-proxies/proxy-tokens", bytes.NewBufferString(`{"name":"overflow","expires_in":9223372037}`))
+	w := httptest.NewRecorder()
+	h.createToken(w, req.WithContext(authContext("acc-123", "user-1")))
+	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
 func TestCreateToken_EmptyName(t *testing.T) {

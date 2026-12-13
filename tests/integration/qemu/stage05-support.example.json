@@ -1,0 +1,7 @@
+{
+  "nodes": [{"name": "stage05-support", "role": "management", "ssh_port": 22905, "memory_mib": 2048, "vcpus": 2}],
+  "boot_timeout_seconds": 350,
+  "actions": [
+    {"node": "stage05-support", "timeout_seconds": 540, "command": ["sudo", "-n", "python3", "guest/native_stores.py", "--config", "stores.json", "--suite", "suite.json"]}
+  ]
+}

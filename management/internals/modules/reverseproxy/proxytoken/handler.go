@@ -3,6 +3,7 @@ package proxytoken
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"time"
 
@@ -79,6 +80,10 @@ func (h *handler) createToken(w http.ResponseWriter, r *http.Request) {
 	if req.ExpiresIn != nil {
 		if *req.ExpiresIn < 0 {
 			util.WriteErrorResponse("expires_in must be non-negative", http.StatusBadRequest, w)
+			return
+		}
+		if int64(*req.ExpiresIn) > math.MaxInt64/int64(time.Second) {
+			util.WriteErrorResponse("expires_in is out of range", http.StatusBadRequest, w)
 			return
 		}
 		if *req.ExpiresIn > 0 {

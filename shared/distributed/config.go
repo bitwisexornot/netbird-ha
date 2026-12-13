@@ -49,6 +49,12 @@ type Config struct {
 	SigningKeyFile    string        `yaml:"signingKeyFile"`
 }
 
+// ReadPrivateFile reads a protected input using the same file policy as the
+// Signal HA configuration and credentials.
+func ReadPrivateFile(path string, maxBytes int64) ([]byte, error) {
+	return readHAFile(path, true, maxBytes)
+}
+
 // LoadConfig reads and validates a private, single-document HA YAML file. It
 // also checks each referenced input. Errors omit file contents.
 func LoadConfig(path string) (Config, error) {

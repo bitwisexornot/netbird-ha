@@ -149,26 +149,18 @@ var (
 				DisableGeoliteUpdate:        disableGeoliteUpdate,
 				UserDeleteFromIDPEnabled:    userDeleteFromIDPEnabled,
 			})
-			go func() {
-				if err := srv.Start(cmd.Context()); err != nil {
-					log.Fatalf("Server error: %v", err)
-				}
-			}()
-
-			stopChan := make(chan os.Signal, 1)
-			signal.Notify(stopChan, os.Interrupt, syscall.SIGTERM)
-			select {
-			case <-stopChan:
-				log.Info("Received shutdown signal, stopping server...")
-				err = srv.Stop()
-				if err != nil {
-					log.Errorf("Failed to stop server gracefully: %v", err)
-				}
-			case err := <-srv.Errors():
-				log.Fatalf("Server stopped unexpectedly: %v", err)
+			stopCtx, stopSignal := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+			defer stopSignal()
+			if err := srv.Start(stopCtx); err != nil {
+				return fmt.Errorf("start Management: %w", err)
 			}
-
-			return nil
+			select {
+			case <-stopCtx.Done():
+				log.Info("Received shutdown signal, stopping server...")
+				return srv.Stop()
+			case err := <-srv.Errors():
+				return errors.Join(err, srv.Stop())
+			}
 		},
 	}
 )
@@ -391,6 +383,9 @@ func LogConfigInfo(cfg *nbconfig.Config) {
 func EnsureEncryptionKey(ctx context.Context, configPath string, cfg *nbconfig.Config) error {
 	if cfg.DataStoreEncryptionKey != "" {
 		return nil
+	}
+	if cfg.ManagementHAConfigFile != "" {
+		return errors.New("Management HA requires a shared DataStoreEncryptionKey in the configuration file")
 	}
 
 	log.WithContext(ctx).Infof("DataStoreEncryptionKey is not set, generating a new key")

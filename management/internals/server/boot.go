@@ -97,6 +97,9 @@ func (s *BaseServer) cacheRedisURL() string {
 // All consumers should reuse this store to avoid creating multiple Redis connections.
 func (s *BaseServer) CacheStore() nbcache.Store {
 	return Create(s, func() nbcache.Store {
+		if h := s.managementHA; h != nil {
+			return nbcache.NewRedisStore(h.redis, h.keyPrefix("cache"))
+		}
 		cs, err := nbcache.NewStoreWithRedisURL(context.Background(), s.cacheRedisURL(), nbcache.DefaultStoreMaxTimeout, nbcache.DefaultStoreCleanupInterval, nbcache.DefaultStoreMaxConn)
 		if err != nil {
 			log.Fatalf("failed to create shared cache store: %v", err)
@@ -107,6 +110,9 @@ func (s *BaseServer) CacheStore() nbcache.Store {
 
 // DBConn opens the database connection shared by the store and the domain repositories.
 func (s *BaseServer) DBConn() *db.Conn {
+	if h := s.managementHA; h != nil {
+		return h.authority
+	}
 	return Create(s, func() *db.Conn {
 		conn, err := store.OpenConn(context.Background(), s.Config.StoreConfig.Engine, s.Config.Datadir)
 		if err != nil {
@@ -118,56 +124,75 @@ func (s *BaseServer) DBConn() *db.Conn {
 
 func (s *BaseServer) Store() store.Store {
 	return Create(s, func() store.Store {
-		store, err := store.NewSqlStore(context.Background(), s.DBConn(), s.Metrics(), false)
+		value, err := s.newMainStore(context.Background(), s.DBConn())
 		if err != nil {
 			log.Fatalf("failed to create store: %v", err)
 		}
-
-		if s.Config.DataStoreEncryptionKey != "" {
-			fieldEncrypt, err := crypt.NewFieldEncrypt(s.Config.DataStoreEncryptionKey)
-			if err != nil {
-				log.Fatalf("failed to create field encryptor: %v", err)
-			}
-			store.SetFieldEncrypt(fieldEncrypt)
-		}
-
-		return store
+		return value
 	})
+}
+
+func (s *BaseServer) newMainStore(ctx context.Context, conn *db.Conn) (store.Store, error) {
+	var fieldEncrypt *crypt.FieldEncrypt
+	if s.Config.DataStoreEncryptionKey != "" {
+		var err error
+		fieldEncrypt, err = crypt.NewFieldEncrypt(s.Config.DataStoreEncryptionKey)
+		if err != nil {
+			return nil, err
+		}
+	}
+	value, err := store.NewSqlStore(ctx, conn, s.Metrics(), false)
+	if err != nil {
+		return nil, err
+	}
+	if fieldEncrypt != nil {
+		value.SetFieldEncrypt(fieldEncrypt)
+	}
+	return value, nil
 }
 
 // TODO dmitri: move all validation checks (e.g. config+env vars) from runtime to base server creation
 // this way we don't need to spread defensive checks throughout the codebase
 func (s *BaseServer) NetworkMapStore() *networkmapdb.NetworkMapDBStoreImpl {
 	return Create(s, func() *networkmapdb.NetworkMapDBStoreImpl {
-		nmapStoreConfig, err := networkmapdb.NewNetworkMapDBStoreConfig().
-			WithKind(s.DBConn().Engine()).
-			WithSqliteDataDir(s.Config.Datadir).
-			WithPostgresDSNFromEnv().
-			Finish()
-		if err != nil {
-			log.Fatalf("failed to create network map store config: %v", err)
-		}
-
-		store, err := networkmapdbfactory.NewNetworkMapDBStore(
-			context.Background(),
-			nmapStoreConfig,
-			s.IntegratedValidator(),
-			s.SettingsManager(),
-			s.NetworkMapReplicaPool(),
-			s.Metrics().GetMeter(),
-		)
-
+		value, err := s.newNetworkMapStore(context.Background())
 		if err != nil {
 			log.Fatalf("failed to create network map store: %v", err)
 		}
-		return store
+		return value
 	})
+}
+
+func (s *BaseServer) newNetworkMapStore(ctx context.Context) (*networkmapdb.NetworkMapDBStoreImpl, error) {
+	builder := networkmapdb.NewNetworkMapDBStoreConfig().
+		WithKind(s.DBConn().Engine()).
+		WithSqliteDataDir(s.Config.Datadir)
+	if h := s.managementHA; h != nil {
+		builder.WithPostgresDSN(h.networkMapDSN)
+	} else {
+		builder.WithPostgresDSNFromEnv()
+	}
+	cfg, err := builder.Finish()
+	if err != nil {
+		return nil, err
+	}
+	value, err := networkmapdbfactory.NewNetworkMapDBStore(
+		ctx, cfg, s.IntegratedValidator(), s.SettingsManager(), s.NetworkMapReplicaPool(), s.Metrics().GetMeter(),
+	)
+	if err != nil {
+		return nil, err
+	}
+	s.OnStop(func() { _ = value.Store.Close() })
+	return value, nil
 }
 
 // NetworkMapReplicaPool opens the pgx pool to the Postgres read replica serving
 // network map data reads. It is nil unless the store engine is Postgres and
 // networkmapdbfactory.ReplicaDsnEnv is set.
 func (s *BaseServer) NetworkMapReplicaPool() *pgxpool.Pool {
+	if h := s.managementHA; h != nil {
+		return h.networkMapPool
+	}
 	return CreateNamed(s, "NetworkMapReplica", func() *pgxpool.Pool {
 		dsn := os.Getenv(networkmapdbfactory.ReplicaDsnEnv)
 		if dsn == "" || s.DBConn().Engine() != types.PostgresStoreEngine {
@@ -184,6 +209,9 @@ func (s *BaseServer) NetworkMapReplicaPool() *pgxpool.Pool {
 }
 
 func (s *BaseServer) EventStore() activity.Store {
+	if h := s.managementHA; h != nil {
+		return h.activity
+	}
 	return Create(s, func() activity.Store {
 		var err error
 		key := s.Config.DataStoreEncryptionKey
@@ -349,7 +377,11 @@ func (s *BaseServer) GRPCServer() *grpc.Server {
 // ManagementGRPCServer returns the management gRPC service, created once and served by GRPCServer.
 func (s *BaseServer) ManagementGRPCServer() *nbgrpc.Server {
 	return Create(s, func() *nbgrpc.Server {
-		srv, err := nbgrpc.NewServer(s.Config, s.AccountManager(), s.SettingsManager(), s.JobManager(), s.SecretsManager(), s.Metrics(), s.AuthManager(), s.IntegratedValidator(), s.NetworkMapController(), s.OAuthConfigProvider(), s.SessionStore())
+		var opts []nbgrpc.ServerOption
+		if s.managementHA != nil {
+			opts = append(opts, nbgrpc.WithLoginFilterStore(s.CacheStore()))
+		}
+		srv, err := nbgrpc.NewServer(s.Config, s.AccountManager(), s.SettingsManager(), s.JobManager(), s.SecretsManager(), s.Metrics(), s.AuthManager(), s.IntegratedValidator(), s.NetworkMapController(), s.OAuthConfigProvider(), s.SessionStore(), opts...)
 		if err != nil {
 			log.Fatalf("failed to create management server: %v", err)
 		}
@@ -435,6 +467,9 @@ func (s *BaseServer) ProxyActivityManager() proxyactivity.Manager {
 }
 
 func (s *BaseServer) AccessLogDBConn() *db.Conn {
+	if h := s.managementHA; h != nil {
+		return h.accessLogs
+	}
 	return CreateNamed(s, "accesslogs", func() *db.Conn {
 		conn, err := accesslogsmanager.OpenConn(context.Background(), s.Config.Datadir, s.DBConn().Engine())
 		if err != nil {

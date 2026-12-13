@@ -2,6 +2,7 @@ package grpc
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -88,5 +89,46 @@ func TestCancelPeerRoutines_DrainingSkipsDisconnectWrite(t *testing.T) {
 
 			s.cancelPeerRoutines(context.Background(), "account-1", peer, streamStart, nil)
 		})
+	}
+}
+
+type sessionDisconnectManager struct {
+	account.Manager
+	release func(context.Context, string, *nbpeer.Peer, time.Time) error
+}
+
+func (m sessionDisconnectManager) OnPeerSessionDisconnected(ctx context.Context, accountID string, peer *nbpeer.Peer, started time.Time) error {
+	return m.release(ctx, accountID, peer, started)
+}
+
+func TestCancelPeerRoutines_BoundsKnownSessionDisconnect(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	ctrl := gomock.NewController(t)
+	base := account.NewMockManager(ctrl)
+	networkMap := network_map.NewMockController(ctrl)
+	secrets := NewMockSecretsManager(ctrl)
+	peer := &nbpeer.Peer{ID: "known-peer", Key: "known-key"}
+	start := time.Now()
+	session := make(chan *network_map.UpdateMessage)
+	released := false
+	manager := sessionDisconnectManager{Manager: base, release: func(ctx context.Context, accountID string, p *nbpeer.Peer, started time.Time) error {
+		released = true
+		deadline, ok := ctx.Deadline()
+		if !ok || time.Until(deadline) > 5*time.Second || ctx.Err() != nil {
+			t.Error("session release did not obtain a fresh bounded context")
+		}
+		if accountID != "account" || p != peer || started != start {
+			t.Error("session release lost the stream's known identity")
+		}
+		return errors.New("database unavailable")
+	}}
+	networkMap.EXPECT().OnPeerDisconnected(gomock.Any(), "account", peer.ID, session).Return(true)
+	secrets.EXPECT().CancelRefresh(peer.ID)
+	base.EXPECT().UntrackCertificateChallenges("account", peer.ID, start)
+	s := &Server{accountManager: manager, networkMapController: networkMap, secretsManager: secrets}
+	s.cancelPeerRoutines(ctx, "account", peer, start, session)
+	if !released {
+		t.Error("known session release was skipped")
 	}
 }

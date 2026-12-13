@@ -279,11 +279,19 @@ func upsertPeerConnections(tx *gorm.DB, instanceID string, sessions []types.Peer
 		args = append(args, session.PeerID, session.AccountID, instanceID, session.SessionStartedAt)
 	}
 
+	// Take the peer row before changing its connection. A peer mutation can
+	// lock that row, check the current session and retain the fence until commit.
+	// A cleanup transaction holding the row also prevents insertion of a new
+	// connection after it verifies that the peer has no active holder.
+	peerLocks := ""
+	if tx.Dialector.Name() == "postgres" {
+		peerLocks = " ORDER BY incoming.peer_id FOR KEY SHARE OF peers"
+	}
 	result := tx.Exec(
 		`WITH incoming (peer_id, account_id, instance_id, session_started_at) AS (VALUES `+placeholders+`)
 		INSERT INTO peer_connections (peer_id, account_id, instance_id, session_started_at, last_seen)
 		SELECT incoming.peer_id, incoming.account_id, incoming.instance_id, incoming.session_started_at, CURRENT_TIMESTAMP
-		FROM incoming JOIN peers ON peers.id = incoming.peer_id AND peers.account_id = incoming.account_id WHERE true
+		FROM incoming JOIN peers ON peers.id = incoming.peer_id AND peers.account_id = incoming.account_id WHERE true`+peerLocks+`
 		ON CONFLICT (peer_id) DO UPDATE SET instance_id = excluded.instance_id,
 		session_started_at = excluded.session_started_at,
 		last_seen = CURRENT_TIMESTAMP

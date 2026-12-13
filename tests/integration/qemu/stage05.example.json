@@ -1,0 +1,13 @@
+{
+  "boot_timeout_seconds": 360,
+  "nodes": [
+    {"name": "management-left", "role": "management", "ssh_port": 22901, "link_address": "172.30.55.10/24", "memory_mib": 1792},
+    {"name": "management-right", "role": "management", "ssh_port": 22902, "link_address": "172.30.55.11/24", "memory_mib": 1536}
+  ],
+  "peer_link_port": 22910,
+  "peer_link_ssh": true,
+  "peer_link_ssh_fixture": "management",
+  "actions": [
+    {"node": "management-left", "command": ["sudo", "-n", "python3", "guest/stage05_management.py", "--config", "management-ha-lab.json", "qualify"], "timeout_seconds": 720}
+  ]
+}

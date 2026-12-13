@@ -1,0 +1,491 @@
+// management_ha.go|management/internals/server/management_ha.go|rev 0.85.1
+// Copyright 2024-2027 Brian Verre, All Rights Reserved.
+
+package server
+
+import (
+	"context"
+	"crypto/hkdf"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+	log "github.com/sirupsen/logrus"
+
+	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/accesslogs"
+	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
+	"github.com/netbirdio/netbird/management/internals/shared/db"
+	"github.com/netbirdio/netbird/management/server/activity"
+	activitystore "github.com/netbirdio/netbird/management/server/activity/store"
+	"github.com/netbirdio/netbird/management/server/store"
+	"github.com/netbirdio/netbird/management/server/types"
+	"github.com/netbirdio/netbird/shared/distributed"
+	"github.com/netbirdio/netbird/shared/peerauth"
+)
+
+const (
+	managementHABootstrapLock = int64(0x4e424d474d544841)
+	managementHABootstrapWait = 45 * time.Second
+	managementHAProbeTimeout  = 5 * time.Second
+)
+
+type managementHAState struct {
+	cluster        string
+	authority      *db.Conn
+	activity       activity.Store
+	accessLogs     *db.Conn
+	redis          *redis.Client
+	networkMapDSN  string
+	networkMapPool *pgxpool.Pool
+	mcpEnabled     bool
+	mcpTools       []string
+	stopUpdates    func()
+}
+
+func (h *managementHAState) keyPrefix(role string) string {
+	return distributed.NamespaceKey(h.cluster, "management", role) + ":"
+}
+
+func (h *managementHAState) close() {
+	if h.networkMapPool != nil {
+		h.networkMapPool.Close()
+	}
+	if h.activity != nil {
+		_ = h.activity.Close(context.Background())
+	}
+	if h.accessLogs != nil && h.accessLogs != h.authority {
+		_ = h.accessLogs.Close()
+	}
+	if h.authority != nil {
+		_ = h.authority.Close()
+	}
+	if h.redis != nil {
+		_ = h.redis.Close()
+	}
+}
+
+type managementHAInputs struct {
+	primaryDSN  string
+	activityDSN string
+	accessDSN   string
+	mapDSN      string
+	replicaDSN  string
+	redisURL    string
+}
+
+func readManagementHAInputs(cfg nbconfig.ManagementHA) (managementHAInputs, error) {
+	var inputs managementHAInputs
+	for _, file := range []struct {
+		name, path string
+		out        *string
+	}{
+		{"postgresDSNFile", cfg.PostgresDSNFile, &inputs.primaryDSN},
+		{"eventPostgresDSNFile", cfg.EventPostgresDSNFile, &inputs.activityDSN},
+		{"accessLogPostgresDSNFile", cfg.AccessLogPostgresDSNFile, &inputs.accessDSN},
+		{"networkMapPrimaryDSNFile", cfg.NetworkMapPrimaryDSNFile, &inputs.mapDSN},
+		{"networkMapReplicaDSNFile", cfg.NetworkMapReplicaDSNFile, &inputs.replicaDSN},
+		{"redisURLFile", cfg.RedisURLFile, &inputs.redisURL},
+	} {
+		value, err := nbconfig.ReadManagementHASecret(file.name, file.path)
+		if err != nil {
+			return managementHAInputs{}, err
+		}
+		*file.out = value
+	}
+	if inputs.mapDSN == "" {
+		inputs.mapDSN = inputs.primaryDSN
+	}
+	return inputs, nil
+}
+
+// prepareManagementHA binds the database and Redis namespaces before anything
+// that can accept peer or API traffic is started. Replica startup and migrations
+// share a PostgreSQL advisory lock on a dedicated session.
+func (s *BaseServer) prepareManagementHA(parent context.Context) (_ func(), resultErr error) {
+	if s.Config.ManagementHAConfigFile == "" {
+		return func() {}, nil
+	}
+
+	cfg, err := nbconfig.LoadManagementHA(s.Config.ManagementHAConfigFile)
+	if err != nil {
+		return nil, err
+	}
+	inputs, err := readManagementHAInputs(cfg)
+	if err != nil {
+		return nil, err
+	}
+	fingerprint, err := managementHAFingerprint(s.Config, cfg, inputs)
+	if err != nil {
+		return nil, err
+	}
+	opts, err := redis.ParseURL(inputs.redisURL)
+	if err != nil || opts.Network != "tcp" {
+		return nil, errors.New("Management HA Redis URL must use redis or rediss TCP")
+	}
+
+	ctx, cancel := context.WithTimeout(parent, managementHABootstrapWait)
+	defer cancel()
+	h := &managementHAState{
+		cluster: cfg.ClusterID, networkMapDSN: inputs.mapDSN,
+		mcpEnabled: cfg.MCPEnabled, mcpTools: cfg.MCPTools,
+	}
+	defer func() {
+		if resultErr != nil {
+			h.close()
+		}
+	}()
+
+	h.authority, err = db.OpenPostgres(ctx, inputs.primaryDSN, db.DefaultPoolConfig)
+	if err != nil {
+		return nil, errors.New("Management HA could not connect to the primary PostgreSQL authority")
+	}
+
+	// Closing this dedicated connection releases the session lock even if
+	// application startup ends while PostgreSQL is temporarily unreachable.
+	lockConn, err := pgx.Connect(ctx, inputs.primaryDSN)
+	if err != nil {
+		return nil, errors.New("Management HA could not reach PostgreSQL for startup serialization")
+	}
+	release := func() {
+		closeCtx, cancel := context.WithTimeout(context.Background(), managementHAProbeTimeout)
+		defer cancel()
+		_ = lockConn.Close(closeCtx)
+	}
+	defer func() {
+		if resultErr != nil {
+			release()
+		}
+	}()
+	if _, err := lockConn.Exec(ctx, "SELECT pg_advisory_lock($1)", managementHABootstrapLock); err != nil {
+		return nil, errors.New("Management HA could not acquire the PostgreSQL startup lock")
+	}
+	if primary, err := postgresWritablePrimary(ctx, lockConn); err != nil || !primary {
+		return nil, errors.New("Management HA authority must be a writable PostgreSQL primary")
+	}
+	if !probeWritableDatabase(ctx, inputs.activityDSN) {
+		return nil, errors.New("Management HA activity store must be a reachable writable PostgreSQL database")
+	}
+	if idp := s.Config.EmbeddedIdP; idp != nil && idp.Enabled && !probeWritableDatabase(ctx, idp.Storage.Config.DSN) {
+		return nil, errors.New("Management HA embedded identity store must be a reachable writable PostgreSQL database")
+	}
+
+	marker := h.keyPrefix("deployment") + "authority"
+	var expected atomic.Pointer[string]
+	h.redis = openManagementHARedis(opts, marker, &expected)
+	authorityID, err := bindManagementHA(ctx, lockConn, h.redis, marker, cfg.ClusterID, fingerprint, endpointFingerprint(opts))
+	if err != nil {
+		return nil, err
+	}
+	expected.Store(&authorityID)
+
+	if h.networkMapDSN != inputs.primaryDSN {
+		if err := verifyManagementHAMapPrimary(ctx, h.networkMapDSN, authorityID); err != nil {
+			return nil, err
+		}
+	}
+	if inputs.replicaDSN != "" {
+		h.networkMapPool, err = openManagementHAMapReplica(ctx, inputs.replicaDSN, authorityID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	h.activity, err = activitystore.NewPostgresStore(ctx, inputs.activityDSN, s.Config.DataStoreEncryptionKey)
+	if err != nil {
+		return nil, errors.New("Management HA could not initialize the PostgreSQL activity store")
+	}
+	h.accessLogs = h.authority
+	if inputs.accessDSN != "" {
+		if !probeWritableDatabase(ctx, inputs.accessDSN) {
+			return nil, errors.New("Management HA access log store must be a reachable writable PostgreSQL database")
+		}
+		h.accessLogs, err = db.OpenPostgresWithoutPool(ctx, inputs.accessDSN)
+		if err != nil {
+			return nil, errors.New("Management HA could not initialize the PostgreSQL access log store")
+		}
+	}
+	if err := h.accessLogs.DB(nil).WithContext(ctx).AutoMigrate(&accesslogs.AccessLogEntry{}); err != nil {
+		return nil, errors.New("Management HA could not migrate the PostgreSQL access log store")
+	}
+
+	// Migrations run while the startup lock is held. Reuse the resulting
+	// store throughout Management and its domain repositories.
+	mainStore, err := s.newMainStore(ctx, h.authority)
+	if err != nil {
+		return nil, errors.New("Management HA could not initialize the primary store")
+	}
+	s.managementHA = h
+	Inject[store.Store](s, mainStore)
+	s.OnStop(h.close)
+	return release, nil
+}
+
+func postgresWritablePrimary(ctx context.Context, conn *pgx.Conn) (bool, error) {
+	var primary bool
+	err := conn.QueryRow(ctx, "SELECT NOT pg_is_in_recovery() AND current_setting('transaction_read_only') = 'off'").Scan(&primary)
+	return primary, err
+}
+
+func managementHAFingerprint(cfg *nbconfig.Config, ha nbconfig.ManagementHA, inputs managementHAInputs) (string, error) {
+	if cfg.StoreConfig.Engine != types.PostgresStoreEngine {
+		return "", errors.New("Management HA requires the configured store engine postgres")
+	}
+	if cfg.CacheRedisURLFile != "" {
+		return "", errors.New("Management HA supplies the shared Redis cache; omit the standalone cache Redis URL file")
+	}
+	rawKey, err := base64.StdEncoding.DecodeString(cfg.DataStoreEncryptionKey)
+	if err != nil || len(rawKey) != 32 {
+		return "", errors.New("Management HA requires an explicitly configured 32-byte base64 datastore encryption key")
+	}
+	if cfg.HttpConfig == nil || cfg.HttpConfig.AuthIssuer == "" {
+		return "", errors.New("Management HA requires a shared authentication issuer")
+	}
+	primary, err := postgresEndpoint(inputs.primaryDSN)
+	if err != nil {
+		return "", errors.New("Management HA primary PostgreSQL DSN is invalid")
+	}
+	activity, err := postgresEndpoint(inputs.activityDSN)
+	if err != nil {
+		return "", errors.New("Management HA activity PostgreSQL DSN is invalid")
+	}
+	if activity == primary {
+		return "", errors.New("Management HA activity and primary stores must be separate PostgreSQL databases")
+	}
+	accessLogs := "authority"
+	if inputs.accessDSN != "" {
+		accessLogs, err = postgresEndpoint(inputs.accessDSN)
+		if err != nil {
+			return "", errors.New("Management HA access log PostgreSQL DSN is invalid")
+		}
+	}
+	auth := "external"
+	var embeddedPolicy string
+	if embedded := cfg.EmbeddedIdP; embedded != nil && embedded.Enabled {
+		if embedded.Storage.Type != "postgres" || embedded.Storage.Config.DSN == "" {
+			return "", errors.New("Management HA requires a shared PostgreSQL store for the embedded identity provider")
+		}
+		auth, err = postgresEndpoint(embedded.Storage.Config.DSN)
+		if err != nil {
+			return "", errors.New("Management HA embedded identity PostgreSQL DSN is invalid")
+		}
+		if auth == primary || auth == activity {
+			return "", errors.New("Management HA embedded identity, primary and activity stores must be separate PostgreSQL databases")
+		}
+		if strings.TrimSpace(embedded.SessionCookieEncryptionKey) == "" {
+			key, err := hkdf.Key(sha256.New, rawKey, nil, "netbird-management-ha-dex-cookie-v1", 32)
+			if err != nil {
+				return "", errors.New("Management HA could not derive the shared IdP cookie key")
+			}
+			embedded.SessionCookieEncryptionKey = base64.StdEncoding.EncodeToString(key)
+		}
+		embeddedPolicy = digest(
+			embedded.Issuer, embedded.SessionCookieEncryptionKey, strconv.FormatBool(embedded.LocalAuthDisabled),
+			strconv.FormatBool(embedded.SignKeyRefreshEnabled), embedded.MfaSessionMaxLifetime, embedded.MfaSessionIdleTimeout,
+			strconv.FormatBool(embedded.MfaSessionRememberMe), digestSet(embedded.DashboardRedirectURIs),
+			digestSet(embedded.CLIRedirectURIs), digestSet(embedded.DashboardPostLogoutRedirectURIs), digestSet(embedded.GrantTypes),
+		)
+	}
+	peerKey := ""
+	if file := cfg.PeerAuth.SigningKeyFile; file != "" {
+		key, err := peerauth.LoadSigningKeyFile(file)
+		if err != nil {
+			return "", errors.New("Management HA could not verify the peer-auth signing key")
+		}
+		peerKey = fmt.Sprint(key.Public())
+	}
+	httpCfg := cfg.HttpConfig
+	var deviceAudience, pkceAudience string
+	if cfg.DeviceAuthorizationFlow != nil {
+		deviceAudience = cfg.DeviceAuthorizationFlow.ProviderConfig.Audience
+	}
+	if cfg.PKCEAuthorizationFlow != nil {
+		pkceAudience = cfg.PKCEAuthorizationFlow.ProviderConfig.Audience
+	}
+	values := []string{
+		"management-ha-v1", cfg.DataStoreEncryptionKey, httpCfg.AuthIssuer, httpCfg.AuthKeysLocation, httpCfg.AuthUserIDClaim,
+		httpCfg.AuthAudience, httpCfg.CLIAuthAudience, httpCfg.ExtraAuthAudience, httpCfg.AuthClientID, httpCfg.AuthCallbackURL,
+		strconv.FormatBool(httpCfg.IdpSignKeyRefreshEnabled), deviceAudience, pkceAudience,
+		activity, accessLogs, auth, embeddedPolicy, peerKey, strconv.FormatBool(ha.MCPEnabled),
+	}
+	if ha.MCPEnabled {
+		values = append(values, digestSet(ha.MCPTools))
+	}
+	return digest(values...), nil
+}
+
+func digestSet(fields []string) string {
+	values := slices.Clone(fields)
+	slices.Sort(values)
+	return digest(slices.Compact(values)...)
+}
+
+func postgresEndpoint(dsn string) (string, error) {
+	parsed, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return "", err
+	}
+	if parsed.Host == "" || parsed.Database == "" {
+		return "", errors.New("host and database are required")
+	}
+	return digest(strings.ToLower(parsed.Host), strconv.Itoa(int(parsed.Port)), parsed.Database), nil
+}
+
+func digest(fields ...string) string {
+	hash := sha256.New()
+	for _, field := range fields {
+		// Length framing handles embedded separators and empty fields.
+		_, _ = fmt.Fprintf(hash, "%d:%s", len(field), field)
+	}
+	return hex.EncodeToString(hash.Sum(nil))
+}
+
+func endpointFingerprint(opts *redis.Options) string {
+	return digest(strings.ToLower(opts.Addr), strconv.Itoa(opts.DB), strconv.FormatBool(opts.TLSConfig != nil))
+}
+
+func probeWritableDatabase(parent context.Context, dsn string) bool {
+	ctx, cancel := context.WithTimeout(parent, managementHAProbeTimeout)
+	defer cancel()
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		return false
+	}
+	defer conn.Close(context.Background())
+	writable, err := postgresWritablePrimary(ctx, conn)
+	return err == nil && writable
+}
+
+func openManagementHARedis(opts *redis.Options, marker string, expected *atomic.Pointer[string]) *redis.Client {
+	opts.ContextTimeoutEnabled = true
+	opts.MaxRetries = -1 // Never replay a consuming Redis command after an ambiguous reply.
+	opts.DialerRetries = 1
+	opts.DialTimeout = managementHAProbeTimeout
+	opts.ReadTimeout = 2 * time.Second
+	opts.WriteTimeout = 2 * time.Second
+	opts.PoolTimeout = 2 * time.Second
+	opts.PoolSize = 16
+	opts.MaxActiveConns = 32
+	opts.DisableIdentity = true
+	opts.OnConnect = func(ctx context.Context, conn *redis.Conn) error {
+		authority := expected.Load()
+		if authority == nil {
+			return nil // Bootstrap checks this connection before any users start.
+		}
+		value, err := conn.Get(ctx, marker).Result()
+		if err != nil || value != *authority {
+			return errors.New("Management HA Redis authority marker changed")
+		}
+		return nil
+	}
+	return redis.NewClient(opts)
+}
+
+// bindManagementHA records a single deployment in the main database and
+// checks that Redis points to the same deployment. The bootstrap row allows
+// recovery after interruption between PostgreSQL and Redis writes. Once
+// initialized, a missing marker is a failed startup rather than a clean cache.
+func bindManagementHA(parent context.Context, db *pgx.Conn, cache *redis.Client, marker, cluster, fingerprint, endpoint string) (string, error) {
+	ctx, cancel := context.WithTimeout(parent, managementHAProbeTimeout)
+	defer cancel()
+	if err := cache.Ping(ctx).Err(); err != nil {
+		return "", errors.New("Management HA could not reach the shared Redis cache")
+	}
+
+	const table = "netbird_management_ha_deployment"
+	if _, err := db.Exec(ctx, "CREATE TABLE IF NOT EXISTS "+table+" ("+
+		"singleton BOOLEAN PRIMARY KEY CHECK (singleton), cluster_id TEXT NOT NULL, "+
+		"fingerprint TEXT NOT NULL, authority_id TEXT NOT NULL, "+
+		"redis_bootstrap TEXT NOT NULL, initialized BOOLEAN NOT NULL)"); err != nil {
+		return "", errors.New("Management HA could not create the PostgreSQL deployment binding")
+	}
+
+	var storedCluster, storedFingerprint, authority, storedEndpoint string
+	var initialized bool
+	err := db.QueryRow(ctx, "SELECT cluster_id, fingerprint, authority_id, redis_bootstrap, initialized FROM "+table+
+		" WHERE singleton").Scan(&storedCluster, &storedFingerprint, &authority, &storedEndpoint, &initialized)
+	if errors.Is(err, pgx.ErrNoRows) {
+		authority, err = distributed.NewToken()
+		if err != nil {
+			return "", err
+		}
+		if _, err := db.Exec(ctx, "INSERT INTO "+table+" VALUES (TRUE, $1, $2, $3, $4, FALSE)",
+			cluster, fingerprint, authority, endpoint); err != nil {
+			return "", errors.New("Management HA could not persist the PostgreSQL deployment binding")
+		}
+		storedCluster, storedFingerprint, storedEndpoint = cluster, fingerprint, endpoint
+	} else if err != nil {
+		return "", errors.New("Management HA could not read the PostgreSQL deployment binding")
+	}
+	if storedCluster != cluster || storedFingerprint != fingerprint {
+		return "", errors.New("Management HA deployment mismatch for cluster, issuer, store or signing keys")
+	}
+	if !initialized && storedEndpoint != endpoint {
+		return "", errors.New("Management HA Redis endpoint changed during deployment bootstrap")
+	}
+
+	current, err := cache.Get(ctx, marker).Result()
+	if errors.Is(err, redis.Nil) && !initialized {
+		created, putErr := cache.SetNX(ctx, marker, authority, 0).Result()
+		if putErr != nil {
+			return "", errors.New("Management HA could not bootstrap the Redis authority marker")
+		}
+		if created {
+			current, err = authority, nil
+		} else {
+			current, err = cache.Get(ctx, marker).Result()
+		}
+	}
+	if err != nil || current != authority {
+		return "", errors.New("Management HA Redis authority marker is missing or does not match PostgreSQL")
+	}
+	if !initialized {
+		if _, err := db.Exec(ctx, "UPDATE "+table+" SET initialized = TRUE WHERE singleton"); err != nil {
+			return "", errors.New("Management HA could not finish the PostgreSQL deployment binding")
+		}
+	}
+	return authority, nil
+}
+
+func verifyManagementHAMapPrimary(parent context.Context, dsn, expected string) error {
+	ctx, cancel := context.WithTimeout(parent, managementHAProbeTimeout)
+	defer cancel()
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		return errors.New("Management HA could not connect to the network-map primary")
+	}
+	defer conn.Close(context.Background())
+	var replica bool
+	var id string
+	if err := conn.QueryRow(ctx, "SELECT pg_is_in_recovery(), authority_id "+
+		"FROM netbird_management_ha_deployment WHERE singleton").Scan(&replica, &id); err != nil || replica || id != expected {
+		return errors.New("Management HA network-map primary must read the same PostgreSQL authority")
+	}
+	return nil
+}
+
+func openManagementHAMapReplica(parent context.Context, dsn, expected string) (*pgxpool.Pool, error) {
+	ctx, cancel := context.WithTimeout(parent, managementHAProbeTimeout)
+	defer cancel()
+	pool, err := db.OpenPgxPool(ctx, dsn, db.DefaultPoolConfig)
+	if err != nil {
+		return nil, errors.New("Management HA could not connect to the network-map replica")
+	}
+	var replica bool
+	var id string
+	if err := pool.QueryRow(ctx, "SELECT pg_is_in_recovery(), authority_id "+
+		"FROM netbird_management_ha_deployment WHERE singleton").Scan(&replica, &id); err != nil || !replica || id != expected {
+		pool.Close()
+		return nil, errors.New("Management HA network-map replica must follow the same PostgreSQL authority")
+	}
+	log.Info("Management HA verified the network-map replica authority")
+	return pool, nil
+}

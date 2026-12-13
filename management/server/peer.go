@@ -87,12 +87,13 @@ func (am *DefaultAccountManager) GetPeers(ctx context.Context, accountID, userID
 // Disconnects use MarkPeerDisconnected and require the session to match exactly; see
 // PeerStatus.SessionStartedAt for the protocol.
 func (am *DefaultAccountManager) MarkPeerConnected(ctx context.Context, peerPubKey string, accountID string, sessionStartedAt int64, nmap *types.NetworkMap) error {
-	return am.markPeerConnected(ctx, peerPubKey, accountID, sessionStartedAt, nmap, nil)
+	_, _, err := am.markPeerConnected(ctx, peerPubKey, accountID, sessionStartedAt, nmap, nil)
+	return err
 }
 
 // markPeerConnected is MarkPeerConnected with the account settings the caller already
 // read; nil settings are loaded when needed.
-func (am *DefaultAccountManager) markPeerConnected(ctx context.Context, peerPubKey string, accountID string, sessionStartedAt int64, nmap *types.NetworkMap, settings *types.Settings) error {
+func (am *DefaultAccountManager) markPeerConnected(ctx context.Context, peerPubKey string, accountID string, sessionStartedAt int64, nmap *types.NetworkMap, settings *types.Settings) (*nbpeer.Peer, bool, error) {
 	start := time.Now()
 	defer func() {
 		am.metrics.AccountManagerMetrics().RecordPeerStatusUpdateDuration(telemetry.PeerStatusConnect, time.Since(start))
@@ -105,7 +106,7 @@ func (am *DefaultAccountManager) markPeerConnected(ctx context.Context, peerPubK
 			outcome = telemetry.PeerStatusPeerNotFound
 		}
 		am.metrics.AccountManagerMetrics().CountPeerStatusUpdate(telemetry.PeerStatusConnect, outcome)
-		return err
+		return nil, false, err
 	}
 
 	updated, err := am.writePeerStatus(ctx, accountID, peer, func() (bool, error) {
@@ -113,19 +114,19 @@ func (am *DefaultAccountManager) markPeerConnected(ctx context.Context, peerPubK
 	})
 	if err != nil {
 		am.metrics.AccountManagerMetrics().CountPeerStatusUpdate(telemetry.PeerStatusConnect, telemetry.PeerStatusError)
-		return err
+		return peer, false, err
 	}
 	if !updated {
 		am.metrics.AccountManagerMetrics().CountPeerStatusUpdate(telemetry.PeerStatusConnect, telemetry.PeerStatusStale)
 		log.WithContext(ctx).Debugf("peer %s already has a newer session in store, skipping connect", peer.ID)
-		return nil
+		return peer, false, nil
 	}
 	am.metrics.AccountManagerMetrics().CountPeerStatusUpdate(telemetry.PeerStatusConnect, telemetry.PeerStatusApplied)
 
 	log.WithContext(ctx).Debugf("mark peer %s connected", peer.ID)
 
 	if err = am.schedulePeerExpirations(ctx, accountID, peer, settings); err != nil {
-		return err
+		return peer, true, err
 	}
 
 	// An embedded proxy peer flipping to connected (which triggers
@@ -138,7 +139,7 @@ func (am *DefaultAccountManager) markPeerConnected(ctx context.Context, peerPubK
 		}
 	}
 
-	return nil
+	return peer, true, nil
 }
 
 // writePeerStatus runs a peer connection write. The connection state of an embedded
@@ -179,19 +180,26 @@ func (am *DefaultAccountManager) schedulePeerExpirations(ctx context.Context, ac
 // newer stream has already taken ownership of the peer — disconnects from
 // the older stream are ignored. LastSeen is written by the database.
 func (am *DefaultAccountManager) MarkPeerDisconnected(ctx context.Context, peerPubKey string, accountID string, sessionStartedAt int64) error {
+	return am.markPeerDisconnected(ctx, peerPubKey, accountID, sessionStartedAt, nil)
+}
+
+func (am *DefaultAccountManager) markPeerDisconnected(ctx context.Context, peerPubKey string, accountID string, sessionStartedAt int64, peer *nbpeer.Peer) error {
 	start := time.Now()
 	defer func() {
 		am.metrics.AccountManagerMetrics().RecordPeerStatusUpdateDuration(telemetry.PeerStatusDisconnect, time.Since(start))
 	}()
 
-	peer, err := am.Store.GetPeerByPeerPubKey(ctx, store.LockingStrengthNone, peerPubKey)
-	if err != nil {
-		outcome := telemetry.PeerStatusError
-		if s, ok := status.FromError(err); ok && s.Type() == status.NotFound {
-			outcome = telemetry.PeerStatusPeerNotFound
+	if peer == nil {
+		var err error
+		peer, err = am.Store.GetPeerByPeerPubKey(ctx, store.LockingStrengthNone, peerPubKey)
+		if err != nil {
+			outcome := telemetry.PeerStatusError
+			if s, ok := status.FromError(err); ok && s.Type() == status.NotFound {
+				outcome = telemetry.PeerStatusPeerNotFound
+			}
+			am.metrics.AccountManagerMetrics().CountPeerStatusUpdate(telemetry.PeerStatusDisconnect, outcome)
+			return err
 		}
-		am.metrics.AccountManagerMetrics().CountPeerStatusUpdate(telemetry.PeerStatusDisconnect, outcome)
-		return err
 	}
 
 	updated, err := am.writePeerStatus(ctx, accountID, peer, func() (bool, error) {
@@ -1092,6 +1100,18 @@ func (am *DefaultAccountManager) SyncPeer(ctx context.Context, sync types.PeerSy
 			if err != nil || !metaDiff.Updated() {
 				return err
 			}
+			if sync.SessionStartedAt != 0 {
+				// The peer row is locked. Read the connection in a new statement
+				// because a joined SELECT that waited for the row lock can have
+				// observed an earlier connection snapshot.
+				current, err := transaction.GetPeerByID(ctx, store.LockingStrengthNone, accountID, peer.ID)
+				if err != nil {
+					return err
+				}
+				if !ownsSyncSession(current, sync.SessionStartedAt) {
+					return status.ErrPeerSyncSuperseded
+				}
+			}
 			am.metrics.AccountManagerMetrics().CountPeerMetUpdate()
 			log.WithContext(ctx).Tracef("peer %s metadata updated", peer.ID)
 			if err = transaction.SavePeer(ctx, accountID, peer); err != nil {
@@ -1146,6 +1166,9 @@ func (am *DefaultAccountManager) prepareSyncPeer(ctx context.Context, st store.S
 	if err = checkPeerMaySync(ctx, st, peer, settings); err != nil {
 		return nil, nbpeer.MetaDiff{}, false, err
 	}
+	if !ownsSyncSession(peer, sync.SessionStartedAt) {
+		return nil, nbpeer.MetaDiff{}, false, status.ErrPeerSyncSuperseded
+	}
 
 	oldHasIPv6Cap := peer.HasCapability(nbpeer.PeerCapabilityIPv6Overlay)
 	oldPQMLKEM := peer.PQMLKEMSetting()
@@ -1155,6 +1178,10 @@ func (am *DefaultAccountManager) prepareSyncPeer(ctx context.Context, st store.S
 		oldPQMLKEM != peer.PQMLKEMSetting()
 
 	return peer, metaDiff, capabilityChanged, nil
+}
+
+func ownsSyncSession(peer *nbpeer.Peer, session int64) bool {
+	return session == 0 || (peer.Status != nil && peer.Status.Connected && peer.Status.SessionStartedAt == session)
 }
 
 // CheckPeerMaySync reads the peer again and rejects it like SyncPeer does when its owner

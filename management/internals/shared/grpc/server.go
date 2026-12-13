@@ -40,6 +40,7 @@ import (
 	"github.com/netbirdio/netbird/management/server/account"
 	"github.com/netbirdio/netbird/management/server/activity"
 	"github.com/netbirdio/netbird/management/server/auth"
+	nbcache "github.com/netbirdio/netbird/management/server/cache"
 	nbContext "github.com/netbirdio/netbird/management/server/context"
 	nbpeer "github.com/netbirdio/netbird/management/server/peer"
 	"github.com/netbirdio/netbird/management/server/settings"
@@ -95,6 +96,16 @@ type Server struct {
 	draining atomic.Bool
 }
 
+// ServerOption configures an optional Management server dependency.
+type ServerOption func(*Server)
+
+// WithLoginFilterStore enables the shared admission counter for Management HA.
+func WithLoginFilterStore(store nbcache.Store) ServerOption {
+	return func(s *Server) {
+		s.loginFilter.shared = store
+	}
+}
+
 // NewServer creates a new Management server
 func NewServer(
 	config *nbconfig.Config,
@@ -108,6 +119,7 @@ func NewServer(
 	networkMapController network_map.Controller,
 	oAuthConfigProvider idp.OAuthConfigProvider,
 	sessionStore *auth.SessionStore,
+	options ...ServerOption,
 ) (*Server, error) {
 	if appMetrics != nil {
 		// update gauge based on number of connected peers which is equal to open gRPC streams
@@ -142,7 +154,7 @@ func NewServer(
 		return nil, fmt.Errorf("get server WireGuard key: %w", err)
 	}
 
-	return &Server{
+	s := &Server{
 		challenger:               newCertChallenger(config.DataStoreEncryptionKey, serverKey),
 		jobManager:               jobManager,
 		accountManager:           accountManager,
@@ -162,7 +174,11 @@ func NewServer(
 
 		syncLim:        syncLim,
 		syncLimEnabled: syncLimEnabled,
-	}, nil
+	}
+	for _, option := range options {
+		option(s)
+	}
+	return s, nil
 }
 
 func (s *Server) GetServerKey(ctx context.Context, req *proto.Empty) (*proto.ServerKeyResponse, error) {
@@ -261,7 +277,7 @@ func (s *Server) Sync(req *proto.EncryptedMessage, srv proto.ManagementService_S
 	peerMeta.Certificates = s.verifiedCertificates(ctx, peerKey, syncReq.GetMeta().GetCertificateProofs())
 
 	metahashed := metaHash(peerMeta)
-	if !s.loginFilter.allowLogin(peerKey.String(), metahashed) {
+	if s.loginFilter.shared == nil && !s.loginFilter.allowLogin(peerKey.String(), metahashed) {
 		if s.appMetrics != nil {
 			s.appMetrics.GRPCMetrics().CountSyncRequestBlocked()
 		}
@@ -312,8 +328,22 @@ func (s *Server) Sync(req *proto.EncryptedMessage, srv proto.ManagementService_S
 		log.WithContext(ctx).Tracef("peer system meta has to be provided on sync. Peer %s, remote addr %s", peerKey.String(), realIP)
 	}
 
-	metahash := metaHash(peerMeta)
-	s.loginFilter.addLogin(peerKey.String(), metahash)
+	if s.loginFilter.shared == nil {
+		s.loginFilter.addLogin(peerKey.String(), metahashed)
+	} else {
+		allowed, err := s.loginFilter.recordSharedSync(ctx, peerKey.String(), metahashed)
+		if err != nil {
+			s.syncSem.Add(-1)
+			return status.Error(codes.Unavailable, err.Error())
+		}
+		if !allowed {
+			if s.appMetrics != nil {
+				s.appMetrics.GRPCMetrics().CountSyncRequestBlocked()
+			}
+			s.syncSem.Add(-1)
+			return mapError(ctx, internalStatus.ErrPeerAlreadyLoggedIn)
+		}
+	}
 
 	settings, err := s.settingsManager.GetSettings(ctx, accountID, activity.SystemInitiator)
 	if err != nil {
@@ -329,8 +359,15 @@ func (s *Server) Sync(req *proto.EncryptedMessage, srv proto.ManagementService_S
 		return mapError(ctx, err)
 	}
 
+	ownerCheck := s.syncOwnerCheck(accountID, peer.ID, syncStart.UnixNano())
+	if err := ownerCheck.verify(ctx); err != nil {
+		s.syncSem.Add(-1)
+		s.cancelPeerRoutinesWithoutLock(context.WithoutCancel(ctx), accountID, peer, syncStart, nil)
+		return err
+	}
+
 	trackChallenge := func() { s.accountManager.TrackCertificateChallenges(ctx, accountID, peer.ID, syncStart) }
-	err = s.sendInitialSync(ctx, peerKey, peer, netMap, postureChecks, srv, dnsFwdPort, settings, trackChallenge)
+	initialSnapshot, err := s.sendInitialSync(ctx, peerKey, peer, netMap, postureChecks, srv, dnsFwdPort, settings, trackChallenge, ownerCheck)
 	if err != nil {
 		log.WithContext(ctx).Debugf("error while sending initial sync for %s: %v", peerKey.String(), err)
 		s.syncSem.Add(-1)
@@ -353,7 +390,25 @@ func (s *Server) Sync(req *proto.EncryptedMessage, srv proto.ManagementService_S
 		return mapError(ctx, err)
 	}
 
-	s.secretsManager.SetupRefresh(ctx, accountID, peer.ID, peerAuthKeys(peer))
+	if err := ownerCheck.verify(ctx); err != nil {
+		s.syncSem.Add(-1)
+		s.cancelPeerRoutinesWithoutLock(context.WithoutCancel(ctx), accountID, peer, syncStart, updates)
+		return err
+	}
+
+	if observer, ok := s.networkMapController.(interface {
+		SetPeerSessionSnapshot(string, string, chan *network_map.UpdateMessage, *proto.SyncResponse)
+	}); ok {
+		observer.SetPeerSessionSnapshot(accountID, peer.ID, updates, initialSnapshot)
+	}
+
+	if refresh, ok := s.secretsManager.(interface {
+		SetupSessionRefresh(context.Context, string, string, PeerAuthKeys, chan *network_map.UpdateMessage)
+	}); ok {
+		refresh.SetupSessionRefresh(ctx, accountID, peer.ID, peerAuthKeys(peer), updates)
+	} else {
+		s.secretsManager.SetupRefresh(ctx, accountID, peer.ID, peerAuthKeys(peer))
+	}
 
 	unlock()
 	unlock = nil
@@ -368,6 +423,7 @@ func (s *Server) Sync(req *proto.EncryptedMessage, srv proto.ManagementService_S
 	return PeerUpdateHandlerFactory(peerKey, updates, s.secretsManager, s.challenger,
 		trackChallenge,
 		srv, func() { s.cancelPeerRoutines(ctx, accountID, peer, syncStart, updates) }).
+		withSyncSessionCheck(ownerCheck).
 		WithMetrics(s.appMetrics).HandleUpdates(ctx)
 }
 
@@ -473,11 +529,27 @@ func (s *Server) cancelPeerRoutines(ctx context.Context, accountID string, peer 
 // and its updates channel. A nil session means the stream failed before it registered a channel;
 // the controller then closes any channel still registered.
 func (s *Server) cancelPeerRoutinesWithoutLock(ctx context.Context, accountID string, peer *nbpeer.Peer, streamStartTime time.Time, session chan *network_map.UpdateMessage) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
 	if !s.skipDisconnectWrite(peer) {
-		err := s.accountManager.OnPeerDisconnected(ctx, accountID, peer.Key, streamStartTime)
+		var err error
+		if manager, ok := s.accountManager.(interface {
+			OnPeerSessionDisconnected(context.Context, string, *nbpeer.Peer, time.Time) error
+		}); ok {
+			err = manager.OnPeerSessionDisconnected(ctx, accountID, peer, streamStartTime)
+		} else {
+			err = s.accountManager.OnPeerDisconnected(ctx, accountID, peer.Key, streamStartTime)
+		}
 		if err != nil {
 			log.WithContext(ctx).Errorf("failed to disconnect peer %s properly: %v", peer.Key, err)
 		}
+	}
+	if session == nil && s.config != nil && s.config.ManagementHAConfigFile != "" {
+		// A failed HA candidate never owned this replica's notification
+		// channel. Its exact DB session cleanup above cannot close another
+		// stream's channel or cancel another credential refresh.
+		s.accountManager.UntrackCertificateChallenges(accountID, peer.ID, streamStartTime)
+		return
 	}
 	if !s.networkMapController.OnPeerDisconnected(ctx, accountID, peer.ID, session) {
 		log.WithContext(ctx).Debugf("skipped peer routines teardown for %s: a newer session owns the peer", peer.Key)
@@ -507,6 +579,18 @@ func (s *Server) validateToken(ctx context.Context, peerKey, jwtToken string) (s
 	}
 
 	userAuth, token, err := s.authManager.ValidateAndParseToken(ctx, jwtToken)
+	// An IdP key refresh can make a subsequent validation succeed. Retry
+	// verification only: replaying the Redis claim could turn a lost reply
+	// after a successful claim into a false report that the JWT was reused.
+	for attempt := 1; err != nil && attempt < 3; attempt++ {
+		log.WithContext(ctx).Debugf("retrying JWT verification for peer %s after IdP validation failed", peerKey)
+		select {
+		case <-time.After(200 * time.Millisecond):
+		case <-ctx.Done():
+			return "", status.FromContextError(ctx.Err()).Err()
+		}
+		userAuth, token, err = s.authManager.ValidateAndParseToken(ctx, jwtToken)
+	}
 	if err != nil {
 		return "", status.Errorf(codes.InvalidArgument, "invalid jwt token, err: %v", err)
 	}
@@ -576,6 +660,9 @@ func mapError(ctx context.Context, err error) error {
 	}
 	if errors.Is(err, internalStatus.ErrPeerAlreadyLoggedIn) {
 		return status.Error(codes.PermissionDenied, internalStatus.ErrPeerAlreadyLoggedIn.Error())
+	}
+	if errors.Is(err, internalStatus.ErrPeerSyncSuperseded) {
+		return status.Error(codes.Aborted, internalStatus.ErrPeerSyncSuperseded.Error())
 	}
 	log.WithContext(ctx).Errorf("got an unhandled error: %s", err)
 	return status.Errorf(codes.Internal, "failed handling request")
@@ -706,15 +793,19 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 	peerMeta := extractPeerMeta(ctx, loginReq.GetMeta())
 	peerMeta.Certificates = s.verifiedCertificates(ctx, peerKey, loginReq.GetMeta().GetCertificateProofs())
 	metahashed := metaHash(peerMeta)
-	if !s.loginFilter.allowLogin(peerKey.String(), metahashed) {
+	allowed, err := s.loginFilter.allowLoginContext(ctx, peerKey.String(), metahashed)
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, err.Error())
+	}
+	if !allowed {
 		if s.logBlockedPeers {
 			log.WithContext(ctx).Tracef("peer %s with meta hash %d is blocked from login", peerKey.String(), metahashed)
 		}
 		if s.appMetrics != nil {
 			s.appMetrics.GRPCMetrics().CountLoginRequestBlocked()
 		}
-		if s.blockPeersWithSameConfig {
-			return nil, internalStatus.ErrPeerAlreadyLoggedIn
+		if s.blockPeersWithSameConfig || s.loginFilter.shared != nil {
+			return nil, mapError(ctx, internalStatus.ErrPeerAlreadyLoggedIn)
 		}
 	}
 
@@ -835,23 +926,7 @@ func (s *Server) ExtendAuthSession(ctx context.Context, req *proto.EncryptedMess
 		return nil, status.Errorf(codes.InvalidArgument, "jwt token is required")
 	}
 
-	var userID string
-	const attempts = 3
-	for i := 0; i < attempts; i++ {
-		userID, err = s.validateToken(ctx, peerKey.String(), jwt)
-		if err == nil {
-			break
-		}
-		if i == attempts-1 {
-			break
-		}
-		log.WithContext(ctx).Warnf("failed validating JWT token while extending session for peer %s: %v. Retrying (idP cache).", peerKey.String(), err)
-		select {
-		case <-time.After(200 * time.Millisecond):
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-	}
+	userID, err := s.validateToken(ctx, peerKey.String(), jwt)
 	if err != nil {
 		return nil, err
 	}
@@ -926,7 +1001,9 @@ func (s *Server) claimLoginToken(ctx context.Context, peerKey, jwtToken string, 
 		return status.Error(codes.Unauthenticated, "jwt token has no expiration")
 	}
 
-	err = s.sessionStore.RegisterToken(ctx, jwtToken, exp.Time)
+	claimCtx, cancel := context.WithTimeout(ctx, authCacheTimeout)
+	defer cancel()
+	err = s.sessionStore.RegisterToken(claimCtx, jwtToken, exp.Time)
 	if err == nil {
 		return nil
 	}
@@ -946,23 +1023,11 @@ func (s *Server) claimLoginToken(ctx context.Context, peerKey, jwtToken string, 
 // The user ID can be empty if the token is not provided, which is acceptable if the peer is already
 // registered or if it uses a setup key to register.
 func (s *Server) processJwtToken(ctx context.Context, loginReq *proto.LoginRequest, peerKey wgtypes.Key) (string, error) {
-	userID := ""
-	if loginReq.GetJwtToken() != "" {
-		var err error
-		for i := 0; i < 3; i++ {
-			userID, err = s.validateToken(ctx, peerKey.String(), loginReq.GetJwtToken())
-			if err == nil {
-				break
-			}
-			log.WithContext(ctx).Warnf("failed validating JWT token sent from peer %s with error %v. "+
-				"Trying again as it may be due to the IdP cache issue", peerKey.String(), err)
-			time.Sleep(200 * time.Millisecond)
-		}
-		if err != nil {
-			return "", err
-		}
+	token := loginReq.GetJwtToken()
+	if token == "" {
+		return "", nil
 	}
-	return userID, nil
+	return s.validateToken(ctx, peerKey.String(), token)
 }
 
 // IsHealthy indicates whether the service is healthy
@@ -971,7 +1036,7 @@ func (s *Server) IsHealthy(ctx context.Context, req *proto.Empty) (*proto.Empty,
 }
 
 // sendInitialSync sends initial proto.SyncResponse to the peer requesting synchronization
-func (s *Server) sendInitialSync(ctx context.Context, peerKey wgtypes.Key, peer *nbpeer.Peer, networkMap *types.NetworkMap, postureChecks []*nmdata.PostureChecks, srv proto.ManagementService_SyncServer, dnsFwdPort int64, settings *types.Settings, onChallengeStamped func()) error {
+func (s *Server) sendInitialSync(ctx context.Context, peerKey wgtypes.Key, peer *nbpeer.Peer, networkMap *types.NetworkMap, postureChecks []*nmdata.PostureChecks, srv proto.ManagementService_SyncServer, dnsFwdPort int64, settings *types.Settings, onChallengeStamped func(), ownerCheck syncSessionCheck) (*proto.SyncResponse, error) {
 	var err error
 	var turnToken *Token
 
@@ -986,7 +1051,7 @@ func (s *Server) sendInitialSync(ctx context.Context, peerKey wgtypes.Key, peer 
 
 	peerGroups, err := s.accountManager.GetStore().GetPeerGroupIDs(ctx, store.LockingStrengthNone, peer.AccountID, peer.ID)
 	if err != nil {
-		return status.Errorf(codes.Internal, "failed to get peer groups %s", err)
+		return nil, status.Errorf(codes.Internal, "failed to get peer groups %s", err)
 	}
 
 	dnsName := s.networkMapController.GetDNSDomain(settings)
@@ -1020,7 +1085,7 @@ func (s *Server) sendInitialSync(ctx context.Context, peerKey wgtypes.Key, peer 
 		freshPeer, components, freshPostureChecks, freshDnsFwdPort, err := s.networkMapController.GetValidatedPeerWithComponents(ctx, false, peer.AccountID, peer)
 		if err != nil {
 			log.WithContext(ctx).Errorf("failed to build components for peer %s on initial sync: %v", peer.ID, err)
-			return status.Errorf(codes.Internal, "failed to build initial sync envelope")
+			return nil, status.Errorf(codes.Internal, "failed to build initial sync envelope")
 		}
 		plainResp = ToComponentSyncResponse(ctx, s.config, s.config.HttpConfig, s.config.DeviceAuthorizationFlow, types.TwinPeer(freshPeer), turnToken, relayToken, components, dnsName, freshPostureChecks, types.TwinAccountSettings(settings), settings.Extra, peerGroups, freshDnsFwdPort)
 	} else {
@@ -1031,7 +1096,7 @@ func (s *Server) sendInitialSync(ctx context.Context, peerKey wgtypes.Key, peer 
 
 	key, err := s.secretsManager.GetWGKey()
 	if err != nil {
-		return status.Errorf(codes.Internal, "failed getting server key")
+		return nil, status.Errorf(codes.Internal, "failed getting server key")
 	}
 
 	if stampCertificateChallenges(plainResp.Checks, s.challenger, peerKey) {
@@ -1039,20 +1104,25 @@ func (s *Server) sendInitialSync(ctx context.Context, peerKey wgtypes.Key, peer 
 	}
 	encryptedResp, err := encryption.EncryptMessage(peerKey, key, plainResp)
 	if err != nil {
-		return status.Errorf(codes.Internal, "error handling request")
+		return nil, status.Errorf(codes.Internal, "error handling request")
 	}
 
-	err = srv.Send(&proto.EncryptedMessage{
-		WgPubKey: key.PublicKey().String(),
-		Body:     encryptedResp,
+	err = ownerCheck.send(ctx, func() error {
+		return srv.Send(&proto.EncryptedMessage{
+			WgPubKey: key.PublicKey().String(),
+			Body:     encryptedResp,
+		})
 	})
 
 	if err != nil {
 		log.WithContext(ctx).Errorf("failed sending SyncResponse %v", err)
-		return status.Errorf(codes.Internal, "error handling request")
+		if _, ok := status.FromError(err); ok && ownerCheck != nil {
+			return nil, err
+		}
+		return nil, status.Errorf(codes.Internal, "error handling request")
 	}
 
-	return nil
+	return plainResp, nil
 }
 
 func (s *Server) perAccountOrGlobalSyncMessageVersions(accountId string) grpc.SyncMessageVersion {

@@ -328,12 +328,18 @@ func (s *ProxyServiceServer) proxyConnectAuthorizer() ProxyConnectAuthorizer {
 
 // GenerateSessionCode creates a single-use code for the given session token.
 func (s *ProxyServiceServer) GenerateSessionCode(sessionToken string) (code string, ok bool) {
-	code, err := s.singleUseStore.Generate(sessionCodeCacheNamespace, sessionToken, sessionCodeTTL)
+	code, err := s.GenerateSessionCodeContext(s.singleUseStore.ctx, sessionToken)
 	if err != nil {
 		log.WithError(err).Error("failed to generate proxy session code")
 		return "", false
 	}
 	return code, true
+}
+
+// GenerateSessionCodeContext distinguishes an unavailable cache from a failure
+// to generate the random code so the callback can return the appropriate status.
+func (s *ProxyServiceServer) GenerateSessionCodeContext(ctx context.Context, sessionToken string) (string, error) {
+	return s.singleUseStore.GenerateContext(ctx, sessionCodeCacheNamespace, sessionToken, sessionCodeTTL)
 }
 
 // CheckLLMPolicyLimits is the pre-flight policy gate the proxy calls before
@@ -463,8 +469,9 @@ func (s *ProxyServiceServer) GetMappingUpdate(req *proto.GetMappingUpdateRequest
 	if err != nil {
 		return err
 	}
+	go s.heartbeat(conn.ctx, conn, proxyRecord)
 
-	if err := s.sendSnapshot(stream.Context(), conn); err != nil {
+	if err := s.sendSnapshot(conn.ctx, conn); err != nil {
 		s.cleanupFailedSnapshot(stream.Context(), conn)
 		return fmt.Errorf("send snapshot to proxy %s: %w", params.proxyID, err)
 	}
@@ -472,7 +479,7 @@ func (s *ProxyServiceServer) GetMappingUpdate(req *proto.GetMappingUpdateRequest
 	errChan := make(chan error, 2)
 	go s.sender(conn, errChan)
 
-	return s.serveProxyConnection(conn, proxyRecord, errChan, false)
+	return s.serveProxyConnection(conn, errChan, false)
 }
 
 // SyncMappings implements the bidirectional SyncMappings RPC.
@@ -497,6 +504,7 @@ func (s *ProxyServiceServer) SyncMappings(stream proto.ProxyService_SyncMappings
 	if err != nil {
 		return err
 	}
+	go s.heartbeat(conn.ctx, conn, proxyRecord)
 
 	if err := s.sendSnapshotSync(conn.ctx, conn, stream); err != nil {
 		s.cleanupFailedSnapshot(stream.Context(), conn)
@@ -507,7 +515,7 @@ func (s *ProxyServiceServer) SyncMappings(stream proto.ProxyService_SyncMappings
 	go s.sender(conn, errChan)
 	go s.drainRecv(stream, errChan)
 
-	return s.serveProxyConnection(conn, proxyRecord, errChan, true)
+	return s.serveProxyConnection(conn, errChan, true)
 }
 
 // recvSyncInit receives and validates the first message on a SyncMappings stream.
@@ -570,16 +578,27 @@ func (s *ProxyServiceServer) registerProxyConnection(ctx context.Context, params
 
 	var accountID *string
 	var tokenID string
-	if token := GetProxyTokenFromContext(ctx); token != nil {
-		if token.AccountID != nil {
-			accountID = token.AccountID
+	token := GetProxyTokenFromContext(ctx)
+	if token != nil {
+		if !token.IsValid() {
+			return nil, nil, status.Error(codes.Unauthenticated, "proxy token expired or revoked")
 		}
+		if err := s.requireCurrentProxyToken(ctx, token.ID); err != nil {
+			return nil, nil, err
+		}
+		accountID = token.AccountID
 		tokenID = token.ID
 	}
 
 	sessionID := uuid.NewString()
 
-	connCtx, cancel := context.WithCancel(ctx)
+	var connCtx context.Context
+	var cancel context.CancelFunc
+	if token != nil && token.ExpiresAt != nil {
+		connCtx, cancel = context.WithDeadline(ctx, *token.ExpiresAt)
+	} else {
+		connCtx, cancel = context.WithCancel(ctx)
+	}
 	connSeed.proxyID = params.proxyID
 	connSeed.sessionID = sessionID
 	connSeed.address = params.address
@@ -600,7 +619,7 @@ func (s *ProxyServiceServer) registerProxyConnection(ctx context.Context, params
 		}
 	}
 
-	proxyRecord, err := s.proxyManager.Connect(ctx, params.proxyID, sessionID, params.address, peerInfo, params.version, accountID, caps)
+	proxyRecord, err := s.proxyManager.Connect(connCtx, params.proxyID, sessionID, params.address, peerInfo, params.version, accountID, caps)
 	if err != nil {
 		cancel()
 		if s, ok := nbstatus.FromError(err); ok && s.Type() == nbstatus.PermissionDenied {
@@ -612,11 +631,20 @@ func (s *ProxyServiceServer) registerProxyConnection(ctx context.Context, params
 		log.WithContext(ctx).Warnf("failed to register proxy %s in database: %v", params.proxyID, err)
 		return nil, nil, status.Errorf(codes.Internal, "register proxy in database: %v", err)
 	}
+	if err := connCtx.Err(); err != nil {
+		cancel()
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.WithoutCancel(ctx), proxyTokenStoreTimeout)
+		defer cleanupCancel()
+		if cleanupErr := s.proxyManager.Disconnect(cleanupCtx, params.proxyID, sessionID); cleanupErr != nil {
+			log.WithContext(ctx).Debugf("cleanup after canceled proxy registration: %v", cleanupErr)
+		}
+		return nil, nil, status.FromContextError(err).Err()
+	}
 
 	s.supersedePriorConnection(params.proxyID, sessionID)
 
 	s.connectedProxies.Store(params.proxyID, connSeed)
-	if err := s.proxyController.RegisterProxyToCluster(ctx, params.address, params.proxyID); err != nil {
+	if err := s.proxyController.RegisterProxyToCluster(connCtx, params.address, params.proxyID); err != nil {
 		log.WithContext(ctx).Warnf("Failed to register proxy %s in cluster: %v", params.proxyID, err)
 	}
 
@@ -639,13 +667,15 @@ func (s *ProxyServiceServer) supersedePriorConnection(proxyID, newSessionID stri
 // cleanupFailedSnapshot removes the connection from the cluster and store
 // after a snapshot send failure.
 func (s *ProxyServiceServer) cleanupFailedSnapshot(ctx context.Context, conn *proxyConnection) {
+	conn.cancel()
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), proxyTokenStoreTimeout)
+	defer cancel()
 	if s.connectedProxies.CompareAndDelete(conn.proxyID, conn) {
-		if err := s.proxyController.UnregisterProxyFromCluster(context.Background(), conn.address, conn.proxyID); err != nil {
+		if err := s.proxyController.UnregisterProxyFromCluster(cleanupCtx, conn.address, conn.proxyID); err != nil {
 			log.WithContext(ctx).Debugf("cleanup after snapshot failure for proxy %s: %v", conn.proxyID, err)
 		}
 	}
-	conn.cancel()
-	if err := s.proxyManager.Disconnect(context.Background(), conn.proxyID, conn.sessionID); err != nil {
+	if err := s.proxyManager.Disconnect(cleanupCtx, conn.proxyID, conn.sessionID); err != nil {
 		log.WithContext(ctx).Debugf("cleanup after snapshot failure for proxy %s: %v", conn.proxyID, err)
 	}
 }
@@ -662,10 +692,9 @@ func (s *ProxyServiceServer) drainRecv(stream proto.ProxyService_SyncMappingsSer
 	}
 }
 
-// serveProxyConnection runs the post-snapshot lifecycle: heartbeat, sender,
-// and wait for termination. When bidi is true, normal stream closure (EOF,
-// canceled) is treated as a clean disconnect rather than an error.
-func (s *ProxyServiceServer) serveProxyConnection(conn *proxyConnection, proxyRecord *proxy.Proxy, errChan <-chan error, bidi bool) error {
+// serveProxyConnection waits for termination after the snapshot. When bidi is
+// true, EOF and canceled send/receive errors are clean disconnects.
+func (s *ProxyServiceServer) serveProxyConnection(conn *proxyConnection, errChan <-chan error, bidi bool) error {
 	log.WithFields(log.Fields{
 		"proxy_id":      conn.proxyID,
 		"session_id":    conn.sessionID,
@@ -676,7 +705,6 @@ func (s *ProxyServiceServer) serveProxyConnection(conn *proxyConnection, proxyRe
 	}).Info("Proxy registered in cluster")
 
 	defer s.disconnectProxy(conn)
-	go s.heartbeat(conn.ctx, conn, proxyRecord)
 
 	select {
 	case err := <-errChan:
@@ -695,17 +723,18 @@ func (s *ProxyServiceServer) serveProxyConnection(conn *proxyConnection, proxyRe
 // disconnectProxy removes the connection from cluster and store, unless it
 // has already been superseded by a newer connection.
 func (s *ProxyServiceServer) disconnectProxy(conn *proxyConnection) {
+	conn.cancel()
 	if !s.connectedProxies.CompareAndDelete(conn.proxyID, conn) {
 		log.Infof("Proxy %s session %s: skipping cleanup, superseded by new connection", conn.proxyID, conn.sessionID)
-		conn.cancel()
 		return
 	}
 
-	if err := s.proxyController.UnregisterProxyFromCluster(context.Background(), conn.address, conn.proxyID); err != nil {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(conn.ctx), proxyTokenStoreTimeout)
+	defer cancel()
+	if err := s.proxyController.UnregisterProxyFromCluster(cleanupCtx, conn.address, conn.proxyID); err != nil {
 		log.Warnf("Failed to unregister proxy %s from cluster: %v", conn.proxyID, err)
 	}
-	conn.cancel()
-	if err := s.proxyManager.Disconnect(context.Background(), conn.proxyID, conn.sessionID); err != nil {
+	if err := s.proxyManager.Disconnect(cleanupCtx, conn.proxyID, conn.sessionID); err != nil {
 		log.Warnf("Failed to mark proxy %s as disconnected: %v", conn.proxyID, err)
 	}
 
@@ -715,6 +744,9 @@ func (s *ProxyServiceServer) disconnectProxy(conn *proxyConnection) {
 // sendSnapshotSync sends the initial snapshot with back-pressure: it sends
 // one batch, then waits for the proxy to ack before sending the next.
 func (s *ProxyServiceServer) sendSnapshotSync(ctx context.Context, conn *proxyConnection, stream proto.ProxyService_SyncMappingsServer) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if !isProxyAddressValid(conn.address) {
 		return fmt.Errorf("proxy address is invalid")
 	}
@@ -728,6 +760,9 @@ func (s *ProxyServiceServer) sendSnapshotSync(ctx context.Context, conn *proxyCo
 	}
 
 	for i := 0; i < len(mappings); i += s.snapshotBatchSize {
+		if err := s.checkProxyMappingCredential(ctx, conn); err != nil {
+			return err
+		}
 		end := i + s.snapshotBatchSize
 		if end > len(mappings) {
 			end = len(mappings)
@@ -739,10 +774,11 @@ func (s *ProxyServiceServer) sendSnapshotSync(ctx context.Context, conn *proxyCo
 			}
 			m.AuthToken = token
 		}
-		if err := stream.Send(&proto.SyncMappingsResponse{
+		frame := &proto.SyncMappingsResponse{
 			Mapping:             mappings[i:end],
 			InitialSyncComplete: end == len(mappings),
-		}); err != nil {
+		}
+		if err := sendSnapshotFrame(ctx, func() error { return stream.Send(frame) }); err != nil {
 			return fmt.Errorf("send snapshot batch: %w", err)
 		}
 
@@ -752,9 +788,11 @@ func (s *ProxyServiceServer) sendSnapshotSync(ctx context.Context, conn *proxyCo
 	}
 
 	if len(mappings) == 0 {
-		if err := stream.Send(&proto.SyncMappingsResponse{
-			InitialSyncComplete: true,
-		}); err != nil {
+		if err := s.checkProxyMappingCredential(ctx, conn); err != nil {
+			return err
+		}
+		frame := &proto.SyncMappingsResponse{InitialSyncComplete: true}
+		if err := sendSnapshotFrame(ctx, func() error { return stream.Send(frame) }); err != nil {
 			return fmt.Errorf("send snapshot completion: %w", err)
 		}
 
@@ -764,6 +802,23 @@ func (s *ProxyServiceServer) sendSnapshotSync(ctx context.Context, conn *proxyCo
 	}
 
 	return nil
+}
+
+// sendSnapshotFrame lets the handler exit when the credential context ends
+// even if the proxy stopped reading. Exiting the handler releases the gRPC Send.
+func sendSnapshotFrame(ctx context.Context, send func() error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	result := make(chan error, 1)
+	go func() { result <- send() }()
+	select {
+	case err := <-result:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // waitForAck waits for the proxy to ack a snapshot batch. It gives up when ctx
@@ -800,8 +855,33 @@ func waitForAck(ctx context.Context, stream proto.ProxyService_SyncMappingsServe
 	}
 }
 
-// heartbeat updates the proxy's last_seen timestamp every minute and
-// disconnects the proxy if its access token has been revoked.
+func (s *ProxyServiceServer) requireCurrentProxyToken(ctx context.Context, tokenID string) error {
+	if s.tokenChecker == nil {
+		return status.Error(codes.Unavailable, "proxy token verification unavailable")
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, proxyTokenStoreTimeout)
+	defer cancel()
+	valid, err := s.tokenChecker.IsProxyAccessTokenValid(checkCtx, tokenID)
+	if err != nil {
+		return status.Error(codes.Unavailable, "proxy token verification unavailable")
+	}
+	if !valid {
+		return status.Error(codes.Unauthenticated, "proxy token expired or revoked")
+	}
+	return nil
+}
+
+func (s *ProxyServiceServer) checkProxyMappingCredential(ctx context.Context, conn *proxyConnection) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if conn.tokenID == "" {
+		return nil
+	}
+	return s.requireCurrentProxyToken(ctx, conn.tokenID)
+}
+
+// heartbeat revalidates the proxy's access token before refreshing liveness.
 func (s *ProxyServiceServer) heartbeat(ctx context.Context, conn *proxyConnection, p *proxy.Proxy) {
 	ticker := time.NewTicker(1 * time.Minute)
 	defer ticker.Stop()
@@ -809,21 +889,15 @@ func (s *ProxyServiceServer) heartbeat(ctx context.Context, conn *proxyConnectio
 	for {
 		select {
 		case <-ticker.C:
-			if err := s.proxyManager.Heartbeat(ctx, p); err != nil {
-				log.WithContext(ctx).Debugf("Failed to update proxy %s heartbeat: %v", p.ID, err)
-			}
-
-			if conn.tokenID != "" && s.tokenChecker != nil {
-				valid, err := s.tokenChecker.IsProxyAccessTokenValid(ctx, conn.tokenID)
-				if err != nil {
-					log.WithContext(ctx).Warnf("failed to check token validity for proxy %s: %v", conn.proxyID, err)
-					continue
-				}
-				if !valid {
-					log.WithContext(ctx).Warnf("proxy %s token revoked or expired, disconnecting", conn.proxyID)
+			if conn.tokenID != "" {
+				if err := s.requireCurrentProxyToken(ctx, conn.tokenID); err != nil {
+					log.WithContext(ctx).Warnf("proxy %s credential check failed, disconnecting: %v", conn.proxyID, err)
 					conn.cancel()
 					return
 				}
+			}
+			if err := s.proxyManager.Heartbeat(ctx, p); err != nil {
+				log.WithContext(ctx).Debugf("Failed to update proxy %s heartbeat: %v", p.ID, err)
 			}
 		case <-ctx.Done():
 			log.WithContext(ctx).Infof("proxy %s heartbeat stopped: context canceled", p.ID)
@@ -833,6 +907,9 @@ func (s *ProxyServiceServer) heartbeat(ctx context.Context, conn *proxyConnectio
 }
 
 func (s *ProxyServiceServer) sendSnapshot(ctx context.Context, conn *proxyConnection) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if !isProxyAddressValid(conn.address) {
 		return fmt.Errorf("proxy address is invalid")
 	}
@@ -848,6 +925,9 @@ func (s *ProxyServiceServer) sendSnapshot(ctx context.Context, conn *proxyConnec
 	// Send mappings in batches to reduce per-message gRPC overhead while
 	// staying well within the default 4 MB message size limit.
 	for i := 0; i < len(mappings); i += s.snapshotBatchSize {
+		if err := s.checkProxyMappingCredential(ctx, conn); err != nil {
+			return err
+		}
 		end := i + s.snapshotBatchSize
 		if end > len(mappings) {
 			end = len(mappings)
@@ -859,18 +939,21 @@ func (s *ProxyServiceServer) sendSnapshot(ctx context.Context, conn *proxyConnec
 			}
 			m.AuthToken = token
 		}
-		if err := conn.stream.Send(&proto.GetMappingUpdateResponse{
+		frame := &proto.GetMappingUpdateResponse{
 			Mapping:             mappings[i:end],
 			InitialSyncComplete: end == len(mappings),
-		}); err != nil {
+		}
+		if err := sendSnapshotFrame(ctx, func() error { return conn.stream.Send(frame) }); err != nil {
 			return fmt.Errorf("send snapshot batch: %w", err)
 		}
 	}
 
 	if len(mappings) == 0 {
-		if err := conn.stream.Send(&proto.GetMappingUpdateResponse{
-			InitialSyncComplete: true,
-		}); err != nil {
+		if err := s.checkProxyMappingCredential(ctx, conn); err != nil {
+			return err
+		}
+		frame := &proto.GetMappingUpdateResponse{InitialSyncComplete: true}
+		if err := sendSnapshotFrame(ctx, func() error { return conn.stream.Send(frame) }); err != nil {
 			return fmt.Errorf("send snapshot completion: %w", err)
 		}
 	}
@@ -965,6 +1048,10 @@ func (s *ProxyServiceServer) sender(conn *proxyConnection, errChan chan<- error)
 	for {
 		select {
 		case resp := <-conn.sendChan:
+			if err := s.checkProxyMappingCredential(conn.ctx, conn); err != nil {
+				errChan <- err
+				return
+			}
 			if err := conn.sendResponse(resp); err != nil {
 				errChan <- err
 				log.WithContext(conn.ctx).Tracef("Failed to send response to proxy %s: %v", conn.proxyID, err)
@@ -1549,7 +1636,10 @@ func (s *ProxyServiceServer) CreateProxyPeer(ctx context.Context, req *proto.Cre
 		}, nil
 	}
 
-	if err := s.tokenStore.ValidateAndConsume(token, accountID, serviceID); err != nil {
+	if err := s.tokenStore.ValidateAndConsumeContext(ctx, token, accountID, serviceID); err != nil {
+		if errors.Is(err, ErrAuthStoreUnavailable) {
+			return nil, status.Error(codes.Unavailable, err.Error())
+		}
 		log.WithFields(log.Fields{
 			"service_id": serviceID,
 			"account_id": accountID,
@@ -1644,8 +1734,11 @@ func (s *ProxyServiceServer) GetOIDCURL(ctx context.Context, req *proto.GetOIDCU
 	state := fmt.Sprintf("%s|%s|%s", base64.URLEncoding.EncodeToString([]byte(redirectURL.String())), nonceB64, hmacSum)
 
 	codeVerifier := oauth2.GenerateVerifier()
-	if err := s.singleUseStore.Store(state, codeVerifier, pkceVerifierTTL); err != nil {
+	if err := s.singleUseStore.StoreContext(ctx, state, codeVerifier, pkceVerifierTTL); err != nil {
 		log.WithContext(ctx).Errorf("failed to store PKCE verifier: %v", err)
+		if errors.Is(err, ErrAuthStoreUnavailable) {
+			return nil, status.Error(codes.Unavailable, err.Error())
+		}
 		return nil, status.Errorf(codes.Internal, "store PKCE verifier: %v", err)
 	}
 
@@ -1683,6 +1776,11 @@ func (s *ProxyServiceServer) generateHMAC(input string) string {
 
 // ValidateState validates and consumes an OIDC state.
 func (s *ProxyServiceServer) ValidateState(state string) (verifier, redirectURL string, useSessionCode bool, err error) {
+	return s.ValidateStateContext(s.singleUseStore.ctx, state)
+}
+
+// ValidateStateContext bounds the PKCE verifier consumption by the callback request.
+func (s *ProxyServiceServer) ValidateStateContext(ctx context.Context, state string) (verifier, redirectURL string, useSessionCode bool, err error) {
 	// State format: base64(redirectURL)|[code.]nonce|hmac(redirectURL|nonce)
 	parts := strings.Split(state, "|")
 	if len(parts) != 3 {
@@ -1708,7 +1806,10 @@ func (s *ProxyServiceServer) ValidateState(state string) (verifier, redirectURL 
 	useSessionCode = strings.HasPrefix(nonce, sessionCodeNoncePrefix)
 
 	// Consume the PKCE verifier only after HMAC validation passes.
-	verifier, ok := s.singleUseStore.LoadAndDelete(state)
+	verifier, ok, err := s.singleUseStore.Consume(ctx, state)
+	if err != nil {
+		return "", "", false, err
+	}
 	if !ok {
 		return "", "", false, errors.New("no verifier for state")
 	}
@@ -1953,21 +2054,8 @@ func (s *ProxyServiceServer) getAccountServiceByDomain(ctx context.Context, acco
 func (s *ProxyServiceServer) ValidateSession(ctx context.Context, req *proto.ValidateSessionRequest) (*proto.ValidateSessionResponse, error) {
 	domain := req.GetDomain()
 	sessionToken := req.GetSessionToken() //nolint:staticcheck
-
-	// A one-time code from the OIDC callback is redeemed here for the durable
-	// token, so the token never travels in a redirect URL. The redeemed token
-	// is returned to the proxy (mintedToken) to install as the session cookie.
-	mintedToken := ""
-	if code := req.GetSessionCode(); code != "" {
-		redeemed, found := s.singleUseStore.LoadAndDelete(singleUseCacheKey(sessionCodeCacheNamespace, code))
-		if !found {
-			return deniedSessionResponse("invalid or expired session code"), nil
-		}
-		sessionToken = redeemed
-		mintedToken = redeemed
-	}
-
-	if domain == "" || sessionToken == "" {
+	code := req.GetSessionCode()
+	if domain == "" || (sessionToken == "" && code == "") {
 		return deniedSessionResponse("missing domain or session_token"), nil
 	}
 
@@ -1983,6 +2071,21 @@ func (s *ProxyServiceServer) ValidateSession(ctx context.Context, req *proto.Val
 
 	if err := enforceAccountScope(ctx, service.AccountID); err != nil {
 		return nil, err
+	}
+
+	// Redeem only after the requesting proxy is authorized for the destination's
+	// account. The resulting durable session token stays out of the redirect URL.
+	mintedToken := ""
+	if code != "" {
+		redeemed, found, err := s.singleUseStore.Consume(ctx, singleUseCacheKey(sessionCodeCacheNamespace, code))
+		if err != nil {
+			return nil, status.Error(codes.Unavailable, err.Error())
+		}
+		if !found {
+			return deniedSessionResponse("invalid or expired session code"), nil
+		}
+		sessionToken = redeemed
+		mintedToken = redeemed
 	}
 
 	userID, tokenEmail, reason := sessionTokenSubject(domain, service, sessionToken)

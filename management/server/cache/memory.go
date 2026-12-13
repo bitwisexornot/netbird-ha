@@ -26,6 +26,9 @@ func newMemoryStore(maxTimeout, cleanupInterval time.Duration) Store {
 }
 
 func (s *goCacheStore) SetNX(_ context.Context, key, value string, ttl time.Duration) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	// Add only returns an error when a non-expired entry already exists.
 	if err := s.client.Add(key, value, ttl); err != nil {
 		return false, nil //nolint:nilerr
@@ -33,12 +36,7 @@ func (s *goCacheStore) SetNX(_ context.Context, key, value string, ttl time.Dura
 	return true, nil
 }
 
-// GetDel reads the value under key and removes it. go-cache has no native read-and-delete
-// and releases its own lock between the two calls, so mu holds the pair together and no
-// value is consumed twice.
-//
-// Writes do not take mu: a Set landing mid-pair is lost, since GetDel returns the prior
-// value and deletes the new one. Callers must write a consumed key only once.
+// GetDel reads and removes the value atomically with respect to cache mutations.
 func (s *goCacheStore) GetDel(_ context.Context, key string) (string, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -47,11 +45,54 @@ func (s *goCacheStore) GetDel(_ context.Context, key string) (string, bool, erro
 	if !found {
 		return "", false, nil
 	}
-	s.client.Delete(key)
-
 	str, ok := value.(string)
 	if !ok {
 		return "", false, fmt.Errorf("cached value is %T, not a string", value)
 	}
+	s.client.Delete(key)
 	return str, true, nil
+}
+
+func (s *goCacheStore) CompareAndSwap(_ context.Context, key, previous, value string, ttl time.Duration) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if current, found := s.client.Get(key); !found || current != previous {
+		return false, nil
+	}
+	s.client.Set(key, value, ttl)
+	return true, nil
+}
+
+func (s *goCacheStore) CompareAndDelete(_ context.Context, key, previous string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if current, found := s.client.Get(key); !found || current != previous {
+		return false, nil
+	}
+	s.client.Delete(key)
+	return true, nil
+}
+
+func (s *goCacheStore) Set(ctx context.Context, key, value any, options ...store.Option) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.StoreInterface.Set(ctx, key, value, options...)
+}
+
+func (s *goCacheStore) Delete(ctx context.Context, key any) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.StoreInterface.Delete(ctx, key)
+}
+
+func (s *goCacheStore) Clear(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.StoreInterface.Clear(ctx)
+}
+
+func (s *goCacheStore) Invalidate(ctx context.Context, options ...store.InvalidateOption) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.StoreInterface.Invalidate(ctx, options...)
 }

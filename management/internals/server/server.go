@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/metric"
 	"golang.org/x/crypto/acme/autocert"
@@ -24,6 +26,7 @@ import (
 	"github.com/netbirdio/netbird/management/server/idp"
 	"github.com/netbirdio/netbird/management/server/metrics"
 	"github.com/netbirdio/netbird/management/server/store"
+	"github.com/netbirdio/netbird/shared/distributed"
 	"github.com/netbirdio/netbird/shared/lifecycle"
 	"github.com/netbirdio/netbird/shared/profiling"
 	"github.com/netbirdio/netbird/util/wsproxy"
@@ -100,9 +103,10 @@ type BaseServer struct {
 	// certListener serves Let's Encrypt challenges when mgmtPort is not 443.
 	certListener net.Listener
 
-	errCh  chan error
-	wg     sync.WaitGroup
-	cancel context.CancelFunc
+	errCh        chan error
+	wg           sync.WaitGroup
+	cancel       context.CancelFunc
+	managementHA *managementHAState
 
 	lifecycle.StopHandlers
 }
@@ -157,6 +161,18 @@ func (s *BaseServer) AfterInit(fn func(s *BaseServer)) {
 // Start begins listening for HTTP requests on the configured address
 func (s *BaseServer) Start(ctx context.Context) error {
 	if err := s.start(ctx); err != nil {
+		if s.cancel != nil {
+			s.cancel()
+		}
+		if s.listener != nil {
+			_ = s.listener.Close()
+		}
+		if s.certListener != nil {
+			_ = s.certListener.Close()
+		}
+		if _, ok := s.GetContainer(typeKey(reflect.TypeFor[*grpc.Server]())); ok {
+			s.stopGRPCServer()
+		}
 		s.RunStopHandlers()
 		return err
 	}
@@ -168,17 +184,55 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 	s.cancel = cancel
 	s.errCh = make(chan error, 4)
 
+	releaseHALock, err := s.prepareManagementHA(srvCtx)
+	if err != nil {
+		return err
+	}
+	defer releaseHALock()
 	if s.autoResolveDomains {
 		s.ResolveDomains(srvCtx)
 	}
+	if s.managementHA != nil {
+		mapCtx, cancelMap := context.WithTimeout(srvCtx, managementHABootstrapWait)
+		readStore, err := s.newNetworkMapStore(mapCtx)
+		cancelMap()
+		if err != nil {
+			return errors.New("Management HA could not initialize the network-map read store")
+		}
+		Inject(s, readStore)
+		updates, ok := s.NetworkMapController().(interface {
+			StartHAUpdates(context.Context, store.Store, *redis.Client, string) error
+			StopHAUpdates()
+		})
+		if !ok {
+			return errors.New("Management HA requires a network-map controller with durable updates")
+		}
+		topic := distributed.NamespaceKey(s.managementHA.cluster, "management", "map-wake")
+		if err := updates.StartHAUpdates(srvCtx, s.Store(), s.managementHA.redis, topic); err != nil {
+			return fmt.Errorf("start Management HA updates: %w", err)
+		}
+		s.managementHA.stopUpdates = sync.OnceFunc(updates.StopHAUpdates)
+		s.OnStop(s.managementHA.stopUpdates)
+	}
 
 	s.PeersManager()
-	s.GeoLocationManager()
+	geo := s.GeoLocationManager()
+	defer func() {
+		if err != nil && geo != nil {
+			_ = geo.Stop()
+		}
+	}()
 
-	err = s.Metrics().Expose(srvCtx, s.mgmtMetricsPort, "/metrics")
+	appMetrics := s.Metrics()
+	err = appMetrics.Expose(srvCtx, s.mgmtMetricsPort, "/metrics")
 	if err != nil {
 		return fmt.Errorf("failed to expose metrics: %v", err)
 	}
+	defer func() {
+		if err != nil {
+			_ = appMetrics.Close()
+		}
+	}()
 	if err := s.PeerLiveness().Start(srvCtx); err != nil {
 		return fmt.Errorf("start peer liveness: %w", err)
 	}
@@ -187,7 +241,13 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 			s.releasePeerLiveness(ctx)
 		}
 	}()
-	s.EphemeralManager().LoadInitialPeers(srvCtx)
+	ephemeral := s.EphemeralManager()
+	ephemeral.LoadInitialPeers(srvCtx)
+	defer func() {
+		if err != nil {
+			ephemeral.Stop()
+		}
+	}()
 
 	tlsEnabled, err := s.setupTLS(srvCtx)
 	if err != nil {
@@ -225,6 +285,7 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 		}
 	}
 
+	rootHandler := s.handlerFunc(srvCtx, s.GRPCServer(), s.APIHandler(), s.IDPHandler(), s.Metrics().GetMeter())
 	var compatListener net.Listener
 	if s.mgmtPort != ManagementLegacyPort && !s.disableLegacyManagementPort {
 		// The Management gRPC server was running on port 33073 previously. Old clients that are already connected to it
@@ -236,7 +297,6 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 		log.WithContext(srvCtx).Infof("running gRPC backward compatibility server: %s", compatListener.Addr().String())
 	}
 
-	rootHandler := s.handlerFunc(srvCtx, s.GRPCServer(), s.APIHandler(), s.IDPHandler(), s.Metrics().GetMeter())
 	switch {
 	case s.certManager != nil:
 		if s.mgmtPort == 443 {
@@ -356,6 +416,9 @@ func (s *BaseServer) Stop() error {
 	}
 	s.ManagementGRPCServer().StartDraining()
 	s.stopGRPCServer()
+	if s.managementHA != nil && s.managementHA.stopUpdates != nil {
+		s.managementHA.stopUpdates()
+	}
 	deadline, _ := ctx.Deadline()
 	releaseCtx, cancelRelease := context.WithDeadline(ctx, deadline.Add(-shutdownCloseReserve))
 	releaseErr := s.PeerLiveness().Release(releaseCtx)
@@ -368,8 +431,13 @@ func (s *BaseServer) Stop() error {
 	hooksCtx, cancelHooks := context.WithDeadline(ctx, deadline.Add(-shutdownIdPReserve))
 	runExtensionShutdownHooks(hooksCtx, s.grpcExtensions)
 	cancelHooks()
-	_ = s.Store().Close(ctx)
-	_ = s.EventStore().Close(ctx)
+	if s.cancel != nil {
+		s.cancel()
+	}
+	if s.managementHA == nil {
+		_ = s.Store().Close(ctx)
+		_ = s.EventStore().Close(ctx)
+	}
 	if s.update != nil {
 		s.update.StopWatch()
 	}
@@ -378,12 +446,13 @@ func (s *BaseServer) Stop() error {
 		_ = embeddedIdP.Stop(ctx)
 	}
 
+	stopped := make(chan struct{})
+	go func() {
+		s.wg.Wait()
+		close(stopped)
+	}()
 	select {
-	case err := <-s.Errors():
-		if err != nil {
-			log.WithContext(ctx).Infof("stopped Management Service: %v", err)
-			return releaseErr
-		}
+	case <-stopped:
 		log.WithContext(ctx).Infof("stopped Management Service")
 		return releaseErr
 	case <-ctx.Done():

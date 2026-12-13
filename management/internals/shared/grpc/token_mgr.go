@@ -48,8 +48,10 @@ type TimeBasedAuthSecretsManager struct {
 	updateManager   network_map.PeersUpdateManager
 	settingsManager settings.Manager
 	groupsManager   groups.Manager
-	turnCancelMap   map[string]chan struct{}
-	relayCancelMap  map[string]chan struct{}
+	turnCancelMap   map[string]*credentialRefresh
+	relayCancelMap  map[string]*credentialRefresh
+	turnTTL         time.Duration
+	relayTTL        time.Duration
 	wgKey           wgtypes.Key
 	peerAuthCfg     nbconfig.PeerAuth
 	peerAuth        *peerAuthIssuer
@@ -77,6 +79,19 @@ type peerAuthIssuer struct {
 	ttl        time.Duration
 }
 
+type credentialRefresh struct {
+	cancel context.CancelFunc
+}
+
+// Credential expirations are encoded in whole seconds. Leave at least one
+// second for renewal before truncating the expiration to its wire value.
+func credentialTTL(requested time.Duration) time.Duration {
+	if requested < 2*time.Second {
+		return defaultDuration
+	}
+	return requested
+}
+
 func NewTimeBasedAuthSecretsManager(updateManager network_map.PeersUpdateManager, turnCfg *nbconfig.TURNConfig, relayCfg *nbconfig.Relay, settingsManager settings.Manager, groupsManager groups.Manager, opts ...SecretsManagerOption) (*TimeBasedAuthSecretsManager, error) {
 	key, err := wgtypes.GeneratePrivateKey()
 	if err != nil {
@@ -87,8 +102,8 @@ func NewTimeBasedAuthSecretsManager(updateManager network_map.PeersUpdateManager
 		updateManager:   updateManager,
 		turnCfg:         turnCfg,
 		relayCfg:        relayCfg,
-		turnCancelMap:   make(map[string]chan struct{}),
-		relayCancelMap:  make(map[string]chan struct{}),
+		turnCancelMap:   make(map[string]*credentialRefresh),
+		relayCancelMap:  make(map[string]*credentialRefresh),
 		settingsManager: settingsManager,
 		groupsManager:   groupsManager,
 		wgKey:           key,
@@ -102,25 +117,23 @@ func NewTimeBasedAuthSecretsManager(updateManager network_map.PeersUpdateManager
 	}
 
 	if turnCfg != nil {
-		duration := turnCfg.CredentialsTTL.Duration
-		if turnCfg.CredentialsTTL.Duration <= 0 {
+		mgr.turnTTL = credentialTTL(turnCfg.CredentialsTTL.Duration)
+		if mgr.turnTTL != turnCfg.CredentialsTTL.Duration {
 			log.Warnf("TURN credentials TTL is not set or invalid, using default value %s", defaultDuration)
-			duration = defaultDuration
 		}
-		mgr.turnHmacToken = auth.NewTimedHMAC(turnCfg.Secret, duration)
+		mgr.turnHmacToken = auth.NewTimedHMAC(turnCfg.Secret, mgr.turnTTL)
 	}
 
 	if relayCfg != nil {
-		duration := relayCfg.CredentialsTTL.Duration
-		if relayCfg.CredentialsTTL.Duration <= 0 {
+		mgr.relayTTL = credentialTTL(relayCfg.CredentialsTTL.Duration)
+		if mgr.relayTTL != relayCfg.CredentialsTTL.Duration {
 			log.Warnf("Relay credentials TTL is not set or invalid, using default value %s", defaultDuration)
-			duration = defaultDuration
 		}
 
 		hashedSecret := sha256.Sum256([]byte(relayCfg.Secret))
 		var err error
-		if mgr.relayHmacToken, err = authv2.NewGenerator(authv2.AuthAlgoHMACSHA256, hashedSecret[:], duration); err != nil {
-			log.Errorf("failed to create relay token generator: %s", err)
+		if mgr.relayHmacToken, err = authv2.NewGenerator(authv2.AuthAlgoHMACSHA256, hashedSecret[:], mgr.relayTTL); err != nil {
+			return nil, fmt.Errorf("create relay token generator: %w", err)
 		}
 	}
 
@@ -170,15 +183,15 @@ func (m *TimeBasedAuthSecretsManager) GenerateAuthToken(keys PeerAuthKeys) ([]by
 }
 
 func (m *TimeBasedAuthSecretsManager) cancelTURN(peerID string) {
-	if channel, ok := m.turnCancelMap[peerID]; ok {
-		close(channel)
+	if refresh, ok := m.turnCancelMap[peerID]; ok {
+		refresh.cancel()
 		delete(m.turnCancelMap, peerID)
 	}
 }
 
 func (m *TimeBasedAuthSecretsManager) cancelRelay(peerID string) {
-	if channel, ok := m.relayCancelMap[peerID]; ok {
-		close(channel)
+	if refresh, ok := m.relayCancelMap[peerID]; ok {
+		refresh.cancel()
 		delete(m.relayCancelMap, peerID)
 	}
 }
@@ -193,6 +206,12 @@ func (m *TimeBasedAuthSecretsManager) CancelRefresh(peerID string) {
 
 // SetupRefresh starts peer credentials refresh
 func (m *TimeBasedAuthSecretsManager) SetupRefresh(ctx context.Context, accountID, peerID string, keys PeerAuthKeys) {
+	m.SetupSessionRefresh(ctx, accountID, peerID, keys, nil)
+}
+
+// SetupSessionRefresh binds refresh work to the stream that obtained the
+// credentials. Its updates cannot be enqueued on a newer stream.
+func (m *TimeBasedAuthSecretsManager) SetupSessionRefresh(ctx context.Context, accountID, peerID string, keys PeerAuthKeys, session chan *network_map.UpdateMessage) {
 	m.mux.Lock()
 	defer m.mux.Unlock()
 
@@ -200,9 +219,9 @@ func (m *TimeBasedAuthSecretsManager) SetupRefresh(ctx context.Context, accountI
 	m.cancelRelay(peerID)
 
 	if m.turnCfg != nil && m.turnCfg.TimeBasedCredentials {
-		turnCancel := make(chan struct{}, 1)
-		m.turnCancelMap[peerID] = turnCancel
-		go m.refreshTURNTokens(ctx, accountID, peerID, keys, turnCancel)
+		m.startRefreshLocked(ctx, peerID, m.turnCancelMap, m.turnTTL, func(ctx context.Context) {
+			m.pushNewTURNAndRelayTokens(ctx, accountID, peerID, keys, session)
+		})
 		log.WithContext(ctx).Debugf("starting TURN refresh for %s", peerID)
 	} else {
 		log.WithContext(ctx).Debugf("no TURN configuration, skipping TURN refresh for %s", peerID)
@@ -210,68 +229,72 @@ func (m *TimeBasedAuthSecretsManager) SetupRefresh(ctx context.Context, accountI
 
 	switch {
 	case m.relayCfg != nil:
-		relayCancel := make(chan struct{}, 1)
-		m.relayCancelMap[peerID] = relayCancel
-		go m.refreshRelayTokens(ctx, accountID, peerID, keys, relayCancel)
+		m.startRefreshLocked(ctx, peerID, m.relayCancelMap, m.relayTTL, func(ctx context.Context) {
+			m.pushNewRelayTokens(ctx, accountID, peerID, keys, session)
+		})
 		log.WithContext(ctx).Tracef("starting relay refresh for %s", peerID)
 	case m.peerAuth != nil && keys.AuthPubKey != "":
-		authCancel := make(chan struct{}, 1)
-		m.relayCancelMap[peerID] = authCancel
-		go m.refreshAuthTokens(ctx, accountID, peerID, keys, authCancel)
+		m.startRefreshLocked(ctx, peerID, m.relayCancelMap, m.peerAuth.ttl, func(ctx context.Context) {
+			m.pushNewAuthToken(ctx, accountID, peerID, keys, session)
+		})
 		log.WithContext(ctx).Tracef("no relay configuration, starting auth token refresh for %s", peerID)
 	default:
 		log.WithContext(ctx).Tracef("no relay configuration, skipping relay refresh for %s", peerID)
 	}
 }
 
-func (m *TimeBasedAuthSecretsManager) refreshTURNTokens(ctx context.Context, accountID, peerID string, keys PeerAuthKeys, cancel chan struct{}) {
-	ticker := time.NewTicker(m.turnCfg.CredentialsTTL.Duration / 4 * 3)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-cancel:
-			log.WithContext(ctx).Tracef("stopping TURN refresh for %s", peerID)
-			return
-		case <-ticker.C:
-			m.pushNewTURNAndRelayTokens(ctx, accountID, peerID, keys)
+func (m *TimeBasedAuthSecretsManager) startRefreshLocked(ctx context.Context, peerID string, workers map[string]*credentialRefresh, ttl time.Duration, push func(context.Context)) {
+	ctx, cancel := context.WithCancel(ctx)
+	worker := &credentialRefresh{cancel: cancel}
+	workers[peerID] = worker
+	go func() {
+		defer cancel()
+		defer func() {
+			m.mux.Lock()
+			defer m.mux.Unlock()
+			if workers[peerID] == worker {
+				delete(workers, peerID)
+			}
+		}()
+		// Wire timestamps round down to seconds. Reserve a quarter of
+		// the guaranteed lifetime for building the next update.
+		lifetime := ttl - time.Second
+		budget := lifetime / 4
+		ticker := time.NewTicker(lifetime - budget)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if ctx.Err() != nil {
+					return
+				}
+				refreshCtx, done := context.WithTimeout(ctx, min(budget, 5*time.Second))
+				push(refreshCtx)
+				done()
+			}
 		}
+	}()
+}
+
+func (m *TimeBasedAuthSecretsManager) sendCredentials(ctx context.Context, peerID string, session chan *network_map.UpdateMessage, update *proto.SyncResponse) {
+	if ctx.Err() != nil {
+		return
+	}
+	message := &network_map.UpdateMessage{Update: update, MessageType: network_map.MessageTypeControlConfig}
+	if session == nil {
+		m.updateManager.SendUpdate(ctx, peerID, message)
+		return
+	}
+	if sender, ok := m.updateManager.(interface {
+		SendSessionUpdate(context.Context, string, chan *network_map.UpdateMessage, *network_map.UpdateMessage) bool
+	}); ok {
+		sender.SendSessionUpdate(ctx, peerID, session, message)
 	}
 }
 
-func (m *TimeBasedAuthSecretsManager) refreshRelayTokens(ctx context.Context, accountID, peerID string, keys PeerAuthKeys, cancel chan struct{}) {
-	ticker := time.NewTicker(m.relayCfg.CredentialsTTL.Duration / 4 * 3)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-cancel:
-			log.WithContext(ctx).Tracef("stopping relay refresh for %s", peerID)
-			return
-		case <-ticker.C:
-			m.pushNewRelayTokens(ctx, accountID, peerID, keys)
-		}
-	}
-}
-
-// refreshAuthTokens renews the auth token Signal verifies when there is no Relay config, whose
-// refresh would otherwise carry it.
-func (m *TimeBasedAuthSecretsManager) refreshAuthTokens(ctx context.Context, accountID, peerID string, keys PeerAuthKeys, cancel chan struct{}) {
-	ticker := time.NewTicker(m.peerAuth.ttl / 4 * 3)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-cancel:
-			log.WithContext(ctx).Tracef("stopping auth token refresh for %s", peerID)
-			return
-		case <-ticker.C:
-			m.pushNewAuthToken(ctx, accountID, peerID, keys)
-		}
-	}
-}
-
-func (m *TimeBasedAuthSecretsManager) pushNewAuthToken(ctx context.Context, accountID, peerID string, keys PeerAuthKeys) {
+func (m *TimeBasedAuthSecretsManager) pushNewAuthToken(ctx context.Context, accountID, peerID string, keys PeerAuthKeys, session chan *network_map.UpdateMessage) {
 	authToken := m.authTokenOrLog(ctx, peerID, keys)
 	if authToken == nil {
 		return
@@ -281,13 +304,10 @@ func (m *TimeBasedAuthSecretsManager) pushNewAuthToken(ctx context.Context, acco
 	setAuthToken(update.NetbirdConfig, authToken)
 
 	log.WithContext(ctx).Debugf("sending new auth token to peer %s", peerID)
-	m.updateManager.SendUpdate(ctx, peerID, &network_map.UpdateMessage{
-		Update:      update,
-		MessageType: network_map.MessageTypeControlConfig,
-	})
+	m.sendCredentials(ctx, peerID, session, update)
 }
 
-func (m *TimeBasedAuthSecretsManager) pushNewTURNAndRelayTokens(ctx context.Context, accountID, peerID string, keys PeerAuthKeys) {
+func (m *TimeBasedAuthSecretsManager) pushNewTURNAndRelayTokens(ctx context.Context, accountID, peerID string, keys PeerAuthKeys, session chan *network_map.UpdateMessage) {
 	turnToken, err := m.turnHmacToken.GenerateToken(sha1.New)
 	if err != nil {
 		log.WithContext(ctx).Errorf("failed to generate token for peer '%s': %s", peerID, err)
@@ -332,13 +352,10 @@ func (m *TimeBasedAuthSecretsManager) pushNewTURNAndRelayTokens(ctx context.Cont
 	setAuthToken(update.NetbirdConfig, authToken)
 
 	log.WithContext(ctx).Debugf("sending new TURN credentials to peer %s", peerID)
-	m.updateManager.SendUpdate(ctx, peerID, &network_map.UpdateMessage{
-		Update:      update,
-		MessageType: network_map.MessageTypeControlConfig,
-	})
+	m.sendCredentials(ctx, peerID, session, update)
 }
 
-func (m *TimeBasedAuthSecretsManager) pushNewRelayTokens(ctx context.Context, accountID, peerID string, keys PeerAuthKeys) {
+func (m *TimeBasedAuthSecretsManager) pushNewRelayTokens(ctx context.Context, accountID, peerID string, keys PeerAuthKeys, session chan *network_map.UpdateMessage) {
 	update := &proto.SyncResponse{
 		NetbirdConfig: &proto.NetbirdConfig{
 			Relay: &proto.RelayConfig{Urls: m.relayCfg.Addresses},
@@ -361,10 +378,7 @@ func (m *TimeBasedAuthSecretsManager) pushNewRelayTokens(ctx context.Context, ac
 	setAuthToken(update.NetbirdConfig, authToken)
 
 	log.WithContext(ctx).Debugf("sending new relay credentials to peer %s", peerID)
-	m.updateManager.SendUpdate(ctx, peerID, &network_map.UpdateMessage{
-		Update:      update,
-		MessageType: network_map.MessageTypeControlConfig,
-	})
+	m.sendCredentials(ctx, peerID, session, update)
 }
 
 func (m *TimeBasedAuthSecretsManager) extendNetbirdConfig(ctx context.Context, peerID, accountID string, update *proto.SyncResponse) {
@@ -404,8 +418,8 @@ func newPeerAuthIssuer(cfg nbconfig.PeerAuth, relayCfg *nbconfig.Relay) (*peerAu
 	log.Infof("peer auth signing key id %d, public key %s", peerauth.Ed25519KeyID(pub), base64.StdEncoding.EncodeToString(pub))
 
 	ttl := defaultDuration
-	if relayCfg != nil && relayCfg.CredentialsTTL.Duration > 0 {
-		ttl = relayCfg.CredentialsTTL.Duration
+	if relayCfg != nil {
+		ttl = credentialTTL(relayCfg.CredentialsTTL.Duration)
 	}
 	return &peerAuthIssuer{signingKey: signingKey, ttl: ttl}, nil
 }

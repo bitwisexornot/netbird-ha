@@ -930,19 +930,26 @@ func (am *DefaultAccountManager) checkAndSchedulePeerInactivityExpiration(ctx co
 // newAccount creates a new Account with a generated ID and generated default setup keys.
 // If ID is already in use (due to collision) we try one more time before returning error
 func (am *DefaultAccountManager) newAccount(ctx context.Context, userID, domain, email, name string) (*types.Account, error) {
+	account, err := am.buildAccount(ctx, am.Store, userID, domain, email, name)
+	if err != nil {
+		return nil, err
+	}
+	am.StoreEvent(ctx, userID, account.Id, account.Id, activity.AccountCreated, nil)
+	return account, nil
+}
+
+func (am *DefaultAccountManager) buildAccount(ctx context.Context, accountStore store.Store, userID, domain, email, name string) (*types.Account, error) {
 	for i := 0; i < 2; i++ {
 		accountId := xid.New().String()
 
-		_, err := am.Store.GetAccount(ctx, accountId)
+		_, err := accountStore.GetAccount(ctx, accountId)
 		statusErr, _ := status.FromError(err)
 		switch {
 		case err == nil:
 			log.WithContext(ctx).Warnf("an account with ID already exists, retrying...")
 			continue
 		case statusErr.Type() == status.NotFound:
-			newAccount := newAccountWithId(ctx, accountId, userID, domain, email, name, am.disableDefaultPolicy)
-			am.StoreEvent(ctx, userID, newAccount.Id, accountId, activity.AccountCreated, nil)
-			return newAccount, nil
+			return newAccountWithId(ctx, accountId, userID, domain, email, name, am.disableDefaultPolicy), nil
 		default:
 			return nil, err
 		}
@@ -1515,7 +1522,7 @@ func (am *DefaultAccountManager) removeUserFromCache(ctx context.Context, accoun
 }
 
 // updateAccountDomainAttributesIfNotUpToDate updates the account domain attributes if they are not up to date and then, saves the account changes
-func (am *DefaultAccountManager) updateAccountDomainAttributesIfNotUpToDate(ctx context.Context, accountID string, userAuth auth.UserAuth,
+func updateAccountDomainAttributesIfNotUpToDate(ctx context.Context, accountStore store.Store, accountID string, userAuth auth.UserAuth,
 	primaryDomain bool,
 ) error {
 	if userAuth.Domain == "" {
@@ -1523,7 +1530,7 @@ func (am *DefaultAccountManager) updateAccountDomainAttributesIfNotUpToDate(ctx 
 		return nil
 	}
 
-	accountDomain, domainCategory, err := am.Store.GetAccountDomainAndCategory(ctx, store.LockingStrengthNone, accountID)
+	accountDomain, domainCategory, err := accountStore.GetAccountDomainAndCategory(ctx, store.LockingStrengthNone, accountID)
 	if err != nil {
 		log.WithContext(ctx).Errorf("error getting account domain and category: %v", err)
 		return err
@@ -1533,7 +1540,7 @@ func (am *DefaultAccountManager) updateAccountDomainAttributesIfNotUpToDate(ctx 
 		return nil
 	}
 
-	user, err := am.Store.GetUserByUserID(ctx, store.LockingStrengthNone, userAuth.UserId)
+	user, err := accountStore.GetUserByUserID(ctx, store.LockingStrengthNone, userAuth.UserId)
 	if err != nil {
 		log.WithContext(ctx).Errorf("error getting user: %v", err)
 		return err
@@ -1551,76 +1558,16 @@ func (am *DefaultAccountManager) updateAccountDomainAttributesIfNotUpToDate(ctx 
 		newCategoty = userAuth.DomainCategory
 	}
 
-	return am.Store.UpdateAccountDomainAttributes(ctx, accountID, newDomain, newCategoty, primaryDomain)
+	return accountStore.UpdateAccountDomainAttributes(ctx, accountID, newDomain, newCategoty, primaryDomain)
 }
 
-// handleExistingUserAccount handles existing User accounts and update its domain attributes.
-// If there is no primary domain account yet, we set the account as primary for the domain. Otherwise,
-// we compare the account's ID with the domain account ID, and if they don't match, we set the account as
-// non-primary account for the domain. We don't merge accounts at this stage, because of cases when a domain
-// was previously unclassified or classified as public so N users that logged int that time, has they own account
-// and peers that shouldn't be lost.
-func (am *DefaultAccountManager) handleExistingUserAccount(
-	ctx context.Context,
-	userAccountID string,
-	domainAccountID string,
-	userAuth auth.UserAuth,
-) error {
-	primaryDomain := domainAccountID == "" || userAccountID == domainAccountID
-	err := am.updateAccountDomainAttributesIfNotUpToDate(ctx, userAccountID, userAuth, primaryDomain)
-	if err != nil {
-		return err
-	}
-
-	// we should register the account ID to this user's metadata in our IDP manager
-	err = am.addAccountIDToIDPAppMeta(ctx, userAuth.UserId, userAccountID)
-	if err != nil {
-		return err
-	}
-
-	return nil
-}
-
-// addNewPrivateAccount validates if there is an existing primary account for the domain, if so it adds the new user to that account,
-// otherwise it will create a new account and make it primary account for the domain.
-func (am *DefaultAccountManager) addNewPrivateAccount(ctx context.Context, domainAccountID string, userAuth auth.UserAuth) (string, error) {
-	if userAuth.UserId == "" {
-		return "", fmt.Errorf("user ID is empty")
-	}
-
-	lowerDomain := strings.ToLower(userAuth.Domain)
-
-	newAccount, err := am.newAccount(ctx, userAuth.UserId, lowerDomain, userAuth.Email, userAuth.Name)
-	if err != nil {
-		return "", err
-	}
-
-	newAccount.Domain = lowerDomain
-	newAccount.DomainCategory = userAuth.DomainCategory
-	newAccount.IsDomainPrimaryAccount = true
-
-	err = am.Store.SaveAccount(ctx, newAccount)
-	if err != nil {
-		return "", err
-	}
-
-	err = am.addAccountIDToIDPAppMeta(ctx, userAuth.UserId, newAccount.Id)
-	if err != nil {
-		return "", err
-	}
-
-	am.StoreEvent(ctx, userAuth.UserId, userAuth.UserId, newAccount.Id, activity.UserJoined, nil)
-
-	return newAccount.Id, nil
-}
-
-func (am *DefaultAccountManager) addNewUserToDomainAccount(ctx context.Context, domainAccountID string, userAuth auth.UserAuth) (string, error) {
+func saveNewPrivateDomainUser(ctx context.Context, accountStore store.Store, accountID string, userAuth auth.UserAuth) (*types.User, error) {
 	newUser := types.NewRegularUser(userAuth.UserId, userAuth.Email, userAuth.Name)
-	newUser.AccountID = domainAccountID
+	newUser.AccountID = accountID
 
-	settings, err := am.Store.GetAccountSettings(ctx, store.LockingStrengthNone, domainAccountID)
+	settings, err := accountStore.GetAccountSettings(ctx, store.LockingStrengthNone, accountID)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
 	if settings != nil && settings.Extra != nil && settings.Extra.UserApprovalRequired {
@@ -1628,23 +1575,10 @@ func (am *DefaultAccountManager) addNewUserToDomainAccount(ctx context.Context, 
 		newUser.PendingApproval = true
 	}
 
-	err = am.Store.SaveUser(ctx, newUser)
-	if err != nil {
-		return "", err
+	if err := accountStore.SaveUser(ctx, newUser); err != nil {
+		return nil, err
 	}
-
-	err = am.addAccountIDToIDPAppMeta(ctx, userAuth.UserId, domainAccountID)
-	if err != nil {
-		return "", err
-	}
-
-	if newUser.PendingApproval {
-		am.StoreEvent(ctx, userAuth.UserId, userAuth.UserId, domainAccountID, activity.UserJoined, map[string]any{"pending_approval": true})
-	} else {
-		am.StoreEvent(ctx, userAuth.UserId, userAuth.UserId, domainAccountID, activity.UserJoined, nil)
-	}
-
-	return domainAccountID, nil
+	return newUser, nil
 }
 
 // redeemInvite checks whether user has been invited and redeems the invite
@@ -2052,61 +1986,87 @@ func (am *DefaultAccountManager) getAccountIDWithAuthorizationClaims(ctx context
 		return am.handlePrivateAccountWithIDFromClaim(ctx, userAuth)
 	}
 
-	// We checked if the domain has a primary account already
-	domainAccountID, cancel, err := am.getPrivateDomainWithGlobalLock(ctx, userAuth.Domain)
-	if cancel != nil {
-		defer cancel()
+	userAccountID, err := am.Store.GetAccountIDByUserID(ctx, store.LockingStrengthNone, userAuth.UserId)
+	if handleNotFound(err) != nil {
+		return "", err
 	}
+	if userAccountID == "" {
+		// Do not hold the database transaction while contacting the IdP.
+		userAuth = am.fillEmailAndNameFromIdP(ctx, userAuth)
+	}
+
+	var created bool
+	var newUser *types.User
+	err = am.withPrivateDomain(ctx, userAuth.Domain, func(ctx context.Context, accountStore store.Store, domainAccountID string) error {
+		// A concurrent login could have saved this user after the first lookup.
+		userAccountID, err = accountStore.GetAccountIDByUserID(ctx, store.LockingStrengthNone, userAuth.UserId)
+		if handleNotFound(err) != nil {
+			return err
+		}
+		if userAccountID != "" {
+			primary := domainAccountID == "" || userAccountID == domainAccountID
+			return updateAccountDomainAttributesIfNotUpToDate(ctx, accountStore, userAccountID, userAuth, primary)
+		}
+		if domainAccountID != "" {
+			userAccountID = domainAccountID
+			newUser, err = saveNewPrivateDomainUser(ctx, accountStore, userAccountID, userAuth)
+			return err
+		}
+
+		account, err := am.buildAccount(ctx, accountStore, userAuth.UserId, strings.ToLower(userAuth.Domain), userAuth.Email, userAuth.Name)
+		if err != nil {
+			return err
+		}
+		account.DomainCategory = types.PrivateCategory
+		account.IsDomainPrimaryAccount = true
+		if err := accountStore.SaveAccount(ctx, account); err != nil {
+			return err
+		}
+		userAccountID = account.Id
+		newUser = account.Users[userAuth.UserId]
+		created = true
+		return nil
+	})
 	if err != nil {
 		return "", err
 	}
 
-	userAccountID, err := am.Store.GetAccountIDByUserID(ctx, store.LockingStrengthNone, userAuth.UserId)
-	if handleNotFound(err) != nil {
-		log.WithContext(ctx).Errorf("error getting account ID by user ID: %v", err)
+	if created {
+		am.StoreEvent(ctx, userAuth.UserId, userAccountID, userAccountID, activity.AccountCreated, nil)
+	}
+	if err := am.addAccountIDToIDPAppMeta(ctx, userAuth.UserId, userAccountID); err != nil {
 		return "", err
 	}
-
-	if userAccountID != "" {
-		if err = am.handleExistingUserAccount(ctx, userAccountID, domainAccountID, userAuth); err != nil {
-			return "", err
+	if newUser != nil {
+		var meta map[string]any
+		if newUser.PendingApproval {
+			meta = map[string]any{"pending_approval": true}
 		}
-
-		return userAccountID, nil
+		am.StoreEvent(ctx, userAuth.UserId, userAuth.UserId, userAccountID, activity.UserJoined, meta)
 	}
-
-	userAuth = am.fillEmailAndNameFromIdP(ctx, userAuth)
-	if domainAccountID != "" {
-		return am.addNewUserToDomainAccount(ctx, domainAccountID, userAuth)
-	}
-
-	return am.addNewPrivateAccount(ctx, domainAccountID, userAuth)
+	return userAccountID, nil
 }
 
-func (am *DefaultAccountManager) getPrivateDomainWithGlobalLock(ctx context.Context, domain string) (string, context.CancelFunc, error) {
-	domainAccountID, err := am.Store.GetAccountIDByPrivateDomain(ctx, store.LockingStrengthNone, domain)
+// withPrivateDomain keeps the common, established-domain path unchanged. A
+// missing primary requires a fresh lookup and any resulting write under the
+// PostgreSQL provisioning lock before the transaction can commit.
+func (am *DefaultAccountManager) withPrivateDomain(ctx context.Context, domain string, operation func(context.Context, store.Store, string) error) error {
+	domainID, err := am.Store.GetAccountIDByPrivateDomain(ctx, store.LockingStrengthNone, domain)
 	if handleNotFound(err) != nil {
-
-		log.WithContext(ctx).Errorf(errorGettingDomainAccIDFmt, err)
-		return "", nil, err
+		return err
 	}
-
-	if domainAccountID != "" {
-		return domainAccountID, nil, nil
+	if domainID != "" {
+		return operation(ctx, am.Store, domainID)
 	}
-
-	log.WithContext(ctx).Debugf("no primary account found for domain %s, acquiring global lock", domain)
-	cancel := am.Store.AcquireGlobalLock(ctx)
-
-	// check again if the domain has a primary account because of simultaneous requests
-	domainAccountID, err = am.Store.GetAccountIDByPrivateDomain(ctx, store.LockingStrengthNone, domain)
-	if handleNotFound(err) != nil {
-		cancel()
-		log.WithContext(ctx).Errorf(errorGettingDomainAccIDFmt, err)
-		return "", nil, err
-	}
-
-	return domainAccountID, cancel, nil
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	return am.Store.WithPrivateDomainProvisioning(ctx, domain, func(accountStore store.Store) error {
+		domainID, err := accountStore.GetAccountIDByPrivateDomain(ctx, store.LockingStrengthNone, domain)
+		if handleNotFound(err) != nil {
+			return err
+		}
+		return operation(ctx, accountStore, domainID)
+	})
 }
 
 func (am *DefaultAccountManager) handlePrivateAccountWithIDFromClaim(ctx context.Context, userAuth auth.UserAuth) (string, error) {
@@ -2130,15 +2090,14 @@ func (am *DefaultAccountManager) handlePrivateAccountWithIDFromClaim(ctx context
 		return userAuth.AccountId, nil
 	}
 
-	// We checked if the domain has a primary account already
-	domainAccountID, err := am.Store.GetAccountIDByPrivateDomain(ctx, store.LockingStrengthNone, userAuth.Domain)
-	if handleNotFound(err) != nil {
-		log.WithContext(ctx).Errorf(errorGettingDomainAccIDFmt, err)
+	err = am.withPrivateDomain(ctx, userAuth.Domain, func(ctx context.Context, accountStore store.Store, domainAccountID string) error {
+		primary := domainAccountID == "" || userAuth.AccountId == domainAccountID
+		return updateAccountDomainAttributesIfNotUpToDate(ctx, accountStore, userAuth.AccountId, userAuth, primary)
+	})
+	if err != nil {
 		return "", err
 	}
-
-	err = am.handleExistingUserAccount(ctx, userAuth.AccountId, domainAccountID, userAuth)
-	if err != nil {
+	if err := am.addAccountIDToIDPAppMeta(ctx, userAuth.UserId, userAuth.AccountId); err != nil {
 		return "", err
 	}
 
@@ -2161,21 +2120,46 @@ func domainIsUpToDate(domain string, domainCategory string, userAuth auth.UserAu
 	return domainCategory == types.PrivateCategory || userAuth.DomainCategory != types.PrivateCategory || domain != userAuth.Domain
 }
 
-// SyncAndMarkPeer is the per-Sync entry point: it refreshes the peer's
-// network map and then marks the peer connected with a session token
-// derived from syncTime (the moment the gRPC stream opened). Any
-// concurrent stream that started earlier loses the optimistic-lock race
-// in MarkPeerConnected and bails without writing.
+// SyncAndMarkPeer checks eligibility and claims the durable connection before
+// applying stream metadata or returning a network map.
 func (am *DefaultAccountManager) SyncAndMarkPeer(ctx context.Context, accountID string, peerPubKey string, meta nbpeer.PeerSystemMeta, realIP net.IP, syncTime time.Time, settings *types.Settings) (*nbpeer.Peer, *types.NetworkMap, []*nmdata.PostureChecks, int64, error) {
-	peer, netMap, postureChecks, dnsfwdPort, err := am.SyncPeer(ctx, types.PeerSync{WireGuardPubKey: peerPubKey, Meta: meta, RealIP: realIP, Settings: settings}, accountID)
+	settings, err := am.accountSettings(ctx, accountID, settings)
+	if err != nil {
+		return nil, nil, nil, 0, err
+	}
+	if err := am.CheckPeerMaySync(ctx, accountID, peerPubKey, settings); err != nil {
+		return nil, nil, nil, 0, err
+	}
+
+	session := syncTime.UnixNano()
+	claimedPeer, claimed, err := am.markPeerConnected(ctx, peerPubKey, accountID, session, nil, settings)
+	synced := false
+	if claimed {
+		defer func() {
+			if synced {
+				return
+			}
+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			if err := am.OnPeerSessionDisconnected(cleanupCtx, accountID, claimedPeer, syncTime); err != nil {
+				log.WithContext(cleanupCtx).Warnf("failed to release incomplete peer session: %v", err)
+			}
+		}()
+	}
+	if err != nil {
+		return nil, nil, nil, 0, fmt.Errorf("claiming peer connection: %w", err)
+	}
+	if !claimed {
+		return nil, nil, nil, 0, status.ErrPeerSyncSuperseded
+	}
+
+	peer, netMap, postureChecks, dnsfwdPort, err := am.SyncPeer(ctx, types.PeerSync{
+		WireGuardPubKey: peerPubKey, Meta: meta, RealIP: realIP, Settings: settings, SessionStartedAt: session,
+	}, accountID)
 	if err != nil {
 		return nil, nil, nil, 0, fmt.Errorf("error syncing peer: %w", err)
 	}
-
-	if err := am.markPeerConnected(ctx, peerPubKey, accountID, syncTime.UnixNano(), netMap, settings); err != nil {
-		log.WithContext(ctx).Warnf("failed marking peer as connected %s %v", peerPubKey, err)
-	}
-
+	synced = true
 	return peer, netMap, postureChecks, dnsfwdPort, nil
 }
 
@@ -2185,10 +2169,13 @@ func (am *DefaultAccountManager) SyncAndMarkPeer(ctx context.Context, accountID 
 // that currently owns the peer's session. A mismatch means a newer stream
 // has already replaced us, so the disconnect is dropped.
 func (am *DefaultAccountManager) OnPeerDisconnected(ctx context.Context, accountID string, peerPubKey string, streamStartTime time.Time) error {
-	if err := am.MarkPeerDisconnected(ctx, peerPubKey, accountID, streamStartTime.UnixNano()); err != nil {
-		log.WithContext(ctx).Warnf("failed marking peer as disconnected %s %v", peerPubKey, err)
-	}
-	return nil
+	return am.MarkPeerDisconnected(ctx, peerPubKey, accountID, streamStartTime.UnixNano())
+}
+
+// OnPeerSessionDisconnected uses the stream's peer identity so the liveness
+// controller can queue an exact-session release even while the database is down.
+func (am *DefaultAccountManager) OnPeerSessionDisconnected(ctx context.Context, accountID string, peer *nbpeer.Peer, streamStartTime time.Time) error {
+	return am.markPeerDisconnected(ctx, peer.Key, accountID, streamStartTime.UnixNano(), peer)
 }
 
 func (am *DefaultAccountManager) SyncPeerMeta(ctx context.Context, peerPubKey string, meta nbpeer.PeerSystemMeta, realIP net.IP) error {

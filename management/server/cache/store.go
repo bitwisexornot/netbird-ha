@@ -31,6 +31,11 @@ type Store interface {
 	SetNX(ctx context.Context, key, value string, ttl time.Duration) (bool, error)
 	// GetDel reads a value and removes it, so only one caller can consume a key.
 	GetDel(ctx context.Context, key string) (value string, found bool, err error)
+	// CompareAndSwap replaces the existing string and its TTL only if it still matches.
+	// Use SetNX to publish a value for a missing key.
+	CompareAndSwap(ctx context.Context, key, previous, value string, ttl time.Duration) (bool, error)
+	// CompareAndDelete deletes a key only if its current value matches previous.
+	CompareAndDelete(ctx context.Context, key, previous string) (bool, error)
 }
 
 // NewStore creates a new cache store with the given max timeout and cleanup interval. It checks for the environment Variable RedisStoreEnvVar

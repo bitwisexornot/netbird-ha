@@ -298,5 +298,5 @@ func TestManager_DeletePeers_DoesNotForgetPeerOnTransactionFailure(t *testing.T)
 	accountManager.EXPECT().StoreEvent(gomock.Any(), "test-user", "peer-2", "test-account", gomock.Any(), gomock.Any())
 	accountManager.EXPECT().UpdateAccountPeers(gomock.Any(), "test-account", gomock.Any())
 
-	assert.NoError(t, m.DeletePeers(context.Background(), "test-account", []string{"peer-1", "peer-2"}, "test-user", false))
+	assert.ErrorContains(t, m.DeletePeers(context.Background(), "test-account", []string{"peer-1", "peer-2"}, "test-user", false), "boom")
 }

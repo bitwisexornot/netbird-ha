@@ -397,7 +397,7 @@ func NewEmbeddedIdPManager(ctx context.Context, config *EmbeddedIdPConfig, appMe
 		return nil, err
 	}
 
-	log.WithContext(ctx).Debugf("initializing embedded Dex IDP with config: %+v", config)
+	log.WithContext(ctx).WithField("storage", config.Storage.Type).Debug("initializing embedded Dex IdP")
 
 	provider, err := dex.NewProviderFromYAML(ctx, yamlConfig)
 	if err != nil {

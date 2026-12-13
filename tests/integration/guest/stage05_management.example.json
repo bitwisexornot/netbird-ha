@@ -1,0 +1,17 @@
+{
+  "combined": "bin/netbird-server",
+  "client": "bin/netbird",
+  "redis": "bin/redis-server",
+  "probe": "bin/stage05-management.test",
+  "postgres": "packages/postgresql-17-root_17.11-1+root1.0.0_amd64.deb",
+  "icu": "packages/libicu76_76.1-4_amd64.deb",
+  "credentials": "stage05-credentials",
+  "left": "172.30.55.10",
+  "right": "172.30.55.11",
+  "management_port": 19543,
+  "health_port": 19592,
+  "metrics_port": 19591,
+  "stun_port": 19547,
+  "pg_port": 26432,
+  "redis_port": 26485
+}

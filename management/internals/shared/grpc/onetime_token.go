@@ -8,12 +8,14 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
-	"github.com/eko/gocache/lib/v4/cache"
 	"github.com/eko/gocache/lib/v4/store"
 	log "github.com/sirupsen/logrus"
+
+	nbcache "github.com/netbirdio/netbird/management/server/cache"
 )
 
 type tokenMetadata struct {
@@ -24,16 +26,16 @@ type tokenMetadata struct {
 }
 
 // OneTimeTokenStore manages single-use authentication tokens for proxy-to-management RPC.
-// Supports both in-memory and Redis storage via NB_IDP_CACHE_REDIS_ADDRESS env var.
+// It uses the same cache backend as the Management instance.
 type OneTimeTokenStore struct {
-	cache *cache.Cache[string]
+	cache nbcache.Store
 	ctx   context.Context
 }
 
 // NewOneTimeTokenStore creates a token store using the provided shared cache store.
-func NewOneTimeTokenStore(ctx context.Context, cacheStore store.StoreInterface) *OneTimeTokenStore {
+func NewOneTimeTokenStore(ctx context.Context, cacheStore nbcache.Store) *OneTimeTokenStore {
 	return &OneTimeTokenStore{
-		cache: cache.New[string](cacheStore),
+		cache: cacheStore,
 		ctx:   ctx,
 	}
 }
@@ -44,6 +46,9 @@ func NewOneTimeTokenStore(ctx context.Context, cacheStore store.StoreInterface) 
 //
 // Returns the generated token string or an error if random generation fails.
 func (s *OneTimeTokenStore) GenerateToken(accountID, serviceID string, ttl time.Duration) (string, error) {
+	if ttl <= 0 {
+		return "", errors.New("one-time token TTL must be positive")
+	}
 	randomBytes := make([]byte, 32)
 	if _, err := rand.Read(randomBytes); err != nil {
 		return "", fmt.Errorf("failed to generate random token: %w", err)
@@ -52,11 +57,12 @@ func (s *OneTimeTokenStore) GenerateToken(accountID, serviceID string, ttl time.
 	token := base64.URLEncoding.EncodeToString(randomBytes)
 	hashedToken := hashToken(token)
 
+	now := time.Now()
 	metadata := &tokenMetadata{
 		ServiceID: serviceID,
 		AccountID: accountID,
-		ExpiresAt: time.Now().Add(ttl),
-		CreatedAt: time.Now(),
+		ExpiresAt: now.Add(ttl),
+		CreatedAt: now,
 	}
 
 	metadataJSON, err := json.Marshal(metadata)
@@ -64,8 +70,14 @@ func (s *OneTimeTokenStore) GenerateToken(accountID, serviceID string, ttl time.
 		return "", fmt.Errorf("failed to serialize token metadata: %w", err)
 	}
 
-	if err := s.cache.Set(s.ctx, hashedToken, string(metadataJSON), store.WithExpiration(ttl)); err != nil {
-		return "", fmt.Errorf("failed to store token: %w", err)
+	ctx, cancel := context.WithTimeout(s.ctx, authCacheTimeout)
+	defer cancel()
+	created, err := s.cache.SetNX(ctx, hashedToken, string(metadataJSON), ttl)
+	if err != nil {
+		return "", ErrAuthStoreUnavailable
+	}
+	if !created {
+		return "", errors.New("already issued one-time token")
 	}
 
 	log.Debugf("Generated one-time token for proxy %s in account %s (expires in %s)",
@@ -75,7 +87,7 @@ func (s *OneTimeTokenStore) GenerateToken(accountID, serviceID string, ttl time.
 }
 
 // ValidateAndConsume verifies the token against the provided accountID and
-// serviceID, checks expiration, and then deletes it to enforce single-use.
+// serviceID, checks expiration, and atomically consumes the verified record.
 //
 // This method uses constant-time comparison to prevent timing attacks.
 //
@@ -85,37 +97,50 @@ func (s *OneTimeTokenStore) GenerateToken(accountID, serviceID string, ttl time.
 // - Account ID doesn't match
 // - Reverse proxy ID doesn't match
 func (s *OneTimeTokenStore) ValidateAndConsume(token, accountID, serviceID string) error {
-	hashedToken := hashToken(token)
+	return s.ValidateAndConsumeContext(s.ctx, token, accountID, serviceID)
+}
 
-	metadataJSON, err := s.cache.Get(s.ctx, hashedToken)
+// ValidateAndConsumeContext bounds the cache reads and the atomic delete by ctx.
+func (s *OneTimeTokenStore) ValidateAndConsumeContext(ctx context.Context, token, accountID, serviceID string) error {
+	hashedToken := hashToken(token)
+	ctx, cancel := context.WithTimeout(ctx, authCacheTimeout)
+	defer cancel()
+
+	cached, err := s.cache.Get(ctx, hashedToken)
 	if err != nil {
-		log.Warnf("Token validation failed: token not found (proxy: %s, account: %s)", serviceID, accountID)
-		return fmt.Errorf("invalid token")
+		if errors.Is(err, store.NotFound{}) {
+			return errors.New("invalid token")
+		}
+		return ErrAuthStoreUnavailable
+	}
+	metadataJSON, ok := cached.(string)
+	if !ok {
+		return ErrAuthStoreUnavailable
 	}
 
 	metadata := &tokenMetadata{}
 	if err := json.Unmarshal([]byte(metadataJSON), metadata); err != nil {
-		log.Warnf("Token validation failed: failed to unmarshal metadata (proxy: %s, account: %s): %v", serviceID, accountID, err)
-		return fmt.Errorf("invalid token metadata")
+		return ErrAuthStoreUnavailable
 	}
 
-	if time.Now().After(metadata.ExpiresAt) {
-		log.Warnf("Token validation failed: token expired (proxy: %s, account: %s)", serviceID, accountID)
-		return fmt.Errorf("token expired")
+	if !time.Now().Before(metadata.ExpiresAt) {
+		return errors.New("token expired")
 	}
 
 	if subtle.ConstantTimeCompare([]byte(metadata.AccountID), []byte(accountID)) != 1 {
-		log.Warnf("Token validation failed: account ID mismatch (expected: %s, got: %s)", metadata.AccountID, accountID)
-		return fmt.Errorf("account ID mismatch")
+		return errors.New("account ID mismatch")
 	}
 
 	if subtle.ConstantTimeCompare([]byte(metadata.ServiceID), []byte(serviceID)) != 1 {
-		log.Warnf("Token validation failed: service ID mismatch (expected: %s, got: %s)", metadata.ServiceID, serviceID)
-		return fmt.Errorf("service ID mismatch")
+		return errors.New("service ID mismatch")
 	}
 
-	if err := s.cache.Delete(s.ctx, hashedToken); err != nil {
-		log.Warnf("Token deletion warning (proxy: %s, account: %s): %v", serviceID, accountID, err)
+	deleted, err := s.cache.CompareAndDelete(ctx, hashedToken, metadataJSON)
+	if err != nil {
+		return ErrAuthStoreUnavailable
+	}
+	if !deleted {
+		return errors.New("invalid token")
 	}
 
 	log.Infof("Token validated and consumed for proxy %s in account %s", serviceID, accountID)

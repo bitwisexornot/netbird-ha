@@ -48,6 +48,7 @@ type Type int32
 var (
 	ErrExtraSettingsNotFound = errors.New("extra settings not found")
 	ErrPeerAlreadyLoggedIn   = errors.New("peer with the same public key is already logged in")
+	ErrPeerSyncSuperseded    = errors.New("Management stream ownership changed")
 
 	// ErrNoAuthMethodProvided is returned when a peer login attempt carries neither a
 	// setup key nor an SSO token. Match it with errors.Is.
