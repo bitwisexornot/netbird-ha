@@ -19,6 +19,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
+	"github.com/netbirdio/netbird/shared/distributed"
 	"github.com/netbirdio/netbird/shared/peerauth"
 	"github.com/netbirdio/netbird/shared/signal/proto"
 )
@@ -215,6 +216,14 @@ func TestSignal_LegacyPeers(t *testing.T) {
 		_, err := NewServerWithPeerAuth(context.Background(), otel.Meter(""), PeerAuthConfig{Required: true})
 		assert.Error(t, err, "requiring credentials Signal cannot verify must not start")
 	})
+}
+
+func TestSignalHARequiresPeerAuthKeysBeforeRedisSetup(t *testing.T) {
+	// The Redis configuration is intentionally incomplete so checking it first
+	// would produce a different error.
+	s, err := NewServerWithHA(context.Background(), otel.Meter(""), PeerAuthConfig{}, &distributed.Config{})
+	require.Nil(t, s)
+	require.EqualError(t, err, "Signal HA requires configured peer authentication keys")
 }
 
 func TestSignal_LegacyCannotTakeOverAuthenticatedPeer(t *testing.T) {

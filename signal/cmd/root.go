@@ -1,9 +1,7 @@
 package cmd
 
 import (
-	"fmt"
 	"os"
-	"os/signal"
 	"runtime"
 
 	"github.com/spf13/cobra"
@@ -28,9 +26,6 @@ var (
 		Long:    "",
 		Version: version.NetbirdVersion(),
 	}
-
-	// Execution control channel for stopCh signal
-	stopCh chan int
 )
 
 // Execute executes the root command.
@@ -39,8 +34,6 @@ func Execute() error {
 }
 
 func init() {
-	// Buffered so a server failure before the run loop waits is not dropped.
-	stopCh = make(chan int, 1)
 	defaultLogFile = "/var/log/netbird/signal.log"
 
 	if runtime.GOOS == "windows" {
@@ -52,16 +45,4 @@ func init() {
 	rootCmd.PersistentFlags().BoolVar(&legacyHA, "ha-enabled", false, "legacy HA selection")
 	_ = rootCmd.PersistentFlags().MarkHidden("ha-enabled")
 	rootCmd.AddCommand(runCmd)
-}
-
-// SetupCloseHandler handles SIGTERM signal and exits with success
-func SetupCloseHandler() {
-	c := make(chan os.Signal, 1)
-	signal.Notify(c, os.Interrupt)
-	go func() {
-		for range c {
-			fmt.Println("\r- Ctrl+C pressed in Terminal")
-			stopCh <- 0
-		}
-	}()
 }

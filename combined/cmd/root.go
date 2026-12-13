@@ -35,6 +35,7 @@ import (
 	relayServer "github.com/netbirdio/netbird/relay/server"
 	"github.com/netbirdio/netbird/relay/server/listener"
 	"github.com/netbirdio/netbird/relay/server/listener/ws"
+	"github.com/netbirdio/netbird/shared/distributed"
 	"github.com/netbirdio/netbird/shared/legacyha"
 	syncgrpc "github.com/netbirdio/netbird/shared/management/grpc"
 	sharedMetrics "github.com/netbirdio/netbird/shared/metrics"
@@ -84,13 +85,10 @@ func Execute() error {
 	return rootCmd.Execute()
 }
 
-func waitForExitSignal() {
-	osSigs := make(chan os.Signal, 1)
-	signal.Notify(osSigs, syscall.SIGINT, syscall.SIGTERM)
-	<-osSigs
-}
+func execute(cmd *cobra.Command, _ []string) (result error) {
+	ctx, stop := signal.NotifyContext(cmd.Context(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
-func execute(cmd *cobra.Command, _ []string) error {
 	if err := legacyha.RequireDisabled(false); err != nil {
 		return err
 	}
@@ -98,39 +96,44 @@ func execute(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	// Management is required as the base server when signal or relay are enabled
+	// Management is required as the base server when signal or relay are enabled.
 	if (config.Signal.Enabled || config.Relay.Enabled) && !config.Management.Enabled {
 		return fmt.Errorf("management must be enabled when signal or relay are enabled (provides the base HTTP server)")
 	}
-
-	servers, err := createAllServers(cmd.Context(), config)
+	servers, err := createAllServers(ctx, config)
 	if err != nil {
 		return err
 	}
 
-	// Register services with management's gRPC server using AfterInit hook
-	setupServerHooks(servers, config)
+	// Management.Stop closes the HTTP listener and waits for its Serve result.
+	// Keep that path alive until it has observed the closure.
+	managementCtx, cancelManagement := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelManagement()
+	var wg sync.WaitGroup
+	defer func() {
+		stop()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		result = errors.Join(result, servers.shutdown(shutdownCtx))
+		wg.Wait()
+	}()
 
-	// Start management server (this also starts the HTTP listener)
+	setupServerHooks(servers, config)
 	if servers.mgmtSrv != nil {
-		if err := servers.mgmtSrv.Start(cmd.Context()); err != nil {
-			cleanupSTUNListeners(servers.stunListeners)
+		if err := servers.mgmtSrv.Start(managementCtx); err != nil {
 			return fmt.Errorf("failed to start management server: %w", err)
 		}
+		servers.managementStarted = true
 	}
 
-	// Start all other servers
-	wg := sync.WaitGroup{}
-	startServers(&wg, servers.relaySrv, servers.healthcheck, servers.stunServer, servers.metricsServer)
-
-	waitForExitSignal()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	err = shutdownServers(ctx, servers.relaySrv, servers.healthcheck, servers.stunServer, servers.mgmtSrv, servers.signalSrv, servers.metricsServer)
-	wg.Wait()
-	return err
+	errCh := make(chan error, 1)
+	servers.start(&wg, errCh)
+	select {
+	case <-ctx.Done():
+		return nil
+	case err := <-errCh:
+		return err
+	}
 }
 
 // initializeConfig loads and validates the configuration, then initializes logging.
@@ -204,50 +207,59 @@ func initializeConfig() error {
 
 // serverInstances holds all server instances created during startup.
 type serverInstances struct {
-	relaySrv      *relayServer.Server
-	mgmtSrv       mgmtServer.Server
-	signalSrv     *signalServer.Server
-	healthcheck   *healthcheck.Server
-	stunServer    *stun.Server
-	stunListeners []*net.UDPConn
-	metricsServer *sharedMetrics.Metrics
+	relaySrv          *relayServer.Server
+	mgmtSrv           mgmtServer.Server
+	signalSrv         *signalServer.Server
+	healthcheck       *healthcheck.Server
+	stunServer        *stun.Server
+	stunListeners     []*net.UDPConn
+	metricsServer     *sharedMetrics.Metrics
+	managementStarted bool
 }
 
 // createAllServers creates all server instances based on configuration.
-func createAllServers(ctx context.Context, cfg *CombinedConfig) (*serverInstances, error) {
+func createAllServers(ctx context.Context, cfg *CombinedConfig) (_ *serverInstances, startupErr error) {
+	var haConfig *distributed.Config
+	if cfg.Server.SignalHAConfigFile != "" {
+		ha, err := distributed.LoadConfig(cfg.Server.SignalHAConfigFile)
+		if err != nil {
+			return nil, fmt.Errorf("load Signal HA configuration: %w", err)
+		}
+		haConfig = &ha
+	}
 	metricsServer, err := sharedMetrics.NewServer(cfg.Server.MetricsPort, "")
 	if err != nil {
 		return nil, fmt.Errorf("failed to create metrics server: %w", err)
 	}
-	servers := &serverInstances{
-		metricsServer: metricsServer,
-	}
+	servers := &serverInstances{metricsServer: metricsServer}
+	defer func() {
+		if startupErr == nil {
+			return
+		}
+		stopCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		startupErr = errors.Join(startupErr, servers.shutdown(stopCtx))
+	}()
 
 	tlsConfig, tlsSupport, err := handleTLSConfig(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("failed to setup TLS config: %w", err)
 	}
-
 	if err := EnsurePeerAuthSigningKey(ctx, cfg); err != nil {
 		return nil, err
 	}
-
+	if err := servers.createSignalServer(ctx, cfg, haConfig); err != nil {
+		return nil, err
+	}
 	if err := servers.createRelayServer(cfg, tlsSupport); err != nil {
 		return nil, err
 	}
-
-	if err := servers.createManagementServer(ctx, cfg, tlsConfig); err != nil {
-		return nil, err
-	}
-
-	if err := servers.createSignalServer(ctx, cfg); err != nil {
-		return nil, err
-	}
-
 	if err := servers.createHealthcheckServer(cfg); err != nil {
 		return nil, err
 	}
-
+	if err := servers.createManagementServer(ctx, cfg, tlsConfig); err != nil {
+		return nil, err
+	}
 	return servers, nil
 }
 
@@ -346,14 +358,13 @@ func (s *serverInstances) createManagementServer(ctx context.Context, cfg *Combi
 	return nil
 }
 
-func (s *serverInstances) createSignalServer(ctx context.Context, cfg *CombinedConfig) error {
+func (s *serverInstances) createSignalServer(ctx context.Context, cfg *CombinedConfig, haConfig *distributed.Config) error {
 	if !cfg.Signal.Enabled {
 		return nil
 	}
 
 	peerAuthKeys, err := localPeerAuthKeys(cfg)
 	if err != nil {
-		cleanupSTUNListeners(s.stunListeners)
 		return err
 	}
 	pa := signalServer.PeerAuthConfig{
@@ -362,9 +373,8 @@ func (s *serverInstances) createSignalServer(ctx context.Context, cfg *CombinedC
 		Required:  cfg.Server.PeerAuth.Required,
 		CheckTime: cfg.Server.PeerAuth.CheckTime,
 	}
-	s.signalSrv, err = signalServer.NewServerWithPeerAuth(ctx, s.metricsServer.Meter, pa, "signal_")
+	s.signalSrv, err = signalServer.NewServerWithHA(ctx, s.metricsServer.Meter, pa, haConfig, "signal_")
 	if err != nil {
-		cleanupSTUNListeners(s.stunListeners)
 		return fmt.Errorf("failed to create signal server: %w", err)
 	}
 
@@ -422,7 +432,11 @@ func setupServerHooks(servers *serverInstances, cfg *CombinedConfig) {
 					log.Infof("Signal server registered on port %s", cfg.Server.ListenAddress)
 				}
 
-				s.SetHandlerFunc(createCombinedHandler(grpcSrv, s.APIHandler(), s.IDPHandler(), servers.relaySrv, servers.metricsServer.Meter, cfg))
+				handler := createCombinedHandler(grpcSrv, s.APIHandler(), s.IDPHandler(), servers.relaySrv, servers.metricsServer.Meter, cfg)
+				if servers.signalSrv != nil {
+					handler = servers.signalSrv.WithHAReadiness(handler, cfg.Server.SignalHAConfigFile != "")
+				}
+				s.SetHandlerFunc(handler)
 				if servers.relaySrv != nil {
 					log.Infof("Relay WebSocket handler added (path: /relay)")
 				}
@@ -431,75 +445,69 @@ func setupServerHooks(servers *serverInstances, cfg *CombinedConfig) {
 	}
 }
 
-func startServers(wg *sync.WaitGroup, srv *relayServer.Server, httpHealthcheck *healthcheck.Server, stunServer *stun.Server, metricsServer *sharedMetrics.Metrics) {
-	if srv != nil {
-		instanceURL := srv.InstanceURL()
+func (s *serverInstances) start(wg *sync.WaitGroup, errCh chan<- error) {
+	if s.relaySrv != nil {
+		instanceURL := s.relaySrv.InstanceURL()
 		log.Infof("Relay server instance URL: %s", instanceURL.String())
 		log.Infof("Relay WebSocket multiplexed on management port (no separate relay listener)")
 	}
 
-	wg.Go(func() {
-		log.Infof("running metrics server: %s%s", metricsServer.Addr, metricsServer.Endpoint)
-		if err := metricsServer.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("failed to start metrics server: %v", err)
+	reportFailure := func(name string, err error) {
+		if err == nil || errors.Is(err, http.ErrServerClosed) {
+			return
 		}
-	})
-
-	wg.Go(func() {
-		if err := httpHealthcheck.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("failed to start healthcheck server: %v", err)
+		select {
+		case errCh <- fmt.Errorf("run %s: %w", name, err):
+		default:
 		}
+	}
+	wg.Go(func() {
+		log.Infof("running metrics server: %s%s", s.metricsServer.Addr, s.metricsServer.Endpoint)
+		reportFailure("metrics server", s.metricsServer.ListenAndServe())
 	})
-
-	if stunServer != nil {
+	wg.Go(func() {
+		reportFailure("healthcheck server", s.healthcheck.ListenAndServe())
+	})
+	if s.stunServer != nil {
 		wg.Go(func() {
-			if err := stunServer.Listen(); err != nil {
-				if errors.Is(err, stun.ErrServerClosed) {
-					return
-				}
+			if err := s.stunServer.Listen(); err != nil && !errors.Is(err, stun.ErrServerClosed) {
 				log.Errorf("STUN server error: %v", err)
 			}
 		})
 	}
 }
 
-func shutdownServers(ctx context.Context, srv *relayServer.Server, httpHealthcheck *healthcheck.Server, stunServer *stun.Server, mgmtSrv mgmtServer.Server, signalSrv *signalServer.Server, metricsServer *sharedMetrics.Metrics) error {
+func (s *serverInstances) shutdown(ctx context.Context) error {
 	var errs error
-
-	if err := httpHealthcheck.Shutdown(ctx); err != nil {
-		errs = multierror.Append(errs, fmt.Errorf("failed to close healthcheck server: %w", err))
-	}
-
-	if stunServer != nil {
-		if err := stunServer.Shutdown(); err != nil {
-			errs = multierror.Append(errs, fmt.Errorf("failed to close STUN server: %w", err))
+	if s.healthcheck != nil {
+		if err := s.healthcheck.Shutdown(ctx); err != nil {
+			errs = multierror.Append(errs, fmt.Errorf("failed to close healthcheck server: %w", err))
 		}
 	}
-
-	if srv != nil {
-		if err := srv.Shutdown(ctx); err != nil {
+	// Closing the UDP sockets unblocks STUN. The service wait group joins its
+	// listener loop after shutdown, including when startup was interrupted.
+	cleanupSTUNListeners(s.stunListeners)
+	if s.relaySrv != nil {
+		if err := s.relaySrv.Shutdown(ctx); err != nil {
 			errs = multierror.Append(errs, fmt.Errorf("failed to close relay server: %w", err))
 		}
 	}
-
-	if mgmtSrv != nil {
+	if s.managementStarted {
 		log.Infof("shutting down management and signal servers")
-		if err := mgmtSrv.Stop(); err != nil {
+		if err := s.mgmtSrv.Stop(); err != nil {
 			errs = multierror.Append(errs, fmt.Errorf("failed to close management server: %w", err))
 		}
 	}
-
-	if signalSrv != nil {
-		signalSrv.Stop()
+	if s.signalSrv != nil {
+		s.signalSrv.Stop()
 	}
-
-	if metricsServer != nil {
+	if s.metricsServer != nil {
 		log.Infof("shutting down metrics server")
-		if err := metricsServer.Shutdown(ctx); err != nil {
+		if err := s.metricsServer.Shutdown(ctx); err != nil {
+			_ = s.metricsServer.Close()
 			errs = multierror.Append(errs, fmt.Errorf("failed to close metrics server: %w", err))
 		}
 	}
-
 	return errs
 }
 

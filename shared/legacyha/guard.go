@@ -15,7 +15,7 @@ import (
 
 const activationEnv = "NB_HA_ENABLED"
 
-var ErrUnavailable = errors.New("legacy NetBird HA was requested, but this parity build only supports single-node operation")
+var ErrUnavailable = errors.New("legacy NetBird HA was requested through a retired configuration selector")
 
 // Selection decodes the legacy HA switch without loading its secrets or runtime settings.
 type Selection struct {

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -22,6 +23,27 @@ func TestLoadConfigIgnoresEmptyNumericEnvironment(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, DefaultConfig().Server.MetricsPort, cfg.Server.MetricsPort,
 		"An empty numeric environment variable should retain the previous default")
+}
+
+func TestSignalHAConfigFileIsFileOnly(t *testing.T) {
+	clearCombinedConfigEnvironment(t)
+	t.Setenv("NB_SERVER_SIGNALHACONFIGFILE", "/unexpected/environment-override")
+	withNoHA, err := LoadConfig(writeCombinedConfig(t, "without-ha.yaml", legacyCombinedServerFile))
+	require.NoError(t, err)
+	require.Empty(t, withNoHA.Server.SignalHAConfigFile)
+
+	haPath := filepath.Join(t.TempDir(), "signal-ha.yaml")
+	yaml := legacyCombinedServerFile + "  signalHAConfigFile: " + strconv.Quote(haPath) + "\n"
+	cfg, err := LoadConfig(writeCombinedConfig(t, "with-ha.yaml", yaml))
+	require.NoError(t, err)
+	require.Equal(t, haPath, cfg.Server.SignalHAConfigFile)
+	require.NoError(t, cfg.Validate())
+
+	cfg.Server.SignalHAConfigFile = "relative/signal-ha.yaml"
+	require.ErrorContains(t, cfg.Validate(), "absolute path")
+	cfg.Server.SignalHAConfigFile = haPath
+	cfg.Server.SignalURI = "https://external.example.com"
+	require.ErrorContains(t, cfg.Validate(), "requires local Signal")
 }
 
 func TestLoadConfigPreservesLegacyYAMLSemantics(t *testing.T) {

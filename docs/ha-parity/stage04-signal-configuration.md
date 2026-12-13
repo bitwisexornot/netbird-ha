@@ -1,0 +1,126 @@
+<!-- stage04-signal-configuration.md | docs/ha-parity/stage04-signal-configuration.md | rev 0.85.1 -->
+<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
+
+# Configure Signal HA
+
+Select one protected Signal HA YAML file for each Signal process. The standalone
+Signal binary accepts its path through `run --signal-ha-config`. Combined
+NetBird accepts the path in `server.signalHAConfigFile`. Both use the same
+strict file format. Omit the selection for ordinary single-instance Signal
+operation. Retire the legacy `--ha-enabled`, `NB_HA_ENABLED`, and old HA
+configuration sections when migrating.
+
+For example, place this configuration at `/etc/netbird/private/signal-ha.yaml`
+with mode `0400` or `0600`. Give ownership to the account running the service
+and allow that account to traverse its parent directories.
+
+```yaml
+redisAddress: "redis.ha.example:6380"
+redisUsername: "signal-ha"
+redisPasswordFile: "/etc/netbird/private/redis-password"
+tls: true
+tlsCAFile: "/etc/netbird/redis-ca.pem"
+tlsServerName: "redis.ha.example"
+namespace: "production-network"
+instanceID: "signal-west-a"
+leaseTTL: 15s
+timeout: 2s
+signingKeyFile: "/etc/netbird/private/signal-envelope-key"
+```
+
+- Each Redis address is one host and TCP port. Use brackets for IPv6 literals.
+  Signal uses Redis database zero. A configured ACL username needs a password
+  file. Its contents are one nonempty line.
+- Redis TLS checks the certificate against the connection host or the provided
+  `tlsServerName` and uses TLS 1.2 or later. Use `tlsCAFile` for a private CA
+  bundle. Omit it to use system roots. For Redis mutual TLS, set both
+  `tlsCertFile` and `tlsKeyFile`. The password, client private key, and envelope
+  signing key files follow the same private-file requirements as the YAML.
+  CA and client certificate files must be regular files owned by the service
+  account or root, without group or other write permissions. All referenced
+  paths are absolute and final symlinks are refused.
+- Replicas that exchange Signal traffic share a namespace and the same 32-byte
+  envelope signing key. The protected key file contains exactly 64 hexadecimal
+  characters with an optional trailing newline. Use distinct `instanceID`
+  values for simultaneously active replicas. Omitting the ID generates a new
+  one at each startup.
+- The default lease TTL is 15 seconds and the default Redis operation timeout
+  is 2 seconds. The TTL can be 3 seconds through 5 minutes. The timeout can
+  be 50 milliseconds through 10 seconds and must be at most a third of the TTL.
+
+## Select peer authentication
+
+Signal HA requires trusted Management Ed25519 verification keys. Provide the
+base64 public keys through the existing standalone flags. The key in
+`--peer-auth-public-keys` must correspond to the Management instance issuing
+the peers' tokens. For an authenticated-only cluster, select
+`--peer-auth-required` on every standalone replica.
+
+```sh
+netbird-signal run --port 8443 \
+  --signal-ha-config /etc/netbird/private/signal-ha.yaml \
+  --peer-auth-public-keys '<Management public key>' --peer-auth-required \
+  --cert-file /etc/netbird/signal-cert.pem --cert-key /etc/netbird/private/signal-key.pem
+```
+
+The primary Signal port still has the normal HTTP/2, gRPC and WebSocket proxy
+behavior. A standalone instance also binds TCP 10000 for older gRPC clients
+when its primary port differs. Run standalone replicas in separate guests or
+network namespaces to avoid collisions on that fixed port.
+
+For Combined, add these settings to the existing `server` configuration. The
+`signingKeyFile` is Management's protected Ed25519 PKCS#8 PEM file. Combined
+derives its local Signal verification key from it. Give Combined replicas
+whose peers need to connect interchangeably the same Management signer.
+
+```yaml
+server:
+  signalHAConfigFile: "/etc/netbird/private/signal-ha.yaml"
+  peerAuth:
+    signingKeyFile: "/etc/netbird/private/management-signing.pem"
+    required: true
+```
+
+The Combined file selects the local Signal service and conflicts with an
+external `server.signalUri`. With local Relay and `server.peerAuth.required:
+true`, omit the legacy `server.authSecret` as required by Combined's existing
+Relay configuration.
+
+For a planned compatibility window, retain configured verification keys and
+leave `--peer-auth-required` or `server.peerAuth.required` off. This accepts
+valid proof-bearing peers as authenticated and permits peers with no credentials
+to register under the legacy policy. Credentials that fail verification are
+refused. A legacy registration cannot replace an active authenticated claim.
+Use authenticated-only mode when every peer in the cluster can send a bound
+proof. Use equivalent issuer trust, credential requirements, proof-time
+policy and intended advertised hostnames across the namespace. Change those
+settings as a group.
+
+## Check readiness and recover
+
+`GET /health/signal-ha` on the primary Signal port, or on Combined's normal
+HTTP port, returns 204 when its Redis connection and inbox are ready and 503
+during HA degradation. An instance without Signal HA enabled returns 404.
+The existing Signal RPC health path reports local liveness. During Redis loss,
+existing streams can continue local delivery until their last confirmed lease
+deadline. An expired stream closes even if Redis is still unavailable. New
+registrations and cross-node traffic can return a retryable unavailable result
+until Redis ownership and the inbox recover. Disconnected peers then reconnect
+through their normal client flow.
+
+Send SIGTERM for orderly shutdown. Signal stops participating in routing and
+releases the peer claims it still owns. If the process is killed or loses
+Redis before release, its unrenewed peer leases age out independently. Surviving replicas
+continue renewing their own claims. A late disconnect or release from the former
+owner cannot remove a new owner's claim.
+
+For a migration or rollback, stop the affected replicas before changing the
+active key or envelope generation. Preserve the previous deployment files and
+signing material and move the group to one compatible release. Use the same
+namespace and signing key on the restarted peers and check cross-node routing
+before adding them back to traffic. To rotate the envelope key, replace it in
+the protected files and restart the group with the new key in a coordinated
+maintenance window. Old owner records remain bounded by their lease TTL.
+
+For details, see [Signal envelopes and Redis upgrade semantics](stage04-envelope.md),
+[shared lease fencing](stage04-locks.md), and the [Stage 04 QEMU fixtures](../../tests/integration/guest/STAGE04.md).

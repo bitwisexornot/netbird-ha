@@ -75,6 +75,9 @@ type ServerConfig struct {
 	Relays    RelaysConfig `yaml:"relays"`    // External relay servers (disables local relay)
 	SignalURI string       `yaml:"signalUri"` // External signal server (disables local signal)
 
+	// SignalHAConfigFile selects the protected configuration for local Signal HA.
+	SignalHAConfigFile string `yaml:"signalHAConfigFile" env:"-"`
+
 	// Management settings (simplified mode)
 	DisableAnonymousMetrics bool               `yaml:"disableAnonymousMetrics"`
 	DisableGeoliteUpdate    bool               `yaml:"disableGeoliteUpdate"`
@@ -507,6 +510,14 @@ func (c *CombinedConfig) Validate() error {
 	}
 	if c.Server.DataDir == "" {
 		return fmt.Errorf("server.dataDir is required")
+	}
+	if c.Server.SignalHAConfigFile != "" {
+		if c.Server.SignalURI != "" {
+			return fmt.Errorf("server.signalHAConfigFile requires local Signal and cannot be used with server.signalUri")
+		}
+		if !filePath.IsAbs(c.Server.SignalHAConfigFile) {
+			return fmt.Errorf("server.signalHAConfigFile must be an absolute path")
+		}
 	}
 
 	// Validate STUN ports

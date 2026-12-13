@@ -1,0 +1,12 @@
+{
+  "boot_timeout_seconds": 360,
+  "nodes": [
+    {"name": "signal-left", "role": "signal", "ssh_port": 22801, "link_address": "172.30.44.10/24"},
+    {"name": "signal-right", "role": "signal", "ssh_port": 22802, "link_address": "172.30.44.11/24"}
+  ],
+  "peer_link_port": 22810,
+  "peer_link_ssh": true,
+  "actions": [
+    {"node": "signal-left", "command": ["sudo", "-n", "python3", "guest/stage04_signal.py", "--config", "signal-ha-lab.json", "qualify"], "timeout_seconds": 360}
+  ]
+}

@@ -1,0 +1,8 @@
+[
+  {"name":"stage04-native-leases-and-redis-mtls","binary":"bin/ha-lease.test","timeout":145},
+  {"name":"stage04-shared-distributed","binary":"bin/distributed.test","timeout":45},
+  {"name":"stage04-signal-server","binary":"bin/signal-server.test","timeout":60},
+  {"name":"stage04-signal-peer","binary":"bin/signal-peer.test","timeout":40},
+  {"name":"stage04-standalone-startup","binary":"bin/signal-command.test","timeout":45},
+  {"name":"stage04-combined-settings","binary":"bin/combined-command.test","run":"TestSignalHAConfigFileIsFileOnly","timeout":45}
+]
