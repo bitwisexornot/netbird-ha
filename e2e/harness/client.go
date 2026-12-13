@@ -17,6 +17,27 @@ import (
 
 const clientAlias = "client"
 
+// The daemon owns the writable resolver configuration in its private /etc.
+// Do not expose the main guest's systemd-resolved socket to a peer namespace.
+const clientNamespaceSetup = `
+set -eu
+work=$1
+name=$2
+hosts=$3
+shift 3
+mount --bind "$work/profile" /var/lib/netbird
+mount -t overlay overlay -o "lowerdir=/etc,upperdir=$work/etc-upper,workdir=$work/etc-work" /etc
+install -m 0644 "$hosts" /etc/hosts
+rm -f /etc/resolv.conf
+printf 'nameserver 127.0.0.1\n' > /etc/resolv.conf
+sed -i 's/^hosts[[:space:]]*:.*/hosts: files dns/' /etc/nsswitch.conf
+if [ -d /run/dbus ]; then
+    mount --bind "$work/no-dbus" /run/dbus
+fi
+hostname -- "$name"
+exec "$@"
+`
+
 type Client struct {
 	process       *nativeProcess
 	namespace     *namespace
@@ -75,16 +96,16 @@ func StartClient(ctx context.Context, c *Combined, setupKey string, opts ...Clie
 	if err != nil {
 		return nil, err
 	}
-	for _, path := range []string{"/var/lib/netbird", filepath.Join(workDir, "profile")} {
+	for _, path := range []string{
+		"/var/lib/netbird", filepath.Join(workDir, "profile"), filepath.Join(workDir, "etc-upper"),
+		filepath.Join(workDir, "etc-work"), filepath.Join(workDir, "no-dbus"),
+	} {
 		if err := os.MkdirAll(path, 0700); err != nil {
 			return nil, err
 		}
 	}
-	// Keep the profile store private and give the daemon a consistent system
-	// hostname for login, reconnect, and network-map synchronization.
 	cmd := []string{"unshare", "--mount", "--uts", "--propagation", "private", "--", "/bin/sh", "-c",
-		`mount --bind "$1" /var/lib/netbird && hostname -- "$2" && shift 2 && exec "$@"`, "fixture",
-		filepath.Join(workDir, "profile"), cl.name}
+		clientNamespaceSetup, "fixture", workDir, cl.name, filepath.Join("/etc/netns", cl.namespace.name, "hosts")}
 	cmd = append(cmd, cl.cli("service", "run", "--config", filepath.Join(workDir, "client.json"))...)
 	cl.process, err = launch(workDir, cl.namespace.command(cmd...), map[string]string{"NB_RELAY_TRANSPORT": "ws"})
 	if err != nil {
@@ -97,7 +118,12 @@ func StartClient(ctx context.Context, c *Combined, setupKey string, opts ...Clie
 		return err == nil && s.Mode()&os.ModeSocket != 0
 	})
 	if err != nil {
-		return nil, err
+		// Enrollment has not started, so this log contains only daemon setup.
+		diagnostic := strings.TrimSpace(cl.process.logs())
+		if len(diagnostic) > 1024 {
+			diagnostic = diagnostic[:1024]
+		}
+		return nil, fmt.Errorf("%w: %s", err, diagnostic)
 	}
 	keyFile := filepath.Join(workDir, "setup-key")
 	if err := os.WriteFile(keyFile, []byte(setupKey+"\n"), 0600); err != nil {
@@ -126,7 +152,14 @@ func (cl *Client) cli(args ...string) []string {
 	return append([]string{cl.binary, "--daemon-addr", cl.daemonAddress, "--log-file", "console"}, args...)
 }
 
-// Exec runs a guest-native command on the client network.
+func (cl *Client) command(args ...string) []string {
+	return append([]string{
+		"nsenter", "--target", strconv.Itoa(cl.process.cmd.Process.Pid),
+		"--net", "--mount", "--uts", "--",
+	}, args...)
+}
+
+// Exec runs a guest-native command with the client's network and resolver.
 func (cl *Client) Exec(ctx context.Context, args ...string) (int, string, error) {
 	if len(args) == 0 {
 		return 0, "", fmt.Errorf("missing client command")
@@ -134,7 +167,7 @@ func (cl *Client) Exec(ctx context.Context, args ...string) (int, string, error)
 	if args[0] == "netbird" {
 		args = cl.cli(args[1:]...)
 	}
-	return execOutput(ctx, cl.namespace.command(args...), nil)
+	return execOutput(ctx, cl.command(args...), nil)
 }
 
 // Hostname returns the container hostname the client reports to management —
@@ -261,7 +294,7 @@ func (cl *Client) ResolveProxyIP(ctx context.Context, endpoint string) (string, 
 	}
 	deadline := time.Now().Add(endpointProbeRetryWindow)
 	for {
-		command := cl.namespace.command(args...)
+		command := cl.command(args...)
 		cmd := exec.CommandContext(ctx, command[0], command[1:]...)
 		cmd.Env = processEnvironment(nil)
 		var stdout, stderr strings.Builder
@@ -435,7 +468,7 @@ func (cl *Client) do(ctx context.Context, method, endpoint, proxyIP, path, body 
 	if body != "" {
 		args = append(args, "--data", body)
 	}
-	command := cl.namespace.command(args...)
+	command := cl.command(args...)
 	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
 	cmd.Env = processEnvironment(nil)
 	// -w writes the status code to stdout; -o /dev/stderr writes the body to
@@ -455,5 +488,7 @@ func (cl *Client) do(ctx context.Context, method, endpoint, proxyIP, path, body 
 func (cl *Client) Logs(_ context.Context) string { return cl.process.logs() }
 
 func (cl *Client) Terminate(ctx context.Context) error {
-	return errors.Join(cl.process.close(ctx), cl.namespace.close(ctx), os.RemoveAll(cl.workDir))
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 12*time.Second)
+	defer cancel()
+	return errors.Join(cl.process.close(cleanup), cl.namespace.close(cleanup), os.RemoveAll(cl.workDir))
 }
