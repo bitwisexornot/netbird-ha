@@ -64,6 +64,18 @@ databases. The role credentials and database state persist across native
 installation generations. Use `services.py` to verify and stage the local
 package under its own exact lock.
 
+## Native edge
+
+Stage the pinned `bin/traefik` executable as an additional payload and add the
+top-level `edge` settings from [edge.example.json](edge.example.json) to the
+protected service profile. The service preparer generates the static file,
+routes and protected TLS bundle. Include `netbird-ha-traefik.service` after its
+local backends in the runtime profile. List its public TLS port and the
+private loopback readiness port, then use `/ping` as the HTTP readiness probe
+on the latter. Verify an actual HTTPS route before opening the public endpoint.
+See the [native edge guide](../../docs/ha-parity/stage06-edge.md) and the
+[backend listener and trust settings](../../docs/ha-parity/native-edge-trust.md).
+
 ## Native gRPC source cache
 
 Native C++ gRPC is a separate source input. Installed Go binaries contain

@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"sync"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 
 	"github.com/netbirdio/netbird/relay/protocol"
 	"github.com/netbirdio/netbird/relay/server"
+	"github.com/netbirdio/netbird/relay/server/listener/ws"
 )
 
 const (
@@ -69,7 +71,19 @@ func NewServer(config Config) (*Server, error) {
 	}
 
 	mux.HandleFunc(path, server.handleHealthcheck)
+	mux.HandleFunc("GET /ready", server.handleReadiness)
 	return server, nil
+}
+
+// handleReadiness is local to the service health listener. A reverse proxy
+// uses it to decide whether it can route to the WebSocket listener. Probing
+// the public URL here would make health depend on the proxy's own decision.
+func (s *Server) handleReadiness(w http.ResponseWriter, _ *http.Request) {
+	if !slices.Contains(s.config.ServiceChecker.ListenerProtocols(), ws.Proto) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
 }
 
 func (s *Server) ListenAndServe() error {

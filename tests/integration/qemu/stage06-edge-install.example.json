@@ -1,0 +1,19 @@
+{
+  "boot_timeout_seconds": 300,
+  "nodes": [
+    {"name": "stage06-edge-install", "role": "edge", "ssh_port": 23006, "memory_mib": 1536}
+  ],
+  "actions": [
+    {
+      "node": "stage06-edge-install",
+      "command": ["sudo", "-n", "python3", "guest/stage06_edge_install.py", "prepare-and-rotate"],
+      "timeout_seconds": 250
+    },
+    {
+      "node": "stage06-edge-install",
+      "command": ["sudo", "-n", "python3", "guest/stage06_edge_install.py", "after-reboot"],
+      "timeout_seconds": 120,
+      "reboot_before": true
+    }
+  ]
+}

@@ -243,23 +243,39 @@ func TestApplyServerSecretEnvLogsNameNotValue(t *testing.T) {
 	assert.Equal(t, key, cfg.Server.Store.EncryptionKey, "encryption key should be taken from the environment")
 }
 
-func TestLogEnvVarsMasksRelayAndStoreSecrets(t *testing.T) {
+func TestStage06CombinedStartupDiagnostics(t *testing.T) {
 	unsetSecretEnvs(t)
-	secret := "relay-secret-must-not-appear"
-	key := "store-key-must-not-appear"
-	t.Setenv(envRelayAuthSecret, secret)
-	t.Setenv(envStoreEncryptionKey, key)
+	t.Setenv("NB_OAUTH_CLIENT_CREDENTIAL", "never-print-unknown-environment")
+	t.Setenv(envRelayAuthSecret, "never-print-legacy-relay-environment")
+	t.Setenv(envStoreEncryptionKey, "never-print-store-environment")
 
+	cfg := DefaultConfig()
+	cfg.Server.Store.DSN = "postgres://user:never-print-uri-password@localhost/db?option=never-print-uri-query"
+	cfg.Server.ActivityStore.DSN = "host=localhost password='never-print with spaces'"
+	cfg.Relay.Enabled = true
+	cfg.Relay.AuthSecret = "never-print-relay-file"
+	cfg.Relay.ExposedAddress = "rels://localhost?never-print-relay-query"
+	cfg.Management.Auth.Issuer = "https://auth.example?never-print-oidc-query"
+	cfg.Server.TLS.CertFile = "/tmp/never-print-path"
+	cfg.Server.TLS.KeyFile = "/tmp/never-print-key"
 	buf := captureLogOutput(t)
-	logEnvVars()
+	logConfig(cfg)
+	mgmt := &nbconfig.Config{}
+	require.NoError(t, EnsureEncryptionKey(t.Context(), mgmt))
 
 	out := buf.String()
-	assert.Contains(t, out, envRelayAuthSecret+"=", "logEnvVars should list the relay auth env var")
-	assert.Contains(t, out, envStoreEncryptionKey+"=", "logEnvVars should list the store encryption env var")
-	assert.NotContains(t, out, secret, "logEnvVars must not include the relay auth secret")
-	assert.NotContains(t, out, key, "logEnvVars must not include the store encryption key")
-	assert.Contains(t, out, maskSecret(secret), "logEnvVars should mask the relay auth secret")
-	assert.Contains(t, out, maskSecret(key), "logEnvVars should mask the store encryption key")
+	assert.Contains(t, out, "Combined service configuration")
+	assert.Contains(t, out, "certificate-file")
+	assert.Contains(t, out, "relay_enabled=true")
+	assert.Contains(t, out, "generated an ephemeral datastore encryption key")
+	assert.NotContains(t, out, "never-print")
+	assert.NotContains(t, out, "NB_")
+	assert.NotContains(t, out, mgmt.DataStoreEncryptionKey[:8])
+
+	path := writeCombinedConfig(t, "invalid.yaml", "server:\n  metricsPort: never-print-invalid-yaml-field\n")
+	_, err := LoadConfig(path)
+	require.ErrorContains(t, err, "invalid Combined YAML or field value")
+	assert.NotContains(t, err.Error(), "never-print")
 }
 
 func captureLogOutput(t *testing.T) *bytes.Buffer {

@@ -423,7 +423,7 @@ func NewEmbeddedIdPManager(ctx context.Context, config *EmbeddedIdPConfig, appMe
 		log.WithContext(ctx).Info("local authentication disabled - only external identity providers can be used")
 	}
 
-	log.WithContext(ctx).Infof("embedded Dex IDP initialized with issuer: %s", yamlConfig.Issuer)
+	log.WithContext(ctx).Info("embedded Dex IdP initialized")
 
 	return &EmbeddedIdPManager{
 		provider:   provider,
@@ -634,6 +634,29 @@ func (m *EmbeddedIdPManager) CreateUserWithPassword(ctx context.Context, email, 
 		Name:  name,
 		ID:    userID,
 	}, nil
+}
+
+// CreateFirstPostgresUser creates the first local user for HA instance setup.
+func (m *EmbeddedIdPManager) CreateFirstPostgresUser(ctx context.Context, email, password, name string, checkAccounts func(context.Context) error) (*UserData, error) {
+	if m.config.LocalAuthDisabled {
+		return nil, errors.New("local user creation is disabled")
+	}
+	if m.appMetrics != nil {
+		m.appMetrics.IDPMetrics().CountCreateUser()
+	}
+	userID, err := m.provider.CreateFirstPostgresUser(ctx, email, name, password, checkAccounts)
+	if err != nil {
+		if m.appMetrics != nil && !errors.Is(err, storage.ErrAlreadyExists) {
+			m.appMetrics.IDPMetrics().CountRequestError()
+		}
+		return nil, err
+	}
+	return &UserData{Email: email, Name: name, ID: userID}, nil
+}
+
+// HasPostgresLocalUsers checks HA setup status against the shared identity store.
+func (m *EmbeddedIdPManager) HasPostgresLocalUsers(ctx context.Context) (bool, error) {
+	return m.provider.HasPostgresLocalUsers(ctx)
 }
 
 // InviteUserByID resends an invitation to a user.

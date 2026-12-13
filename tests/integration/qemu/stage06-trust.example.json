@@ -1,0 +1,5 @@
+{
+  "nodes": [{"name": "stage06-trust", "role": "management", "ssh_port": 22908, "memory_mib": 1536, "vcpus": 1}],
+  "boot_timeout_seconds": 360,
+  "actions": [{"node": "stage06-trust", "timeout_seconds": 250, "command": ["sudo", "-n", "python3", "guest/run_go_suite.py", "suite.json"]}]
+}

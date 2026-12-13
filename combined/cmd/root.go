@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -44,6 +43,7 @@ import (
 	"github.com/netbirdio/netbird/shared/signal/proto"
 	signalServer "github.com/netbirdio/netbird/signal/server"
 	"github.com/netbirdio/netbird/stun"
+	"github.com/netbirdio/netbird/trustedproxy"
 	"github.com/netbirdio/netbird/util"
 	"github.com/netbirdio/netbird/util/wsproxy"
 	wsproxyserver "github.com/netbirdio/netbird/util/wsproxy/server"
@@ -202,7 +202,6 @@ func initializeConfig() error {
 
 	log.Infof("Starting combined NetBird server")
 	logConfig(config)
-	logEnvVars()
 	return nil
 }
 
@@ -318,15 +317,19 @@ func (s *serverInstances) createManagementServer(ctx context.Context, cfg *Combi
 		return fmt.Errorf("failed to create management config: %w", err)
 	}
 
-	_, portStr, portErr := net.SplitHostPort(cfg.Server.ListenAddress)
-	if portErr != nil {
-		portStr = "443"
+	host, mgmtPort, err := nbconfig.ParseListenAddress(cfg.Server.ListenAddress)
+	if err != nil {
+		return fmt.Errorf("invalid server.listenAddress: %w", err)
 	}
-	mgmtPort, _ := strconv.Atoi(portStr)
 
 	if err := ApplyEmbeddedIdPConfig(ctx, mgmtConfig, mgmtPort, false); err != nil {
 		cleanupSTUNListeners(s.stunListeners)
 		return fmt.Errorf("failed to apply embedded IdP config: %w", err)
+	}
+	if tlsConfig != nil {
+		mgmtConfig.EmbeddedIdP.LocalAddress = ""
+	} else if host != "" && !net.ParseIP(host).IsUnspecified() {
+		mgmtConfig.EmbeddedIdP.LocalAddress = cfg.Server.ListenAddress
 	}
 
 	if err := EnsureEncryptionKey(ctx, mgmtConfig); err != nil {
@@ -341,7 +344,7 @@ func (s *serverInstances) createManagementServer(ctx context.Context, cfg *Combi
 
 	LogConfigInfo(mgmtConfig)
 
-	s.mgmtSrv, err = createManagementServer(cfg, mgmtConfig, tlsConfig)
+	s.mgmtSrv, err = createManagementServer(cfg, mgmtConfig, mgmtPort, tlsConfig)
 	if err != nil {
 		cleanupSTUNListeners(s.stunListeners)
 		return fmt.Errorf("failed to create management server: %w", err)
@@ -407,6 +410,9 @@ func localPeerAuthKeys(cfg *CombinedConfig) (peerauth.TokenKeys, error) {
 }
 
 func (s *serverInstances) createHealthcheckServer(cfg *CombinedConfig) error {
+	if s.relaySrv == nil {
+		return nil // An external Relay runs and reports its own readiness.
+	}
 	hCfg := healthcheck.Config{
 		ListenAddress:  cfg.Server.HealthcheckAddress,
 		ServiceChecker: s.relaySrv,
@@ -433,7 +439,8 @@ func setupServerHooks(servers *serverInstances, cfg *CombinedConfig) {
 					log.Infof("Signal server registered on port %s", cfg.Server.ListenAddress)
 				}
 
-				handler := createCombinedHandler(grpcSrv, s.APIHandler(), s.IDPHandler(), servers.relaySrv, servers.metricsServer.Meter, cfg)
+				peers := trustedproxy.FromPrefixes(s.Config.ReverseProxy.TrustedPeers)
+				handler := createCombinedHandler(grpcSrv, s.APIHandler(), s.IDPHandler(), servers.relaySrv, servers.metricsServer.Meter, cfg, peers)
 				if servers.signalSrv != nil {
 					handler = servers.signalSrv.WithHAReadiness(handler, cfg.Server.SignalHAConfigFile != "")
 				}
@@ -448,8 +455,6 @@ func setupServerHooks(servers *serverInstances, cfg *CombinedConfig) {
 
 func (s *serverInstances) start(wg *sync.WaitGroup, errCh chan<- error) {
 	if s.relaySrv != nil {
-		instanceURL := s.relaySrv.InstanceURL()
-		log.Infof("Relay server instance URL: %s", instanceURL.String())
 		log.Infof("Relay WebSocket multiplexed on management port (no separate relay listener)")
 	}
 
@@ -466,9 +471,11 @@ func (s *serverInstances) start(wg *sync.WaitGroup, errCh chan<- error) {
 		log.Infof("running metrics server: %s%s", s.metricsServer.Addr, s.metricsServer.Endpoint)
 		reportFailure("metrics server", s.metricsServer.ListenAndServe())
 	})
-	wg.Go(func() {
-		reportFailure("healthcheck server", s.healthcheck.ListenAndServe())
-	})
+	if s.healthcheck != nil {
+		wg.Go(func() {
+			reportFailure("healthcheck server", s.healthcheck.ListenAndServe())
+		})
+	}
 	if s.stunServer != nil {
 		wg.Go(func() {
 			if err := s.stunServer.Listen(); err != nil && !errors.Is(err, stun.ErrServerClosed) {
@@ -590,16 +597,8 @@ func handleTLSConfig(cfg *CombinedConfig) (*tls.Config, bool, error) {
 	return nil, false, nil
 }
 
-func createManagementServer(cfg *CombinedConfig, mgmtConfig *nbconfig.Config, tlsConfig *tls.Config) (mgmtServer.Server, error) {
+func createManagementServer(cfg *CombinedConfig, mgmtConfig *nbconfig.Config, mgmtPort int, tlsConfig *tls.Config) (mgmtServer.Server, error) {
 	mgmt := cfg.Management
-
-	// Extract port from listen address
-	_, portStr, err := net.SplitHostPort(cfg.Server.ListenAddress)
-	if err != nil {
-		// If no port specified, assume default
-		portStr = "443"
-	}
-	mgmtPort, _ := strconv.Atoi(portStr)
 
 	if err := syncgrpc.ValidateSyncMessageVersion(mgmtConfig.HighestSupportedSyncMessageVersion); err != nil {
 		return nil, err
@@ -618,6 +617,7 @@ func createManagementServer(cfg *CombinedConfig, mgmtConfig *nbconfig.Config, tl
 			MgmtSingleAccModeDomain: mgmtServer.DefaultSelfHostedDomain,
 			AutoResolveDomains:      true,
 			MgmtPort:                mgmtPort,
+			ListenAddress:           cfg.Server.ListenAddress,
 			MgmtMetricsPort:         cfg.Server.MetricsPort,
 			TLSConfig:               tlsConfig,
 			DisableMetrics:          mgmt.DisableAnonymousMetrics,
@@ -631,7 +631,7 @@ func createManagementServer(cfg *CombinedConfig, mgmtConfig *nbconfig.Config, tl
 }
 
 // createCombinedHandler creates an HTTP handler that multiplexes Management, Signal (via wsproxy), and Relay WebSocket traffic
-func createCombinedHandler(grpcServer *grpc.Server, httpHandler, idpHandler http.Handler, relaySrv *relayServer.Server, meter metric.Meter, cfg *CombinedConfig) http.Handler {
+func createCombinedHandler(grpcServer *grpc.Server, httpHandler, idpHandler http.Handler, relaySrv *relayServer.Server, meter metric.Meter, cfg *CombinedConfig, peers *trustedproxy.List) http.Handler {
 	wsProxy := wsproxyserver.New(grpcServer, wsproxyserver.WithOTelMeter(meter))
 
 	var relayAcceptFn func(conn listener.Conn)
@@ -661,7 +661,7 @@ func createCombinedHandler(grpcServer *grpc.Server, httpHandler, idpHandler http
 		// Relay WebSocket
 		case r.URL.Path == "/relay":
 			if relayAcceptFn != nil {
-				handleRelayWebSocket(w, r, relayAcceptFn, cfg)
+				handleRelayWebSocket(w, r, relayAcceptFn, peers)
 			} else {
 				http.Error(w, "Relay service not enabled", http.StatusNotFound)
 			}
@@ -678,7 +678,12 @@ func createCombinedHandler(grpcServer *grpc.Server, httpHandler, idpHandler http
 }
 
 // handleRelayWebSocket handles incoming WebSocket connections for the relay service
-func handleRelayWebSocket(w http.ResponseWriter, r *http.Request, acceptFn func(conn listener.Conn), cfg *CombinedConfig) {
+func handleRelayWebSocket(w http.ResponseWriter, r *http.Request, acceptFn func(conn listener.Conn), peers *trustedproxy.List) {
+	rAddr, err := ws.RemoteAddr(r, peers)
+	if err != nil {
+		http.Error(w, "invalid remote address", http.StatusBadRequest)
+		return
+	}
 	acceptOptions := &websocket.AcceptOptions{
 		OriginPatterns: []string{"*"},
 	}
@@ -686,17 +691,6 @@ func handleRelayWebSocket(w http.ResponseWriter, r *http.Request, acceptFn func(
 	wsConn, err := websocket.Accept(w, r, acceptOptions)
 	if err != nil {
 		log.Errorf("failed to accept relay ws connection: %s", err)
-		return
-	}
-
-	connRemoteAddr := r.RemoteAddr
-	if r.Header.Get("X-Real-Ip") != "" && r.Header.Get("X-Real-Port") != "" {
-		connRemoteAddr = net.JoinHostPort(r.Header.Get("X-Real-Ip"), r.Header.Get("X-Real-Port"))
-	}
-
-	rAddr, err := net.ResolveTCPAddr("tcp", connRemoteAddr)
-	if err != nil {
-		_ = wsConn.Close(websocket.StatusInternalError, "internal error")
 		return
 	}
 
@@ -724,7 +718,7 @@ func loadAgentNetworkPricing(ctx context.Context, mgmtConfig *nbconfig.Config) e
 		pricingPath = filepath.Join(mgmtConfig.Datadir, pricingPath)
 	}
 
-	log.Infof("loading agent-network pricing defaults from %s (required: %v)", pricingPath, required)
+	log.WithContext(ctx).WithField("configured", required).Info("loading agent-network pricing defaults")
 	if err := agentnetworkpricing.LoadFile(pricingPath, required); err != nil {
 		return err
 	}
@@ -732,156 +726,28 @@ func loadAgentNetworkPricing(ctx context.Context, mgmtConfig *nbconfig.Config) e
 	return nil
 }
 
-// logConfig prints all configuration parameters for debugging
+// logConfig reports an allowlisted summary of effective startup modes. Paths,
+// arbitrary URLs, environment values, and credential material stay out of logs.
 func logConfig(cfg *CombinedConfig) {
-	log.Info("=== Configuration ===")
-	logServerConfig(cfg)
-	logComponentsConfig(cfg)
-	logRelayConfig(cfg)
-	logManagementConfig(cfg)
-	log.Info("=== End Configuration ===")
-}
-
-func logServerConfig(cfg *CombinedConfig) {
-	log.Info("--- Server ---")
-	log.Infof("  Listen address: %s", cfg.Server.ListenAddress)
-	log.Infof("  Exposed address: %s", cfg.Server.ExposedAddress)
-	log.Infof("  Healthcheck address: %s", cfg.Server.HealthcheckAddress)
-	log.Infof("  Metrics port: %d", cfg.Server.MetricsPort)
-	log.Infof("  Log level: %s", cfg.Server.LogLevel)
-	log.Infof("  Data dir: %s", cfg.Server.DataDir)
-
+	tlsMode := "cleartext"
 	switch {
 	case cfg.HasTLSCert():
-		log.Infof("  TLS: cert=%s, key=%s", cfg.Server.TLS.CertFile, cfg.Server.TLS.KeyFile)
+		tlsMode = "certificate-file"
 	case cfg.HasLetsEncrypt():
-		log.Infof("  TLS: Let's Encrypt (domains=%v)", cfg.Server.TLS.LetsEncrypt.Domains)
-	default:
-		log.Info("  TLS: disabled (using reverse proxy)")
+		tlsMode = "letsencrypt"
 	}
-}
-
-func logComponentsConfig(cfg *CombinedConfig) {
-	log.Info("--- Components ---")
-	log.Infof("  Management: %v (log level: %s)", cfg.Management.Enabled, cfg.Management.LogLevel)
-	log.Infof("  Signal: %v (log level: %s)", cfg.Signal.Enabled, cfg.Signal.LogLevel)
-	log.Infof("  Relay: %v (log level: %s)", cfg.Relay.Enabled, cfg.Relay.LogLevel)
-}
-
-func logRelayConfig(cfg *CombinedConfig) {
-	if !cfg.Relay.Enabled {
-		return
-	}
-	log.Info("--- Relay ---")
-	log.Infof("  Exposed address: %s", cfg.Relay.ExposedAddress)
-	log.Infof("  Auth secret: %s...", maskSecret(cfg.Relay.AuthSecret))
-	if cfg.Relay.Stun.Enabled {
-		log.Infof("  STUN ports: %v (log level: %s)", cfg.Relay.Stun.Ports, cfg.Relay.Stun.LogLevel)
-	} else {
-		log.Info("  STUN: disabled")
-	}
-}
-
-func logManagementConfig(cfg *CombinedConfig) {
-	if !cfg.Management.Enabled {
-		return
-	}
-	log.Info("--- Management ---")
-	log.Infof("  Data dir: %s", cfg.Management.DataDir)
-	log.Infof("  DNS domain: %s", cfg.Management.DnsDomain)
-	log.Infof("  Store engine: %s", cfg.Management.Store.Engine)
-	if cfg.Server.Store.DSN != "" {
-		log.Infof("  Store DSN: %s", maskDSNPassword(cfg.Server.Store.DSN))
-	}
-
-	log.Info("  Auth (embedded IdP):")
-	log.Infof("    Issuer: %s", cfg.Management.Auth.Issuer)
-	log.Infof("    Dashboard redirect URIs: %v", cfg.Management.Auth.DashboardRedirectURIs)
-	log.Infof("    CLI redirect URIs: %v", cfg.Management.Auth.CLIRedirectURIs)
-
-	log.Info("  Client settings:")
-	log.Infof("    Signal URI: %s", cfg.Management.SignalURI)
-	for _, s := range cfg.Management.Stuns {
-		log.Infof("    STUN: %s", s.URI)
-	}
-	if len(cfg.Management.Relays.Addresses) > 0 {
-		log.Infof("    Relay addresses: %v", cfg.Management.Relays.Addresses)
-		log.Infof("    Relay credentials TTL: %s", cfg.Management.Relays.CredentialsTTL)
-	}
-
-	logAgentNetworkConfig(cfg)
-}
-
-func logAgentNetworkConfig(cfg *CombinedConfig) {
-	log.Info("  Agent Network:")
-	pricingPath := cfg.Server.AgentNetwork.PricingDefaultsFile
-	configured := pricingPath != ""
-	if !configured {
-		pricingPath = agentnetworkpricing.DefaultFileName
-	}
-	if !filepath.IsAbs(pricingPath) {
-		pricingPath = filepath.Join(cfg.Management.DataDir, pricingPath)
-	}
-	if configured {
-		log.Infof("    Pricing defaults file: %s", pricingPath)
-	} else {
-		log.Infof("    Pricing defaults file: %s (default, optional)", pricingPath)
-	}
-}
-
-// logEnvVars logs all NB_ environment variables that are currently set
-func logEnvVars() {
-	log.Debug("=== Environment Variables ===")
-	found := false
-	for _, env := range os.Environ() {
-		if strings.HasPrefix(env, "NB_") {
-			key, _, _ := strings.Cut(env, "=")
-			value := os.Getenv(key)
-			keyLower := strings.ToLower(key)
-			if strings.Contains(keyLower, "secret") || strings.Contains(keyLower, "key") || strings.Contains(keyLower, "password") {
-				value = maskSecret(value)
-			} else if strings.Contains(keyLower, "dsn") {
-				value = maskDSNPassword(value)
-			}
-			log.Debugf("  %s=%s", key, value)
-			found = true
-		}
-	}
-	if !found {
-		log.Debug("  (none set)")
-	}
-	log.Debug("=== End Environment Variables ===")
-}
-
-// maskDSNPassword masks the password in a DSN string.
-// Handles both key=value format ("password=secret") and URI format ("user:secret@host").
-func maskDSNPassword(dsn string) string {
-	// Key=value format: "host=localhost user=nb password=secret dbname=nb"
-	if strings.Contains(dsn, "password=") {
-		parts := strings.Fields(dsn)
-		for i, p := range parts {
-			if strings.HasPrefix(p, "password=") {
-				parts[i] = "password=****"
-			}
-		}
-		return strings.Join(parts, " ")
-	}
-
-	// URI format: "user:password@host..."
-	if atIdx := strings.Index(dsn, "@"); atIdx != -1 {
-		prefix := dsn[:atIdx]
-		if colonIdx := strings.Index(prefix, ":"); colonIdx != -1 {
-			return prefix[:colonIdx+1] + "****" + dsn[atIdx:]
-		}
-	}
-
-	return dsn
-}
-
-// maskSecret returns first 4 chars of secret followed by "..."
-func maskSecret(secret string) string {
-	if len(secret) <= 4 {
-		return "****"
-	}
-	return secret[:4] + "..."
+	log.WithFields(log.Fields{
+		"tls":                   tlsMode,
+		"listen":                cfg.Server.ListenAddress,
+		"metrics_port":          cfg.Server.MetricsPort,
+		"management_enabled":    cfg.Management.Enabled,
+		"management_ha_enabled": cfg.Server.ManagementHAConfigFile != "",
+		"signal_enabled":        cfg.Signal.Enabled,
+		"signal_ha_enabled":     cfg.Server.SignalHAConfigFile != "",
+		"relay_enabled":         cfg.Relay.Enabled,
+		"stun_enabled":          cfg.Relay.Stun.Enabled,
+		"peerAuth_required":     cfg.Server.PeerAuth.Required,
+		"trusted_peers":         len(cfg.Management.ReverseProxy.TrustedPeers),
+		"trusted_http_proxies":  len(cfg.Management.ReverseProxy.TrustedHTTPProxies),
+	}).Info("Combined service configuration")
 }

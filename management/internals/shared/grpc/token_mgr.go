@@ -73,6 +73,12 @@ func WithPeerAuth(cfg nbconfig.PeerAuth) SecretsManagerOption {
 	return func(m *TimeBasedAuthSecretsManager) { m.peerAuthCfg = cfg }
 }
 
+// WithManagementTransportKey supplies the private key shared by replicas of
+// one protected Management deployment.
+func WithManagementTransportKey(key wgtypes.Key) SecretsManagerOption {
+	return func(m *TimeBasedAuthSecretsManager) { m.wgKey = key }
+}
+
 // peerAuthIssuer signs the tokens bound to the peer keys with Management's Ed25519 key.
 type peerAuthIssuer struct {
 	signingKey ed25519.PrivateKey
@@ -93,11 +99,6 @@ func credentialTTL(requested time.Duration) time.Duration {
 }
 
 func NewTimeBasedAuthSecretsManager(updateManager network_map.PeersUpdateManager, turnCfg *nbconfig.TURNConfig, relayCfg *nbconfig.Relay, settingsManager settings.Manager, groupsManager groups.Manager, opts ...SecretsManagerOption) (*TimeBasedAuthSecretsManager, error) {
-	key, err := wgtypes.GeneratePrivateKey()
-	if err != nil {
-		return nil, err
-	}
-
 	mgr := &TimeBasedAuthSecretsManager{
 		updateManager:   updateManager,
 		turnCfg:         turnCfg,
@@ -106,12 +107,18 @@ func NewTimeBasedAuthSecretsManager(updateManager network_map.PeersUpdateManager
 		relayCancelMap:  make(map[string]*credentialRefresh),
 		settingsManager: settingsManager,
 		groupsManager:   groupsManager,
-		wgKey:           key,
 	}
 	for _, opt := range opts {
 		opt(mgr)
 	}
 
+	var err error
+	if mgr.wgKey == (wgtypes.Key{}) {
+		mgr.wgKey, err = wgtypes.GeneratePrivateKey()
+		if err != nil {
+			return nil, err
+		}
+	}
 	if mgr.peerAuth, err = newPeerAuthIssuer(mgr.peerAuthCfg, relayCfg); err != nil {
 		return nil, err
 	}

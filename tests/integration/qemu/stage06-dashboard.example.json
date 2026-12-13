@@ -1,0 +1,9 @@
+{
+  "boot_timeout_seconds": 390,
+  "nodes": [
+    {"name": "stage06-dashboard", "role": "edge", "ssh_port": 23101, "memory_mib": 1792, "vcpus": 2}
+  ],
+  "actions": [
+    {"node": "stage06-dashboard", "command": ["sudo", "-n", "python3", "guest/stage06_dashboard.py"], "timeout_seconds": 385}
+  ]
+}

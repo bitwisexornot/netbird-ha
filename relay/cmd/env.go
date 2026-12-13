@@ -13,6 +13,9 @@ import (
 func setFlagsFromEnvVars(cmd *cobra.Command) {
 	flags := cmd.PersistentFlags()
 	flags.VisitAll(func(f *pflag.Flag) {
+		if f.Name == "auth-secret-file" {
+			return
+		}
 		newEnvVar := flagNameToEnvVar(f.Name, "NB_")
 		value, present := os.LookupEnv(newEnvVar)
 		if !present {
@@ -21,7 +24,7 @@ func setFlagsFromEnvVars(cmd *cobra.Command) {
 
 		err := flags.Set(f.Name, value)
 		if err != nil {
-			log.Infof("unable to configure flag %s using variable %s, err: %v", f.Name, newEnvVar, err)
+			log.Infof("unable to configure flag %s using variable %s", f.Name, newEnvVar)
 		}
 	})
 }

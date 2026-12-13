@@ -6,9 +6,7 @@ import (
 	"context"
 	"crypto/tls"
 	"net/http"
-	"net/netip"
 	"os"
-	"slices"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -43,6 +41,7 @@ import (
 	nbhttp "github.com/netbirdio/netbird/management/server/http"
 	"github.com/netbirdio/netbird/management/server/http/middleware"
 	"github.com/netbirdio/netbird/management/server/idp"
+	nbinstance "github.com/netbirdio/netbird/management/server/instance"
 	"github.com/netbirdio/netbird/management/server/store"
 	"github.com/netbirdio/netbird/management/server/telemetry"
 	"github.com/netbirdio/netbird/management/server/types"
@@ -245,12 +244,16 @@ func (s *BaseServer) APIHandler() http.Handler {
 
 	_ = CreateNamed(s, "http_v0api", func() http.Handler {
 		apiRouter := s.ApiRouter()
+		var instanceOptions []nbinstance.Option
+		if s.managementHA != nil {
+			instanceOptions = append(instanceOptions, nbinstance.WithSharedSetupState())
+		}
 		_, err := nbhttp.NewAPIHandler(
 			context.Background(), apiRouter, s.AccountManager(), s.NetworksManager(), s.ResourcesManager(), s.RoutesManager(),
 			s.GroupsManager(), s.GeoLocationManager(), s.PermissionsManager(), s.SettingsManager(), s.ZonesManager(),
 			s.RecordsManager(), s.NetworkMapController(), s.IdpManager(), s.ServiceManager(), s.ReverseProxyDomainManager(),
 			s.AccessLogsManager(), s.ReverseProxyGRPCServer(), s.Config.ReverseProxy.TrustedHTTPProxies,
-			s.AgentNetworkManager(), nil,
+			s.AgentNetworkManager(), nil, instanceOptions...,
 		)
 		if err != nil {
 			log.Fatalf("failed to create API handler: %v", err)
@@ -545,25 +548,9 @@ func streamInterceptor(
 	return handler(srv, wrapped)
 }
 
-// realIPOptions builds the real-IP middleware options.
-//
-// Empty TrustedPeers trusts all IPv4 and IPv6 sources. Configure TrustedPeers
-// with the reverse proxy address or network.
-//
-// X-Forwarded-For takes precedence over X-Real-IP.
+// realIPOptions uses the transport peer unless it matches an explicitly
+// configured proxy CIDR. X-Forwarded-For takes precedence over X-Real-IP.
 func realIPOptions(cfg nbconfig.ReverseProxy) []realip.Option {
-	trustedPeers := cfg.TrustedPeers
-	if len(trustedPeers) == 0 {
-		trustedPeers = []netip.Prefix{
-			netip.MustParsePrefix("0.0.0.0/0"),
-			netip.MustParsePrefix("::/0"),
-		}
-	}
-	if idx := slices.IndexFunc(trustedPeers, func(p netip.Prefix) bool { return p.Bits() == 0 }); idx >= 0 {
-		log.WithContext(context.Background()).Warnf("TrustedPeers contains the default route %s, which trusts "+
-			"X-Forwarded-For from every client and allows connection IP spoofing. Set TrustedPeers to the address "+
-			"of your reverse proxy.", trustedPeers[idx])
-	}
 	if cfg.TrustedHTTPProxiesCount > 0 {
 		log.WithContext(context.Background()).Warn(
 			"TrustedHTTPProxiesCount skips X-Forwarded-For entries by position before TrustedHTTPProxies filters by address. " +
@@ -572,7 +559,7 @@ func realIPOptions(cfg nbconfig.ReverseProxy) []realip.Option {
 	}
 
 	return []realip.Option{
-		realip.WithTrustedPeers(trustedPeers),
+		realip.WithTrustedPeers(cfg.TrustedPeers),
 		realip.WithTrustedProxies(cfg.TrustedHTTPProxies),
 		realip.WithTrustedProxiesCount(cfg.TrustedHTTPProxiesCount),
 		realip.WithHeaders([]string{realip.XForwardedFor, realip.XRealIp}),

@@ -1,0 +1,8 @@
+{
+  "nodes": [{"name": "stage06-turn", "role": "management", "ssh_port": 22906, "memory_mib": 1792, "vcpus": 2}],
+  "boot_timeout_seconds": 360,
+  "actions": [
+    {"node": "stage06-turn", "timeout_seconds": 40, "command": ["sudo", "-n", "bin/stage06-turn-config.test", "-test.v", "-test.timeout=25s", "-test.run=^TestLoadTURNConfigFile$"]},
+    {"node": "stage06-turn", "timeout_seconds": 320, "command": ["sudo", "-n", "python3", "guest/stage06_turn.py"]}
+  ]
+}

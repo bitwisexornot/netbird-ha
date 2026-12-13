@@ -33,6 +33,25 @@ func (m *mockIdP) CreateUserWithPassword(ctx context.Context, email, password, n
 	return &idp.UserData{ID: "test-user-id", Email: email, Name: name}, nil
 }
 
+func (m *mockIdP) CreateFirstPostgresUser(ctx context.Context, email, password, name string, checkAccounts func(context.Context) error) (*idp.UserData, error) {
+	if err := checkAccounts(ctx); err != nil {
+		return nil, err
+	}
+	hasUsers, err := m.HasPostgresLocalUsers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if hasUsers {
+		return nil, storage.ErrAlreadyExists
+	}
+	return m.CreateUserWithPassword(ctx, email, password, name)
+}
+
+func (m *mockIdP) HasPostgresLocalUsers(ctx context.Context) (bool, error) {
+	users, err := m.GetAllAccounts(ctx)
+	return len(users) > 0, err
+}
+
 func (m *mockIdP) DeleteUser(ctx context.Context, userID string) error {
 	if m.deleteUserFunc != nil {
 		return m.deleteUserFunc(ctx, userID)
@@ -90,6 +109,26 @@ func TestCreateOwnerUser_SetupAlreadyCompleted(t *testing.T) {
 	_, err := mgr.CreateOwnerUser(context.Background(), "admin@example.com", "password123", "Admin")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "setup already completed")
+}
+
+func TestCreateOwnerUser_SharedStateRefusesExistingOwnerAndAllowsRetry(t *testing.T) {
+	users := &mockIdP{users: map[string][]*idp.UserData{"local": {{ID: "initial-owner"}}}}
+	mgr := newTestManager(users, &mockStore{})
+	WithSharedSetupState()(mgr)
+
+	_, err := mgr.CreateOwnerUser(t.Context(), "second@example.com", "password123", "Second")
+	require.Error(t, err)
+	var statusErr *status.Error
+	require.ErrorAs(t, err, &statusErr)
+	require.Equal(t, status.PreconditionFailed, statusErr.Type())
+
+	// A separate replica rolled back its incomplete setup. A cached false
+	// from the original state must not prevent a new setup from proceeding.
+	users.users = nil
+	mgr.setupRequired = false
+	owner, err := mgr.CreateOwnerUser(t.Context(), "second@example.com", "password123", "Second")
+	require.NoError(t, err)
+	require.Equal(t, "second@example.com", owner.Email)
 }
 
 func TestCreateOwnerUser_EmbeddedIdPDisabled(t *testing.T) {
@@ -231,6 +270,38 @@ func TestIsSetupRequired_ReturnsFlag(t *testing.T) {
 	required, err = mgr.IsSetupRequired(context.Background())
 	require.NoError(t, err)
 	assert.False(t, required)
+}
+
+func TestIsSetupRequired_UsesSharedStateAcrossSetupAndRollback(t *testing.T) {
+	ctx := t.Context()
+	users := &mockIdP{}
+	accounts := &mockStore{}
+	first := newTestManager(users, accounts)
+	second := newTestManager(users, accounts)
+	WithSharedSetupState()(first)
+	WithSharedSetupState()(second)
+	assertRequired := func(mgr *DefaultManager, want bool) {
+		t.Helper()
+		required, err := mgr.IsSetupRequired(ctx)
+		require.NoError(t, err)
+		require.Equal(t, want, required)
+	}
+	assertRequired(first, true)
+	assertRequired(second, true)
+
+	users.users = map[string][]*idp.UserData{"local": {{ID: "owner"}}}
+	assertRequired(first, false)
+	assertRequired(second, false)
+
+	users.users = nil
+	assertRequired(first, true)
+	assertRequired(second, true)
+	accounts.accountsCount = 1
+	assertRequired(second, false)
+
+	accounts.err = errors.New("primary unavailable")
+	_, err := second.IsSetupRequired(ctx)
+	require.ErrorIs(t, err, accounts.err)
 }
 
 func TestRollbackSetup_UserAlreadyDeletedIsSuccess(t *testing.T) {

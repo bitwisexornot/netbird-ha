@@ -43,6 +43,7 @@ func AddVersionEndpoint(instanceManager nbinstance.Manager, router *mux.Router) 
 // getInstanceStatus returns the instance status including whether setup is required.
 // This endpoint is unauthenticated.
 func (h *handler) getInstanceStatus(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	setupRequired, err := h.instanceManager.IsSetupRequired(r.Context())
 	if err != nil {
 		log.WithContext(r.Context()).Errorf("failed to check setup status: %v", err)

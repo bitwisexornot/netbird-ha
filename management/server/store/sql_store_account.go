@@ -299,7 +299,7 @@ func (s *SqlStore) WithPrivateDomainProvisioning(ctx context.Context, domain str
 
 func (s *SqlStore) GetAccountsCounter(ctx context.Context) (int64, error) {
 	var count int64
-	result := s.db.Model(&types.Account{}).Count(&count)
+	result := s.db.WithContext(ctx).Model(&types.Account{}).Count(&count)
 	if result.Error != nil {
 		return 0, fmt.Errorf("failed to get all accounts counter: %w", result.Error)
 	}

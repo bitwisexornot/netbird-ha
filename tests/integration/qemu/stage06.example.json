@@ -1,0 +1,37 @@
+{
+  "boot_timeout_seconds": 360,
+  "nodes": [
+    {
+      "name": "edge-left",
+      "role": "edge",
+      "ssh_port": 23001,
+      "link_address": "172.30.66.10/24",
+      "memory_mib": 2048
+    },
+    {
+      "name": "edge-right",
+      "role": "control",
+      "ssh_port": 23002,
+      "link_address": "172.30.66.11/24",
+      "memory_mib": 1024
+    }
+  ],
+  "peer_link_port": 23010,
+  "peer_link_ssh": true,
+  "peer_link_ssh_fixture": "edge",
+  "actions": [
+    {
+      "node": "edge-left",
+      "command": [
+        "sudo",
+        "-n",
+        "python3",
+        "guest/stage06_edge.py",
+        "--config",
+        "edge-lab.json",
+        "qualify"
+      ],
+      "timeout_seconds": 780
+    }
+  ]
+}

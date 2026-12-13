@@ -1,0 +1,25 @@
+# infrastructure_files/native/dashboard/netbird-dashboard.service | rev 1.0.0
+# Copyright 2024-2027 Brian Verre, All Rights Reserved.
+
+[Unit]
+Description=NetBird Dashboard static export
+
+[Service]
+Type=exec
+DynamicUser=yes
+ExecStart=/usr/bin/python3 -I /usr/libexec/netbird-ha/dashboard-serve.py --site /opt/netbird-ha/dashboard/out --config /etc/netbird-ha/dashboard.json --port 19647
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET
+RestrictSUIDSGID=yes
+UMask=027
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

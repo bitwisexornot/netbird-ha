@@ -8,14 +8,17 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
@@ -70,18 +73,11 @@ var (
 				config.HttpConfig.IdpSignKeyRefreshEnabled = idpSignKeyRefreshEnabled
 			}
 
-			var tlsEnabled bool
-			if mgmtLetsencryptDomain != "" || (config.HttpConfig.CertFile != "" && config.HttpConfig.CertKey != "") {
-				tlsEnabled = true
-			}
-
-			if !userPort {
-				// different defaults for port when tls enabled/disabled
-				if tlsEnabled {
-					mgmtPort = 443
-				} else {
-					mgmtPort = 80
-				}
+			tlsEnabled := config.HttpConfig != nil && (config.HttpConfig.LetsEncryptDomain != "" ||
+				(config.HttpConfig.CertFile != "" && config.HttpConfig.CertKey != ""))
+			mgmtPort, err = applyManagementListener(config, mgmtPort, userPort, tlsEnabled)
+			if err != nil {
+				return err
 			}
 
 			if !nbdomain.IsValidDomainNoWildcard(dnsDomain) {
@@ -142,6 +138,7 @@ var (
 				DNSDomain:                   dnsDomain,
 				MgmtSingleAccModeDomain:     mgmtSingleAccModeDomain,
 				MgmtPort:                    mgmtPort,
+				ListenAddress:               config.ListenAddress,
 				MgmtMetricsPort:             mgmtMetricsPort,
 				DisableLegacyManagementPort: disableLegacyManagementPort,
 				LetsEncryptListenAddress:    mgmtLetsencryptListen,
@@ -165,19 +162,63 @@ var (
 	}
 )
 
+func applyManagementListener(cfg *nbconfig.Config, flagPort int, portSet, tlsEnabled bool) (int, error) {
+	host, port := "", 80
+	if tlsEnabled {
+		port = 443
+	}
+	if cfg.ListenAddress != "" {
+		configuredHost, configuredPort, err := nbconfig.ParseListenAddress(cfg.ListenAddress)
+		if err != nil {
+			return 0, fmt.Errorf("Management ListenAddress: %w", err)
+		}
+		host, port = configuredHost, configuredPort
+	}
+	if portSet {
+		port = flagPort
+	}
+	if port < 1 || port > 65535 {
+		return 0, errors.New("Management port must be between 1 and 65535")
+	}
+	portText := strconv.Itoa(port)
+	cfg.ListenAddress = net.JoinHostPort(host, portText)
+	if cfg.EmbeddedIdP != nil && cfg.EmbeddedIdP.Enabled {
+		// Direct TLS uses the configured issuer's HTTPS address so normal
+		// certificate and hostname validation applies to JWKS retrieval.
+		cfg.EmbeddedIdP.LocalAddress = ""
+		if !tlsEnabled {
+			switch host {
+			case "", "0.0.0.0":
+				host = "127.0.0.1"
+			case "::":
+				host = "::1"
+			}
+			cfg.EmbeddedIdP.LocalAddress = net.JoinHostPort(host, portText)
+		}
+	}
+	return port, nil
+}
+
 func LoadMgmtConfig(ctx context.Context, mgmtConfigPath string) (*nbconfig.Config, error) {
 	loaded := struct {
 		nbconfig.Config
 		HA legacyha.Selection
 	}{}
 	if _, err := util.ReadJsonWithEnvSub(mgmtConfigPath, &loaded); err != nil {
-		return nil, err
+		var pathErr *os.PathError
+		if errors.As(err, &pathErr) {
+			return nil, fmt.Errorf("read Management configuration file: %w", pathErr.Err)
+		}
+		return nil, errors.New("invalid Management JSON or field value; check reverse proxy CIDRs and configuration syntax")
 	}
 	if err := legacyha.RequireDisabled(loaded.HA.Enabled); err != nil {
 		return nil, err
 	}
 
 	loadedConfig := &loaded.Config
+	if err := loadedConfig.ReverseProxy.ValidateForwardingTrust(); err != nil {
+		return nil, fmt.Errorf("invalid Management reverse proxy settings: %w", err)
+	}
 	ApplyCommandLineOverrides(loadedConfig)
 
 	err := grpc.ValidateSyncMessageVersion(loadedConfig.HighestSupportedSyncMessageVersion)
@@ -291,7 +332,7 @@ func ApplyEmbeddedIdPConfig(ctx context.Context, cfg *nbconfig.Config) error {
 
 // ApplyOIDCConfig fetches and applies OIDC configuration if endpoint is specified
 func ApplyOIDCConfig(ctx context.Context, cfg *nbconfig.Config) error {
-	oidcEndpoint := cfg.HttpConfig.OIDCConfigEndpoint
+	oidcEndpoint := ensureHttpConfig(cfg).OIDCConfigEndpoint
 	if oidcEndpoint == "" {
 		return nil
 	}
@@ -301,19 +342,14 @@ func ApplyOIDCConfig(ctx context.Context, cfg *nbconfig.Config) error {
 		return nil
 	}
 
-	log.WithContext(ctx).Infof("loading OIDC configuration from the provided IDP configuration endpoint %s", oidcEndpoint)
+	log.WithContext(ctx).Info("loading OIDC discovery configuration")
 	oidcConfig, err := fetchOIDCConfig(ctx, oidcEndpoint)
 	if err != nil {
 		return err
 	}
-	log.WithContext(ctx).Infof("loaded OIDC configuration from the provided IDP configuration endpoint: %s", oidcEndpoint)
+	log.WithContext(ctx).Info("loaded OIDC discovery configuration")
 
-	log.WithContext(ctx).Infof("overriding HttpConfig.AuthIssuer with a new value %s, previously configured value: %s",
-		oidcConfig.Issuer, cfg.HttpConfig.AuthIssuer)
 	cfg.HttpConfig.AuthIssuer = oidcConfig.Issuer
-
-	log.WithContext(ctx).Infof("overriding HttpConfig.AuthKeysLocation (JWT certs) with a new value %s, previously configured value: %s",
-		oidcConfig.JwksURI, cfg.HttpConfig.AuthKeysLocation)
 	cfg.HttpConfig.AuthKeysLocation = oidcConfig.JwksURI
 
 	if err := ApplyDeviceAuthFlowConfig(ctx, cfg, &oidcConfig, oidcEndpoint); err != nil {
@@ -330,20 +366,14 @@ func ApplyDeviceAuthFlowConfig(ctx context.Context, cfg *nbconfig.Config, oidcCo
 		return nil
 	}
 
-	log.WithContext(ctx).Infof("overriding DeviceAuthorizationFlow.TokenEndpoint with a new value: %s, previously configured value: %s",
-		oidcConfig.TokenEndpoint, cfg.DeviceAuthorizationFlow.ProviderConfig.TokenEndpoint)
 	cfg.DeviceAuthorizationFlow.ProviderConfig.TokenEndpoint = oidcConfig.TokenEndpoint
-
-	log.WithContext(ctx).Infof("overriding DeviceAuthorizationFlow.DeviceAuthEndpoint with a new value: %s, previously configured value: %s",
-		oidcConfig.DeviceAuthEndpoint, cfg.DeviceAuthorizationFlow.ProviderConfig.DeviceAuthEndpoint)
 	cfg.DeviceAuthorizationFlow.ProviderConfig.DeviceAuthEndpoint = oidcConfig.DeviceAuthEndpoint
 
 	u, err := url.Parse(oidcEndpoint)
 	if err != nil {
-		return err
+		return errors.New("invalid OIDC discovery endpoint")
 	}
-	log.WithContext(ctx).Infof("overriding DeviceAuthorizationFlow.ProviderConfig.Domain with a new value: %s, previously configured value: %s",
-		u.Host, cfg.DeviceAuthorizationFlow.ProviderConfig.Domain)
+	log.WithContext(ctx).Info("device authorization endpoints updated from OIDC discovery")
 	cfg.DeviceAuthorizationFlow.ProviderConfig.Domain = u.Host
 
 	if cfg.DeviceAuthorizationFlow.ProviderConfig.Scope == "" {
@@ -357,25 +387,21 @@ func ApplyPKCEFlowConfig(ctx context.Context, cfg *nbconfig.Config, oidcConfig *
 	if cfg.PKCEAuthorizationFlow == nil {
 		return
 	}
-	log.WithContext(ctx).Infof("overriding PKCEAuthorizationFlow.TokenEndpoint with a new value: %s, previously configured value: %s",
-		oidcConfig.TokenEndpoint, cfg.PKCEAuthorizationFlow.ProviderConfig.TokenEndpoint)
 	cfg.PKCEAuthorizationFlow.ProviderConfig.TokenEndpoint = oidcConfig.TokenEndpoint
-
-	log.WithContext(ctx).Infof("overriding PKCEAuthorizationFlow.AuthorizationEndpoint with a new value: %s, previously configured value: %s",
-		oidcConfig.AuthorizationEndpoint, cfg.PKCEAuthorizationFlow.ProviderConfig.AuthorizationEndpoint)
 	cfg.PKCEAuthorizationFlow.ProviderConfig.AuthorizationEndpoint = oidcConfig.AuthorizationEndpoint
+	log.WithContext(ctx).Info("PKCE endpoints updated from OIDC discovery")
 }
 
 // LogConfigInfo logs informational messages about the loaded configuration
 func LogConfigInfo(cfg *nbconfig.Config) {
-	if cfg.EmbeddedIdP != nil {
-		log.Infof("running with the embedded IdP: %v", cfg.EmbeddedIdP.Issuer)
+	if cfg.EmbeddedIdP != nil && cfg.EmbeddedIdP.Enabled {
+		log.Info("embedded IdP configured")
 	}
 	if cfg.Relay != nil {
-		log.Infof("Relay addresses: %v", cfg.Relay.Addresses)
+		log.WithField("count", len(cfg.Relay.Addresses)).Info("Relay endpoints configured")
 	}
 	if cfg.Signal != nil {
-		log.Infof("Signal addresses: %v", cfg.Signal.URI)
+		log.Info("Signal endpoint configured")
 	}
 }
 
@@ -413,34 +439,30 @@ type OIDCConfigResponse struct {
 
 // fetchOIDCConfig fetches OIDC configuration from the IDP
 func fetchOIDCConfig(ctx context.Context, oidcEndpoint string) (OIDCConfigResponse, error) {
-	res, err := http.Get(oidcEndpoint)
+	const maxDiscoveryBytes = 1 << 20
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, oidcEndpoint, nil)
 	if err != nil {
-		return OIDCConfigResponse{}, fmt.Errorf("failed fetching OIDC configuration from endpoint %s %v", oidcEndpoint, err)
+		return OIDCConfigResponse{}, errors.New("invalid OIDC discovery endpoint")
 	}
-
-	defer func() {
-		err := res.Body.Close()
-		if err != nil {
-			log.WithContext(ctx).Debugf("failed closing response body %v", err)
-		}
-	}()
-
-	body, err := io.ReadAll(res.Body)
+	client := &http.Client{Timeout: 15 * time.Second}
+	res, err := client.Do(request)
 	if err != nil {
-		return OIDCConfigResponse{}, fmt.Errorf("failed reading OIDC configuration response body: %v", err)
+		return OIDCConfigResponse{}, errors.New("failed to reach OIDC discovery endpoint")
+	}
+	defer res.Body.Close()
+
+	if res.StatusCode != http.StatusOK {
+		return OIDCConfigResponse{}, fmt.Errorf("OIDC discovery endpoint returned HTTP %d", res.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxDiscoveryBytes+1))
+	if err != nil || len(body) > maxDiscoveryBytes {
+		return OIDCConfigResponse{}, errors.New("cannot read bounded OIDC discovery document")
 	}
 
-	if res.StatusCode != 200 {
-		return OIDCConfigResponse{}, fmt.Errorf("OIDC configuration request returned status %d with response: %s",
-			res.StatusCode, string(body))
+	var config OIDCConfigResponse
+	if err := json.Unmarshal(body, &config); err != nil {
+		return OIDCConfigResponse{}, errors.New("invalid OIDC discovery document")
 	}
-
-	config := OIDCConfigResponse{}
-	err = json.Unmarshal(body, &config)
-	if err != nil {
-		return OIDCConfigResponse{}, fmt.Errorf("failed unmarshaling OIDC configuration response: %v", err)
-	}
-
 	return config, nil
 }
 

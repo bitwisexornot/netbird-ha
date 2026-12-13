@@ -136,8 +136,8 @@ func assertRealIP(t *testing.T, cfg nbconfig.ReverseProxy, want string, kv ...st
 	})
 }
 
-func TestRealIPDefaultTrustsForwardedHeaders(t *testing.T) {
-	assertRealIP(t, nbconfig.ReverseProxy{}, "203.0.113.44",
+func TestRealIPDefaultUsesTransportPeer(t *testing.T) {
+	assertRealIP(t, nbconfig.ReverseProxy{}, "127.0.0.1",
 		realip.XForwardedFor, "203.0.113.44",
 		realip.XRealIp, "203.0.113.44",
 	)
@@ -159,6 +159,19 @@ func TestRealIPTrustedPeerHonoursForwardedHeaders(t *testing.T) {
 		realip.XForwardedFor, "203.0.113.44",
 		realip.XRealIp, "203.0.113.44",
 	)
+}
+
+func TestRealIPTrustedPeerForwardingChain(t *testing.T) {
+	cfg := nbconfig.ReverseProxy{
+		TrustedPeers:       []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")},
+		TrustedHTTPProxies: []netip.Prefix{netip.MustParsePrefix("192.0.2.2/32")},
+	}
+	t.Run("uses the first untrusted hop from the socket side", func(t *testing.T) {
+		assertRealIP(t, cfg, "198.51.100.7", realip.XForwardedFor, "203.0.113.44, 198.51.100.7, 192.0.2.2")
+	})
+	t.Run("invalid chain falls back to transport", func(t *testing.T) {
+		assertRealIP(t, cfg, "127.0.0.1", realip.XForwardedFor, "203.0.113.44, malformed, 192.0.2.2")
+	})
 }
 
 func TestRealIPReadsXRealIPWhenProxyCountSkipsForwardedFor(t *testing.T) {

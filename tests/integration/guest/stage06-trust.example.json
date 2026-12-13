@@ -1,0 +1,9 @@
+[
+  {"name": "combined_edge_configuration", "binary": "bin/combined.test", "run": "^Test", "timeout": 60},
+  {"name": "management_startup_diagnostics", "binary": "bin/management.test", "run": "^Test(Stage06|ApplyManagementListener)", "timeout": 60},
+  {"name": "management_grpc_forwarding", "binary": "bin/management-grpc.test", "run": "^TestRealIP", "timeout": 60},
+  {"name": "relay_protected_credential", "binary": "bin/relay.test", "run": "^TestStage06", "timeout": 60},
+  {"name": "relay_websocket_forwarding", "binary": "bin/relay-ws.test", "run": "^TestStage06", "timeout": 60},
+  {"name": "relay_websocket_readiness", "binary": "bin/relay-health.test", "run": "^TestWebSocketReadiness", "timeout": 60},
+  {"name": "signal_readiness", "binary": "bin/signal.test", "run": "^TestStage06", "timeout": 60}
+]

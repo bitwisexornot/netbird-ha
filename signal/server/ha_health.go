@@ -5,16 +5,17 @@ package server
 
 import "net/http"
 
-// WithHAReadiness adds the cross-instance status to the primary Signal HTTP
-// handler. The normal Signal RPC and proxy paths continue to work independently.
+// WithHAReadiness adds local readiness and optional cross-instance status
+// to the primary Signal HTTP handler.
 func (s *Server) WithHAReadiness(next http.Handler, enabled bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/health/signal-ha" {
+		ha := r.URL.Path == "/health/signal-ha"
+		if r.URL.Path != "/health/signal" && !ha {
 			next.ServeHTTP(w, r)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		if !enabled {
+		if ha && !enabled {
 			http.NotFound(w, r)
 			return
 		}
@@ -23,7 +24,7 @@ func (s *Server) WithHAReadiness(next http.Handler, enabled bool) http.Handler {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
-		if !s.HAReady() {
+		if ha && !s.HAReady() {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
