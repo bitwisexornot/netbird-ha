@@ -80,10 +80,11 @@ func StartClient(ctx context.Context, c *Combined, setupKey string, opts ...Clie
 			return nil, err
 		}
 	}
-	// The legacy profile store path is fixed. Mount it privately for the daemon.
-	cmd := []string{"unshare", "--mount", "--propagation", "private", "--", "/bin/sh", "-c",
-		`mount --bind "$1" /var/lib/netbird && shift && exec "$@"`, "fixture",
-		filepath.Join(workDir, "profile")}
+	// Keep the profile store private and give the daemon a consistent system
+	// hostname for login, reconnect, and network-map synchronization.
+	cmd := []string{"unshare", "--mount", "--uts", "--propagation", "private", "--", "/bin/sh", "-c",
+		`mount --bind "$1" /var/lib/netbird && hostname -- "$2" && shift 2 && exec "$@"`, "fixture",
+		filepath.Join(workDir, "profile"), cl.name}
 	cmd = append(cmd, cl.cli("service", "run", "--config", filepath.Join(workDir, "client.json"))...)
 	cl.process, err = launch(workDir, cl.namespace.command(cmd...), map[string]string{"NB_RELAY_TRANSPORT": "ws"})
 	if err != nil {

@@ -274,8 +274,14 @@ func (f *fabric) newPeer(ctx context.Context) (*namespace, error) {
 	if err := os.MkdirAll(confDir, 0700); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(filepath.Join(confDir, "hosts"),
-		[]byte("127.0.0.1 localhost\n"+f.prefix+".2 "+combinedAlias+"\n"), 0600); err != nil {
+	hosts := filepath.Join(confDir, "hosts")
+	if err := os.WriteFile(hosts,
+		[]byte("127.0.0.1 localhost\n"+f.prefix+".2 "+combinedAlias+"\n"), 0644); err != nil {
+		return nil, err
+	}
+	// ip netns exec bind-mounts these public fixture aliases over /etc/hosts.
+	// Keep them readable after nblink drops privileges, even with a strict umask.
+	if err := os.Chmod(hosts, 0644); err != nil {
 		return nil, err
 	}
 	veth := fmt.Sprintf("%.10s%02x", f.bridge, index)
