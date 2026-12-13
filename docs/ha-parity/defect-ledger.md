@@ -74,7 +74,7 @@ The Stage 07 review tracks the embedded-proxy DNS and service-zone liveness revi
 
 ## Stage 06 native ingress and credential findings
 
-The [Stage 06 QEMU guide](../../tests/integration/guest/STAGE06.md) describes the separate deployment, peer, browser and credential checks. The draft PR records the test status and exact evidence hashes.
+The [Stage 06 QEMU guide](../../tests/integration/guest/STAGE06.md) describes the separate deployment, peer, browser and credential checks. The [merged Stage 06 PR](https://github.com/bitwisexornot/netbird-ha/pull/7) records the test status and exact evidence hashes.
 
 | ID | Severity, owner, stage | Finding and repair | Regression |
 | --- | --- | --- | --- |

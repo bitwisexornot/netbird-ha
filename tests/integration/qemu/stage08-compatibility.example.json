@@ -1,0 +1,9 @@
+{
+  "nodes": [{"name":"stage08-compatibility","role":"management","ssh_port":23406,"memory_mib":1536,"vcpus":2}],
+  "boot_timeout_seconds":400,
+  "actions": [
+    {"node":"stage08-compatibility","timeout_seconds":400,"command":["sudo","-n","python3","guest/stage02.py","smoke","--config","stage02.json"]},
+    {"node":"stage08-compatibility","timeout_seconds":400,"command":["sudo","-n","python3","guest/stage02.py","upgrade","--config","stage02-upgrade.json"]},
+    {"node":"stage08-compatibility","timeout_seconds":440,"command":["sudo","-n","python3","guest/stage02.py","traffic","--config","stage02.json"]}
+  ]
+}
