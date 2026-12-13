@@ -10,10 +10,12 @@ Use the [artifact configuration example](artifacts.example.json) as `e2e-artifac
 | --- | --- | --- |
 | MCP | Combined, `mcp.test` | `ip`, SQLite available to the host-built combined executable |
 | Reverse proxy | Combined, Proxy, native NGINX, `reverseproxy.test` | `ip`, Linux bridge/veth and network namespaces |
-| Remote jobs | Combined, Client, `remotejobs.test` | `ip`, `unshare`, `mount`, TUN and Linux namespaces |
-| Agent Network | Combined, Proxy, Client, native NGINX, nblink, `agentnetwork.test` | `ip`, `curl`, `unshare`, `mount`, `setpriv`, TUN for the native client |
+| Remote jobs | Combined, Client, `remotejobs.test` | `ip`, `unshare`, `nsenter`, `mount`, OverlayFS and TUN |
+| Agent Network | Combined, Proxy, Client, native NGINX, nblink, `agentnetwork.test` | `ip`, `curl`, `unshare`, `nsenter`, `mount`, `setpriv`, OverlayFS and TUN for the native client |
 
 Use native NGINX from a verified package for the guest's distribution and provide its documented runtime dependencies. The harness uses it for deterministic HTTP, TLS and SSE upstream responses. Every combined server, proxy, upstream and client runs in its own namespace on the test deployment's private bridge. The combined server retains its standard and compatibility listeners within that namespace. The nblink fixture drops capabilities, hides TUN, uses a non-root UID and keeps named state only when the scenario requests it. Its namespace uses guest filesystem permissions, with a private state directory for explicit persistence checks.
+
+Each native client daemon has a private hostname, profile directory and writable `/etc` overlay over the Debian guest tree. It manages its own resolver file while sharing the guest's base certificates and users. Client-side commands join the daemon's namespaces and use the actual NetBird resolver to look up generated Agent Network endpoints.
 
 Example QEMU action from the staged root:
 
