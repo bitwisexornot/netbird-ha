@@ -1,5 +1,4 @@
 # stage03.py|tests/integration/guest/stage03.py|rev 1.0.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Exercise the native installer and its persistent state in a disposable QEMU guest."""
 
@@ -20,8 +19,7 @@ from stage01 import LabError, checked_command, emit, require_guest, store_privat
 from version_probe import local_file
 
 
-GRPC_SOURCE = "grpc-1.86.0.tar.gz"
-GRPC_SHA256 = "03d350c8823a82a01612032a564a98d98bf20755d66dbc23107a853c5517cf32"
+LOCKED_SOURCE = "go-redis-9.24.1.zip"
 FIRST = "0.85.1-ha.3.1"
 SECOND = "0.85.1-ha.3.2"
 BINARIES = ("netbird-server", "redis-server", "redis-cli", "turnserver", "traefik")
@@ -65,8 +63,9 @@ def isolated_network():
 
 
 class InstallerFixture:
-    def __init__(self, work, configuration):
+    def __init__(self, work, configuration, postgres):
         self.work = work
+        self.postgres = postgres
         self.source = configuration.resolve().parent
         self.plan = json.loads(configuration.read_text(encoding="utf-8"))
         if not isinstance(self.plan, dict):
@@ -81,27 +80,32 @@ class InstallerFixture:
         self.artifacts = self.work / "artifacts"
         (self.artifacts / "bin").mkdir(mode=0o700, parents=True)
         self.root = self.work / "install"
-        self.cache = self.work / "cache"
-        self.cache.mkdir(mode=0o700)
+        self.downloads = self.work / "sources"
+        self.downloads.mkdir(mode=0o700)
         self.payload = {}
-        for binary in BINARIES:
+        binaries = self.plan.get("binaries", ["netbird-server"])
+        if (not isinstance(binaries, list) or "netbird-server" not in binaries
+                or any(binary not in BINARIES for binary in binaries) or len(set(binaries)) != len(binaries)):
+            raise LabError("invalid installer fixture binary selection")
+        for binary in binaries:
             relative = f"bin/{binary}"
             artifact = self.artifacts / relative
             shutil.copyfile(local_file(staged, relative), artifact)
             artifact.chmod(0o755)
             self.payload[relative] = {"path": relative, "sha256": digest(artifact), "mode": "executable"}
 
-    def config(self, name, *, release=FIRST, payloads=None, runtime=None, sources=(), cache=None, artifacts=None):
+    def config(self, name, *, release=FIRST, payloads=None, runtime=None, sources=(), source_dir=None, artifacts=None):
         path = self.work / f"{name}.json"
         settings = {
             "schema": 1,
             "install_root": str(self.root),
-            "cache_dir": str(cache or self.cache),
             "artifact_dir": str(artifacts or self.artifacts),
             "release": release,
             "payloads": payloads if payloads is not None else self.payload,
-            "sources": list(sources),
+            "postgresql": str(self.postgres.profile),
         }
+        if sources:
+            settings.update(sources=list(sources), source_dir=str(source_dir or self.downloads))
         if runtime is not None:
             settings["runtime"] = str(runtime)
         store_private(path, json.dumps(settings))
@@ -119,48 +123,37 @@ class InstallerFixture:
         return pointer.resolve().name if pointer.is_symlink() else None
 
     def preflight(self):
-        source = local_file(self.source, self.plan["grpc_source"])
-        if digest(source) != GRPC_SHA256:
-            raise LabError("the test input did not match the pinned native gRPC archive")
-        offered = self.artifacts / GRPC_SOURCE
+        source = local_file(self.source, self.plan["source_archive"])
+        offered = self.downloads / LOCKED_SOURCE
         shutil.copyfile(source, offered)
         offered.chmod(0o644)
-        seeded = self.cache / GRPC_SOURCE
-        config = self.config("offline", sources=(GRPC_SOURCE,))
+        original_digest = digest(offered)
+        config = self.config("offline", sources=(LOCKED_SOURCE,))
+        self.run(config, "check")
+        self.run(config, "dry-run")
+        if self.root.exists():
+            raise LabError("check or dry-run created an installation root")
+        emit("installer_check_and_dry_run", "PASS", root_untouched=True)
+
         with isolated_network() as offline:
-            self.run(config, "check", prefix=offline)
-            self.run(config, "dry-run", prefix=offline)
-            if self.root.exists():
-                raise LabError("check or dry-run created an installation root")
-            emit("installer_check_and_dry_run", "PASS", root_untouched=True)
+            verified = json.loads(self.run(config, "fetch", prefix=offline))
+            if verified != {"sources": [LOCKED_SOURCE], "status": "verified"} or digest(offered) != original_digest:
+                raise LabError("source fetch did not preserve its verified local input")
+            emit("installer_offline_source_verification", "PASS")
 
-            copied = json.loads(self.run(config, "fetch", prefix=offline))
-            offered.unlink()
-            cached = json.loads(self.run(config, "fetch", prefix=offline))
-            if (copied.get("status"), cached.get("status")) != ("verified-local", "verified-cache"):
-                raise LabError("native gRPC fetch did not verify the locally seeded archive and then reuse the cache")
-            emit("installer_local_fetch_and_cache_reuse", "PASS")
-
-            extracted = json.loads(self.run(config, "extract-grpc", prefix=offline, timeout=210))
-            reused = json.loads(self.run(config, "extract-grpc", prefix=offline, timeout=210))
-            if (extracted.get("status"), reused.get("status")) != ("extracted-source-tree", "verified-source-tree"):
-                raise LabError("native gRPC extraction did not distinguish verified reuse from initial extraction")
-            emit("installer_native_grpc_extract_and_reuse", "PASS", verified_existing_tree=True)
-            self.run(config, "stage", prefix=offline, timeout=100)
-            if digest(seeded) != GRPC_SHA256 or self.current() is not None:
-                raise LabError("offline staging modified the cache or activated a release")
-            self.run(config, "stage", prefix=offline, timeout=100)
-            emit("installer_offline_cache_reuse", "PASS", archive_verified=True, staged_twice=True)
-
-            absent = self.work / "empty-cache"
-            absent.mkdir(mode=0o700)
-            unfetchable = self.config("unfetchable", cache=absent, sources=(GRPC_SOURCE,))
+            absent = self.work / "missing-sources"
+            unfetchable = self.config("unfetchable", source_dir=absent, sources=(LOCKED_SOURCE,))
             self.run(unfetchable, "fetch", prefix=offline, timeout=55,
                      error=rb"download|fetch|connect|network|resolve|timed out")
-            if (absent / GRPC_SOURCE).exists() or self.current() is not None:
-                raise LabError("failed retrieval published a cache entry or activated a release")
-            emit("installer_fetch_unavailable", "PASS", cache_unpublished=True)
+            if (absent / LOCKED_SOURCE).exists() or self.current() is not None:
+                raise LabError("failed retrieval published an archive or activated a release")
+            emit("installer_fetch_unavailable", "PASS", archive_unpublished=True)
 
+        self.run(config, "prepare", timeout=100)
+        self.run(config, "prepare", timeout=100)
+        if digest(offered) != original_digest or self.current() is not None:
+            raise LabError("preparation modified the verified source or activated a release")
+        emit("installer_offline_prepare_reuse", "PASS", archive_verified=True, prepared_twice=True)
         self.refusals()
 
     def refusals(self):
@@ -168,7 +161,7 @@ class InstallerFixture:
         valid = self.payload[target]
         missing = {**self.payload, target: {**valid, "path": "bin/missing-stage03-artifact"}}
         config = self.config("missing-payload", release=SECOND, payloads=missing)
-        self.run(config, "stage", error=rb"missing|not found|no such file|cannot open")
+        self.run(config, "prepare", error=rb"missing|not found|no such file|cannot open")
         emit("installer_missing_input", "PASS")
 
         corrupt = self.work / "corrupt-artifacts"
@@ -177,19 +170,19 @@ class InstallerFixture:
             header = stream.read(64)
         (corrupt / target).write_bytes(header + b"changed fixture bytes")
         config = self.config("bad-checksum", release=SECOND, artifacts=corrupt, payloads={target: valid})
-        self.run(config, "stage", error=rb"checksum|sha256|sha-256|digest|integrity")
+        self.run(config, "prepare", error=rb"checksum|sha256|sha-256|digest|integrity")
         emit("installer_tampered_input", "PASS")
 
         changed = {target: {**valid, "sha256": digest(corrupt / target)}}
         immutable = self.config("changed-release", artifacts=corrupt, payloads=changed)
-        self.run(immutable, "stage", error=rb"already exists with different payload contents")
+        self.run(immutable, "prepare", error=rb"already exists with different payload contents")
         emit("installer_release_overwrite_refusal", "PASS")
 
         wrong_arch = header[:18] + (183).to_bytes(2, "little") + header[20:]
         (corrupt / target).write_bytes(wrong_arch)
         invalid = {target: {**valid, "sha256": digest(corrupt / target)}}
         config = self.config("bad-architecture", release=SECOND, artifacts=corrupt, payloads=invalid)
-        self.run(config, "stage", error=rb"amd64 ELF")
+        self.run(config, "prepare", error=rb"amd64 ELF")
         emit("installer_incompatible_binary_abi", "PASS")
 
         config = self.config("bad-owner", release=SECOND)
@@ -199,6 +192,19 @@ class InstallerFixture:
 
         if self.current() is not None:
             raise LabError("a preflight test activated a release")
+
+
+@contextlib.contextmanager
+def installer_fixture(work, configuration):
+    from installer_postgres import PACKAGE_PATHS, preinstalled_postgres
+
+    plan = json.loads(configuration.read_text(encoding="utf-8"))
+    if not isinstance(plan, dict):
+        raise LabError("the guest fixture settings must be a JSON object")
+    package_paths = {"postgres_deb": plan.get("postgres_package", PACKAGE_PATHS["postgres_deb"]),
+                     "libicu_deb": plan.get("libicu_package", PACKAGE_PATHS["libicu_deb"])}
+    with preinstalled_postgres(work, configuration.resolve().parent, package_paths) as postgres:
+        yield InstallerFixture(work, configuration, postgres)
 
 
 def main():
@@ -214,13 +220,13 @@ def main():
         with tempfile.TemporaryDirectory(prefix="nb-installer-", dir="/var/lib") as directory:
             work = Path(directory)
             work.chmod(0o755)
-            fixture = InstallerFixture(work, args.config)
-            if args.case == "preflight":
-                fixture.preflight()
-            else:
-                from stage03_lifecycle import run_lifecycle
+            with installer_fixture(work, args.config) as fixture:
+                if args.case == "preflight":
+                    fixture.preflight()
+                else:
+                    from stage03_lifecycle import run_lifecycle
 
-                run_lifecycle(fixture)
+                    run_lifecycle(fixture)
         emit("installer_test_state_cleanup", "PASS")
     except LabError as exc:
         emit(args.case, "FAIL", reason=str(exc))

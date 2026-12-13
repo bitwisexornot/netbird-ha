@@ -1,5 +1,4 @@
 <!-- stage05-proxy-tokens.md | rev 0.85.1 -->
-<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
 # Stage 05 proxy access token compatibility
 
 Existing proxy credentials created by the earlier HA fork keep their original `nbx_` token and stored SHA-256 digest. Management recognizes the previous checksum and the current NetBird checksum. The checksum identifies a format. Authentication compares the digest of the entire submitted token to a stored record, including its original checksum bytes. Changing a checksum produces a different credential. Successful authentication still requires an unexpired, unrevoked record and its original account scope.

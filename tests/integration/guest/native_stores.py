@@ -1,5 +1,4 @@
 # native_stores.py|tests/integration/guest/native_stores.py|rev 1.0.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Run a Go test suite with disposable Redis, PostgreSQL, and S3 fixtures in QEMU.
 
@@ -164,7 +163,7 @@ def redis_store(work, paths, identity, unprivileged):
 
 
 @contextlib.contextmanager
-def postgres_store(work, paths, identity, unprivileged, ready_seconds=20):
+def postgres_cluster(work, paths, identity, unprivileged, ready_seconds=20):
     payload = work / "payload"
     payload.mkdir(mode=0o755)
     for option in ("postgres_deb", "libicu_deb"):
@@ -208,6 +207,12 @@ def postgres_store(work, paths, identity, unprivileged, ready_seconds=20):
             wait_ready(process, lambda: postgres_ready(pg, sockets), "PostgreSQL", ready_seconds)
         except LabError as error:
             raise LabError(f"{error} ({postgres_startup_diagnostic(process, log)})") from error
+        yield pg, sockets, install, libraries
+
+
+@contextlib.contextmanager
+def postgres_store(work, paths, identity, unprivileged, ready_seconds=20):
+    with postgres_cluster(work, paths, identity, unprivileged, ready_seconds) as (pg, sockets, _, _):
         password = secrets.token_hex(24)
         statement = f"CREATE ROLE netbird_test WITH LOGIN CREATEDB PASSWORD '{password}';\n"
         result = subprocess.run(

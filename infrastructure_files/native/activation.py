@@ -1,5 +1,4 @@
 # infrastructure_files/native/activation.py | rev 1.0.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Publish verified native releases and manage their systemd activation."""
 
@@ -37,6 +36,7 @@ PENDING = ".activation-pending.json"
 ACTIVE = ".activation-state.json"
 SYSTEMCTL = "/usr/bin/systemctl"
 VIABILITY_WINDOW_SECONDS = 0.5
+LEGACY_DATABASE_UNIT = "netbird-ha-postgresql.service"
 
 
 def trusted_dir(path, *, private=False):
@@ -79,11 +79,9 @@ def host_abi():
         raise InstallerError("unable to identify the native distribution") from None
     distro = (info.get("ID"), info.get("VERSION_ID"))
     libc_name, _, libc_version = (os.confstr("CS_GNU_LIBC_VERSION") or "").partition(" ")
-    supported = {("debian", "13"), ("ubuntu", "26.04")}
-    version = tuple(map(int, libc_version.split("."))) if re.fullmatch(r"\d+\.\d+", libc_version) else ()
-    if (platform.system() != "Linux" or platform.machine() != "x86_64" or distro not in supported
-            or libc_name != "glibc" or version < (2, 41)):
-        raise InstallerError("native install requires amd64 Debian 13 or Ubuntu 26.04 with glibc 2.41 or newer")
+    if (platform.system() != "Linux" or platform.machine() != "x86_64"
+            or distro[0] not in {"debian", "ubuntu"} or libc_name != "glibc"):
+        raise InstallerError("native install requires glibc-based amd64 Debian or Ubuntu")
     return {"distribution": distro[0], "version": distro[1], "architecture": "amd64", "glibc": libc_version}
 
 
@@ -266,22 +264,23 @@ def verify_generation(root, generation):
     return manifest
 
 
-def stage(root, generation, prepared):
+def prepare_release(root, generation, prepared):
     """Publish a private prepared payload tree using a same-filesystem rename."""
     host_abi()
     generation_name(generation)
     with locked_root(root, create=True):
         if read_json(root / PENDING, private=True, missing=True) is not None:
-            raise InstallerError("run recover before staging another generation")
+            raise InstallerError("run recover before preparing another release")
         releases = root / "releases"
         releases.mkdir(mode=0o755, exist_ok=True)
         trusted_dir(releases)
         sync_dir(root)
-        for abandoned in releases.glob(".stage-*"):
-            trusted_dir(abandoned, private=True)
-            shutil.rmtree(abandoned)
+        for pattern in (".prepare-*", ".stage-*"):
+            for abandoned in releases.glob(pattern):
+                trusted_dir(abandoned, private=True)
+                shutil.rmtree(abandoned)
         final = releases / generation
-        with tempfile.TemporaryDirectory(prefix=".stage-", dir=releases) as temporary:
+        with tempfile.TemporaryDirectory(prefix=".prepare-", dir=releases) as temporary:
             workspace = Path(temporary) / "payload"
             workspace.mkdir(mode=0o755)
             manifest = {"schema": 1, "generation": generation, **payload_inventory(prepared, workspace)}
@@ -368,12 +367,16 @@ def port_covers_address(port, address):
     return declared == address or (declared.is_unspecified and declared.version == address.version)
 
 
-def runtime_profile(path):
+def runtime_profile(path, *, recovery=False):
     check_path(path.parent)
     profile = validate_runtime(read_json(path, private=True))
     if stat.S_IMODE(trusted_file(path, private=True).st_mode) not in (0o400, 0o600):
         raise InstallerError("activation runtime profile must use mode 0400 or 0600")
     for service in profile["services"]:
+        if service["unit"] == LEGACY_DATABASE_UNIT:
+            if not recovery:
+                raise InstallerError("PostgreSQL must be managed independently of NetBird activation")
+            continue
         address = service["readiness"]["address"]
         family = socket.AF_INET6 if ":" in address else socket.AF_INET
         try:
@@ -647,10 +650,14 @@ def activation_journal(root, profile):
     return journal
 
 
+def independent_services(services):
+    return [service for service in services if service["unit"] != LEGACY_DATABASE_UNIT]
+
+
 def rollback(root, journal):
     runtime = journal["runtime"]
     timeout = runtime["readiness_timeout_seconds"]
-    stop_services(journal["services"], timeout)
+    stop_services(independent_services(journal["services"]), timeout)
     write_current(root, journal["previous"])
     previous_state = journal["previous_state"]
     if previous_state is None:
@@ -663,12 +670,12 @@ def rollback(root, journal):
             planned[service["unit"]] = service
         timeout = previous_state["runtime"]["readiness_timeout_seconds"]
     active = [planned[unit] for unit in journal["active_units"]]
-    start_services(active, timeout)
+    start_services(independent_services(active), timeout)
     clear_pending(root)
 
 
 def activate(root, generation, runtime):
-    """Switch a staged generation into service and reverse a failed switch."""
+    """Switch a prepared release into service and reverse a failed switch."""
     host_abi()
     profile = runtime_profile(runtime)
     services = profile["services"]
@@ -682,7 +689,7 @@ def activate(root, generation, runtime):
         if previous is not None and previous != generation:
             verify_generation(root, previous)
         affected = affected_services(previous_state, profile)
-        active = [unit for unit in affected if service_status(unit)["active"]]
+        active = [unit for unit in affected if unit != LEGACY_DATABASE_UNIT and service_status(unit)["active"]]
         if (previous == generation and previous_state["runtime"] == profile
                 and len(active) == len(services)):
             start_services(services, timeout)
@@ -693,7 +700,7 @@ def activate(root, generation, runtime):
                    "services": list(affected.values()), "runtime": profile}
         write_json(root / PENDING, journal)
         try:
-            stop_services(journal["services"], timeout)
+            stop_services(independent_services(journal["services"]), timeout)
             check_ports(services)
             write_current(root, generation)
             start_services(services, timeout)
@@ -712,7 +719,7 @@ def activate(root, generation, runtime):
 def recover(root, runtime):
     """Finish a committed activation or roll back an interrupted switch."""
     host_abi()
-    profile = runtime_profile(runtime)
+    profile = runtime_profile(runtime, recovery=True)
     with locked_root(root):
         journal = activation_journal(root, profile)
         if journal is None:

@@ -1,5 +1,4 @@
 // send_context_test.go|signal/peer/send_context_test.go|rev 0.85.1
-// Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 package peer
 

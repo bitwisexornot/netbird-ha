@@ -10,11 +10,11 @@ run is host-safe.
 
 ## Running tests
 
-Build the intended test executable on the host with `go test -c` and stage
+Build the intended test executable on the host with `go test -c` and place
 it into a full-system QEMU guest. Use the tagged executable for WireGuard,
-firewall and route tests. The guest's case should invoke the staged executable
+firewall and route tests. The guest's case should invoke the host-built executable
 with the privileges and fixture network it needs. Preserve the package
-working directory or stage the test's relative fixtures with it.
+working directory or copy the test's relative fixtures with it.
 
 ```sh
 CGO_CFLAGS=-O1 CGO_CXXFLAGS=-O1 go test -c -p 8 -mod=readonly \
@@ -22,14 +22,14 @@ CGO_CFLAGS=-O1 CGO_CXXFLAGS=-O1 go test -c -p 8 -mod=readonly \
   ./client/firewall/nftables
 ```
 
-Stage `run_go_suite.py` and `stage01.py` under `guest/` in the artifacts tree.
+Place `run_go_suite.py` and `stage01.py` under `guest/` in the artifacts tree.
 A suite manifest relative to that tree can contain the following case:
 
 ```json
 [{"name":"nftables","binary":"bin/netbird-nftables.test","timeout":120}]
 ```
 
-With the example staged as `suite.json`, add this action to the topology,
+With the example saved as `suite.json`, add this action to the topology,
 using the selected guest's name:
 
 ```json
@@ -79,7 +79,7 @@ go vet -tags devcert ./...
 go vet -tags 'devcert privileged' ./...
 ```
 
-## Stage review
+## Evidence review
 
-Record each executable's source revision, build tags, staged digest and guest
+Record each executable's source revision, build tags, artifact digest and guest
 test command together with the resulting evidence.

@@ -1,8 +1,7 @@
 # native.service.in|infrastructure_files/native/systemd/native.service.in|rev 1.0.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 [Unit]
 Description=@DESCRIPTION@
-After=network.target @AFTER@
+After=network.target
 
 [Service]
 Type=exec

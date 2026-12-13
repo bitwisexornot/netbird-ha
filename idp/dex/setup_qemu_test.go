@@ -1,5 +1,4 @@
 // setup_qemu_test.go|idp/dex/setup_qemu_test.go|rev 0.85.1
-// Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 //go:build stage07_postgres && linux
 

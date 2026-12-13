@@ -1,5 +1,4 @@
 <!-- docs/ha-parity/stage02-contracts.md | rev 1.0.0 -->
-<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
 # Stage 02 compatibility contract audit
 
 The parity control uses NetBird `v0.85.1` at commit `27ae3fa4dd0a6de7e9ace81dffa3b87d6de74c31` and tree `881592761860d8b9dbfbd3fbdb453a104b720ec4`. The legacy comparison is fork `f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442`. The source checks below establish what the stage imports. Track runtime acceptance against the specific staged build and guest commands. [Donor source](https://github.com/netbirdio/netbird/tree/v0.85.1) · [Legacy fork source](https://github.com/bitwisexornot/netbird-ha/tree/f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442)

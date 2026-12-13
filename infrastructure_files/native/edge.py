@@ -1,5 +1,4 @@
 # edge.py|infrastructure_files/native/edge.py|rev 1.0.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 """Render literal, file-provider Traefik configuration for the native edge."""
 
 import ipaddress

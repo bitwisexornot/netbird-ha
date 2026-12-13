@@ -1,5 +1,4 @@
 // ha_session.go|management/internals/shared/grpc/ha_session.go|rev 0.85.1
-// Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 package grpc
 

@@ -1,16 +1,17 @@
 {
   "schema": 1,
   "install_root": "/opt/netbird-ha",
-  "cache_dir": "/var/cache/netbird-ha",
-  "artifact_dir": "/srv/netbird-ha-inputs",
-  "release": "0.85.1-ha.stage03",
+  "source_dir": "/srv/netbird-ha-sources",
+  "artifact_dir": "/srv/netbird-ha-build",
+  "release": "0.85.1-ha.1",
   "payloads": {
     "bin/netbird-server": {
       "path": "bin/netbird-server",
-      "sha256": "REPLACE_WITH_SHA256_OF_STAGED_BINARY",
+      "sha256": "REPLACE_WITH_SHA256_OF_BUILT_BINARY",
       "mode": "executable"
     }
   },
   "runtime": "/etc/netbird-ha/runtime.json",
-  "sources": ["grpc-1.86.0.tar.gz"]
+  "postgresql": "/etc/netbird-ha/postgresql.json",
+  "sources": ["go-redis-9.24.1.zip"]
 }

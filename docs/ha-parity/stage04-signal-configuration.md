@@ -1,5 +1,4 @@
 <!-- stage04-signal-configuration.md | docs/ha-parity/stage04-signal-configuration.md | rev 0.85.1 -->
-<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
 
 # Configure Signal HA
 

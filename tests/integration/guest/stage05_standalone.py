@@ -1,5 +1,4 @@
 # stage05_standalone.py|tests/integration/guest/stage05_standalone.py|rev 0.85.1
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Run standalone Management with protected HA settings and native stores."""
 

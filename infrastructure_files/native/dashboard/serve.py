@@ -1,5 +1,4 @@
 # infrastructure_files/native/dashboard/serve.py | rev 1.0.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Serve the pinned NetBird Dashboard export behind the native TLS edge."""
 

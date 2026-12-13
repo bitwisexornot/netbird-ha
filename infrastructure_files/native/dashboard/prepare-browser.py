@@ -1,5 +1,4 @@
 # infrastructure_files/native/dashboard/prepare-browser.py | rev 1.0.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Stage the locked Linux browser test assets on a Debian 13 acquisition host."""
 

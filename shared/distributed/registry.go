@@ -1,5 +1,4 @@
 // registry.go|shared/distributed/registry.go|rev 0.85.1
-// Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 package distributed
 

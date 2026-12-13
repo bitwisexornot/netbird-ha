@@ -1,5 +1,4 @@
 // main.go|tests/integration/guest/stage07proxy/main.go|rev 0.85.1
-// Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 //go:build linux
 

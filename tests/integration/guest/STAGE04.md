@@ -1,45 +1,44 @@
 <!-- STAGE04.md|tests/integration/guest/STAGE04.md|rev 1.0.0 -->
-<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
 # Signal High Availability in QEMU
 
 The [two-guest topology](../qemu/stage04.example.json) runs two Linux kernels and two independent Signal processes on a private QEMU link. Both replicas initially run the standalone binary and expose their fixed compatibility listener on port 10000. The right guest then runs the combined production server against the same Redis and exchanges encrypted peer messages with the remaining standalone replica. The left guest hosts the pinned native Redis instance and the authenticated Go client probe.
 
 The harness forwards only its existing per-guest host SSH ports. The disposable first guest receives a separate SSH key for six fixed Signal lifecycle actions on the right guest. The right guest pins the caller's private source address and disables SSH forwarding and interactive sessions on that key. These controls apply only to the supervised lab fixture.
 
-| Artifact path inside the staged tree | Content |
+| Artifact path in the guest input tree | Content |
 | --- | --- |
 | `bin/netbird-signal` and `bin/netbird-server` | Current standalone and combined host-built Linux amd64 executables |
 | `bin/stage04-signal.test` | Host-compiled integration probe |
-| `bin/redis-server` | Redis 8.12.2 executable from the pinned native dependency archive used in Stage 03 |
+| `bin/redis-server` | Redis 8.12.2 built from its [pinned source](../../../infrastructure_files/native/sources.lock.json) |
 | `guest/stage01.py` and `guest/stage04_signal.py` | Guest guard, evidence helpers, and fixture |
 | `geo/` | Both pinned geographic fixture files in the [legacy smoke procedure](README.md#legacy-single-node-smoke) |
 | `signal-ha-lab.json` | A copy of [the fixture plan](stage04_signal.example.json) |
 | `stage04-credentials/` | Fresh fixture secrets from the `build-inputs` step below |
 
-Run the existing host build procedure using the pinned Go and xPack executables, host native `-O1`, and a team-wide limit of eight build jobs. Compile the test binary with `go test -c` and execute it through QEMU.
+Run the existing host build procedure using the Go toolchain in `go.mod` and the system GCC, host native `-O1`, and a team-wide limit of eight build jobs. Compile the test binary with `go test -c` and execute it through QEMU.
 
 ```sh
-stage=/absolute/path/to/existing/staged-artifacts
+artifacts=/absolute/path/to/existing/guest-artifacts
 go126=/absolute/path/to/go1.26.10/bin/go
-gcc=/absolute/path/to/xpack-gcc-15.2.0-1/bin/gcc
-mkdir -p "$stage/bin" "$stage/guest"
+gcc=/usr/bin/gcc
+mkdir -p "$artifacts/bin" "$artifacts/guest"
 env GOTOOLCHAIN=local CGO_ENABLED=1 CC="$gcc" CGO_CFLAGS=-O1 \
-  "$go126" build -mod=readonly -p 8 -o "$stage/bin/netbird-signal" ./signal
+  "$go126" build -mod=readonly -p 8 -o "$artifacts/bin/netbird-signal" ./signal
 env GOTOOLCHAIN=local CGO_ENABLED=1 CC="$gcc" CGO_CFLAGS=-O1 \
-  "$go126" build -mod=readonly -p 8 -o "$stage/bin/netbird-server" ./combined
+  "$go126" build -mod=readonly -p 8 -o "$artifacts/bin/netbird-server" ./combined
 env GOTOOLCHAIN=local CGO_ENABLED=1 CC="$gcc" CGO_CFLAGS=-O1 \
   "$go126" test -c -mod=readonly -p 8 -tags=stage04_signal \
-  -o "$stage/bin/stage04-signal.test" ./tests/integration/guest/signalha
-cp tests/integration/guest/stage01.py tests/integration/guest/stage04_signal.py "$stage/guest/"
-cp tests/integration/guest/stage04_signal.example.json "$stage/signal-ha-lab.json"
-python3 tests/integration/guest/stage04_signal.py build-inputs "$stage/stage04-credentials"
+  -o "$artifacts/bin/stage04-signal.test" ./tests/integration/guest/signalha
+cp tests/integration/guest/stage01.py tests/integration/guest/stage04_signal.py "$artifacts/guest/"
+cp tests/integration/guest/stage04_signal.example.json "$artifacts/signal-ha-lab.json"
+python3 tests/integration/guest/stage04_signal.py build-inputs "$artifacts/stage04-credentials"
 ```
 
 ```sh
 python3 tests/integration/qemu/run.py \
   --image /absolute/path/to/debian-13-genericcloud-amd64.qcow2 \
   --image-sha256 003af4aaabaa9d85652a235b56ee2a15c8cfc2eb8f2c933d4d4223358e7e0bf0 \
-  --topology tests/integration/qemu/stage04.example.json --artifacts "$stage" \
+  --topology tests/integration/qemu/stage04.example.json --artifacts "$artifacts" \
   --output /absolute/path/to/new-evidence-directory --accel auto
 ```
 
@@ -60,9 +59,9 @@ Retain the generated `run.json` and redacted action log. Each completed assertio
 
 ## Shared leases and Redis TLS
 
-Build these test executables with the same pinned host toolchain, `-mod=readonly`
+Build these test executables with the same host toolchain, `-mod=readonly`
 and the shared job limit. Use `go test -c` to compile, then run them in the
-[one-guest topology](../qemu/stage04-primitives.example.json). Stage the pinned
+[one-guest topology](../qemu/stage04-primitives.example.json). Place the pinned
 Redis binary, both production executables, `guest/stage01.py`,
 `guest/run_go_suite.py` and a copy of [the suite manifest](stage04-primitives.example.json)
 as `suite.json`.

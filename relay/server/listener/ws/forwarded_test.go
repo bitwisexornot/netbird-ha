@@ -1,5 +1,4 @@
 // forwarded_test.go | relay/server/listener/ws/forwarded_test.go | rev 0.85.1
-// Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 package ws
 

@@ -1,8 +1,9 @@
 <!-- stage08-evidence.md|docs/ha-parity/stage08-evidence.md|rev 1.0.0 -->
-<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
 # NetBird HA qualification evidence
 
-## Tested source and prerequisites
+This document records the earlier qualification, including the installer available at the tested revision. Follow the [current native installer guide](../../infrastructure_files/native/INSTALLER.md) for production use.
+
+## Tested source and inputs
 
 The final stage starts from the [Stage 07 merge](https://github.com/bitwisexornot/netbird-ha/commit/1a5e9c80c40bedce894418bdd7de8dad7ea769e4), tree `17a583438161fb82c76e4b8d946b9f0f06f01bd0`. The [archived upstream baseline](https://github.com/netbirdio/netbird/tree/v0.85.1) is commit `27ae3fa4dd0a6de7e9ace81dffa3b87d6de74c31`, tree `881592761860d8b9dbfbd3fbdb453a104b720ec4`, archive SHA-256 `f640190616210f9eb9553c0f5dcb387e73e7d1b642441a72f4201714fec5508f`. The legacy fork comparison starts at `f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442`. See [the canonical path inventory](../../ALTERATIONS.md) and [the legacy overlay crosswalk](fork-path-disposition.md).
 
@@ -10,8 +11,7 @@ The final stage starts from the [Stage 07 merge](https://github.com/bitwisexorno
 | --- | --- |
 | Guest | Debian 13 Trixie amd64 cloud build `20261209-2687`, SHA-256 `003af4aaabaa9d85652a235b56ee2a15c8cfc2eb8f2c933d4d4223358e7e0bf0`, kernel `6.12.121+deb13-cloud-amd64` |
 | Virtualization | Full-system QEMU `10.0.13`, TCG, clean writable overlays, guest Internet egress disabled by the runner |
-| Host compilation | Go `1.26.10`, ordinary optimizer, xPack GCC `15.2.0-1` with native `-O1`, at most eight shared compile jobs |
-| Reused binary archive | `netbird-ha-dependencies-debian13-amd64.tar.xz`, SHA-256 `ed568d38660a049618189b15b0899c73e16e12a4648a1e4d2e99cb2d7cec5324` |
+| Host compilation | Go `1.26.10`, ordinary optimizer and native `-O1` for this recorded qualification |
 | Runtime inputs | Redis `8.12.2`, coturn `4.19.2`, Traefik `3.8.2`, supplied PostgreSQL `17.11` and Debian ICU packages staged separately |
 | Dependency and license details | [Runtime, build and linked dependency inventory](stage08-dependencies.md) |
 | Operator entry point | [Native systemd installer](../../infrastructure_files/native/INSTALLER.md), [deployment guide](../BUILD_DEPLOY.md), [upgrade and rollback](stage07-upgrade.md) |
@@ -42,7 +42,7 @@ The Stage 02 mailbox covers the donor import in PR #2 and the native client DNS 
 | 06 | `6674a53c986415cd2058c8c4ca653e2b4f184e23` | `265254c70fdee5e595de6c71caa8e99b8532b9bd` | `ff16f4c69c3b07e1f374321bfa3208e90da2d644` | `15fcba6eb2e279884a1054ac3ebbf813de270846f0fb3563f2e066a960311b07` |
 | 07 | `a95021e4fe57969a5ad718824ab2e0566e2d0df7` | `676e2c34f496cd977d299f5e42cea93443cbdcc3` | `17a583438161fb82c76e4b8d946b9f0f06f01bd0` | `7b31e8fdd36331a80085fcd5d1abba515031f5fc61604d5f9fa8725d8421bcfd` |
 
-## Current product artifacts
+## Historical qualification binaries
 
 Fresh candidate executables were linked from the Stage 07 product sources using the pinned toolchain. These are v0.85.1-derived qualification builds with the source-default version marker. Build the operator release with an explicit version as documented in the [deployment guide](../BUILD_DEPLOY.md). [Effective linked modules and build identities](stage08-dependencies.md)
 
@@ -73,11 +73,11 @@ A QEMU `run.json` manifest records the locked image digest, QEMU version and acc
 
 ## Legacy cutover, compatible rolling replacement and restore
 
-The clean installer guest passed three independent actions. The native lifecycle action passed 12 named checks in 267.687 s. It covered first activation, repeat activation, listener and configuration refusal, readiness rollback, interruption recovery, failed-stop journaling and keeping the committed generation and its running service invocations. The isolated offline preflight passed 11 checks in 279.499 s, including source lock verification, local gRPC import and verified reuse, release staging and rejection of inconsistent inputs.
+The clean installer guest passed three independent actions. The native lifecycle action passed 12 named checks in 267.687 s. It covered first activation, repeat activation, listener and configuration refusal, readiness rollback, interruption recovery, failed-stop journaling and keeping the committed generation and its running service invocations. The isolated offline preflight passed 11 checks in 279.499 s, including source validation, release verification and rejection of inconsistent inputs.
 
 PostgreSQL commissioning passed three named checks in 115.203 s. The fixture activated PostgreSQL through its native readiness gate, provisioned separate least-privilege roles, and activated the current Management stack. The owner login, Management and activity records and database role identities persisted across restart. Guest logs passed the credential redaction check. [Native installer](../../infrastructure_files/native/INSTALLER.md) · [Store initialization](stage03-postgresql.md)
 
-The upgrade guest ran the original fork server and peer from the verified binary archive, the Stage 06 rolling control and the fresh Stage 08 candidate. The original-to-current maintenance cutover took 29.811 s. Both peer profiles retained their identities and the owner, scoped PAT, policy, route, activity records and legacy proxy credential remained usable. The compatible Stage 06 to Stage 08 rolling replacement took 34.418 s with two separately stoppable Management processes sharing state in one guest.
+The upgrade guest ran the original fork server and peer as historical controls, the Stage 06 rolling control and the fresh Stage 08 candidate. The original-to-current maintenance cutover took 29.811 s. Both peer profiles retained their identities and the owner, scoped PAT, policy, route, activity records and legacy proxy credential remained usable. The compatible Stage 06 to Stage 08 rolling replacement took 34.418 s with two separately stoppable Management processes sharing state in one guest.
 
 The clean restore rebuilt the three PostgreSQL databases and reinstated the original binaries and matching protected files. Recovery through authenticated validation took 41.257 s. One intentionally acknowledged write inside the observed 64.818 s post-checkpoint window and its activity entry were absent from the restored state. Redis retained its authority during this rehearsal. The separate soak exercises a Redis interruption and reconvergence. [Operational runbook](stage07-upgrade.md)
 
@@ -101,7 +101,7 @@ The complementary native Signal matrix passed 13 named checks in 62.183 s with t
 
 **Stage 08 passed the required Debian 13 QEMU qualification gates.**
 
-Qualification covers Debian 13 amd64 and the recorded fault workload. The single PostgreSQL, Redis and edge services remain availability dependencies. Data-tier replica failover, production load, Ubuntu 26.04, additional desktop platforms, credentialed external providers, browser SSH through WASM, external NAT, and TURN over TCP, TLS and DTLS remain unverified. Prior integrated Stage 05 measurements and fresh focused tests support the Management assertions that the two-peer soak exercises separately. The release used fresh v0.85.1-derived binaries with the source-default version marker. The deployment guide records version stamping. The external cache notice inventory identifies work for any separate binary distribution.
+Qualification covers Debian 13 amd64 and the recorded fault workload. The single PostgreSQL, Redis and edge services remain availability dependencies. Data-tier replica failover, production load, Ubuntu 26.04, additional desktop platforms, credentialed external providers, browser SSH through WASM, external NAT, and TURN over TCP, TLS and DTLS remain unverified. Prior integrated Stage 05 measurements and fresh focused tests support the Management assertions that the two-peer soak exercises separately. The release used fresh v0.85.1-derived binaries with the source-default version marker. The deployment guide records version stamping. The dependency and notice inventory identifies which notices apply to the tested binaries.
 
 The first browser and paired attempts lost SSH. The intermediate paired attempt recorded HTTP 503 before authenticated public PostgreSQL readiness. The isolated browser and disk-backed paired replays passed. The earlier Stage 06 post-restart HTTP 401 remains unexplained. The exact Stage 08 replay returned HTTP 200 on both private backends and the edge after a new login.
 

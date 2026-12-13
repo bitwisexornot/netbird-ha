@@ -1,5 +1,4 @@
 # stage06_peer.py|tests/integration/guest/stage06_peer.py|rev 0.1.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Run one real peer in each isolated QEMU guest's routed peer namespace."""
 

@@ -1,5 +1,4 @@
 <!-- docs/ha-parity/feature-contracts.md | rev 1.0.0 -->
-<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
 # Donor architecture and feature contracts
 
 The donor references below are relative to NetBird `v0.85.1` at `27ae3fa4dd0a6de7e9ace81dffa3b87d6de74c31`. The legacy behavior comes from fork `f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442`. Stage numbers identify when the runtime assertions are due. The comparison and source inspection establish paths and intended contracts. Runtime verification requires recorded results from the corresponding QEMU stage. [Donor source](https://github.com/netbirdio/netbird/tree/v0.85.1) · [Fork source](https://github.com/bitwisexornot/netbird-ha/tree/f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442)

@@ -1,5 +1,4 @@
 // ha_map_view_test.go | management/internals/controllers/network_map/controller | rev 0.85.1
-// Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 package controller
 

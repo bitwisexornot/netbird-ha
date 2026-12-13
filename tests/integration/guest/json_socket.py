@@ -1,5 +1,4 @@
 # tests/integration/guest/json_socket.py | rev 1.0.1
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Verify the v0.85.1 daemon HTTP/JSON gateway inside a QEMU guest."""
 

@@ -1,5 +1,4 @@
 // shared/legacyha/guard.go | rev 1.0.0
-// Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 // Package legacyha detects requests for the legacy fork's HA overlay while it is being ported.
 package legacyha

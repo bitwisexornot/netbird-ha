@@ -1,5 +1,4 @@
 // files_unix.go|shared/distributed/files_unix.go|rev 0.85.1
-// Copyright 2024-2027 Brian Verre, All Rights Reserved.
 //
 //go:build unix
 

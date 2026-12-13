@@ -1,0 +1,10 @@
+{
+  "boot_timeout_seconds": 350,
+  "nodes": [
+    {"name": "native-installer", "role": "native", "ssh_port": 23431, "memory_mib": 1536, "vcpus": 2}
+  ],
+  "actions": [
+    {"node": "native-installer", "timeout_seconds": 255, "command": ["sudo", "-n", "python3", "guest/stage03.py", "preflight", "--config", "installer.json"]},
+    {"node": "native-installer", "timeout_seconds": 520, "command": ["sudo", "-n", "python3", "guest/stage03.py", "lifecycle", "--config", "installer.json"]}
+  ]
+}

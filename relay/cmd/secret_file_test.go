@@ -1,5 +1,4 @@
 // secret_file_test.go | relay/cmd/secret_file_test.go | rev 0.85.1
-// Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 package cmd
 
