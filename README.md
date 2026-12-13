@@ -1,6 +1,6 @@
 # NetBird HA fork
 
-This fork is preparing a staged port of its Redis-backed availability changes to [NetBird v0.85.1](https://github.com/netbirdio/netbird/tree/v0.85.1). Stage 01 establishes the native QEMU lab and records the legacy implementation and failure cases. The Redis-backed Management and Signal designs are subjects of qualification. For current evidence and open defects, use the phase PR and the audit below.
+This fork is preparing a staged port of its Redis-backed availability changes to [NetBird v0.85.1](https://github.com/netbirdio/netbird/tree/v0.85.1). Stage 02 imports the upstream v0.85.1 single-node baseline into the native QEMU lab. The legacy fork remains available for comparison. The parity branch refuses legacy HA activation until the Redis-backed Signal and Management implementations are restored and qualified. See the phase pull request for runtime evidence.
 
 | Component | Responsibility |
 | --- | --- |
@@ -14,4 +14,5 @@ This fork is preparing a staged port of its Redis-backed availability changes to
 - [Build and deployment](docs/BUILD_DEPLOY.md)
 - [QEMU tests and legacy scenario coverage](docs/TESTING.md)
 - [Upstream port and audit](docs/REBASE_GUIDE.md)
+- [Upstream licenses and attribution](docs/ha-parity/licenses-v0.85.1.md)
 - [Historical Stage 01 base](https://github.com/bitwisexornot/netbird-ha/tree/f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442)

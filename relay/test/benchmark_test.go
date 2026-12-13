@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/pion/logging"
-	"github.com/pion/turn/v3"
+	"github.com/pion/turn/v4"
 
 	"github.com/netbirdio/netbird/client/iface"
 	"github.com/netbirdio/netbird/relay/server"
@@ -47,8 +47,8 @@ func TestRelayDataTransfer(t *testing.T) {
 	}
 }
 
-// TestTurnDataTransfer run turn server:
-// Start a native coturn fixture inside the QEMU guest with the test credentials.
+// TestTurnDataTransfer is a manual laboratory benchmark. Provision the staged
+// native coturn fixture at the test endpoint before enabling it.
 func TestTurnDataTransfer(t *testing.T) {
 	t.SkipNow() // skip this test on CI because it is a benchmark test
 	testData, err := seedRandomData(dataSize)
@@ -337,7 +337,7 @@ func runTurnDataTransfer(t *testing.T, testData []byte) time.Duration {
 func getTurnClient(t *testing.T, address string, conn net.Conn) (*turn.Client, error) {
 	t.Helper()
 	// Dial TURN Server
-	addrStr := fmt.Sprintf("%s:%d", address, 443)
+	addrStr := net.JoinHostPort(address, "443")
 
 	fac := logging.NewDefaultLoggerFactory()
 	//fac.DefaultLogLevel = logging.LogLevelTrace

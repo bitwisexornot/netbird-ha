@@ -2,27 +2,23 @@ package manager
 
 import (
 	"context"
-	"fmt"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
 	"github.com/netbirdio/netbird/management/internals/modules/peers"
 	"github.com/netbirdio/netbird/management/internals/modules/peers/ephemeral"
 	"github.com/netbirdio/netbird/management/server/activity"
 	nbpeer "github.com/netbirdio/netbird/management/server/peer"
+	"github.com/netbirdio/netbird/management/server/telemetry"
 
 	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/shared/distributed"
 )
 
 const (
-	cleanupWindow    = 1 * time.Minute
-	redisPollInterval = 1 * time.Minute
-	memberSeparator  = "|"
+	// cleanupWindow is the time window to wait after nearest peer deadline to start the cleanup procedure.
+	cleanupWindow = 1 * time.Minute
 )
 
 var (
@@ -53,11 +49,10 @@ type EphemeralManager struct {
 	lifeTime      time.Duration
 	cleanupWindow time.Duration
 
-	// HA mode fields
-	redisClient  *distributed.Client
-	ephemeralKey string
-	cancel       context.CancelFunc
-	wg           sync.WaitGroup
+	// metrics is nil-safe; methods on telemetry.EphemeralPeersMetrics
+	// no-op when the receiver is nil so deployments without an app
+	// metrics provider work unchanged.
+	metrics *telemetry.EphemeralPeersMetrics
 }
 
 // NewEphemeralManager instantiate new EphemeralManager
@@ -71,15 +66,13 @@ func NewEphemeralManager(store store.Store, peersManager peers.Manager) *Ephemer
 	}
 }
 
-// WithRedis enables Redis-backed ephemeral peer tracking for HA mode.
-func (e *EphemeralManager) WithRedis(client *distributed.Client, ephemeralKey string) *EphemeralManager {
-	e.redisClient = client
-	e.ephemeralKey = ephemeralKey
-	return e
-}
-
-func (e *EphemeralManager) haEnabled() bool {
-	return e.redisClient != nil && e.ephemeralKey != ""
+// SetMetrics attaches a metrics collector. Safe to call once before
+// LoadInitialPeers; later attachment is fine but earlier loads won't be
+// reflected in the gauge. Pass nil to detach.
+func (e *EphemeralManager) SetMetrics(m *telemetry.EphemeralPeersMetrics) {
+	e.peersLock.Lock()
+	e.metrics = m
+	e.peersLock.Unlock()
 }
 
 // LoadInitialPeers load from the database the ephemeral type of peers and schedule a cleanup procedure to the head
@@ -90,34 +83,18 @@ func (e *EphemeralManager) LoadInitialPeers(ctx context.Context) {
 	defer e.peersLock.Unlock()
 
 	e.loadEphemeralPeers(ctx)
-	if e.haEnabled() {
-		// Sync loaded peers to Redis ZSET
-		for p := e.headPeer; p != nil; p = p.next {
-			e.redisZAdd(ctx, p.id, p.accountID, p.deadline)
-		}
-		// Start background polling goroutine for Redis-backed cleanup
-		pollCtx, cancel := context.WithCancel(context.Background())
-		e.cancel = cancel
-		e.wg.Add(1)
-		go e.redisPollLoop(pollCtx)
-	} else if e.headPeer != nil {
-		e.timer = time.AfterFunc(e.lifeTime, func() {
-			e.cleanup(ctx)
-		})
+	if e.headPeer != nil {
+		e.scheduleCleanup(ctx, e.lifeTime)
 	}
 }
 
-// Stop timer and background goroutines
+// Stop timer
 func (e *EphemeralManager) Stop() {
 	e.peersLock.Lock()
+	defer e.peersLock.Unlock()
+
 	if e.timer != nil {
 		e.timer.Stop()
-	}
-	e.peersLock.Unlock()
-
-	if e.cancel != nil {
-		e.cancel()
-		e.wg.Wait()
 	}
 }
 
@@ -133,10 +110,8 @@ func (e *EphemeralManager) OnPeerConnected(ctx context.Context, peer *nbpeer.Pee
 	e.peersLock.Lock()
 	defer e.peersLock.Unlock()
 
-	e.removePeer(peer.ID)
-
-	if e.haEnabled() {
-		e.redisZRem(ctx, peer.ID, peer.AccountID)
+	if e.removePeer(peer.ID) {
+		e.metrics.DecPending(1)
 	}
 
 	// stop the unnecessary timer
@@ -162,21 +137,33 @@ func (e *EphemeralManager) OnPeerDisconnected(ctx context.Context, peer *nbpeer.
 		return
 	}
 
-	deadline := e.newDeadLine()
-	e.addPeer(peer.AccountID, peer.ID, deadline)
-	if e.haEnabled() {
-		e.redisZAdd(ctx, peer.ID, peer.AccountID, deadline)
-	}
-
-	if !e.haEnabled() && e.timer == nil {
+	e.addPeer(peer.AccountID, peer.ID, e.newDeadLine())
+	e.metrics.IncPending()
+	if e.timer == nil {
 		delay := e.headPeer.deadline.Sub(timeNow()) + e.cleanupWindow
 		if delay < 0 {
 			delay = 0
 		}
-		e.timer = time.AfterFunc(delay, func() {
-			e.cleanup(ctx)
-		})
+		e.scheduleCleanup(ctx, delay)
 	}
+}
+
+// scheduleCleanup runs the cleanup after delay. The cleanup must not run on
+// the caller's context: that is often a request's, such as the login of the
+// peer that started tracking, and it is cancelled long before the delay is
+// over, which would make every deletion of the cleanup fail. Its values are
+// kept, for the logs.
+func (e *EphemeralManager) scheduleCleanup(ctx context.Context, delay time.Duration) {
+	e.scheduleNextCleanup(context.WithoutCancel(ctx), delay)
+}
+
+// scheduleNextCleanup runs the cleanup after delay on ctx as it is. A cleanup
+// reschedules itself on its own context, which is already detached: wrapping
+// it again would nest one more layer for every run.
+func (e *EphemeralManager) scheduleNextCleanup(ctx context.Context, delay time.Duration) {
+	e.timer = time.AfterFunc(delay, func() {
+		e.cleanup(ctx)
+	})
 }
 
 func (e *EphemeralManager) loadEphemeralPeers(ctx context.Context) {
@@ -190,6 +177,7 @@ func (e *EphemeralManager) loadEphemeralPeers(ctx context.Context) {
 	for _, p := range peers {
 		e.addPeer(p.AccountID, p.ID, t)
 	}
+	e.metrics.AddPending(int64(len(peers)))
 
 	log.WithContext(ctx).Debugf("loaded ephemeral peer(s): %d", len(peers))
 }
@@ -217,14 +205,21 @@ func (e *EphemeralManager) cleanup(ctx context.Context) {
 		if delay < 0 {
 			delay = 0
 		}
-		e.timer = time.AfterFunc(delay, func() {
-			e.cleanup(ctx)
-		})
+		e.scheduleNextCleanup(ctx, delay)
 	} else {
 		e.timer = nil
 	}
 
 	e.peersLock.Unlock()
+
+	// Drop the gauge by the number of entries we just took off the list,
+	// regardless of whether the subsequent DeletePeers call succeeds. The
+	// list invariant is what the gauge tracks; failed delete batches are
+	// counted separately via CountCleanupError so we can still see them.
+	if len(deletePeers) > 0 {
+		e.metrics.CountCleanupRun()
+		e.metrics.DecPending(int64(len(deletePeers)))
+	}
 
 	peerIDsPerAccount := make(map[string][]string)
 	for id, p := range deletePeers {
@@ -232,11 +227,14 @@ func (e *EphemeralManager) cleanup(ctx context.Context) {
 	}
 
 	for accountID, peerIDs := range peerIDsPerAccount {
-		log.WithContext(ctx).Tracef("cleanup: deleting %d ephemeral peers for account %s", len(peerIDs), accountID)
+		log.WithContext(ctx).Debugf("cleanup: deleting %d ephemeral peers for account %s: %s", len(peerIDs), accountID, peerIDs)
 		err := e.peersManager.DeletePeers(ctx, accountID, peerIDs, activity.SystemInitiator, true)
 		if err != nil {
 			log.WithContext(ctx).Errorf("failed to delete ephemeral peers: %s", err)
+			e.metrics.CountCleanupError()
+			continue
 		}
+		e.metrics.CountPeersCleaned(int64(len(peerIDs)))
 	}
 }
 
@@ -256,9 +254,12 @@ func (e *EphemeralManager) addPeer(accountID string, peerID string, deadline tim
 	e.tailPeer = ep
 }
 
-func (e *EphemeralManager) removePeer(id string) {
+// removePeer drops the entry from the linked list. Returns true if a
+// matching entry was found and removed so callers can keep the pending
+// metric gauge in sync.
+func (e *EphemeralManager) removePeer(id string) bool {
 	if e.headPeer == nil {
-		return
+		return false
 	}
 
 	if e.headPeer.id == id {
@@ -266,7 +267,7 @@ func (e *EphemeralManager) removePeer(id string) {
 		if e.tailPeer.id == id {
 			e.tailPeer = nil
 		}
-		return
+		return true
 	}
 
 	for p := e.headPeer; p.next != nil; p = p.next {
@@ -276,9 +277,10 @@ func (e *EphemeralManager) removePeer(id string) {
 				e.tailPeer = p
 			}
 			p.next = p.next.next
-			return
+			return true
 		}
 	}
+	return false
 }
 
 func (e *EphemeralManager) isPeerOnList(id string) bool {
@@ -292,113 +294,4 @@ func (e *EphemeralManager) isPeerOnList(id string) bool {
 
 func (e *EphemeralManager) newDeadLine() time.Time {
 	return timeNow().Add(e.lifeTime)
-}
-
-func (e *EphemeralManager) redisZAdd(ctx context.Context, peerID, accountID string, deadline time.Time) {
-	member := peerID + memberSeparator + accountID
-	err := e.redisClient.ZAdd(ctx, e.ephemeralKey, redis.Z{Score: float64(deadline.UnixMilli()), Member: member}).Err()
-	if err != nil {
-		log.WithContext(ctx).Errorf("failed to ZADD ephemeral peer %s: %v", member, err)
-	}
-}
-
-func (e *EphemeralManager) redisZRem(ctx context.Context, peerID, accountID string) {
-	member := peerID + memberSeparator + accountID
-	err := e.redisClient.ZRem(ctx, e.ephemeralKey, member).Err()
-	if err != nil {
-		log.WithContext(ctx).Errorf("failed to ZREM ephemeral peer %s: %v", member, err)
-	}
-}
-
-func (e *EphemeralManager) redisPollLoop(ctx context.Context) {
-	defer e.wg.Done()
-	ticker := time.NewTicker(redisPollInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			e.redisCleanup(ctx)
-		}
-	}
-}
-
-func (e *EphemeralManager) redisCleanup(ctx context.Context) {
-	const maxRetries = 3
-
-	for attempt := 0; attempt < maxRetries; attempt++ {
-		now := timeNow().UnixMilli()
-
-		err := e.redisClient.Watch(ctx, func(tx *redis.Tx) error {
-			members, err := tx.ZRangeByScore(ctx, e.ephemeralKey, &redis.ZRangeBy{
-				Min: "0",
-				Max: fmt.Sprintf("%d", now),
-			}).Result()
-			if err != nil {
-				return err
-			}
-
-			if len(members) == 0 {
-				return nil
-			}
-
-			peerIDsPerAccount := make(map[string][]string)
-			validMembers := make([]string, 0, len(members))
-			for _, member := range members {
-				parts := strings.SplitN(member, memberSeparator, 2)
-				if len(parts) != 2 {
-					log.WithContext(ctx).Warnf("invalid ephemeral peer member format: %s", member)
-					continue
-				}
-				peerID, accountID := parts[0], parts[1]
-				peerIDsPerAccount[accountID] = append(peerIDsPerAccount[accountID], peerID)
-				validMembers = append(validMembers, member)
-			}
-
-			if len(validMembers) == 0 {
-				return nil
-			}
-
-			_, err = tx.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
-				for _, member := range validMembers {
-					pipe.ZRem(ctx, e.ephemeralKey, member)
-				}
-				return nil
-			})
-			if err != nil {
-				return err
-			}
-
-			e.peersLock.Lock()
-			for _, member := range validMembers {
-				parts := strings.SplitN(member, memberSeparator, 2)
-				if len(parts) == 2 {
-					e.removePeer(parts[0])
-				}
-			}
-			e.peersLock.Unlock()
-
-			for accountID, peerIDs := range peerIDsPerAccount {
-				log.WithContext(ctx).Tracef("cleanup: deleting %d ephemeral peers for account %s", len(peerIDs), accountID)
-				if err := e.peersManager.DeletePeers(ctx, accountID, peerIDs, activity.SystemInitiator, true); err != nil {
-					log.WithContext(ctx).Errorf("failed to delete ephemeral peers: %s", err)
-				}
-			}
-
-			return nil
-		}, e.ephemeralKey)
-
-		if err == nil {
-			return
-		}
-
-		if attempt == maxRetries-1 {
-			log.WithContext(ctx).Errorf("failed to cleanup ephemeral peers after %d attempts: %v", maxRetries, err)
-			return
-		}
-
-		log.WithContext(ctx).Debugf("ephemeral peers cleanup watch triggered, retrying (attempt %d/%d)", attempt+1, maxRetries)
-	}
 }

@@ -23,6 +23,7 @@ func setupDatabase(t *testing.T) *gorm.DB {
 	t.Helper()
 
 	dsn := testutil.PostgresTestDatabase(t)
+
 	db, err := gorm.Open(postgres.Open(dsn))
 	require.NoError(t, err)
 

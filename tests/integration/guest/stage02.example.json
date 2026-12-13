@@ -1,0 +1,9 @@
+{
+  "client": "bin/netbird",
+  "legacy_client": "bin/netbird-legacy",
+  "server": "bin/netbird-server",
+  "management_port": 18080,
+  "health_port": 19000,
+  "metrics_port": 19090,
+  "stun_port": 13478
+}

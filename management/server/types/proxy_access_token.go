@@ -1,10 +1,10 @@
 package types
 
 import (
-	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	"hash/crc32"
 	"strings"
 	"time"
 
@@ -16,11 +16,14 @@ import (
 )
 
 const (
-	ProxyTokenPrefix            = "nbx_"
-	ProxyTokenSecretLength      = 30
-	ProxyTokenChecksumLength    = 6
-	ProxyTokenLength            = 40
-	ProxyTokenChecksumSecret    = "netbird-proxy-token-checksum-secret-v1"
+	// ProxyTokenPrefix is the globally used prefix for proxy access tokens
+	ProxyTokenPrefix = "nbx_"
+	// ProxyTokenSecretLength is the number of characters used for the secret
+	ProxyTokenSecretLength = 30
+	// ProxyTokenChecksumLength is the number of characters used for the encoded checksum
+	ProxyTokenChecksumLength = 6
+	// ProxyTokenLength is the total number of characters used for the token
+	ProxyTokenLength = 40
 )
 
 // HashedProxyToken is a SHA-256 hash of a plain proxy token, base64-encoded.
@@ -65,7 +68,7 @@ type ProxyAccessTokenGenerated struct {
 // CreateNewProxyAccessToken generates a new proxy access token.
 // Returns the token with hashed value stored and plain token for one-time display.
 func CreateNewProxyAccessToken(name string, expiresIn time.Duration, accountID *string, createdBy string) (*ProxyAccessTokenGenerated, error) {
-	hashedToken, plainToken, err := generateProxyToken()
+	hashedToken, plainToken, err := GenerateProxyToken()
 	if err != nil {
 		return nil, err
 	}
@@ -91,20 +94,17 @@ func CreateNewProxyAccessToken(name string, expiresIn time.Duration, accountID *
 	}, nil
 }
 
-func generateProxyToken() (HashedProxyToken, PlainProxyToken, error) {
+// GenerateProxyToken generates a new random proxy token, returning its SHA-256
+// hash (for storage) and the one-time plaintext. Exported so external modules
+// can mint tokens in the canonical proxy-token format.
+func GenerateProxyToken() (HashedProxyToken, PlainProxyToken, error) {
 	secret, err := b.Random(ProxyTokenSecretLength)
 	if err != nil {
 		return "", "", err
 	}
 
-	mac := hmac.New(sha256.New, []byte(ProxyTokenChecksumSecret))
-	mac.Write([]byte(secret))
-	sum := mac.Sum(nil)
-	var cksum uint32
-	for i := 0; i < 6; i++ {
-		cksum = cksum*31 + uint32(sum[i])
-	}
-	encodedChecksum := base62.Encode(cksum)
+	checksum := crc32.ChecksumIEEE([]byte(secret))
+	encodedChecksum := base62.Encode(checksum)
 	paddedChecksum := fmt.Sprintf("%06s", encodedChecksum)
 	plainToken := PlainProxyToken(ProxyTokenPrefix + secret + paddedChecksum)
 	return plainToken.Hash(), plainToken, nil
@@ -116,6 +116,7 @@ func (t PlainProxyToken) Hash() HashedProxyToken {
 	return HashedProxyToken(base64.StdEncoding.EncodeToString(h[:]))
 }
 
+// Validate checks the format of a proxy token without checking the database.
 func (t PlainProxyToken) Validate() error {
 	if !strings.HasPrefix(string(t), ProxyTokenPrefix) {
 		return fmt.Errorf("invalid token prefix")
@@ -128,15 +129,8 @@ func (t PlainProxyToken) Validate() error {
 	secret := t[len(ProxyTokenPrefix) : len(t)-ProxyTokenChecksumLength]
 	checksumStr := t[len(t)-ProxyTokenChecksumLength:]
 
-	mac := hmac.New(sha256.New, []byte(ProxyTokenChecksumSecret))
-	mac.Write([]byte(secret))
-	sum := mac.Sum(nil)
-	var cksum uint32
-	for i := 0; i < 6; i++ {
-		cksum = cksum*31 + uint32(sum[i])
-	}
-	expectedChecksum := base62.Encode(cksum)
-	expectedChecksumStr := fmt.Sprintf("%06s", expectedChecksum)
+	expectedChecksum := crc32.ChecksumIEEE([]byte(secret))
+	expectedChecksumStr := fmt.Sprintf("%06s", base62.Encode(expectedChecksum))
 
 	if string(checksumStr) != expectedChecksumStr {
 		return fmt.Errorf("invalid token checksum")
