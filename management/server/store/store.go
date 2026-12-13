@@ -604,15 +604,15 @@ func getSqlStoreEngine(ctx context.Context, store *SqlStore, kind types.Engine) 
 func newReusedPostgresStore(ctx context.Context, store *SqlStore, kind types.Engine) (*SqlStore, func(), error) {
 	dsn, ok := lookupDSNEnv(postgresDsnEnv, postgresDsnEnvLegacy)
 	if !ok || dsn == "" {
-		var err error
-		_, dsn, err = testutil.CreatePostgresTestContainer()
+		fixtures, err := testutil.LoadFixtures()
 		if err != nil {
 			return nil, nil, err
 		}
+		dsn = fixtures.PostgresDSN
 	}
 
 	if dsn == "" {
-		return nil, nil, fmt.Errorf("%s is not set", postgresDsnEnv)
+		return nil, nil, fmt.Errorf("PostgreSQL test fixture is not configured")
 	}
 
 	db, err := openDBWithRetry(dsn, kind, 5)
@@ -642,15 +642,15 @@ func newReusedPostgresStore(ctx context.Context, store *SqlStore, kind types.Eng
 func newReusedMysqlStore(ctx context.Context, store *SqlStore, kind types.Engine) (*SqlStore, func(), error) {
 	dsn, ok := lookupDSNEnv(mysqlDsnEnv, mysqlDsnEnvLegacy)
 	if !ok || dsn == "" {
-		var err error
-		_, dsn, err = testutil.CreateMysqlTestContainer()
+		fixtures, err := testutil.LoadFixtures()
 		if err != nil {
 			return nil, nil, err
 		}
+		dsn = fixtures.MySQLDSN
 	}
 
 	if dsn == "" {
-		return nil, nil, fmt.Errorf("%s is not set", mysqlDsnEnv)
+		return nil, nil, fmt.Errorf("MySQL test fixture is not configured")
 	}
 
 	db, err := openDBWithRetry(dsn, kind, 5)

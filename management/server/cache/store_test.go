@@ -6,10 +6,11 @@ import (
 	"time"
 
 	"github.com/eko/gocache/lib/v4/store"
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
-	testcontainersredis "github.com/testcontainers/testcontainers-go/modules/redis"
 
 	"github.com/netbirdio/netbird/management/server/cache"
+	"github.com/netbirdio/netbird/management/server/testutil"
 )
 
 func TestMemoryStore(t *testing.T) {
@@ -39,36 +40,26 @@ func TestMemoryStore(t *testing.T) {
 }
 
 func TestRedisStoreConnectionFailure(t *testing.T) {
-	t.Setenv(cache.RedisStoreEnvVar, "redis://127.0.0.1:6379")
-	_, err := cache.NewStore(context.Background(), 10*time.Millisecond, 30*time.Millisecond, 100)
+	t.Setenv(cache.RedisStoreEnvVar, "redis://127.0.0.1:0")
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_, err := cache.NewStore(ctx, 10*time.Millisecond, 30*time.Millisecond, 100)
 	if err == nil {
 		t.Fatal("getting redis cache store should return error")
 	}
 }
 
 func TestRedisStoreConnectionSuccess(t *testing.T) {
-	ctx := context.Background()
-	redisContainer, err := testcontainersredis.Run(ctx, "redis:7")
-	if err != nil {
-		t.Fatalf("couldn't start redis container: %s", err)
-	}
-	defer func() {
-		if err := redisContainer.Terminate(ctx); err != nil {
-			t.Logf("failed to terminate container: %s", err)
-		}
-	}()
-	redisURL, err := redisContainer.ConnectionString(ctx)
-	if err != nil {
-		t.Fatalf("couldn't get connection string: %s", err)
-	}
-
+	redisURL := testutil.RedisFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 	t.Setenv(cache.RedisStoreEnvVar, redisURL)
-	redisStore, err := cache.NewStore(context.Background(), 100*time.Millisecond, 300*time.Millisecond, 100)
+	redisStore, err := cache.NewStore(ctx, 100*time.Millisecond, 300*time.Millisecond, 100)
 	if err != nil {
 		t.Fatalf("couldn't create redis store: %s", err)
 	}
 
-	key, value := "testing", "tested"
+	key, value := "nb-test-cache:"+uuid.NewString(), "tested"
 	err = redisStore.Set(ctx, key, value, store.WithExpiration(100*time.Millisecond))
 	if err != nil {
 		t.Errorf("couldn't set testing data: %s", err)
@@ -83,10 +74,11 @@ func TestRedisStoreConnectionSuccess(t *testing.T) {
 
 	options, err := redis.ParseURL(redisURL)
 	if err != nil {
-		t.Errorf("parsing redis cache url: %s", err)
+		t.Fatal("invalid Redis fixture URL")
 	}
 
 	redisClient := redis.NewClient(options)
+	defer redisClient.Close()
 	r, e := redisClient.Get(ctx, key).Result()
 	if e != nil {
 		t.Errorf("couldn't get testing data from redis: %s", e)
@@ -96,8 +88,10 @@ func TestRedisStoreConnectionSuccess(t *testing.T) {
 	}
 	// test expiration
 	time.Sleep(300 * time.Millisecond)
-	_, err = redisStore.Get(ctx, key)
-	if err == nil {
-		t.Error("value should not be found")
+	if _, err := redisStore.Get(ctx, key); err == nil {
+		t.Error("expired key should be absent in the cache store")
+	}
+	if err := redisClient.Get(ctx, key).Err(); err != redis.Nil {
+		t.Errorf("expired key should be absent in Redis, got %v", err)
 	}
 }

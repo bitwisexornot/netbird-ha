@@ -22,10 +22,7 @@ const (
 func setupDatabase(t *testing.T) *gorm.DB {
 	t.Helper()
 
-	cleanup, dsn, err := testutil.CreatePostgresTestContainer()
-	require.NoError(t, err, "Failed to create Postgres test container")
-	t.Cleanup(cleanup)
-
+	dsn := testutil.PostgresTestDatabase(t)
 	db, err := gorm.Open(postgres.Open(dsn))
 	require.NoError(t, err)
 

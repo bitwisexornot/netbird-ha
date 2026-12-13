@@ -1,147 +1,54 @@
-# NetBird HA Integration Tests
+<!-- README.md|tests/integration/README.md|rev 0.1.0 -->
+<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
+# Native integration and QEMU tests
 
-This directory contains integration tests for the NetBird High-Availability fork.
-The tests verify cross-instance messaging, state propagation, failover, and graceful
-degradation across Signal and Management servers.
+Stage 01 runs tests in disposable Debian 13 Trixie amd64 full-system guests. Build product and test binaries on the host. Keep the aggregate build budget at eight jobs, use `-O1` for C, C++ and CGO compilation, and use standard Go optimization. Use Go 1.25.5 for the legacy fork baseline and the supplied xPack GCC 15.2.0 for CGO. Record the actual tool paths, versions, flags and source commit with the evidence.
 
-## Test Environment
+## Prepare the host and image
 
-The tests assume a Docker Compose environment with the following services:
+Install Python 3.11 or newer, `qemu-system-x86_64`, `qemu-img`, OpenSSH client tools, and one of `cloud-localds`, `genisoimage` or `xorriso`. KVM is preferred when accessible. The runner supports TCG and records which accelerator was used. Host tools may be supplied through local wrappers on `PATH`.
 
-| Service | Address | Purpose |
-|---------|---------|---------|
-| Redis | `redis.nb-ha.local:6379` | Distributed state and pub/sub |
-| PostgreSQL | `postgres.nb-ha.local:5432` | 3 databases: netbird, netbird_auth, netbird_events |
-| Signal-1 | `signal-1.nb-ha.local:10000` | Signal server instance 1 |
-| Signal-2 | `signal-2.nb-ha.local:10000` | Signal server instance 2 |
-| Mgmt-1 | `mgmt-1.nb-ha.local:33073` | Management server instance 1 |
-| Mgmt-2 | `mgmt-2.nb-ha.local:33073` | Management server instance 2 |
+Use the official Debian 13 amd64 cloud-init qcow2 image recorded in the [image checksum lock](qemu/debian13-amd64.image.sha256). The lock records the exact release and Debian's published SHA-512 along with the SHA-256 of the verified bytes. The runner requires the local image and the locked SHA-256. Its base image stays untouched while guests use temporary writable overlays. Guests need cloud-init, OpenSSH, Python 3 and standard Debian utilities. The combined smoke also needs `/dev/net/tun`.
 
-### PostgreSQL Databases
+## Stage the fixtures and host builds
 
-The HA deployment uses 3 PostgreSQL databases:
+From the repository root, use a clean staging directory that contains only guest inputs and built artifacts.
 
-| Database | Purpose |
-|----------|---------|
-| `netbird` | Main store: users, accounts, peers, setup_keys, rules, policies |
-| `netbird_auth` | Embedded IdP (Dex): OAuth tokens, connectors |
-| `netbird_events` | Activity store: audit logs, events |
-
-## Files
-
-- `signal_ha_test.go` — Signal server HA tests
-- `management_ha_test.go` — Management server HA tests
-- `helper_test.go` — Shared test utilities
-- `scripts/init-test-data.sh` — Idempotent database initialization
-- `go.mod` — Go module for integration tests
-
-## Running Tests
-
-### Prerequisites
-
-1. Start the test environment:
-   ```bash
-   cp .env.example .env
-   docker compose -f docker-compose.ha-test.yml up --build -d
-   ```
-
-2. Initialize test data:
-   ```bash
-   docker exec nb-test-runner /tests/scripts/init-test-data.sh
-   ```
-
-3. Run the tests:
-   ```bash
-   docker exec -e MGMT_TOKEN=<token> nb-test-runner go test -v ./...
-   ```
-
-### Environment Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `SIGNAL1_ADDR` | `localhost:10000` | Signal-1 gRPC endpoint |
-| `SIGNAL2_ADDR` | `localhost:10000` | Signal-2 gRPC endpoint |
-| `MGMT1_ADDR` | `localhost:33073` | Mgmt-1 HTTP/gRPC endpoint |
-| `MGMT2_ADDR` | `localhost:33073` | Mgmt-2 HTTP/gRPC endpoint |
-| `REDIS_ADDR` | `localhost:6379` | Redis endpoint |
-| `MGMT_TOKEN` | *(none)* | PAT for management HTTP API |
-| `POSTGRES_DSN` | *(see script)* | Postgres connection string |
-
-### Short Mode
-
-Tests that require running infrastructure are skipped when `-short` is passed:
-
-```bash
-go test -short ./...
+```sh
+mkdir -p stage01-artifacts/guest stage01-artifacts/bin
+cp tests/integration/guest/stage01.py stage01-artifacts/guest/
 ```
 
-### Container-Based Tests
+For the combined smoke, build the binaries using the exact tool paths installed on the host.
 
-Tests that stop/start containers (`TestSignalInstanceFailover`,
-`TestSignalGracefulDegradation`, `TestManagementInstanceFailover`) require the
-Docker CLI to be available inside the test runner. Mount the Docker socket if
-you want to run these:
-
-```yaml
-volumes:
-  - /var/run/docker.sock:/var/run/docker.sock
+```sh
+CGO_ENABLED=1 CC=/path/to/xpack/bin/gcc CXX=/path/to/xpack/bin/g++ \
+  CGO_CFLAGS=-O1 CGO_CXXFLAGS=-O1 go build -p 8 -mod=readonly \
+  -o stage01-artifacts/bin/netbird-server ./combined
+CGO_ENABLED=0 go build -p 8 -mod=readonly -o stage01-artifacts/bin/netbird ./client
+cp tests/integration/guest/smoke.example.json stage01-artifacts/smoke.json
+mkdir -p stage01-artifacts/geo
+cp management/server/testdata/GeoLite2-City_20240305.mmdb \
+   management/server/testdata/geonames_20240305.db stage01-artifacts/geo/
 ```
 
-## Test Coverage
+Host compiler flags in this example apply only to the build. Lab settings and guest service configuration use files. Stage fixture credentials only in a disposable run. Keep persistent logs and shared artifacts free of credentials.
 
-### Signal HA Tests (`signal_ha_test.go`)
+## Run one or two guests
 
-1. **`TestSignalCrossInstanceMessaging`** — Peer on signal-1 sends a message to
-   peer on signal-2 via Redis pub/sub.
-2. **`TestSignalRegistryPopulation`** — Connected peers appear in the Redis HSET
-   `nb:signal:registry` with correct instance mappings.
-3. **`TestSignalInstanceFailover`** — Stop signal-1, peer reconnects to signal-2,
-   messaging continues.
-4. **`TestSignalGracefulDegradation`** — Stop Redis, verify local-only mode still
-   works for peers on the same instance.
-5. **`TestSignalRedisChannelIsolation`** — Each signal instance has its own Redis
-   pub/sub channel and messages are not broadcast to all instances.
-6. **`TestSignalTraefikLoadBalancing`** — Peers connecting through Traefik are
-   distributed across both signal instances.
-7. **`TestSignalTraefikFailover`** — When a signal instance dies, peer reconnects
-   through Traefik to the surviving instance and messaging continues.
+```sh
+python3 tests/integration/qemu/run.py \
+  --image /path/to/verified/debian-13-genericcloud-amd64.qcow2 \
+  --image-sha256 "$(awk '!/^#/ {print $1}' tests/integration/qemu/debian13-amd64.image.sha256)" \
+  --topology tests/integration/qemu/self-check.example.json \
+  --artifacts stage01-artifacts \
+  --output /path/to/new/evidence-directory
+```
 
-### Management HA Tests (`management_ha_test.go`)
+Choose a fresh output path outside the artifact directory. `--accel tcg` explicitly selects software emulation. The self-check exercises the guest guard, readiness, controlled fixture failure, recovery and cleanup. Use `two-node.example.json` for the same checks on two guests plus private-link connectivity. Set distinct node SSH ports and a distinct peer-link port if the example ports are in use. The runner binds its control and peer-link ports to loopback and disables guest Internet egress. Two-node lab connectivity leaves HA service qualification for later stages.
 
-1. **`TestManagementUpdatePropagation`** — Create a setup key via mgmt-1 HTTP API,
-   verify it is readable via mgmt-2 HTTP API (shared database consistency).
-2. **`TestManagementPeerRegistry`** — Peer connected to mgmt-1 via Sync has its
-   `peer->instance` mapping stored in Redis `nb:mgmt:peers`.
-3. **`TestManagementDistributedLocks`** — Verify Redis-based lock acquisition
-   (`SET NX EX`) and release (`DEL`) using the management lock prefix.
-4. **`TestManagementInstanceFailover`** — Stop mgmt-1, peer reconnects to mgmt-2,
-   Sync stream resumes.
-5. **`TestManagementHealthConsistency`** — Both management instances report
-   healthy status via their metrics endpoints.
-6. **`TestManagementPolicyPropagation`** — Policies and groups created via one
-   management instance are visible via the other (shared database consistency).
-7. **`TestManagementFailoverWithSync`** — Full login + sync from both management
-   instances using the same peer key after failover.
+For the combined application smoke, use `qemu/smoke.example.json` as the topology and the staged `smoke.json` for product paths and listener ports. This test starts a native loopback instance backed by SQLite and exercises the management API, embedded OIDC, setup-key creation, client enrollment and management/signal sync. See the [guest fixtures](guest/README.md) for the case details.
 
-## Idempotent Initialization
+Topology files contain one or two named nodes and an ordered list of actions. Each action specifies an argv array, one node, and an optional `timeout_seconds`. Actions run from the staged tree and stop at the first failure. The two-node examples use a private, point-to-point subnet. The [planned HA layout](qemu/ha-layout.plan.json) records separately faultable data and edge roles and routed peer segments for subsequent service qualification. Use `--redact-from` with a protected local file containing any additional literal fixture values that need removal from evidence. Prefer emitting purpose-built, sanitized JSON from guest fixtures.
 
-`scripts/init-test-data.sh` is safe to run multiple times. It will:
-
-- Ensure the `netbird_auth` and `netbird_events` databases exist
-- Create the owner user (if instance setup is required)
-- Create a reusable setup key for integration tests
-- Create a Personal Access Token (PAT) for HTTP API access
-- Create test peers in the database
-
-**Note**: The `postgres-init.sh` script (run automatically on PostgreSQL container startup) creates the `netbird_auth` and `netbird_events` databases if they don't exist.
-
-All operations check for existing data before inserting.
-
-## Architecture Notes
-
-- Signal instances share peer registry via Redis HSET and forward messages via
-  Redis pub/sub on per-instance channels (`nb:signal:instance:<instance-id>`).
-- Management instances share state via Postgres and coordinate via Redis
-  distributed locks (`nb:mgmt:lock:*`).
-- Both signal and management write peer->instance mappings to Redis for
-  cross-instance routing and failover detection.
+The output directory contains `run.json` with guest image and staged artifact hashes, selected role topology, and per-action results and timings. It also contains redacted guest inventory, serial console, runner logs, and action output. Review evidence before sharing it. A missing required action, exit failure, or boot failure leaves Stage 01 verification open. The existing HA scenarios retained in the [phase audit](../../docs/ha-parity/) still require live multi-replica service assertions in later stages.

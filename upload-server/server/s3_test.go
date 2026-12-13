@@ -5,59 +5,41 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"runtime"
+	"net/url"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/wait"
 
+	"github.com/netbirdio/netbird/management/server/testutil"
 	"github.com/netbirdio/netbird/upload-server/types"
 )
 
 func Test_S3HandlerGetUploadURL(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("Skipping test on non-Linux due to docker dependency")
+	fixtures := testutil.Fixtures(t)
+	fixtures.RequireFixture(t, "S3", fixtures.S3Endpoint)
+	endpoint, err := url.Parse(fixtures.S3Endpoint)
+	if err != nil || endpoint.Host == "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") || endpoint.User != nil {
+		t.Fatal("invalid S3 fixture endpoint")
 	}
-
-	awsRegion := "us-east-1"
-
-	ctx := context.Background()
-	c, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
-		ContainerRequest: testcontainers.ContainerRequest{
-			Image:        "minio/minio:RELEASE.2025-04-22T22-12-26Z",
-			ExposedPorts: []string{"9000/tcp"},
-			Env: map[string]string{
-				"MINIO_ROOT_USER":     "minioadmin",
-				"MINIO_ROOT_PASSWORD": "minioadmin",
-			},
-			Cmd:        []string{"server", "/data"},
-			WaitingFor: wait.ForHTTP("/minio/health/ready").WithPort("9000"),
-		},
-		Started: true,
-	})
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		if err := c.Terminate(ctx); err != nil {
-			t.Log(err)
-		}
-	})
-
-	mappedPort, err := c.MappedPort(ctx, "9000")
-	require.NoError(t, err)
-
-	hostIP, err := c.Host(ctx)
-	require.NoError(t, err)
-
-	awsEndpoint := "http://" + hostIP + ":" + mappedPort.Port()
+	if fixtures.S3AccessKey == "" || fixtures.S3SecretKey == "" {
+		t.Fatal("S3 fixture credentials are missing")
+	}
+	const awsRegion = "us-east-1"
+	awsEndpoint := fixtures.S3Endpoint
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
 
 	t.Setenv("AWS_REGION", awsRegion)
 	t.Setenv("AWS_ENDPOINT_URL", awsEndpoint)
-	t.Setenv("AWS_ACCESS_KEY_ID", "minioadmin")
-	t.Setenv("AWS_SECRET_ACCESS_KEY", "minioadmin")
+	t.Setenv("AWS_ENDPOINT_URL_S3", awsEndpoint)
+	t.Setenv("AWS_ACCESS_KEY_ID", fixtures.S3AccessKey)
+	t.Setenv("AWS_SECRET_ACCESS_KEY", fixtures.S3SecretKey)
+	t.Setenv("AWS_SESSION_TOKEN", "")
 	t.Setenv("AWS_CONFIG_FILE", "")
 	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", "")
 	t.Setenv("AWS_PROFILE", "")
@@ -65,7 +47,7 @@ func Test_S3HandlerGetUploadURL(t *testing.T) {
 	cfg, err := config.LoadDefaultConfig(ctx,
 		config.WithRegion(awsRegion),
 		config.WithBaseEndpoint(awsEndpoint),
-		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider("minioadmin", "minioadmin", "")),
+		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(fixtures.S3AccessKey, fixtures.S3SecretKey, "")),
 	)
 	require.NoError(t, err)
 
@@ -74,17 +56,28 @@ func Test_S3HandlerGetUploadURL(t *testing.T) {
 		o.BaseEndpoint = cfg.BaseEndpoint
 	})
 
-	bucketName := "test"
+	bucketName := "nb-fixture-" + uuid.NewString()
 	_, err = client.CreateBucket(ctx, &s3.CreateBucketInput{
 		Bucket: &bucketName,
 	})
 	require.NoError(t, err)
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, err := client.DeleteBucket(ctx, &s3.DeleteBucketInput{Bucket: &bucketName})
+		require.NoError(t, err)
+	})
 
 	list, err := client.ListBuckets(ctx, &s3.ListBucketsInput{})
 	require.NoError(t, err)
 
-	require.Len(t, list.Buckets, 1)
-	require.Equal(t, bucketName, *list.Buckets[0].Name)
+	var names []string
+	for _, bucket := range list.Buckets {
+		if bucket.Name != nil {
+			names = append(names, *bucket.Name)
+		}
+	}
+	require.Contains(t, names, bucketName)
 
 	t.Setenv(bucketVar, bucketName)
 

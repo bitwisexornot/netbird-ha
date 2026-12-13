@@ -28,41 +28,21 @@ func setupDatabase(t *testing.T) *gorm.DB {
 
 	var db *gorm.DB
 	var err error
-	var dsn string
-	var cleanup func()
 	switch os.Getenv("NETBIRD_STORE_ENGINE") {
 	case "mysql":
-		cleanup, dsn, err = testutil.CreateMysqlTestContainer()
-		if err != nil {
-			t.Fatalf("Failed to create MySQL test container: %v", err)
-		}
-
-		if dsn == "" {
-			t.Fatal("MySQL connection string is empty, ensure the test container is running")
-		}
-
-		db, err = gorm.Open(mysql.Open(dsn+"?charset=utf8&parseTime=True&loc=Local"), &gorm.Config{})
+		db, err = gorm.Open(mysql.Open(testutil.MySQLTestDatabase(t)), &gorm.Config{})
 	case "postgres":
-		cleanup, dsn, err = testutil.CreatePostgresTestContainer()
-		if err != nil {
-			t.Fatalf("Failed to create PostgreSQL test container: %v", err)
-		}
-
-		if dsn == "" {
-			t.Fatalf("PostgreSQL connection string is empty, ensure the test container is running")
-		}
-
-		db, err = gorm.Open(postgres.Open(dsn), &gorm.Config{})
+		db, err = gorm.Open(postgres.Open(testutil.PostgresTestDatabase(t)), &gorm.Config{})
 	case "sqlite":
 		db, err = gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
 	default:
 		db, err = gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
 	}
-	if cleanup != nil {
-		t.Cleanup(cleanup)
-	}
 
 	require.NoError(t, err, "Failed to open database")
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
 	return db
 }
 
