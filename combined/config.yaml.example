@@ -105,10 +105,10 @@ server:
     # OAuth2 post-logout redirect URIs for dashboard (RP-initiated logout)
     # dashboardPostLogoutRedirectURIs:
     #   - "https://app.example.com/"
-    # Optional initial admin user
+    # Optional bootstrap admin. Password expects a bcrypt hash.
     # owner:
     #   email: "admin@example.com"
-    #   password: "initial-password"
+    #   password: "<bcrypt-hash>"
 
   # Store configuration
   store:

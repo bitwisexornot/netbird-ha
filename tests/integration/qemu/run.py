@@ -189,7 +189,7 @@ def redact(value, literals):
     )
     value = re.sub(r"(?i)(--(?:setup[-_]key|password|secret|token)\s+)\S+", r"\1[redacted]", value)
     value = re.sub(r"(://)[^/@\s]+:[^/@\s]+@", r"\1[redacted]@", value)
-    value = re.sub(r"\bnbp_[a-zA-Z0-9]{8,}\b", "[redacted]", value)
+    value = re.sub(r"\bnb[px]_[a-zA-Z0-9]{8,}\b", "[redacted]", value)
     value = re.sub(
         r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)",
         "[redacted private key]",

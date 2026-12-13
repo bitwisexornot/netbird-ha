@@ -382,6 +382,19 @@ type EmbeddedIdPManager struct {
 // It instantiates the underlying Dex provider internally.
 // Note: Storage defaults are applied in config loading (applyEmbeddedIdPConfig) based on Datadir.
 func NewEmbeddedIdPManager(ctx context.Context, config *EmbeddedIdPConfig, appMetrics telemetry.AppMetrics) (*EmbeddedIdPManager, error) {
+	return newEmbeddedIdPManager(ctx, config, appMetrics, nil)
+}
+
+// NewHAEmbeddedIdPManager uses the deployment's shared identity and account
+// stores for owner bootstrap. Existing shared identities remain authoritative.
+func NewHAEmbeddedIdPManager(ctx context.Context, config *EmbeddedIdPConfig, appMetrics telemetry.AppMetrics, countAccounts func(context.Context) (int64, error)) (*EmbeddedIdPManager, error) {
+	if countAccounts == nil {
+		return nil, errors.New("shared identity startup requires a Management account store")
+	}
+	return newEmbeddedIdPManager(ctx, config, appMetrics, countAccounts)
+}
+
+func newEmbeddedIdPManager(ctx context.Context, config *EmbeddedIdPConfig, appMetrics telemetry.AppMetrics, countAccounts func(context.Context) (int64, error)) (*EmbeddedIdPManager, error) {
 	if config == nil {
 		return nil, fmt.Errorf("embedded IdP config is required")
 	}
@@ -399,7 +412,12 @@ func NewEmbeddedIdPManager(ctx context.Context, config *EmbeddedIdPConfig, appMe
 
 	log.WithContext(ctx).WithField("storage", config.Storage.Type).Debug("initializing embedded Dex IdP")
 
-	provider, err := dex.NewProviderFromYAML(ctx, yamlConfig)
+	var provider *dex.Provider
+	if countAccounts != nil {
+		provider, err = dex.NewPostgresHAProviderFromYAML(ctx, yamlConfig, countAccounts)
+	} else {
+		provider, err = dex.NewProviderFromYAML(ctx, yamlConfig)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to create embedded IdP provider: %w", err)
 	}

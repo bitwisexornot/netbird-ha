@@ -1,0 +1,8 @@
+[
+  {
+    "name": "stage07-dex-ha-startup",
+    "binary": "bin/stage07-dex-ha.test",
+    "run": "^Test(HAOwnerBootstrapOnPostgres|HAStaticIdentityConfigurationPreservesSharedState|EmbeddedProviderStopsWithoutServingItsOwnListener|StaticConnectors_UpdatedOnRestart)$",
+    "timeout": 80
+  }
+]

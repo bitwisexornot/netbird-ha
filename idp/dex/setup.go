@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/netbirdio/dex/storage"
+	"golang.org/x/crypto/bcrypt"
 )
 
 const ownerSetupTimeout = 10 * time.Second
@@ -23,22 +24,55 @@ const ownerSetupTimeout = 10 * time.Second
 // transaction lock that also serializes Dex's ordinary password writes. The
 // main-account check runs after acquiring the lock on the identity database.
 func (p *Provider) CreateFirstPostgresUser(ctx context.Context, email, username, password string, checkAccounts func(context.Context) error) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, ownerSetupTimeout)
-	defer cancel()
 	record, err := newLocalPassword(email, username, password)
 	if err != nil {
 		return "", err
 	}
-	groups, err := json.Marshal(record.Groups)
-	if err != nil {
-		return "", fmt.Errorf("encode owner groups: %w", err)
-	}
-	conn, err := p.openSetupPostgres(ctx)
-	if err != nil {
+	if err := createFirstPostgresPassword(ctx, p.yamlConfig, record, checkAccounts); err != nil {
 		return "", err
 	}
+	return EncodeDexUserID(record.UserID, LocalConnectorID), nil
+}
+
+// seedPostgresHAOwner uses a configured credential only for the first owner.
+// A committed identity or Management account takes precedence on every replica.
+func seedPostgresHAOwner(ctx context.Context, cfg *YAMLConfig, countAccounts func(context.Context) (int64, error)) error {
+	if len(cfg.StaticPasswords) != 1 {
+		return errors.New("Management HA accepts one configured bootstrap owner")
+	}
+	owner := storage.Password(cfg.StaticPasswords[0])
+	err := createFirstPostgresPassword(ctx, cfg, owner, func(ctx context.Context) error {
+		count, err := countAccounts(ctx)
+		if err != nil {
+			return fmt.Errorf("check Management accounts before owner bootstrap: %w", err)
+		}
+		if count > 0 {
+			return storage.ErrAlreadyExists
+		}
+		if _, err := bcrypt.Cost(owner.Hash); err != nil {
+			return errors.New("invalid bcrypt hash for Management HA bootstrap owner")
+		}
+		return nil
+	})
+	if errors.Is(err, storage.ErrAlreadyExists) {
+		return nil
+	}
+	return err
+}
+
+func createFirstPostgresPassword(ctx context.Context, cfg *YAMLConfig, record storage.Password, checkAccounts func(context.Context) error) error {
+	ctx, cancel := context.WithTimeout(ctx, ownerSetupTimeout)
+	defer cancel()
+	groups, err := json.Marshal(record.Groups)
+	if err != nil {
+		return fmt.Errorf("encode owner groups: %w", err)
+	}
+	conn, err := openSetupPostgres(ctx, cfg)
+	if err != nil {
+		return err
+	}
 	defer closeSetupPostgres(conn)
-	err = pgx.BeginTxFunc(ctx, conn, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+	return pgx.BeginTxFunc(ctx, conn, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "LOCK TABLE password IN SHARE ROW EXCLUSIVE MODE"); err != nil {
 			return fmt.Errorf("lock embedded identity setup: %w", err)
 		}
@@ -66,16 +100,12 @@ func (p *Provider) CreateFirstPostgresUser(ctx context.Context, email, username,
 		}
 		return nil
 	})
-	if err != nil {
-		return "", err
-	}
-	return EncodeDexUserID(record.UserID, LocalConnectorID), nil
 }
 
 // HasPostgresLocalUsers answers HA status from the same identity store used
 // for login. It reads no password rows into the application.
 func (p *Provider) HasPostgresLocalUsers(ctx context.Context) (bool, error) {
-	conn, err := p.openSetupPostgres(ctx)
+	conn, err := openSetupPostgres(ctx, p.yamlConfig)
 	if err != nil {
 		return false, err
 	}
@@ -93,11 +123,11 @@ func postgresHasLocalUsers(ctx context.Context, db interface {
 	return hasUsers, nil
 }
 
-func (p *Provider) openSetupPostgres(ctx context.Context) (*pgx.Conn, error) {
-	if p.yamlConfig == nil || p.yamlConfig.Storage.Type != "postgres" {
+func openSetupPostgres(ctx context.Context, cfg *YAMLConfig) (*pgx.Conn, error) {
+	if cfg == nil || cfg.Storage.Type != "postgres" {
 		return nil, errors.New("instance setup requires PostgreSQL identity storage")
 	}
-	dsn, _ := p.yamlConfig.Storage.Config["dsn"].(string)
+	dsn, _ := cfg.Storage.Config["dsn"].(string)
 	// Use the same parsed endpoint and TLS defaults as Dex's normal SQL
 	// storage. In particular, do not honor a different DSN search_path.
 	pg, err := parsePostgresDSN(dsn)

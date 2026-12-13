@@ -1,0 +1,3 @@
+[
+  {"name":"stage07-embedded-proxy-liveness","binary":"bin/stage07-store.test","run":"^TestSqlStore_(EmbeddedProxyRevisionsCommitWithLiveness|ReRegisterPeersFailedChunk|ConnectPeerFencing|DisconnectPeerFencing)$","timeout":180}
+]

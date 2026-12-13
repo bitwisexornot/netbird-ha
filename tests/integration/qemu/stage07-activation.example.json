@@ -1,0 +1,5 @@
+{
+  "boot_timeout_seconds": 350,
+  "nodes": [{"name": "stage07-activation-commit", "role": "native", "ssh_port": 23301, "memory_mib": 1024, "vcpus": 2}],
+  "actions": [{"node": "stage07-activation-commit", "timeout_seconds": 210, "command": ["sudo", "-n", "python3", "guest/stage07_activation.py"]}]
+}

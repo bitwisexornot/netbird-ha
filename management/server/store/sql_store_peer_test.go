@@ -1606,6 +1606,95 @@ func TestPostgresTestStoreCopiesLivenessTables(t *testing.T) {
 	assert.Equal(t, "inst-live", instanceOf(getPeerConnection(t, pgStore, "peer-a")))
 }
 
+func TestSqlStore_EmbeddedProxyRevisionsCommitWithLiveness(t *testing.T) {
+	runTestForAllEngines(t, "../testdata/extended-store.sql", func(t *testing.T, store Store) {
+		if store.GetStoreEngine() != types.PostgresStoreEngine {
+			t.Skip("PostgreSQL liveness writes own the network revision")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		accountID := peerConnectionAccountID
+		sqlStore := store.(*SqlStore)
+		addPeerConnectionTestPeers(t, store, "proxy-a", "proxy-b", "regular-c")
+		require.NoError(t, sqlStore.db.WithContext(ctx).Table("peers").
+			Where("id IN ?", []string{"proxy-a", "proxy-b"}).Update("proxy_meta_embedded", true).Error)
+		serial := func(st Store) uint64 {
+			t.Helper()
+			network, err := st.GetAccountNetwork(ctx, LockingStrengthNone, accountID)
+			require.NoError(t, err)
+			return network.CurrentSerial()
+		}
+		require.NoError(t, store.RegisterInstance(ctx, "initial", "old"))
+		require.NoError(t, store.RegisterInstance(ctx, "replacement", "new"))
+		before := serial(store)
+		applied, err := store.ConnectPeer(ctx, accountID, "regular-c", "initial", 10)
+		require.NoError(t, err)
+		require.True(t, applied)
+		assert.Equal(t, before, serial(store), "ordinary peer liveness does not change the map serial")
+
+		applied, err = store.ConnectPeer(ctx, accountID, "proxy-a", "initial", 10)
+		require.NoError(t, err)
+		require.True(t, applied)
+		assert.Equal(t, before+1, serial(store))
+		applied, err = store.ConnectPeer(ctx, accountID, "proxy-a", "replacement", 9)
+		require.NoError(t, err)
+		assert.False(t, applied)
+		assert.Equal(t, before+1, serial(store), "a rejected generation leaves the serial unchanged")
+
+		// Hold an account-first writer's lock. The liveness update must fail
+		// without waiting on that lock or committing half the projection.
+		locked := sqlStore.db.WithContext(ctx).Begin()
+		require.NoError(t, locked.Error)
+		defer locked.Rollback()
+		var lockedID string
+		require.NoError(t, locked.Raw("SELECT id FROM accounts WHERE id = ? FOR UPDATE", accountID).Row().Scan(&lockedID))
+		applied, err = store.DisconnectPeer(ctx, accountID, "proxy-a", 10)
+		require.ErrorContains(t, err, "could not obtain lock")
+		assert.False(t, applied)
+		assert.Equal(t, before+1, serial(store))
+		assert.Equal(t, "initial", instanceOf(getPeerConnection(t, store, "proxy-a")))
+		require.NoError(t, locked.Rollback().Error)
+
+		applied, err = store.DisconnectPeer(ctx, accountID, "proxy-a", 10)
+		require.NoError(t, err)
+		require.True(t, applied)
+		assert.Equal(t, before+2, serial(store))
+		assert.Empty(t, instanceOf(getPeerConnection(t, store, "proxy-a")))
+
+		applied, err = store.ConnectPeer(ctx, accountID, "proxy-a", "initial", 20)
+		require.NoError(t, err)
+		require.True(t, applied)
+		applied, err = store.ConnectPeer(ctx, accountID, "proxy-b", "initial", 20)
+		require.NoError(t, err)
+		require.True(t, applied)
+		before = serial(store)
+		require.NoError(t, store.ReRegisterPeers(ctx, "replacement", []types.PeerSession{
+			{AccountID: accountID, PeerID: "proxy-a", SessionStartedAt: 20},
+			{AccountID: accountID, PeerID: "proxy-b", SessionStartedAt: 20},
+		}))
+		assert.Equal(t, before+1, serial(store), "a recovery batch advances each affected account once")
+		assert.Equal(t, "replacement", instanceOf(getPeerConnection(t, store, "proxy-a")))
+		require.NoError(t, store.ReleaseInstance(ctx, "replacement"))
+		assert.Equal(t, before+2, serial(store), "bulk shutdown records the zone change once")
+		assert.Empty(t, instanceOf(getPeerConnection(t, store, "proxy-a")))
+		assert.Empty(t, instanceOf(getPeerConnection(t, store, "proxy-b")))
+
+		applied, err = store.ConnectPeer(ctx, accountID, "proxy-b", "orphaned", 30)
+		require.NoError(t, err)
+		require.True(t, applied)
+		before = serial(store)
+		count, err := store.SweepInstanceChunk(ctx, "orphaned", time.Time{}, 1)
+		require.NoError(t, err)
+		assert.Equal(t, 1, count)
+		assert.Equal(t, before+1, serial(store), "stale-instance cleanup leaves a durable revision")
+		assert.Empty(t, instanceOf(getPeerConnection(t, store, "proxy-b")))
+		applied, err = store.ReleasePeerConnection(ctx, accountID, "proxy-b", 30)
+		require.NoError(t, err)
+		require.True(t, applied)
+		assert.Equal(t, before+2, serial(store), "the login-expiry fence changes the revision atomically")
+	})
+}
+
 func TestSqlStore_ReRegisterPeersFailedChunk(t *testing.T) {
 	runTestForAllEngines(t, "../testdata/extended-store.sql", func(t *testing.T, store Store) {
 		ctx := context.Background()
@@ -1619,7 +1708,7 @@ func TestSqlStore_ReRegisterPeersFailedChunk(t *testing.T) {
 		var chunk int
 		const callbackName = "test:fail_reregister_chunks"
 		db := store.(*SqlStore).db
-		require.NoError(t, db.Callback().Raw().Before("gorm:raw").Register(callbackName, func(tx *gorm.DB) {
+		failChunk := func(tx *gorm.DB) {
 			if !strings.Contains(tx.Statement.SQL.String(), "INSERT INTO peer_connections") {
 				return
 			}
@@ -1627,8 +1716,14 @@ func TestSqlStore_ReRegisterPeersFailedChunk(t *testing.T) {
 			if chunk == 1 || chunk == 3 {
 				_ = tx.AddError(fmt.Errorf("injected failure of chunk %d", chunk))
 			}
-		}))
-		t.Cleanup(func() { _ = db.Callback().Raw().Remove(callbackName) })
+		}
+		if store.GetStoreEngine() == types.PostgresStoreEngine {
+			require.NoError(t, db.Callback().Row().Before("gorm:row").Register(callbackName, failChunk))
+			t.Cleanup(func() { _ = db.Callback().Row().Remove(callbackName) })
+		} else {
+			require.NoError(t, db.Callback().Raw().Before("gorm:raw").Register(callbackName, failChunk))
+			t.Cleanup(func() { _ = db.Callback().Raw().Remove(callbackName) })
+		}
 
 		err := store.ReRegisterPeers(ctx, "inst-new", sessions)
 		require.Error(t, err)
