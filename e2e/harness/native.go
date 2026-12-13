@@ -136,17 +136,24 @@ func (p *nativeProcess) stop(ctx context.Context, grace time.Duration) (int, err
 	}
 	timer := time.NewTimer(grace)
 	defer timer.Stop()
+	var stopErr error
 	select {
 	case <-p.done:
+		return p.cmd.ProcessState.ExitCode(), nil
 	case <-ctx.Done():
-		_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL)
-		<-p.done
-		return p.cmd.ProcessState.ExitCode(), ctx.Err()
+		stopErr = ctx.Err()
 	case <-timer.C:
-		_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL)
-		<-p.done
 	}
-	return p.cmd.ProcessState.ExitCode(), nil
+	if err := syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+		return -1, errors.Join(stopErr, err)
+	}
+	timer.Reset(2 * time.Second)
+	select {
+	case <-p.done:
+		return p.cmd.ProcessState.ExitCode(), stopErr
+	case <-timer.C:
+		return -1, errors.Join(stopErr, fmt.Errorf("guest process did not exit after SIGKILL"))
+	}
 }
 
 func (p *nativeProcess) close(ctx context.Context) error {
