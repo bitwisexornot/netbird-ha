@@ -1,5 +1,4 @@
 # tests/integration/guest/stage06_dashboard.py | rev 1.0.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Run the real Dashboard, Traefik, Combined Management and Dex in one QEMU guest."""
 

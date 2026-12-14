@@ -1,5 +1,4 @@
 # stage06_edge_install.py|tests/integration/guest/stage06_edge_install.py|rev 1.0.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 """Exercise native Traefik activation, TLS rotation, permissions and reboot in QEMU."""
 
 import argparse
@@ -19,6 +18,7 @@ import subprocess
 import sys
 import time
 
+from installer_postgres import preinstalled_postgres
 from stage01 import GEO_FIXTURES, LabError, checked_command, emit, require_guest, store_private
 
 
@@ -179,23 +179,18 @@ def runtime_service(unit, ports, probe_port, probe_path):
     }
 
 
-def setup_stage(source):
-    if WORK.exists() or any((UNITS / unit).exists() for unit in (APP, EDGE)):
-        raise LabError("installer and rotation require a fresh disposable QEMU guest")
-    WORK.mkdir(mode=0o751)
-    WORK.chmod(0o751)
+def prepare_inputs(source, postgres_profile):
     inputs = WORK / "inputs"
     (inputs / "bin").mkdir(parents=True)
     for artifact in ("netbird-server", "traefik"):
-        staged = source / "bin" / artifact
+        input_path = source / "bin" / artifact
         target = inputs / "bin" / artifact
-        # Rehome the guest's private staged copy so this QEMU lane does not
-        # write another 326 MiB before the installer owns its release copy.
-        shutil.move(staged, target)
+        # Move the guest's private copy before the installer writes the release.
+        shutil.move(input_path, target)
         os.chown(target, 0, 0)
         target.chmod(0o555)
     if digest(inputs / "bin/traefik") != TRAEFIK_SHA256:
-        raise LabError("staged Traefik does not match the reusable archive pin")
+        raise LabError("Traefik does not match the pinned guest executable")
     runtime = write_json("runtime.json", {"schema": 1, "readiness_timeout_seconds": 35, "services": [
         runtime_service(APP, [
             ("127.0.0.1", APP_PORT, "tcp"), ("127.0.0.1", HEALTH_PORT, "tcp"),
@@ -207,8 +202,8 @@ def setup_stage(source):
     ]})
     config = write_json("install.json", {
         "schema": 1, "install_root": str(WORK / "install"), "artifact_dir": str(inputs),
-        "cache_dir": str(WORK / "cache"), "release": "0.85.1-ha.stage06.edge",
-        "runtime": str(runtime),
+        "release": "0.85.1-ha.edge",
+        "runtime": str(runtime), "postgresql": str(postgres_profile),
         "payloads": {f"bin/{name}": {
             "path": f"bin/{name}", "mode": "executable", "sha256": digest(inputs / "bin" / name),
         } for name in ("netbird-server", "traefik")},
@@ -227,9 +222,10 @@ def setup_stage(source):
     return config, management, (signal, encryption)
 
 
-def prepare_profile(management, tls):
+def prepare_profile(management, postgres_profile, tls):
     return {
         "schema": 1, "install_root": str(WORK / "install"), "services": {"netbird": str(management)},
+        "postgresql": str(postgres_profile),
         "edge": {
             "hostname": HOST, "listen": {"address": "127.0.0.1", "port": PUBLIC_PORT},
             "readiness_port": PROBE_PORT, "tls": tls, "combined": [f"127.0.0.1:{APP_PORT}"],
@@ -284,15 +280,24 @@ def assert_logs(certificate, markers):
 
 
 def qualify(source):
-    config, management, secret_markers = setup_stage(source)
+    if WORK.exists() or any((UNITS / unit).exists() for unit in (APP, EDGE)):
+        raise LabError("installer and rotation require a fresh disposable QEMU guest")
+    WORK.mkdir(mode=0o751)
+    WORK.chmod(0o751)
+    with preinstalled_postgres(WORK, source) as postgres:
+        qualify_edge(source, postgres.profile)
+
+
+def qualify_edge(source, postgres_profile):
+    config, management, secret_markers = prepare_inputs(source, postgres_profile)
     original = make_certificate("first")
     next_pair = make_certificate("second")
-    profile = prepare_profile(management, original)
+    profile = prepare_profile(management, postgres_profile, original)
     first_profile = write_json("first-profile.json", profile)
     bad_name = {**profile, "edge": {**profile["edge"], "hostname": "bad`name.stage06.test"}}
     bad_backend = {**profile, "edge": {**profile["edge"], "combined": ["8.8.8.8:443"]}}
     bad_pair = {**profile, "edge": {**profile["edge"], "tls": {**original, "key": next_pair["key"]}}}
-    install_tool(source, "install.py", "--config", config, "stage")
+    install_tool(source, "install.py", "--config", config, "prepare")
     for name, value, expected in (
         ("malformed-host", bad_name, b"exact lowercase DNS name"),
         ("public-backend", bad_backend, b"IP literal"),
@@ -318,7 +323,7 @@ def qualify(source):
     assert_logs(original["certificate"], secret_markers)
     emit("stage06_edge_install_readiness_permissions_and_log_allowlist", "PASS", traefik="3.8.2")
 
-    rotated = write_json("rotated-profile.json", prepare_profile(management, next_pair))
+    rotated = write_json("rotated-profile.json", prepare_profile(management, postgres_profile, next_pair))
     install_tool(source, "services.py", "--profile", rotated, "prepare", b"would change")
     wait_for_edge(original["certificate"])
     checked_command(["systemctl", "stop", EDGE], "stop the edge for certificate rotation", timeout=35)

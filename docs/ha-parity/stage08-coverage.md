@@ -1,8 +1,7 @@
 <!-- stage08-coverage.md|docs/ha-parity/stage08-coverage.md|rev 1.0.0 -->
-<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
 # Stage 08 qualification coverage
 
-The release uses the NetBird `v0.85.1` [donor reference](https://github.com/netbirdio/netbird/tree/v0.85.1). The [feature contracts](feature-contracts.md) define the supported boundaries, and the root [alteration inventory](../../ALTERATIONS.md) records fork changes against the original archive. The Stage 08 runs use Debian 13 Trixie amd64 with kernel `6.12.121+deb13-cloud-amd64`, full-system QEMU `10.0.13` in TCG mode, and the pinned image SHA-256 `003af4aaabaa9d85652a235b56ee2a15c8cfc2eb8f2c933d4d4223358e7e0bf0`. The dependency archive SHA-256 is `ed568d38660a049618189b15b0899c73e16e12a4648a1e4d2e99cb2d7cec5324`. PostgreSQL 17.11 and its Debian ICU dependency are staged separately.
+The release uses the NetBird `v0.85.1` [donor reference](https://github.com/netbirdio/netbird/tree/v0.85.1). The [feature contracts](feature-contracts.md) define the supported boundaries, and the root [alteration inventory](../../ALTERATIONS.md) records fork changes against the upstream Git tree. The Stage 08 runs use Debian 13 Trixie amd64 with kernel `6.12.121+deb13-cloud-amd64`, full-system QEMU `10.0.13` in TCG mode, and the pinned image SHA-256 `003af4aaabaa9d85652a235b56ee2a15c8cfc2eb8f2c933d4d4223358e7e0bf0`. The historical qualification record identifies exact historical runtime files. Use the current [native build guide](../BUILD_DEPLOY.md) for release inputs.
 
 ## Fourteen legacy scenarios
 
@@ -54,7 +53,7 @@ The SQLite run stages frozen fork `f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442`. Th
 
 ## Repeat the focused and compatibility lanes
 
-Use the [native QEMU runner](../../tests/integration/README.md) and the pinned host toolchain. Build with `go test -c -mod=readonly -trimpath -buildvcs=false` under the shared eight-job limit and configure the native compiler for `-O1`. Put each output under the exact guest artifact path in the [focused manifest](../../tests/integration/guest/stage08-focused.example.json). Only the QEMU guest executes those binaries.
+Use the [native QEMU runner](../../tests/integration/README.md) and the pinned host toolchain. Build with the Go toolchain in `go.mod` and `go test -c -mod=readonly -trimpath -buildvcs=false` under the shared eight-job limit and configure the native compiler for `-O1`. Put each output under the exact guest artifact path in the [focused manifest](../../tests/integration/guest/stage08-focused.example.json). Only the QEMU guest executes those binaries.
 
 | Output basename | Go package | Extra flags |
 | --- | --- | --- |
@@ -76,9 +75,9 @@ Use the [native QEMU runner](../../tests/integration/README.md) and the pinned h
 | `stage08-distributed-race.test` | `./shared/distributed` | `-race` |
 | `stage08-signal-race.test` | `./signal/server` | `-race` |
 
-For the focused lane, follow [native datastore staging](../../tests/integration/guest/STAGE02.md) and copy `stage08-focused.example.json` to `suite.json` and `native-stores.example.json` to `stores.json`. Include the pinned PostgreSQL and ICU packages, native Redis and Silo, the four Python helpers listed in the Stage 02 recipe, and `management/server/testdata/*.sql` from the candidate checkout at their original relative locations. Use `stage08-focused.example.json` from the QEMU directory as the topology.
+For the focused lane, follow [native datastore fixture instructions](../../tests/integration/guest/STAGE02.md) and copy `stage08-focused.example.json` to `suite.json` and `native-stores.example.json` to `stores.json`. Include the pinned PostgreSQL and ICU packages, native Redis and Silo, the four Python helpers listed in the Stage 02 recipe, and `management/server/testdata/*.sql` from the candidate checkout at their original relative locations. Use `stage08-focused.example.json` from the QEMU directory as the topology.
 
-For the compatibility lane, stage the freshly built Combined and Linux client under `bin/` alongside the archived original `netbird-server-legacy` and `netbird-legacy`. Include the two pinned geographic assets, the guest programs `stage01.py`, `stage02.py` and `mesh.py`, and copies of `stage02.example.json` and `stage02-upgrade.example.json` named `stage02.json` and `stage02-upgrade.json`. Use `stage08-compatibility.example.json` as the QEMU topology. Each action uses independent application state within the disposable guest.
+For the compatibility lane, place the freshly built Combined and Linux client under `bin/` alongside the archived original `netbird-server-legacy` and `netbird-legacy`. Include the two pinned geographic assets, the guest programs `stage01.py`, `stage02.py` and `mesh.py`, and copies of `stage02.example.json` and `stage02-upgrade.example.json` named `stage02.json` and `stage02-upgrade.json`. Use `stage08-compatibility.example.json` as the QEMU topology. Each action uses independent application state within the disposable guest.
 
 ## Upgrade and runtime scope
 

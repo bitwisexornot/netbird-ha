@@ -1,7 +1,6 @@
 # infrastructure_files/native/dashboard/build.py | rev 1.0.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
-"""Build the reviewed Dashboard export using pre-acquired local inputs."""
+"""Build the pinned Dashboard export with integrity-checked npm dependencies."""
 
 import argparse
 import hashlib
@@ -86,7 +85,7 @@ def build(args, work):
         observed = subprocess.check_output([str(executable), "--version"], text=True, env=environment).strip()
         if observed != expected:
             raise ValueError(f"unexpected Dashboard build tool version ({executable.name})")
-    subprocess.run([str(npm), "ci", "--offline", "--ignore-scripts", "--no-fund", "--no-audit", "--cache", str(args.npm_cache)],
+    subprocess.run([str(npm), "ci", "--prefer-online", "--ignore-scripts", "--no-fund", "--no-audit"],
                    cwd=work, env=environment, check=True)
     subprocess.run([str(npm), "run", "build"], cwd=work, env=environment, check=True)
     checked_input(work, "package-lock.json", LOCK_SHA)
@@ -117,14 +116,14 @@ def build(args, work):
     }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     # Publish to a new directory so a failed build cannot replace a live export.
     with tempfile.TemporaryDirectory(prefix=".dashboard-export-", dir=args.output.parent) as directory:
-        staging = Path(directory) / "out"
-        shutil.copytree(out, staging)
-        staging.rename(args.output)
+        candidate = Path(directory) / "out"
+        shutil.copytree(out, candidate)
+        candidate.rename(args.output)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for flag in ("source", "assets", "node-bin", "npm-cache", "netbird-license", "go-license", "output"):
+    for flag in ("source", "assets", "node-bin", "netbird-license", "go-license", "output"):
         parser.add_argument("--" + flag, type=Path, required=True)
     parser.add_argument("--jobs", type=int, choices=range(1, 5), default=2)
     args = parser.parse_args()

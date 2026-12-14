@@ -1,5 +1,4 @@
 # stage03_transport.py|tests/integration/guest/stage03_transport.py|rev 0.1.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Qualify the pinned Go transports against the real Combined and Redis daemons."""
 

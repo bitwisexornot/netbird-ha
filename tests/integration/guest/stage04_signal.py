@@ -1,5 +1,4 @@
 # stage04_signal.py|tests/integration/guest/stage04_signal.py|rev 0.1.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Control two isolated Signal test guests and report native HA qualification."""
 

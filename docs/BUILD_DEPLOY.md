@@ -1,37 +1,53 @@
-<!-- BUILD_DEPLOY.md|docs/BUILD_DEPLOY.md|rev 1.0.0 -->
-<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
+<!-- BUILD_DEPLOY.md|docs/BUILD_DEPLOY.md|rev 1.1.0 -->
 
 # Native build and deployment
 
-Build NetBird HA v0.85.1 artifacts on a compatible Debian amd64 host. Use the pinned Debian 13 image for full-system QEMU qualification. Deploy the resulting native executables with the fork's systemd profiles. The historical fork remains available as an upgrade and rollback comparison.
+Build on a Debian or Ubuntu amd64 host with a glibc ABI compatible with the deployment host. Install the operating system's compiler, standard build tools, and CA certificates. Use the Go toolchain declared in [go.mod](../go.mod). Check that the selected toolchain is available before building. The Debian 13 amd64 QEMU image is the qualified test environment. Record results on other distributions separately. [QEMU tests](TESTING.md)
 
-## Build on the host
+## Compile release executables
 
-Use verified Go 1.26.10 and the pinned module cache. Keep a shared ceiling of eight concurrent build jobs. Go uses its regular optimizer. Build CGO with xPack GCC 15.2.0 and verify that native compiler commands use `-O1`. Combined and standalone Management need CGO for embedded Dex SQLite. Use the previously built Stage 01 client and combined server only for legacy comparisons.
+Install suitable build prerequisites with your distribution's package manager. On Debian or Ubuntu they include the following packages.
 
-```bash
-mkdir -p /absolute/lab-inputs/bin
-CGO_ENABLED=1 CC=/absolute/xpack-gcc-15.2.0-1/bin/gcc CGO_CFLAGS=-O1 \
-  go build -mod=readonly -p 8 -trimpath \
-    -ldflags '-X github.com/netbirdio/netbird/version.version=0.85.1' \
-    -o /absolute/lab-inputs/bin/netbird-server ./combined
-CGO_ENABLED=0 go build -mod=readonly -p 8 -trimpath \
-  -ldflags '-X github.com/netbirdio/netbird/version.version=0.85.1' \
-  -o /absolute/lab-inputs/bin/netbird ./client
-sha256sum /absolute/lab-inputs/bin/netbird-server /absolute/lab-inputs/bin/netbird
+```sh
+sudo apt-get install build-essential ca-certificates curl git pkg-config python3 unzip
+go version
 ```
 
-The other native executable entry points are `./management`, `./signal`, `./relay`, `./proxy/cmd/proxy`, and `./client/link/cmd/nblink`. Record the actual source revisions, toolchain, version flags, and output hashes. Use a fresh product build for final qualification. The verified compiled dependency archive supplies pinned native dependencies and the frozen legacy comparison binaries. Stage the supplied PostgreSQL and any required system packages separately. [Pinned dependencies](ha-parity/stage03-dependencies.md) · [QEMU integration guide](../tests/integration/README.md)
+Use the [GitHub source lock](../infrastructure_files/native/sources.lock.json) and the installer's `fetch` command for the selected native dependencies. Build from those verified downloads in a private build directory. The Go build resolves its modules from `go.mod` and `go.sum`. An optional Dashboard build uses its separate pinned Node and npm workflow. [Source downloads](../infrastructure_files/native/INSTALLER.md#download-pinned-sources) · [Dashboard build](../infrastructure_files/native/dashboard/README.md)
 
-## Native store test inputs
+Compile C and C++ code, including CGO, at `-O2` for production. Go uses its standard optimizer. Combined and standalone Management use CGO for embedded Dex SQLite support. Keep a shared limit of eight concurrent build jobs. The following commands produce two typical release payloads.
 
-Stage `native_stores.py`, `stage01.py`, `version_probe.py`, and `run_go_suite.py` together in the guest scripts directory. Use `tests/integration/guest/native-stores.example.json` and a separate Go test manifest to name the checked local inputs and required cases. The launcher verifies the Redis, PostgreSQL and Debian library input hashes and can start the separately staged Silo binary for S3 tests. Only a disposable QEMU guest should run the launcher. PostgreSQL runs unprivileged from the verified package payload, without activating the bundled unit. Keep the separate PostgreSQL package available alongside the reusable compiled-only Redis, coturn, and legacy NetBird archive.
+```sh
+mkdir -p /srv/netbird-ha-build/bin
+CGO_ENABLED=1 CC=gcc CGO_CFLAGS=-O2 CGO_CXXFLAGS=-O2 \
+  go build -mod=readonly -p 8 -trimpath \
+    -ldflags '-X github.com/netbirdio/netbird/version.version=0.85.1' \
+    -o /srv/netbird-ha-build/bin/netbird-server ./combined
+CGO_ENABLED=0 go build -mod=readonly -p 8 -trimpath \
+  -ldflags '-X github.com/netbirdio/netbird/version.version=0.85.1' \
+  -o /srv/netbird-ha-build/bin/netbird ./client
+sha256sum /srv/netbird-ha-build/bin/netbird-server /srv/netbird-ha-build/bin/netbird
+```
 
-## Prepare and activate native services
+The other native build targets are `./management`, `./signal`, `./relay`, `./proxy/cmd/proxy`, and `./client/link/cmd/nblink`. Record the checked-out revision, dependency pins, compiler settings, version marker and exact executable hashes. Keep the upstream license and linked dependency notices with any published binary. [Notice collector](../release_files/collect-licenses.sh) · [Upstream license provenance](ha-parity/licenses-v0.85.1.md)
 
-1. Stage the reviewed release payload with its exact artifact hashes. Use root-owned service profiles to prepare only the units assigned to this host. Keep protected configuration, keys, and durable data outside the binary generation. [Installer](../infrastructure_files/native/INSTALLER.md)
-2. For a new local database, wait for PostgreSQL readiness and provision its database roles before activating a Management process that needs the stores. For a remote data tier, verify the protected connection inputs and writable authority before starting Management. [PostgreSQL provisioning](ha-parity/stage03-postgresql.md) · [Management authority](ha-parity/stage05-management-ha.md)
-3. In the runtime profile, list local prerequisites before the services that use them. Check readiness through the private service listeners. Confirm an authenticated application request and live peer connections before returning a backend to the pool. [Signal HA](ha-parity/stage04-signal-configuration.md) · [Native edge](ha-parity/stage06-edge.md)
-4. When configuring services to start at boot, preserve dependency order and verify readiness again after a clean restart. A private systemd readiness probe and a public TLS/OIDC path exercise different connections. Verify both where the deployment serves them. [Dashboard](../infrastructure_files/native/dashboard/README.md) · [TURN](../infrastructure_files/native/TURN.md)
+## Build optional native services
 
-Management and Signal use protected HA configuration files. Translate the archived fork's legacy settings to these files before a maintenance cutover. Rehearse database and protected-file recovery on disposable state. A compatible replacement within the current protocol generation can keep a serving replica in the pool. The deployment needs the configured PostgreSQL and Redis services, so a single instance of either remains a data-tier availability dependency. [Upgrade and rollback](ha-parity/stage07-upgrade.md)
+Extract verified archives into a private source tree. Build each selected service in the corresponding extracted source directory and keep the build output under the artifacts directory. Redis with TLS and coturn need the system's OpenSSL development headers. For coturn, also install the distribution's libevent and SQLite development packages and the development packages for any additional required coturn features. Install the corresponding runtime libraries on the deployment host.
+
+| Verified source | Build command from the extracted source directory | Payload |
+| --- | --- | --- |
+| `redis-full-8.12.2.tar.gz` | `make -j8 BUILD_TLS=yes OPTIMIZATION=-O2 MALLOC=libc` | `src/redis-server` → `bin/redis-server` |
+| `coturn-4.19.2.zip` | `CFLAGS=-O2 ./configure` followed by `make -j8` | `bin/turnserver` → `bin/turnserver` |
+| `traefik-3.8.2.zip` | `CGO_ENABLED=0 go build -p 8 -mod=readonly -buildvcs=false -trimpath -ldflags='-X github.com/traefik/traefik/v3/pkg/version.Version=v3.8.2' -o /srv/netbird-ha-build/bin/traefik ./cmd/traefik` | `bin/traefik` |
+
+Use the Traefik toolchain declared in that tag's `go.mod` for its build. This direct Go build supplies the native file-provider edge using the source tree's embedded assets. The NetBird Dashboard has its own static export. The Go-Redis and Next.js archives record the corresponding upstream source pins. The application builds resolve their verified modules or packages via the Go and npm lock information. [GitHub source lock](../infrastructure_files/native/sources.lock.json) · [Native Dashboard](../infrastructure_files/native/dashboard/README.md)
+
+## Commission the deployment
+
+1. Install and start PostgreSQL 17.11 or later under the database host's own management. Provision the needed NetBird roles and databases. Verify writable connections with the protected PostgreSQL preflight profile. [PostgreSQL prerequisites](ha-parity/stage03-postgresql.md)
+2. Prepare the install, service and activation profiles with the expected payload hashes and selected units. Place protected configuration, credentials and durable data outside the immutable release tree. [Native installer](../infrastructure_files/native/INSTALLER.md)
+3. Order local dependencies before their consumers. Verify Management's authenticated API and real peer connectivity before restoring that replica to the pool. Confirm both private readiness and public TLS/OIDC checks for deployments served through Traefik. [Management HA](ha-parity/stage05-management-ha.md) · [Signal HA](ha-parity/stage04-signal-configuration.md) · [Traefik edge](ha-parity/stage06-edge.md)
+4. Enable the chosen systemd units where appropriate and verify startup after a reboot. Keep each HA replica's application configuration and database authority consistent. A single PostgreSQL or Redis instance remains an availability dependency. [Dashboard](../infrastructure_files/native/dashboard/README.md) · [TURN](../infrastructure_files/native/TURN.md)
+
+Use a maintenance window to migrate between incompatible protocol generations. A compatible replacement can keep one replica in service while a peer reconnects to the replacement. Protect PostgreSQL backups, identity keys and Redis state together. [Upgrade and rollback](ha-parity/stage07-upgrade.md)

@@ -1,5 +1,4 @@
 # tests/integration/guest/run_go_suite.py | rev 1.0.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Execute precompiled Go test binaries inside a disposable QEMU guest."""
 

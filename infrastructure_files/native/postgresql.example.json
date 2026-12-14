@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "host": "127.0.0.1",
+  "port": 5432,
+  "sslmode": "disable",
+  "passfile": "/etc/netbird-ha/postgresql.pgpass",
+  "databases": {
+    "management": {"name": "netbird", "user": "netbird_main"},
+    "identity": {"name": "netbird_auth", "user": "netbird_auth"},
+    "events": {"name": "netbird_events", "user": "netbird_events"}
+  }
+}

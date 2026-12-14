@@ -1,5 +1,4 @@
 // signal_transport.go|shared/distributed/signal_transport.go|rev 1.0.0
-// Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 package distributed
 

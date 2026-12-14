@@ -1,5 +1,4 @@
 <!-- stage04-envelope.md|docs/ha-parity/stage04-envelope.md|rev 1.0.0 -->
-<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
 
 # Signal HA message transport
 

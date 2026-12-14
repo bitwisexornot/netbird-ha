@@ -1,5 +1,4 @@
 <!-- stage03-dependencies.md|docs/ha-parity/stage03-dependencies.md|rev 1.0.0 -->
-<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
 # Stage 3 Dependency graph
 
 The NetBird module graph upgrades grpc-go to 1.86.0 and go-redis to 9.24.1. The Stage 02 comparison uses the module manifests in commit `0069fbab4239d7e4e7c5b3fe702f3ff1b873b4cd`. The NetBird Go language version remains 1.26.0 and the preferred toolchain remains Go 1.26.10. The verified official Linux amd64 toolchain archive has SHA-256 `ccfe7ae822d2c2f41f4fe7c956199967a4dac22d0ee0d2b2bfdb440aab3b20c5`. [Go toolchain downloads](https://go.dev/dl/)
@@ -54,4 +53,4 @@ The inventory below covers every module added or upgraded in the new build list.
 
 The new checksums for `github.com/zeebo/xxh3` cover the already-selected v1.1.0, whose root `LICENSE` is BSD-2-Clause. The release collector reads the terms of the Go standard library, used packages, replacement modules and proxy web assets from the selected build inputs. [Release notice collector](../../release_files/collect-licenses.sh)
 
-The Stage 03 phase report records QEMU execution, runtime interoperability and installer acceptance. This inventory records selected Go modules and the verified contents of the native binary cache.
+The historical qualification report records QEMU execution, runtime interoperability and installer acceptance. The [current deployment guide](../BUILD_DEPLOY.md) identifies the pinned GitHub sources and build commands for installation.

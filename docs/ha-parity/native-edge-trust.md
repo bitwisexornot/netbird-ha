@@ -1,5 +1,4 @@
 <!-- native-edge-trust.md | docs/ha-parity/native-edge-trust.md | rev 0.85.1 -->
-<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
 
 # Native edge forwarding trust
 
@@ -26,7 +25,7 @@ Combined startup logs the effective modes, explicitly selected listener and prox
 
 For a dedicated external Relay, direct the edge's Relay readiness check to that service's private `/ready` endpoint. Combined starts its local Relay health listener only when the process also runs Relay. Probe Combined Management through `/api/instance`.
 
-The focused QEMU [topology](../../tests/integration/qemu/stage06-trust.example.json) uses precompiled Linux amd64 Go test binaries. In the staged tree, place `stage01.py` and `run_go_suite.py` under `guest/` and copy the [suite manifest](../../tests/integration/guest/stage06-trust.example.json) to `suite.json`. Compile each package on the host with the pinned Go toolchain and the pinned xPack compiler at `-O1`, staying within eight build jobs across the overall stage. The following output names must be under `bin/`.
+The focused QEMU [topology](../../tests/integration/qemu/stage06-trust.example.json) uses precompiled Linux amd64 Go test binaries. In the guest input tree, place `stage01.py` and `run_go_suite.py` under `guest/` and copy the [suite manifest](../../tests/integration/guest/stage06-trust.example.json) to `suite.json`. Compile each package on the host with the Go toolchain in `go.mod` and the system C compiler at `-O1`, staying within eight shared build jobs. Put the following binaries under `bin/`.
 
 | Binary | Go package |
 | --- | --- |

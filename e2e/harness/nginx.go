@@ -1,5 +1,4 @@
 // nginx.go|e2e/harness/nginx.go|rev 0.1.0
-// Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 //go:build e2e && linux
 

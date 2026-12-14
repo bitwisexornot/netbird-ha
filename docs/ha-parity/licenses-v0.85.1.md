@@ -1,5 +1,4 @@
 <!-- licenses-v0.85.1.md|docs/ha-parity/licenses-v0.85.1.md|rev 1.0.0 -->
-<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
 # NetBird 0.85.1 license and asset provenance
 
 The donor is the signed NetBird `v0.85.1` commit `27ae3fa4dd0a6de7e9ace81dffa3b87d6de74c31` and tree `881592761860d8b9dbfbd3fbdb453a104b720ec4`. The Stage 02 inventory compares Git blob IDs and entry modes against this tree. [NetBird 0.85.1 release](https://github.com/netbirdio/netbird/releases/tag/v0.85.1)

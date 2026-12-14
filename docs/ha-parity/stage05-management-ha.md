@@ -1,5 +1,4 @@
 <!-- stage05-management-ha.md|docs/ha-parity/stage05-management-ha.md|rev 0.85.1 -->
-<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
 
 # Management HA
 
@@ -33,4 +32,4 @@ Management schedules credential renewal at 75% of the guaranteed lifetime, after
 
 Allow a draining Management replica to finish its shutdown. The shutdown path waits for the update worker before closing PostgreSQL and Redis resources. Maintain the same cluster identity and binding database across planned failover and restarts. The paired Management fixtures describe the validation performed on the pinned Debian QEMU image.
 
-For the Stage 07 Dex startup checks, compile `./idp/dex` on the host with `go test -c -tags stage07_postgres` and stage the result under `bin/stage07-dex-ha.test`. Stage the native store fixture files and use the [Dex topology](../../tests/integration/qemu/stage07-dex.example.json) with the [Dex suite](../../tests/integration/guest/stage07-dex.example.json) as `suite.json`. The guest creates a dedicated PostgreSQL database, exercises owner bootstrap and password preservation, and checks duplicate seed handling, connector and MFA preservation, and shutdown without a dedicated Dex listener.
+For the Dex startup checks, compile `./idp/dex` on the host with `go test -c -tags stage07_postgres` and place the result under `bin/stage07-dex-ha.test`. Place the native store fixture files and use the [Dex topology](../../tests/integration/qemu/stage07-dex.example.json) with the [Dex suite](../../tests/integration/guest/stage07-dex.example.json) as `suite.json`. The guest creates a dedicated PostgreSQL database, exercises owner bootstrap and password preservation, and checks duplicate seed handling, connector and MFA preservation, and shutdown without a dedicated Dex listener.

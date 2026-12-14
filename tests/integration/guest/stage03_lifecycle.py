@@ -1,5 +1,4 @@
 # stage03_lifecycle.py|tests/integration/guest/stage03_lifecycle.py|rev 1.0.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 import base64
 import contextlib
@@ -22,31 +21,21 @@ from version_probe import local_file
 
 
 APP = "netbird-ha-server.service"
-PG = "netbird-ha-postgresql.service"
 REDIS = "netbird-ha-redis.service"
 PAUSE = "netbird-ha-lab-fault.service"
-SERVICES = (APP, PG, REDIS)
+SERVICES = (APP, REDIS)
 UNITS = Path("/etc/systemd/system")
 MANAGEMENT_PORT = 18080
-POSTGRES_PORT = 55432
 REDIS_PORT = 56379
 FAULT_PORT = 19877
-DATABASES = ("netbird", "netbird_auth", "netbird_events")
 FIRST = "0.85.1-ha.3.1"
 SECOND = "0.85.1-ha.3.2"
 POSTGRES_SHA256 = "50f0d04cad968f16506be802a4d0f958b002bcfb14b997e1b596eccee900c408"
 ICU_SHA256 = "c1bf762996de9ecba9b9d871e4928a8090f023a3e9e7fa3240b3d90f892a01dc"
 
 
-def checked_copy(fixture, field, checksum):
-    source = local_file(fixture.source, fixture.plan[field])
-    with source.open("rb") as stream:
-        if hashlib.file_digest(stream, "sha256").hexdigest() != checksum:
-            raise LabError(f"the staged {field} did not match its pinned checksum")
-    target = fixture.work / source.name
-    shutil.copyfile(source, target)
-    target.chmod(0o644)
-    return target
+def managed_units(fixture):
+    return (REDIS, APP) if "bin/redis-server" in fixture.payload else (APP,)
 
 
 def control(*args, timeout=35):
@@ -68,13 +57,14 @@ def require_healthy(system_units):
 
 
 def assert_no_root_unit():
-    if control("is-active", "--quiet", "postgresql-17-root.service").returncode == 0:
-        raise LabError("the packaged root PostgreSQL unit is unexpectedly active")
+    for unit in ("postgresql-17-root.service", "netbird-ha-postgresql.service"):
+        if (UNITS / unit).exists() or control("is-active", "--quiet", unit).returncode == 0:
+            raise LabError("the installer unexpectedly managed a PostgreSQL service")
 
 
-def assert_unprivileged():
+def assert_unprivileged(units):
     identities = {}
-    for unit in SERVICES:
+    for unit in units:
         name = unit_stat(unit, "User")
         pid = int(unit_stat(unit, "MainPID"))
         uid = int(name) if name.isdigit() else pwd.getpwnam(name).pw_uid
@@ -85,14 +75,14 @@ def assert_unprivileged():
         if [int(value) for value in ids[:2]] != [uid, uid]:
             raise LabError(f"{unit} did not match its configured real and effective identity")
         identities[unit] = (name, uid)
-    if len({uid for _, uid in identities.values()}) != len(SERVICES):
-        raise LabError("services do not use three independent unprivileged identities")
+    if len({uid for _, uid in identities.values()}) != len(units):
+        raise LabError("services do not use independent unprivileged identities")
     assert_no_root_unit()
     emit("installer_service_process_users", "PASS", service_count=len(identities), packaged_root_unit_idle=True)
     return identities
 
 
-def runtime_profile(path, *, readiness_timeout, fault=False):
+def runtime_profile(path, *, readiness_timeout, fault=False, redis=False):
     def listen(unit, port, path=None):
         endpoint = {"address": "127.0.0.1", "port": port}
         readiness = {**endpoint, "kind": "http" if path else "tcp"}
@@ -100,7 +90,8 @@ def runtime_profile(path, *, readiness_timeout, fault=False):
             readiness["path"] = path
         return {"unit": unit, "ports": [{**endpoint, "protocol": "tcp"}], "readiness": readiness}
 
-    services = [listen(PG, POSTGRES_PORT), listen(REDIS, REDIS_PORT), listen(APP, MANAGEMENT_PORT, "/api/instance")]
+    services = [listen(REDIS, REDIS_PORT)] if redis else []
+    services.append(listen(APP, MANAGEMENT_PORT, "/api/instance"))
     if fault:
         services.append(listen(PAUSE, FAULT_PORT))
     store_private(path, json.dumps({"services": services, "readiness_timeout_seconds": readiness_timeout}))
@@ -123,7 +114,7 @@ def test_units():
             raise LabError("systemd could not load the readiness fixture")
         yield
     finally:
-        control("stop", PAUSE, APP, REDIS, PG)
+        control("stop", PAUSE, APP, REDIS)
         for unit in (*SERVICES, PAUSE):
             (UNITS / unit).unlink(missing_ok=True)
         control("daemon-reload")
@@ -164,17 +155,17 @@ def interrupted_activation(fixture, config):
         raise LabError("the interrupted activation lost the journal before recovery")
     fixture.run(config, "recover", timeout=80)
     require_root(fixture, FIRST, "recovery did not restore the original generation and remove the journal")
-    require_healthy(SERVICES)
+    require_healthy(managed_units(fixture))
     if control("is-active", "--quiet", PAUSE).returncode == 0:
         raise LabError("the interrupted candidate's probe service remained active")
     emit("installer_interrupted_activation_recovery", "PASS", restored_generation=FIRST)
 
 
 def failed_activation(fixture, config):
-    fixture.run(config, "activate", timeout=80,
+    fixture.run(config, "activate", timeout=125,
                 error=rb"netbird-ha-lab-fault\.service did not pass its TCP readiness probe")
     require_root(fixture, FIRST, "failed activation did not restore the original generation and clear its journal")
-    require_healthy(SERVICES)
+    require_healthy(managed_units(fixture))
     if control("is-active", "--quiet", PAUSE).returncode == 0:
         raise LabError("the automatically rolled-back candidate service remained active")
     emit("installer_failed_activation_rollback", "PASS", restored_generation=FIRST)
@@ -220,16 +211,16 @@ runpy.run_path(installer, run_name='__main__')
 def failed_stop_recovery(fixture, config):
     active = fixture.root / ".activation-state.json"
     before = active.read_bytes()
-    invoke(fault_command(fixture.installer, config, "stop"), "installer stop failure", timeout=80,
+    invoke(fault_command(fixture.installer, config, "stop"), "installer stop failure", timeout=125,
            error=rb"fixture refused one native stop.*recovery remains pending")
     if (fixture.current() != FIRST or active.read_bytes() != before
             or not (fixture.root / ".activation-pending.json").is_file()):
         raise LabError("a failed stop changed the generation or lost recovery metadata")
-    if any(control("is-active", "--quiet", unit).returncode == 0 for unit in SERVICES):
+    if any(control("is-active", "--quiet", unit).returncode == 0 for unit in managed_units(fixture)):
         raise LabError("the failed stop left other selected services running")
     fixture.run(config, "recover", timeout=80)
     require_root(fixture, FIRST, "recovery did not restore state after the failed stop")
-    require_healthy(SERVICES)
+    require_healthy(managed_units(fixture))
     emit("installer_failed_stop_retains_recovery", "PASS", remaining_services_stopped=True)
 
 
@@ -242,39 +233,45 @@ def committed_activation_recovery(fixture, config):
     if (result.returncode != -signal.SIGKILL or fixture.current() != SECOND or state.get("generation") != SECOND
             or not (fixture.root / ".activation-pending.json").is_file()):
         raise LabError("the fixture did not interrupt final cleanup of a committed activation")
-    require_healthy(SERVICES)
-    processes = {unit: unit_stat(unit, "InvocationID") for unit in SERVICES}
+    units = managed_units(fixture)
+    require_healthy(units)
+    processes = {unit: unit_stat(unit, "InvocationID") for unit in units}
     recovered = json.loads(fixture.run(config, "recover", timeout=80))
     require_root(fixture, SECOND, "recovery rolled back an already committed generation")
     if recovered.get("generation") != SECOND or not recovered.get("recovered"):
         raise LabError("recovery did not confirm the committed generation")
     if any(not invocation or unit_stat(unit, "InvocationID") != invocation for unit, invocation in processes.items()):
         raise LabError("committed activation recovery restarted a healthy service")
-    require_healthy(SERVICES)
+    require_healthy(units)
     emit("installer_committed_activation_recovery", "PASS", retained_generation=SECOND, restarted_services=False)
 
 
-def product_profiles(fixture, pg_package):
+def product_profiles(fixture):
     state = fixture.root / "service-state"
     base = f"http://127.0.0.1:{MANAGEMENT_PORT}"
     management = fixture.work / "management.yml"
+    postgres = fixture.postgres
     store_private(management, json.dumps({"server": {
         "listenAddress": f"127.0.0.1:{MANAGEMENT_PORT}", "exposedAddress": base,
         "healthcheckAddress": "127.0.0.1:19000", "metricsPort": 19090, "stunPorts": [13478],
         "logFile": "console", "logLevel": "warn", "authSecret": secrets.token_urlsafe(32),
         "dataDir": str(state / "netbird"), "disableAnonymousMetrics": True, "disableGeoliteUpdate": True,
-        "store": {"engine": "sqlite", "encryptionKey": base64.b64encode(secrets.token_bytes(32)).decode()},
+        "store": {"engine": "postgres", "dsn": postgres.dsn("management"),
+                  "encryptionKey": base64.b64encode(secrets.token_bytes(32)).decode()},
+        "authStore": {"engine": "postgres", "dsn": postgres.dsn("identity")},
+        "activityStore": {"engine": "postgres", "dsn": postgres.dsn("events")},
         "auth": {"issuer": f"{base}/oauth2", "dashboardRedirectURIs": [f"{base}/nb-auth"]},
     }}))
-    redis = fixture.work / "redis.conf"
-    store_private(redis, f"bind 127.0.0.1\nport {REDIS_PORT}\nprotected-mode yes\n"
-                  f"dir {state / 'redis'}\nsave \"\"\nappendonly no\ndaemonize no\n")
+    services = {"netbird": str(management)}
+    if REDIS in managed_units(fixture):
+        redis = fixture.work / "redis.conf"
+        store_private(redis, f"bind 127.0.0.1\nport {REDIS_PORT}\nprotected-mode yes\n"
+                      f"dir {state / 'redis'}\nsave \"\"\nappendonly no\ndaemonize no\n")
+        services["redis"] = str(redis)
     profile = fixture.work / "services.json"
     store_private(profile, json.dumps({
         "schema": 1, "install_root": str(fixture.root),
-        "services": {"netbird": str(management), "redis": str(redis)},
-        "postgresql": {"package": str(pg_package), "listen_address": "127.0.0.1",
-                       "port": POSTGRES_PORT, "databases": list(DATABASES)},
+        "services": services, "postgresql": str(postgres.profile),
     }))
     return profile, base
 
@@ -301,28 +298,27 @@ def service_control(fixture, profile, action, *, refusal=None):
 
 
 def sql(fixture, database, statement):
-    pg = fixture.root / "postgresql/17-root"
-    cmd = [
-        "runuser", "-u", "nbha-postgres", "--", "/lib64/ld-linux-x86-64.so.2", "--library-path", str(pg / "lib"),
-        str(pg / "bin/psql"), "-XAt", "-h", "/run/netbird-ha-postgresql", "-p", str(POSTGRES_PORT),
-        "-U", "nbha-postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-c", statement,
-    ]
-    return checked_command(cmd, "PostgreSQL test SQL", timeout=12).decode().strip()
+    return fixture.postgres.sql(database, statement)
 
 
 def native_versions(fixture):
     if sql(fixture, "postgres", "SHOW server_version_num") != "170011":
         raise LabError("running PostgreSQL did not report the pinned 17.11 version")
-    redis = fixture.root / "current/bin/redis-cli"
-    result = checked_command([str(redis), "-h", "127.0.0.1", "-p", str(REDIS_PORT), "INFO", "server"],
-                             "Redis runtime INFO", timeout=8)
-    if b"redis_version:8.12.2\r\n" not in result and b"redis_version:8.12.2\n" not in result:
-        raise LabError("running Redis did not report the pinned 8.12.2 version")
-    traefik = fixture.root / "current/bin/traefik"
-    result = checked_command([str(traefik), "version"], "installed Traefik version", timeout=8)
-    if b"3.8.2" not in result:
-        raise LabError("installed Traefik did not report the pinned version")
-    emit("installer_pinned_loaded_versions", "PASS", postgresql="17.11", redis="8.12.2", traefik="3.8.2")
+    versions = {"postgresql": "17.11"}
+    if REDIS in managed_units(fixture):
+        redis = fixture.root / "current/bin/redis-cli"
+        result = checked_command([str(redis), "-h", "127.0.0.1", "-p", str(REDIS_PORT), "INFO", "server"],
+                                 "Redis runtime INFO", timeout=8)
+        if b"redis_version:8.12.2" not in result.splitlines():
+            raise LabError("running Redis did not report the pinned 8.12.2 version")
+        versions["redis"] = "8.12.2"
+    if "bin/traefik" in fixture.payload:
+        traefik = fixture.root / "current/bin/traefik"
+        result = checked_command([str(traefik), "version"], "installed Traefik version", timeout=8)
+        if b"3.8.2" not in result:
+            raise LabError("installed Traefik did not report the pinned version")
+        versions["traefik"] = "3.8.2"
+    emit("installer_pinned_loaded_versions", "PASS", **versions)
 
 
 def verify_databases(fixture):
@@ -343,18 +339,20 @@ def seed_persisted_state(fixture, http):
     saved = secrets.token_hex(18)
     sql(fixture, "netbird", "CREATE TABLE install_marker(marker text PRIMARY KEY);"
         f" INSERT INTO install_marker VALUES ('{saved}');")
-    path = fixture.root / "service-config/postgresql-secrets.json"
+    path = fixture.postgres.passfile
     if path.stat().st_uid != 0 or path.stat().st_mode & 0o077:
-        raise LabError("installer generated a PostgreSQL credentials file with unsafe permissions")
-    marker = (email, password, owner, saved, hashlib.sha256(path.read_bytes()).hexdigest())
+        raise LabError("the external PostgreSQL passfile has unsafe permissions")
+    start = sql(fixture, "postgres", "SELECT pg_postmaster_start_time();")
+    marker = (email, password, owner, saved, hashlib.sha256(path.read_bytes()).hexdigest(), start)
     return marker
 
 
 def check_persistence(fixture, http, seed):
-    email, password, owner, saved, original_key_digest = seed
+    email, password, owner, saved, original_key_digest, start = seed
     current = sql(fixture, "netbird", "SELECT marker FROM install_marker;")
-    path = fixture.root / "service-config/postgresql-secrets.json"
-    if current != saved or hashlib.sha256(path.read_bytes()).hexdigest() != original_key_digest:
+    path = fixture.postgres.passfile
+    if (current != saved or hashlib.sha256(path.read_bytes()).hexdigest() != original_key_digest
+            or sql(fixture, "postgres", "SELECT pg_postmaster_start_time();") != start):
         raise LabError("installer changed the PostgreSQL data or role identity")
     discovery = http.json("/oauth2/.well-known/openid-configuration", "restarted OAuth discovery")
     token = authenticate(http, discovery, http.base + "/nb-auth", email, password)
@@ -382,18 +380,16 @@ def refuse_active_upgrade(fixture, profile, http, persisted):
 
 
 def run_lifecycle(fixture):
-    pg = checked_copy(fixture, "postgres_package", POSTGRES_SHA256)
-    icu = checked_copy(fixture, "libicu_package", ICU_SHA256)
-    if subprocess.run(["dpkg-query", "-W", "libicu76"], capture_output=True, check=False, timeout=5).returncode:
-        checked_command(["dpkg", "--install", str(icu)], "install staged guest libicu76", timeout=35)
-    profile, base = product_profiles(fixture, pg)
+    profile, base = product_profiles(fixture)
+    units = managed_units(fixture)
+    redis = REDIS in units
     http = GuestHTTP(base)
     ready = fixture.work / "ready.json"
     short_fault = fixture.work / "bad-readiness.json"
     long_fault = fixture.work / "interruption.json"
-    runtime_profile(ready, readiness_timeout=30)
-    runtime_profile(short_fault, readiness_timeout=10, fault=True)
-    runtime_profile(long_fault, readiness_timeout=90, fault=True)
+    runtime_profile(ready, readiness_timeout=30, redis=redis)
+    runtime_profile(short_fault, readiness_timeout=35, fault=True, redis=redis)
+    runtime_profile(long_fault, readiness_timeout=90, fault=True, redis=redis)
     first = fixture.config("first-install", runtime=ready)
     first_stage = fixture.config("first-stage")
     second = fixture.config("stage-candidate", release=SECOND, runtime=ready)
@@ -401,15 +397,14 @@ def run_lifecycle(fixture):
     interrupt = fixture.config("interrupt-candidate", release=SECOND, runtime=long_fault)
 
     with test_units():
-        fixture.run(first_stage, "stage", timeout=100)
+        fixture.run(first_stage, "prepare", timeout=100)
         service_control(fixture, profile, "prepare")
         seed_geo(fixture)
         refuse_occupied_port(fixture, first)
         fixture.run(first, "activate", timeout=90)
         require_root(fixture, FIRST, "clean activation did not publish its first generation")
-        require_healthy(SERVICES)
-        assert_unprivileged()
-        service_control(fixture, profile, "provision")
+        require_healthy(units)
+        assert_unprivileged(units)
         service_control(fixture, profile, "check")
         native_versions(fixture)
         verify_databases(fixture)
@@ -417,15 +412,14 @@ def run_lifecycle(fixture):
         emit("installer_clean_activation", "PASS", generation=FIRST)
         refuse_active_upgrade(fixture, profile, http, persisted)
 
-        fixture.run(first, "stage", timeout=100)
+        fixture.run(first, "prepare", timeout=100)
         service_control(fixture, profile, "prepare")
-        service_control(fixture, profile, "provision")
         fixture.run(first, "activate", timeout=90)
         check_persistence(fixture, http, persisted)
         require_root(fixture, FIRST, "repeat activation changed the installed generation")
         emit("installer_repeat_preserves_state", "PASS", management_owner=True, database_record=True, pg_roles=True)
 
-        fixture.run(second, "stage", timeout=100)
+        fixture.run(second, "prepare", timeout=100)
         failed_activation(fixture, fail)
         check_persistence(fixture, http, persisted)
         interrupted_activation(fixture, interrupt)

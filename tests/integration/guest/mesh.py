@@ -1,5 +1,4 @@
 # tests/integration/guest/mesh.py | rev 1.0.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 import contextlib
 import ipaddress

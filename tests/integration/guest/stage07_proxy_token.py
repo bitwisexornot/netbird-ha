@@ -1,5 +1,4 @@
 # stage07_proxy_token.py|tests/integration/guest/stage07_proxy_token.py|rev 0.85.1
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Issue a legacy proxy credential and verify it against live upgraded state."""
 

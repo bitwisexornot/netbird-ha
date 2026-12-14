@@ -1,5 +1,4 @@
 // redis_url.go|management/server/cache/redis_url.go|rev 0.85.1
-// Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 package cache
 

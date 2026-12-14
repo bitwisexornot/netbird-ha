@@ -1,5 +1,4 @@
 # stage06_turn.py|tests/integration/guest/stage06_turn.py|rev 0.85.1
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Qualify the installed native coturn service and Management REST credentials."""
 

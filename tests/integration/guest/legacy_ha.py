@@ -1,5 +1,4 @@
 # tests/integration/guest/legacy_ha.py | rev 1.0.1
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Verify that the Stage 02 server entry points reject legacy HA requests."""
 

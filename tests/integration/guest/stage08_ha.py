@@ -1,5 +1,4 @@
 # stage08_ha.py|tests/integration/guest/stage08_ha.py|rev 0.1.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Exercise live peers and independently stoppable native HA components in QEMU."""
 

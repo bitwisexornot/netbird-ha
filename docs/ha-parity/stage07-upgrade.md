@@ -1,5 +1,4 @@
 <!-- stage07-upgrade.md|docs/ha-parity/stage07-upgrade.md|rev 0.85.1 -->
-<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
 
 # Legacy cutover and recovery
 
@@ -23,7 +22,7 @@ Use the immutable legacy configuration and live file and database inventory as t
 | Legacy origins, listener ports, and Relay or TURN values | Keep the issuer and client-visible URLs stable over the cutover. Configure the native edge routes, explicit private listeners and trust rules, protected Relay authentication, and separate coturn credential settings. Review the compatibility listeners before opening traffic. |
 | Legacy Dashboard image and application overrides | Use the pinned static export and file-backed public settings. Keep browser OAuth clients public and keep secret-bearing inputs with Management or the identity provider. |
 
-Use the installer and service profile checks with the actual target inputs. Store DSNs, credentials and signing keys in protected paths with the required ownership and modes. Do not place per-process configuration, secrets or database state under the versioned binary tree. [Installer](../../infrastructure_files/native/INSTALLER.md) · [TURN](../../infrastructure_files/native/TURN.md) · [Dashboard](../../infrastructure_files/native/dashboard/README.md)
+Prepare and start PostgreSQL 17.11 or later independently of NetBird. Use the installer and service profile checks with the actual target inputs. Store DSNs, credentials and signing keys in protected paths with the required ownership and modes. Do not place per-process configuration, secrets or database state under the versioned binary tree. [Installer](../../infrastructure_files/native/INSTALLER.md) · [PostgreSQL prerequisites](stage03-postgresql.md) · [TURN](../../infrastructure_files/native/TURN.md) · [Dashboard](../../infrastructure_files/native/dashboard/README.md)
 
 ## Back up and verify one consistent checkpoint
 

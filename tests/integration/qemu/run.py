@@ -1,5 +1,4 @@
 # run.py|tests/integration/qemu/run.py|rev 0.1.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Boot verified local QEMU guests and run a staged, file-configured lab."""
 

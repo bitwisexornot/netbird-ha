@@ -1,5 +1,4 @@
 # tests/integration/guest/dashboard_browser.py | rev 1.0.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Verify the native Dashboard in a real Chromium browser inside QEMU."""
 

@@ -1,5 +1,4 @@
 <!-- docs/ha-parity/defect-ledger.md | rev 1.0.0 -->
-<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
 # First-party defect ledger
 
 The baseline wire-up and failure findings below were reviewed against immutable source. **Open** means source inspection established the defect or incompatibility and the owner must land and qualify its repair. **Replacement due** means Stage 01 removes the legacy execution path and must still demonstrate the equivalent native behavior. A missing guest result is recorded as **UNVERIFIED**. Add the actual fix commit and QEMU evidence reference to the affected row after the corresponding checks. Keep service ownership and the final test result separately observable. [Fork source](https://github.com/bitwisexornot/netbird-ha/tree/f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442) · [Donor source](https://github.com/netbirdio/netbird/tree/v0.85.1)

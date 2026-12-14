@@ -1,5 +1,4 @@
 // lease_test.go|tests/integration/guest/ha_lease/lease_test.go|rev 0.1.0
-// Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 //go:build stage04_ha
 

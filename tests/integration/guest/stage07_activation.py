@@ -1,5 +1,4 @@
 # stage07_activation.py|tests/integration/guest/stage07_activation.py|rev 1.0.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Verify post-commit installer recovery with a native QEMU service."""
 
@@ -12,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 
+from installer_postgres import preinstalled_postgres
 from stage01 import LabError, emit, require_guest, store_private
 from stage03 import invoke
 from stage03_lifecycle import UNITS, control, fault_command, require_healthy, unit_stat
@@ -23,7 +23,7 @@ FIRST = "0.85.1-ha.7.first"
 SECOND = "0.85.1-ha.7.second"
 
 
-def run(work):
+def run(work, postgres):
     installer = Path(__file__).resolve().parent.parent / "native/install.py"
     profile = work / "runtime.json"
     endpoint = {"address": "127.0.0.1", "port": PORT}
@@ -54,13 +54,30 @@ def run(work):
         (artifacts / generation).write_bytes(payload)
         config = work / f"{generation}.json"
         store_private(config, json.dumps({
-            "schema": 1, "install_root": str(root), "cache_dir": str(work / "cache"),
+            "schema": 1, "install_root": str(root), "postgresql": str(postgres.profile),
             "artifact_dir": str(artifacts), "release": generation, "runtime": str(profile),
             "payloads": {target: interpreter, script: {"path": generation,
                          "sha256": hashlib.sha256(payload).hexdigest(), "mode": "data"}},
         }))
         configs[generation] = [sys.executable, str(installer), "--config", str(config)]
-        invoke([*configs[generation], "stage"], "stage lightweight native test generation")
+
+    for action in ("check", "dry-run"):
+        result = json.loads(invoke([*configs[FIRST], action], f"installer {action}"))
+        if result.get("postgresql_version_num") != 170011 or root.exists():
+            raise LabError("installer preflight changed state or did not verify the existing PostgreSQL server")
+    postgres.sql("postgres", "ALTER ROLE netbird_main CREATEDB;")
+    try:
+        invoke([*configs[FIRST], "prepare"], "refuse a privileged PostgreSQL account",
+               error=rb"PostgreSQL role or database settings are not ready")
+        if root.exists():
+            raise LabError("PostgreSQL prerequisite refusal created an installation root")
+    finally:
+        postgres.sql("postgres", "ALTER ROLE netbird_main NOCREATEDB;")
+    emit("installer_external_postgresql_prerequisite", "PASS", version="17.11", checked_existing_roles=True,
+         privileged_role_refused=True, preflight_read_only=True)
+
+    for generation in (FIRST, SECOND):
+        invoke([*configs[generation], "prepare"], "prepare lightweight native test generation")
 
     unit = UNITS / UNIT
     if unit.exists() or unit.is_symlink():
@@ -100,7 +117,8 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory(prefix="nb-ha-activation-", dir="/var/lib") as directory:
             work = Path(directory)
             work.chmod(0o755)
-            run(work)
+            with preinstalled_postgres(work, Path.cwd()) as postgres:
+                run(work, postgres)
     except (LabError, OSError, subprocess.TimeoutExpired) as error:
         emit("installer_committed_activation_recovery", "FAIL", detail=str(error))
         sys.exit(1)

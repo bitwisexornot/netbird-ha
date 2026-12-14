@@ -1,5 +1,4 @@
 # stage05_management.py|tests/integration/guest/stage05_management.py|rev 0.1.0
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Provision and qualify two native Management replicas inside disposable guests."""
 

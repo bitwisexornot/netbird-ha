@@ -1,60 +1,68 @@
-<!-- STAGE03.md|tests/integration/guest/STAGE03.md|rev 1.0.0 -->
-<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
+<!-- STAGE03.md|tests/integration/guest/STAGE03.md|rev 1.1.0 -->
+
 # Native installer acceptance in QEMU
 
-Use the fork's [native QEMU harness](../qemu) with its locked Debian 13 amd64 image. Run the two cases in separate disposable guests and retain each redacted guest action log and run manifest.
+Run the [native QEMU harness](../README.md) with the locked Debian 13 amd64 image. Use a clean guest for each acceptance case. The prerequisite fixture provisions disposable PostgreSQL 17.11 and its scoped roles before invoking the installer. NetBird checks the existing server and activates only its own services. The database packages described by this fixture are test inputs. For production, follow the [PostgreSQL prerequisites](../../../docs/ha-parity/stage03-postgresql.md).
 
-| Artifact path inside the staged tree | Content |
+## Choose the PostgreSQL guest input
+
+Use any trusted amd64 PostgreSQL server `.deb` providing version 17.11 or newer that is compatible with the QEMU guest. Supply the matching client package and runtime dependencies when the server package does not include them. The native installer verifies the running server and authenticated database roles independently of the package name. The checked automated fixture verifies its exact package and companion library digests to reproduce the recorded run. Use the following separate procedure to test a different package.
+
+1. Start a disposable full-system Debian or Ubuntu amd64 QEMU guest. Obtain and verify the server, client and dependency packages on the host against your distribution or vendor's published checksums. Transfer them before running the guest tests so the guest can stay isolated from the Internet.
+2. In the guest, install the verified packages using the database distribution's procedure. For a standard Debian or Ubuntu package set, `sudo apt-get install --no-download ./packages/*.deb` from the input directory uses the supplied packages and does not fetch missing dependencies. Start the server under its normal unprivileged PostgreSQL account and confirm its version using `SHOW server_version_num;` in an administrator's `psql` session. The minimum accepted value is `170011`.
+3. Bind the guest database to numeric loopback, restrict `pg_hba.conf` to the test logins, and provision disposable Management, Dex and activity databases and roles. Use writable UTF-8 databases, `READ COMMITTED`, and SCRAM as described in the [PostgreSQL guide](../../../docs/ha-parity/stage03-postgresql.md). Keep the database outside NetBird's activation unit list.
+4. Copy the tested Combined executable, verified selected GitHub sources, and native scripts into the guest. Populate the installer and service profiles with the actual binary SHA-256, real database address and protected test passfiles. Follow the [protected file layout](../../../infrastructure_files/native/INSTALLER.md#protected-files-and-service-ownership) and run `check`, `dry-run`, installer `prepare`, service `prepare`, and `activate` from inside the guest. Verify the Combined `/api/instance` readiness path and an authenticated sign-in. Use a fresh overlay to repeat a case, and record the PostgreSQL package digests, guest image checksum, binary SHA-256 and redacted results.
+
+## Guest inputs
+
+| Guest path | Input |
 | --- | --- |
-| `native/` | The complete `infrastructure_files/native/` installer directory, source lock and systemd unit templates |
-| `guest/` | This guest fixture and its referenced fixture modules |
-| `bin/netbird-server` | The current host-built combined binary |
-| `bin/netbird`, `bin/netbird-stage02`, `bin/stage03-transport.test` | The current Linux client, verified Stage 02 client, and host-compiled transport tests |
-| `bin/redis-server`, `bin/redis-cli`, `bin/turnserver`, `bin/traefik` | The pinned native dependency binaries |
-| `packages/grpc-1.86.0.tar.gz`, `packages/postgresql-17-root_17.11-1+root1.0.0_amd64.deb` | The supplied native source archive and binary package |
-| `packages/libicu76_76.1-4_amd64.deb` | The pinned Debian runtime companion for the supplied PostgreSQL build |
-| `geo/` | The two checked-in geographic test assets listed in [the legacy smoke procedure](README.md#legacy-single-node-smoke) |
-| `stage03.json` | A local copy of [the fixture plan](stage03.example.json) |
-| `transport.json` | A local copy of [the transport fixture plan](stage03_transport.example.json) |
+| `native/` | The current installer directory, source lock, PostgreSQL preflight helper and systemd templates. |
+| `guest/` | `stage01.py`, `stage03.py`, `stage03_lifecycle.py`, `stage03_postgres_app.py`, `stage03_transport.py`, `installer_postgres.py`, `native_stores.py`, `run_go_suite.py`, and `version_probe.py`. |
+| `bin/netbird-server` and `bin/netbird` | Combined and Linux client built on the host. |
+| `bin/netbird-stage02` and `bin/stage03-transport.test` | Reference client and host-compiled transport probe for the transport case. |
+| `bin/redis-server`, `bin/redis-cli`, `bin/turnserver`, `bin/traefik` | Native executables from the releases prescribed by the [GitHub source lock](../../../infrastructure_files/native/sources.lock.json). |
+| `sources/go-redis-9.24.1.zip` | Verified direct GitHub download for the offline source checks. |
+| `packages/` | PostgreSQL and Debian ICU fixture files listed in the [installer fixture manifest](stage03.example.json). |
+| `geo/` | The pinned geographic assets in the [combined smoke recipe](README.md#legacy-single-node-smoke). |
+| `installer.json` and `transport.json` | Copies of the [installer](stage03.example.json) and [transport](stage03_transport.example.json) manifests. |
 
-| Guest action | Coverage |
-| --- | --- |
-| `sudo -n python3 guest/stage03.py preflight --config stage03.json` | Read-only check and dry run, population of an empty cache from a verified local gRPC archive, offline reuse, native gRPC extraction and verified reuse, repeat staging, failed retrieval in a guest-local namespace without egress, missing payload, checksum mismatch, refused overwrite of an existing release, incompatible executable architecture, and untrusted config ownership. Allow up to 620 seconds. |
-| `sudo -n python3 guest/stage03.py lifecycle --config stage03.json` | Occupied-port refusal, clean and repeated activation, real Management, Redis and PostgreSQL service identities, runtime versions, scoped database roles, preserved credentials and rows, rejection of active config changes, automatic rollback from failed readiness, recovery from a failed stop, and interruptions before and after activation commit. Allow up to 600 seconds. |
-| `sudo -n python3 guest/stage03_transport.py --config transport.json` | Live combined HTTP/1.1 REST and HTTP/2 gRPC, encrypted Management login, authenticated Signal streams, stream cancellation and connection reuse, two client revisions, and pinned Redis plain and TLS client paths. Allow up to 420 seconds. |
-| `sudo -n python3 guest/stage03_postgres_app.py --config stage03.json` | Dedicated installer lane for Management, embedded OIDC and events backed by the separate PostgreSQL databases. Use a fresh guest and allow up to 600 seconds. |
-
-From the checkout on the build host, resolve `stage` to the existing local staging directory. Host commands compile only. Keep the regular Go optimizer and share eight build jobs across the team. For each command use the pinned Go executable and the locally supplied xPack compiler.
+Compile the guest input binaries using the Go toolchain in `go.mod` and the host's system GCC. Keep eight or fewer shared build jobs. These are test artifact commands. Follow the [native build guide](../../../docs/BUILD_DEPLOY.md) for production flags.
 
 ```sh
-stage=/absolute/path/to/staged-artifacts
-go126=/absolute/path/to/go1.26.10/bin/go
-gcc=/absolute/path/to/xpack-gcc-15.2.0-1/bin/gcc
-gxx=/absolute/path/to/xpack-gcc-15.2.0-1/bin/g++
-mkdir -p "$stage/bin"
-env GOTOOLCHAIN=local CGO_ENABLED=1 CC="$gcc" CXX="$gxx" CGO_CFLAGS=-O1 CGO_CXXFLAGS=-O1 \
-  "$go126" build -mod=readonly -p 8 -o "$stage/bin/netbird-server" ./combined
-env GOTOOLCHAIN=local CGO_ENABLED=1 CC="$gcc" CXX="$gxx" CGO_CFLAGS=-O1 CGO_CXXFLAGS=-O1 \
-  "$go126" build -mod=readonly -p 8 -o "$stage/bin/netbird" ./client
-env GOTOOLCHAIN=local CGO_ENABLED=1 CC="$gcc" CXX="$gxx" CGO_CFLAGS=-O1 CGO_CXXFLAGS=-O1 \
-  "$go126" test -mod=readonly -p 8 -tags=stage03_transport -c \
-  -o "$stage/bin/stage03-transport.test" ./tests/integration/guest/transport
+artifacts=/absolute/path/to/guest-inputs
+mkdir -p "$artifacts/bin"
+CGO_ENABLED=1 CC=gcc CGO_CFLAGS=-O1 CGO_CXXFLAGS=-O1 \
+  go build -mod=readonly -p 8 -o "$artifacts/bin/netbird-server" ./combined
+CGO_ENABLED=0 go build -mod=readonly -p 8 -o "$artifacts/bin/netbird" ./client
+CGO_ENABLED=1 CC=gcc CGO_CFLAGS=-O1 CGO_CXXFLAGS=-O1 \
+  go test -mod=readonly -p 8 -tags=stage03_transport -c \
+    -o "$artifacts/bin/stage03-transport.test" ./tests/integration/guest/transport
 ```
 
-One topology covering all three paths is shown below. Use separate runs and evidence directories when independent results are needed after a failure. The nodes need no inter-guest network. Use free host SSH ports.
+## Select an acceptance action
+
+| Guest command | Coverage |
+| --- | --- |
+| `sudo -n python3 guest/stage03.py preflight --config installer.json` | Read-only check and dry run against the preinstalled database, verification of a GitHub source already obtained on the host, refused missing sources without guest egress, and protective checks for payload checksum, release immutability, executable architecture and configuration ownership. |
+| `sudo -n python3 guest/stage03.py lifecycle --config installer.json` | Occupied-port refusal, fresh and repeated native activation, persisted state, readiness rollback, failed-stop recovery and interruption before or after commit. |
+| `sudo -n python3 guest/stage03_postgres_app.py --config installer.json` | PostgreSQL-backed Management, embedded OIDC and activity stores, separate role ownership and authenticated restart. |
+| `sudo -n python3 guest/stage03_transport.py --config transport.json` | Live REST and HTTP/2, encrypted Management sign-in, Signal streams, cancellation and connection reuse, two client revisions and native Redis plain and TLS paths. |
+
+Use [the native installer topology](../qemu/native-installer.example.json) for preflight and lifecycle. Run the PostgreSQL application check with its own topology action from the table. For a preflight-only run, save the following topology as `installer-preflight.json`. Select a free host SSH port and use a separate evidence directory for each invocation. For the lifecycle and PostgreSQL application actions, allow up to 720 seconds. For the transport action, use the transport manifest and allow up to 420 seconds.
 
 ```json
 {
   "boot_timeout_seconds": 360,
   "nodes": [
-    {"name": "installer-preflight", "role": "stage03", "ssh_port": 22550, "memory_mib": 2048},
-    {"name": "installer-lifecycle", "role": "stage03", "ssh_port": 22551, "memory_mib": 2048},
-    {"name": "installed-transport", "role": "stage03", "ssh_port": 22552, "memory_mib": 2048}
+    {"name": "installer-preflight", "role": "installer", "ssh_port": 22550, "memory_mib": 2048}
   ],
   "actions": [
-    {"node": "installer-preflight", "command": ["sudo", "-n", "python3", "guest/stage03.py", "preflight", "--config", "stage03.json"], "timeout_seconds": 620},
-    {"node": "installer-lifecycle", "command": ["sudo", "-n", "python3", "guest/stage03.py", "lifecycle", "--config", "stage03.json"], "timeout_seconds": 600},
-    {"node": "installed-transport", "command": ["sudo", "-n", "python3", "guest/stage03_transport.py", "--config", "transport.json"], "timeout_seconds": 420}
+    {
+      "node": "installer-preflight",
+      "command": ["sudo", "-n", "python3", "guest/stage03.py", "preflight", "--config", "installer.json"],
+      "timeout_seconds": 620
+    }
   ]
 }
 ```
@@ -63,12 +71,10 @@ One topology covering all three paths is shown below. Use separate runs and evid
 python3 tests/integration/qemu/run.py \
   --image /absolute/path/to/debian-13-genericcloud-amd64.qcow2 \
   --image-sha256 003af4aaabaa9d85652a235b56ee2a15c8cfc2eb8f2c933d4d4223358e7e0bf0 \
-  --topology /absolute/path/to/stage03-topology.json --artifacts "$stage" \
+  --topology /absolute/path/to/installer-preflight.json --artifacts "$artifacts" \
   --output /absolute/path/to/new-evidence-directory --accel auto
 ```
 
-The lifecycle fixture changes native systemd state, installs the staged ICU dependency when absent, and uses a disposable directory under guest `/var/lib`. The normal installer extracts the PostgreSQL payload and the fixture verifies that the bundled root service stays inactive. The fixture induces a candidate readiness failure with a temporary test unit and kills only the installer child after observing its durable activation journal. Recovery verifies that the prior services and their data return. A separate interruption at final journal cleanup checks that a committed release keeps its running services. When one stop fails, the fixture verifies that the other services stop, the release pointer stays in place, and recovery can be retried. Lifecycle Management uses SQLite alongside the independent PostgreSQL and Redis instances. Run the PostgreSQL-backed application action on another disposable overlay with the same staged inputs. Coturn and Traefik routing and multi-node HA are qualified separately.
+For a focused post-commit recovery check, use [the recovery topology](../qemu/stage07-activation.example.json). Supply the installer directory, the same PostgreSQL and ICU fixture files, and the shared guest helpers. This fixture uses the guest's Python interpreter as a temporary native listener. It interrupts final activation journal cleanup and verifies that recovery preserves the committed generation and its running service invocation.
 
-For a focused post-commit recovery check, use [the single-guest Stage 07 topology](../qemu/stage07-activation.example.json). Stage `infrastructure_files/native/` under `native/` and `stage01.py`, `stage03.py`, `stage03_lifecycle.py`, `stage07_activation.py`, and `version_probe.py` under `guest/`. The fixture uses the guest image's Python executable as a native systemd listener and needs no prebuilt product or database package. It activates two distinct generations through the public installer, interrupts final journal cleanup, and checks that recovery preserves the committed generation and service invocation.
-
-`run.json` records the guest image, artifact digests, per-action exit code and elapsed time. Each `action-*.log` records redacted case results. A failed mandatory case produces a nonzero stage action. Use these records to separate a VM boot or fixture error from a completed installer or transport assertion. Private payload configuration, activation logs, and credentials remain within the disposable guest.
+Keep each redacted action log and its `run.json` manifest. Record actual guest and artifact identities, action time, exit code, and named assertions. Keep temporary credentials within the test guest.

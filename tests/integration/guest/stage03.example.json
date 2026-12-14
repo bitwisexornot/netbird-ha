@@ -2,7 +2,7 @@
   "installer": "native/install.py",
   "services_helper": "services.py",
   "artifact_dir": ".",
-  "grpc_source": "packages/grpc-1.86.0.tar.gz",
+  "source_archive": "sources/go-redis-9.24.1.zip",
   "postgres_package": "packages/postgresql-17-root_17.11-1+root1.0.0_amd64.deb",
   "libicu_package": "packages/libicu76_76.1-4_amd64.deb"
 }

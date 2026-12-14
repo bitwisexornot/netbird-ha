@@ -1,5 +1,4 @@
 # stage06_standalone.py|tests/integration/guest/stage06_standalone.py|rev 0.85.1
-# Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 """Verify a native HTTPS edge with separate Management, Signal and Relay."""
 

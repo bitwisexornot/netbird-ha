@@ -1,5 +1,4 @@
 // turn_test.go|management/internals/server/config/turn_test.go|rev 0.85.1
-// Copyright 2024-2027 Brian Verre, All Rights Reserved.
 
 //go:build unix
 

@@ -1,21 +1,17 @@
 <!-- ALTERATIONS.md|ALTERATIONS.md|rev 1.1.0 -->
-<!-- Copyright 2024-2027 Brian Verre, All Rights Reserved. -->
 
 # NetBird HA alterations
 
-This inventory records every tracked path changed in this NetBird HA revision relative to the original NetBird `v0.85.1` source archive. It includes product code, regression tests, build and deployment inputs, licensing and supporting documentation. For inherited fork paths, see the [56-path reconciliation](docs/ha-parity/fork-path-disposition.md). For design, upgrade and review evidence, see the [Stage 07 review](docs/ha-parity/stage07-review.md) and [defect ledger](docs/ha-parity/defect-ledger.md). See the [Stage 08 dependency and notice inventory](docs/ha-parity/stage08-dependencies.md) for the exact Linux build dependencies and separate native cache.
+This inventory records every tracked path changed in this NetBird HA revision relative to the upstream NetBird `v0.85.1` Git tree. It includes product code, regression tests, build and deployment inputs, licensing and supporting documentation. For inherited fork paths, see the [56-path reconciliation](docs/ha-parity/fork-path-disposition.md). For design, upgrade and review evidence, see the [Stage 07 review](docs/ha-parity/stage07-review.md) and [defect ledger](docs/ha-parity/defect-ledger.md). See the [Stage 08 dependency and notice inventory](docs/ha-parity/stage08-dependencies.md) for the audited Linux build dependencies and third-party notices.
 
 ## Comparison basis
 
 | Input | Verified identity |
 | --- | --- |
-| Original ZIP | `netbird-0.85.1.zip`, SHA-256 `f640190616210f9eb9553c0f5dcb387e73e7d1b642441a72f4201714fec5508f` |
 | Donor revision | Annotated `v0.85.1` tag `cb2780ab4d6ccacabc82bf37a5dac83bc5168cd2`, commit `27ae3fa4dd0a6de7e9ace81dffa3b87d6de74c31` |
 | Donor Git tree | `881592761860d8b9dbfbd3fbdb453a104b720ec4` |
-| Stage 07 starting tree | Stage 06 merge `a95021e4fe57969a5ad718824ab2e0566e2d0df7`, tree `ff16f4c69c3b07e1f374321bfa3208e90da2d644` |
-| Stage 08 starting tree | Stage 07 merge `1a5e9c80c40bedce894418bdd7de8dad7ea769e4`, tree `17a583438161fb82c76e4b8d946b9f0f06f01bd0` |
 
-All 3,797 archive files match the donor tree by path, Git blob ID and mode. The comparison interprets ZIP entries with an omitted Unix mode as ordinary files. The donor records 3,757 ordinary files and 40 executables. [Original donor tree](https://github.com/netbirdio/netbird/tree/v0.85.1)
+The donor tree contains 3,797 tracked files. The comparison uses each Git path, blob and file mode. [Original donor tree](https://github.com/netbirdio/netbird/tree/v0.85.1)
 
 `A` identifies an added path, `M` a modified path, `D` a deleted path, and `T` a file-type change. Modification includes file mode. Moves appear as deletion and addition at the archived and current paths.
 
@@ -32,11 +28,11 @@ All 3,797 archive files match the donor tree by path, Git blob ID and mode. The 
 | Management caches, audit and delegated grants | 3 | 11 | 0 | 0 | 14 |
 | Signal ownership and distributed primitives | 16 | 7 | 0 | 0 | 23 |
 | Relay listeners, readiness and forwarding trust | 3 | 6 | 0 | 0 | 9 |
-| Native installer, edge, Dashboard and systemd | 22 | 1 | 14 | 0 | 37 |
+| Native installer, edge, Dashboard and systemd | 23 | 1 | 14 | 0 | 38 |
 | Donor test harness and native service fixtures | 4 | 54 | 0 | 0 | 58 |
-| QEMU runner, topologies and compatibility regressions | 88 | 0 | 0 | 0 | 88 |
+| QEMU runner, topologies and compatibility regressions | 90 | 0 | 0 | 0 | 90 |
 | Parity, review and operations documentation | 27 | 1 | 0 | 0 | 28 |
-| **Total** | **189** | **179** | **79** | **0** | **447** |
+| **Total** | 192 | 179 | 79 | 0 | 450 |
 
 To reproduce the exact path/status comparison, run this from the repository root at this revision. In a fresh clone, fetch `refs/tags/v0.85.1` from `netbirdio/netbird` and verify that it resolves to the donor commit above.
 
@@ -64,7 +60,7 @@ Use the comparison above when a subsequent change adds, deletes, moves or restor
 | `tests/integration/guest/stage08_ha.py` and `tests/integration/qemu/run.py` | Add the two-guest native soak, including bounded service faults and recovery checks for Management, Signal, PostgreSQL, Redis and Traefik. Register the soak’s private, restricted peer-link fixture. |
 | `tests/integration/qemu/stage08-focused.example.json`, `tests/integration/qemu/stage08-compatibility.example.json` and `tests/integration/qemu/stage08-donor-e2e.example.json` | Define the focused, legacy compatibility and donor end-to-end guest actions. See the [coverage crosswalk](docs/ha-parity/stage08-coverage.md) and [evidence index](docs/ha-parity/stage08-evidence.md) for the recorded results. |
 | `README.md`, `docs/BUILD_DEPLOY.md`, `docs/TESTING.md` and `infrastructure_files/native/INSTALLER.md` | Document the native build and activation workflow, operating constraints and test boundary. |
-| [Stage 08 dependency and notice inventory](docs/ha-parity/stage08-dependencies.md) | Record the exact built Linux binaries, linked Go module versions and root notice hashes, and the separate native cache and Dashboard provisions. |
+| [Stage 08 dependency and notice inventory](docs/ha-parity/stage08-dependencies.md) | Record the exact built Linux binaries, linked Go module versions and root notice hashes, and native services and Dashboard inputs. |
 
 ## GitHub automation and contribution policy
 
@@ -412,11 +408,12 @@ Native profiles, verified artifact locks, service units and the installer replac
 | `A` | `infrastructure_files/native/edge.runtime.example.json` |
 | `A` | `infrastructure_files/native/install.example.json` |
 | `A` | `infrastructure_files/native/install.py` |
+| `A` | `infrastructure_files/native/postgresql.example.json` |
+| `A` | `infrastructure_files/native/postgresql.py` |
 | `A` | `infrastructure_files/native/runtime.example.json` |
 | `A` | `infrastructure_files/native/services.py` |
 | `A` | `infrastructure_files/native/sources.lock.json` |
 | `A` | `infrastructure_files/native/systemd/native.service.in` |
-| `A` | `infrastructure_files/native/systemd/postgresql.service.in` |
 | `D` | `infrastructure_files/setup.env.example` |
 | `D` | `infrastructure_files/tests/setup.env` |
 | `D` | `infrastructure_files/tests/test-getting-started-enterprise.sh` |
@@ -509,6 +506,7 @@ The fork adds the pinned Debian image manifest, the native guest runner, and sta
 | `A` | `tests/integration/guest/ha_lease/lease_test.go` |
 | `A` | `tests/integration/guest/ha_lease/redis_test.go` |
 | `A` | `tests/integration/guest/ha_lease/signal_tls_test.go` |
+| `A` | `tests/integration/guest/installer_postgres.py` |
 | `A` | `tests/integration/guest/json_socket.py` |
 | `A` | `tests/integration/guest/legacy_ha.py` |
 | `A` | `tests/integration/guest/managementha/management_ha_test.go` |
@@ -559,6 +557,7 @@ The fork adds the pinned Debian image manifest, the native guest runner, and sta
 | `A` | `tests/integration/guest/versions.example.json` |
 | `A` | `tests/integration/qemu/debian13-amd64.image.sha256` |
 | `A` | `tests/integration/qemu/ha-layout.plan.json` |
+| `A` | `tests/integration/qemu/native-installer.example.json` |
 | `A` | `tests/integration/qemu/run.py` |
 | `A` | `tests/integration/qemu/self-check.example.json` |
 | `A` | `tests/integration/qemu/smoke.example.json` |
