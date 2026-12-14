@@ -1,4 +1,4 @@
-<!-- TESTING.md|docs/TESTING.md|rev 1.0.0 -->
+<!-- TESTING.md|docs/TESTING.md|rev 1.1.0 -->
 # Testing in QEMU
 
 Use the [native integration harness](../tests/integration/README.md) for runtime checks. Keep guest image and artifact checksums, scope, versions, build inputs, and nonsecret evidence with each test result.
@@ -9,7 +9,7 @@ A disconnected guest, missing required binary, expired readiness wait, or failed
 
 ## Reproduce a qualification lane
 
-1. Select the topology and case manifest for the lane you need. The qualification evidence index maps each result to its guest fixture, release artifact and command. [Evidence index](ha-parity/stage08-evidence.md)
+1. Select the topology and case manifest for the coverage you need. The qualification evidence maps each result to its guest fixture, release artifact and command. [Debian qualification evidence](ha-parity/stage08-evidence.md) · [Ubuntu installer and remote PostgreSQL TLS](ha-parity/ubuntu-remote-postgresql-tls.md)
 2. Check out the recorded Git tree and build its product and Go test executables on the host. Use `go test -c` for test executables. Keep the manifest's package-relative data beside executables that read it. Use the recorded tags and options for race instrumentation and privileged network tests. [Build setup](BUILD_DEPLOY.md) · [Privileged tests](testing-privileged.md) · [Native end-to-end suites](../e2e/README.md)
 3. Prepare an artifact directory with reviewed host-built executables and the selected guest files. Use the [GitHub source lock](../infrastructure_files/native/sources.lock.json) for current dependencies and the fixture's manifest for any independent test data. Prepare a disposable PostgreSQL 17.11 or later service for installer qualification. Use synthetic credentials and restrict their permissions.
 4. Run with the locked guest image and a fresh output directory. Reproduce the indicated acceleration mode and provision the specified guest memory and virtual CPUs.

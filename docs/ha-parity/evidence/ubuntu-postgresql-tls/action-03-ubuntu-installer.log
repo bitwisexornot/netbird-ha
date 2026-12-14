@@ -1,0 +1,26 @@
+{"case": "guest_guard", "kernel": "7.0.0-44-generic", "result": "PASS", "virtualization": "qemu"}
+{"case": "ubuntu_remote_postgres_artifact_partition", "result": "PASS", "server_key_absent": true}
+{"case": "ubuntu_installer_remote_postgres_verify_full", "result": "PASS", "verified_hostname": true, "version_num": 170012}
+{"case": "ubuntu_installer_remote_postgres_wrong_ca", "installer_refused": true, "psql_tls_diagnostic": true, "result": "PASS"}
+{"case": "ubuntu_installer_remote_postgres_wrong_hostname", "installer_refused": true, "psql_tls_diagnostic": true, "result": "PASS"}
+{"case": "ubuntu_remote_postgres_plaintext_refused", "result": "PASS", "server_hba": true}
+{"case": "ubuntu_embedded_dex_tls_dsn", "owner_registration_tls": true, "result": "PASS", "storage": true}
+{"case": "installer_check_and_dry_run", "result": "PASS", "root_untouched": true}
+{"case": "installer_offline_source_verification", "result": "PASS"}
+{"archive_unpublished": true, "case": "installer_fetch_unavailable", "result": "PASS"}
+{"archive_verified": true, "case": "installer_offline_prepare_reuse", "prepared_twice": true, "result": "PASS"}
+{"case": "installer_missing_input", "result": "PASS"}
+{"case": "installer_tampered_input", "result": "PASS"}
+{"case": "installer_release_overwrite_refusal", "result": "PASS"}
+{"case": "installer_incompatible_binary_abi", "result": "PASS"}
+{"case": "installer_invalid_ownership", "result": "PASS"}
+{"case": "installer_occupied_port_refusal", "result": "PASS"}
+{"case": "installer_service_process_users", "packaged_root_unit_idle": true, "result": "PASS", "service_count": 1}
+{"case": "management_bootstrap", "result": "PASS"}
+{"audit": true, "case": "ubuntu_remote_postgres_combined_app", "identity": true, "management": true, "oauth_owner": true, "result": "PASS", "sqlite_fallback": false}
+{"case": "installer_active_config_change_refusal", "config_unchanged": true, "process_unchanged": true, "result": "PASS"}
+{"case": "installer_failed_activation_rollback", "restored_generation": "0.85.1-ha.3.1", "result": "PASS"}
+{"case": "installer_interrupted_activation_recovery", "restored_generation": "0.85.1-ha.3.1", "result": "PASS"}
+{"case": "installer_failed_stop_retains_recovery", "remaining_services_stopped": true, "result": "PASS"}
+{"case": "installer_committed_activation_recovery", "restarted_services": false, "result": "PASS", "retained_generation": "0.85.1-ha.3.2"}
+{"audit": true, "case": "ubuntu_remote_postgres_persistence", "credentials_absent_from_logs": true, "oauth_owner": true, "postgres_preserved": true, "result": "PASS", "service_active": true}

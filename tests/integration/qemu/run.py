@@ -3,6 +3,7 @@
 """Boot verified local QEMU guests and run a staged, file-configured lab."""
 
 import argparse
+from dataclasses import dataclass
 from errno import EADDRINUSE
 import hashlib
 import ipaddress
@@ -25,6 +26,16 @@ GUEST_HOME = f"/home/{GUEST_USER}"
 GUEST_WORK = f"{GUEST_HOME}/stage01"
 MARKER = "/run/netbird-ha-qemu-stage01"
 MAX_LOG_BYTES = 1024 * 1024
+
+
+@dataclass(frozen=True)
+class GuestImage:
+    path: Path
+    digest: str
+    disk_size: int
+
+    def evidence(self):
+        return {"name": self.path.name, "sha256": self.digest}
 
 
 def integer(value, label, lower, upper):
@@ -123,6 +134,20 @@ def sha256(path):
 
 def run(command, timeout=30, **kwargs):
     return subprocess.run(command, timeout=timeout, check=True, **kwargs)
+
+
+def verify_image(path, digest, qemu_img, label):
+    if not re.fullmatch(r"[a-fA-F0-9]{64}", digest):
+        raise ValueError(f"{label} SHA-256 must be 64 hex digits")
+    path = path.resolve(strict=True)
+    digest = digest.lower()
+    if not path.is_file() or sha256(path) != digest:
+        raise ValueError(f"{label} SHA-256 mismatch")
+    info = json.loads(run([qemu_img, "info", "--output=json", str(path)], stdout=subprocess.PIPE).stdout)
+    settings = info.get("format-specific", {}).get("data", {})
+    if info["format"] != "qcow2" or info.get("backing-filename") or settings.get("data-file"):
+        raise ValueError(f"{label} must be a standalone qcow2 file")
+    return GuestImage(path, digest, max(info["virtual-size"], 12 * 1024**3))
 
 
 def port_in_use(port):
@@ -234,7 +259,15 @@ def make_seed(path, node, index, user_key, tools):
     write_json(seed_dir / "meta-data", {"instance-id": f"netbird-ha-{node['name']}", "local-hostname": node["name"]})
     uplink_mac = f"52:54:00:00:10:{index:02x}"
     cluster_mac = f"52:54:00:00:20:{index:02x}"
-    interfaces = {"uplink": {"match": {"macaddress": uplink_mac}, "dhcp4": True, "dhcp6": False}}
+    interfaces = {
+        "uplink": {
+            "match": {"macaddress": uplink_mac},
+            "dhcp4": True,
+            "dhcp6": False,
+            # Restricted SLIRP exposes SSH without meeting every guest's online checks.
+            "optional": True,
+        },
+    }
     if "link_address" in node:
         interfaces["cluster"] = {
             "match": {"macaddress": cluster_mac},
@@ -264,16 +297,16 @@ def drive(path, options):
     return f"file={str(path).replace(',', ',,')},{options}"
 
 
-def start_guest(path, node, index, topology, tools, args, user_key, disk_size):
+def start_guest(path, node, index, topology, tools, accel, user_key, base_image):
     path.mkdir()
     seed, known_hosts, uplink_mac, cluster_mac = make_seed(path, node, index, user_key, tools)
     overlay = path / "disk.qcow2"
     run([tools["qemu-img"], "create", "-q", "-f", "qcow2", "-F", "qcow2", "-b",
-         str(args.image), str(overlay), str(disk_size)])
+         str(base_image.path), str(overlay), str(base_image.disk_size)])
     command = [
         tools["qemu-system-x86_64"], "-display", "none", "-monitor", "none", "-serial",
         f"file:{path / 'console.log'}", "-name", node["name"], "-machine", "q35",
-        "-accel", args.accel, "-cpu", "host" if args.accel == "kvm" else "max",
+        "-accel", accel, "-cpu", "host" if accel == "kvm" else "max",
         "-m", str(node["memory_mib"]), "-smp", str(node["vcpus"]), "-boot", "order=c",
         "-drive", drive(overlay, "format=qcow2,if=virtio"),
         "-drive", drive(seed, "format=raw,media=cdrom,readonly=on"),
@@ -458,6 +491,10 @@ def stop_guests(guests):
 
 def execute(args):
     topology, ports = load_topology(args.topology)
+    if (args.peer_image is None) != (args.peer_image_sha256 is None):
+        raise ValueError("--peer-image and --peer-image-sha256 must be provided together")
+    if len(topology["nodes"]) != 2 and (args.peer_image or args.peer_artifacts):
+        raise ValueError("a peer image or peer artifacts require two nodes")
     tools = {name: shutil.which(name) for name in (
         "qemu-system-x86_64", "qemu-img", "ssh", "scp", "ssh-keygen", "cloud-localds", "genisoimage", "xorriso",
     )}
@@ -469,29 +506,23 @@ def execute(args):
         raise ValueError("missing host programs: " + ", ".join(missing))
     if args.accel == "auto":
         args.accel = "kvm" if os.access("/dev/kvm", os.R_OK | os.W_OK) else "tcg"
-    if not re.fullmatch(r"[a-fA-F0-9]{64}", args.image_sha256):
-        raise ValueError("image SHA-256 must be 64 hex digits")
-    args.image = args.image.resolve(strict=True)
-    if not args.image.is_file() or sha256(args.image) != args.image_sha256.lower():
-        raise ValueError("guest image SHA-256 mismatch")
+    image = verify_image(args.image, args.image_sha256, tools["qemu-img"], "guest image")
+    peer_image = None
+    if args.peer_image:
+        peer_image = verify_image(args.peer_image, args.peer_image_sha256, tools["qemu-img"], "peer image")
     active_ports = sorted(port for port in ports if port_in_use(port))
     if active_ports:
         raise ValueError(f"host loopback ports already in use: {active_ports}")
-    image_info = json.loads(run(
-        [tools["qemu-img"], "info", "--output=json", str(args.image)], stdout=subprocess.PIPE,
-    ).stdout)
-    image_settings = image_info.get("format-specific", {}).get("data", {})
-    if (
-        image_info["format"] != "qcow2"
-        or image_info.get("backing-filename")
-        or image_settings.get("data-file")
-    ):
-        raise ValueError("base image must be a standalone qcow2 file")
-    disk_size = max(image_info["virtual-size"], 12 * 1024**3)
     args.artifacts = args.artifacts.resolve(strict=True)
+    artifact_roots = [args.artifacts]
+    if args.peer_artifacts:
+        args.peer_artifacts = args.peer_artifacts.resolve(strict=True)
+        if args.peer_artifacts.is_relative_to(args.artifacts) or args.artifacts.is_relative_to(args.peer_artifacts):
+            raise ValueError("primary and peer artifact directories must be disjoint")
+        artifact_roots.append(args.peer_artifacts)
     args.output = args.output.resolve()
-    if args.output == args.artifacts or args.output.is_relative_to(args.artifacts):
-        raise ValueError("evidence directory must be outside the staged artifact tree")
+    if any(args.output.is_relative_to(root) for root in artifact_roots):
+        raise ValueError("evidence directory must be outside the staged artifact trees")
     literals = []
     if args.redact_from:
         literals = sorted(
@@ -500,7 +531,7 @@ def execute(args):
         )
     args.output.mkdir(mode=0o700, parents=True, exist_ok=False)
     metadata = {
-        "image": {"name": args.image.name, "sha256": args.image_sha256.lower()},
+        "image": image.evidence(),
         "qemu": run([tools["qemu-system-x86_64"], "--version"], stdout=subprocess.PIPE).stdout.decode().splitlines()[0],
         "accel": args.accel,
         "nodes": topology["nodes"],
@@ -517,6 +548,8 @@ def execute(args):
     }
     if "peer_link_port" in topology:
         metadata["peer_link_port"] = topology["peer_link_port"]
+    if peer_image:
+        metadata["peer_image"] = {"node": topology["nodes"][1]["name"], **peer_image.evidence()}
     if topology.get("peer_link_ssh"):
         metadata["peer_link_ssh"] = True
         metadata["peer_link_ssh_fixture"] = topology.get("peer_link_ssh_fixture", "signal")
@@ -527,9 +560,15 @@ def execute(args):
             user_key = make_key(path / "login-key")
             archive = path / "staged.tar.gz"
             metadata["artifacts"] = snapshot_artifacts(args.artifacts, archive)
+            peer_archive = None
+            if args.peer_artifacts:
+                peer_archive = path / "peer-staged.tar.gz"
+                metadata["peer_artifacts"] = snapshot_artifacts(args.peer_artifacts, peer_archive)
+                metadata["peer_artifacts"]["node"] = topology["nodes"][1]["name"]
             for index, node in enumerate(topology["nodes"]):
                 name = node["name"]
-                guests[name] = start_guest(path / name, node, index, topology, tools, args, user_key, disk_size)
+                base_image = peer_image if index == 1 and peer_image else image
+                guests[name] = start_guest(path / name, node, index, topology, tools, args.accel, user_key, base_image)
                 if index == 0 and "peer_link_port" in topology:
                     deadline = time.monotonic() + 10
                     while not port_in_use(topology["peer_link_port"]):
@@ -537,8 +576,11 @@ def execute(args):
                         if time.monotonic() >= deadline:
                             raise TimeoutError("QEMU peer socket did not start listening")
                         time.sleep(0.1)
-            for guest in guests.values():
-                provision(guest, archive, metadata["artifacts"]["sha256"], topology["boot_timeout_seconds"])
+            for index, guest in enumerate(guests.values()):
+                peer = index == 1 and peer_archive is not None
+                staged = peer_archive if peer else archive
+                source = metadata["peer_artifacts"] if peer else metadata["artifacts"]
+                provision(guest, staged, source["sha256"], topology["boot_timeout_seconds"])
             if topology.get("peer_link_ssh"):
                 provision_peer_ssh(path, topology, guests)
             for action, action_result in zip(topology["actions"], metadata["actions"], strict=True):
@@ -584,8 +626,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", required=True, type=Path, help="verified local cloud image (qcow2)")
     parser.add_argument("--image-sha256", required=True, help="locked SHA-256 from the trusted image manifest")
+    parser.add_argument("--peer-image", type=Path, help="different verified qcow2 image for the second node")
+    parser.add_argument("--peer-image-sha256", help="locked SHA-256 of the second node's image")
     parser.add_argument("--topology", required=True, type=Path, help="lab topology JSON")
-    parser.add_argument("--artifacts", required=True, type=Path, help="staged host-built files copied to each guest")
+    parser.add_argument("--artifacts", required=True, type=Path, help="staged files for the first node or both nodes")
+    parser.add_argument("--peer-artifacts", type=Path, help="separately staged directory copied only to the second node")
     parser.add_argument("--output", required=True, type=Path, help="new directory for redacted run evidence")
     parser.add_argument("--redact-from", type=Path, help="optional protected file with one fixture secret per line")
     parser.add_argument("--accel", choices=("auto", "kvm", "tcg"), default="auto")

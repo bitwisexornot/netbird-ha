@@ -2,7 +2,7 @@
 
 # Native build and deployment
 
-Build on a Debian or Ubuntu amd64 host with a glibc ABI compatible with the deployment host. Install the operating system's compiler, standard build tools, and CA certificates. Use the Go toolchain declared in [go.mod](../go.mod). Check that the selected toolchain is available before building. The Debian 13 amd64 QEMU image is the qualified test environment. Record results on other distributions separately. [QEMU tests](TESTING.md)
+Build on a Debian or Ubuntu amd64 host with a glibc ABI compatible with the deployment host. Install the operating system's compiler, standard build tools, and CA certificates. Use the Go toolchain declared in [go.mod](../go.mod). Check that the selected toolchain is available before building. The standard qualification suite uses Debian 13 amd64 QEMU. The native installer and Combined service also passed on Ubuntu 26.04.1 LTS with remote PostgreSQL 17.12 TLS on a separate Debian guest. [QEMU tests](TESTING.md) · [Ubuntu installer and remote TLS](ha-parity/ubuntu-remote-postgresql-tls.md)
 
 ## Compile release executables
 

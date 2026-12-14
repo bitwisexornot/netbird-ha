@@ -3,6 +3,8 @@
 
 This document records the earlier qualification, including the installer available at the tested revision. Follow the [current native installer guide](../../infrastructure_files/native/INSTALLER.md) for production use.
 
+The [Ubuntu installer and remote PostgreSQL TLS record](ubuntu-remote-postgresql-tls.md) covers the separate installer qualification on a mixed Ubuntu and Debian topology.
+
 ## Tested source and inputs
 
 The final stage starts from the [Stage 07 merge](https://github.com/bitwisexornot/netbird-ha/commit/1a5e9c80c40bedce894418bdd7de8dad7ea769e4), tree `17a583438161fb82c76e4b8d946b9f0f06f01bd0`. The [archived upstream baseline](https://github.com/netbirdio/netbird/tree/v0.85.1) is commit `27ae3fa4dd0a6de7e9ace81dffa3b87d6de74c31`, tree `881592761860d8b9dbfbd3fbdb453a104b720ec4`, archive SHA-256 `f640190616210f9eb9553c0f5dcb387e73e7d1b642441a72f4201714fec5508f`. The legacy fork comparison starts at `f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442`. See [the canonical path inventory](../../ALTERATIONS.md) and [the legacy overlay crosswalk](fork-path-disposition.md).
@@ -101,7 +103,7 @@ The complementary native Signal matrix passed 13 named checks in 62.183 s with t
 
 **Stage 08 passed the required Debian 13 QEMU qualification gates.**
 
-Qualification covers Debian 13 amd64 and the recorded fault workload. The single PostgreSQL, Redis and edge services remain availability dependencies. Data-tier replica failover, production load, Ubuntu 26.04, additional desktop platforms, credentialed external providers, browser SSH through WASM, external NAT, and TURN over TCP, TLS and DTLS remain unverified. Prior integrated Stage 05 measurements and fresh focused tests support the Management assertions that the two-peer soak exercises separately. The release used fresh v0.85.1-derived binaries with the source-default version marker. The deployment guide records version stamping. The dependency and notice inventory identifies which notices apply to the tested binaries.
+This run covered Debian 13 amd64 and the recorded fault workload. The single PostgreSQL, Redis and edge services remain availability dependencies. Data-tier replica failover, production load, Ubuntu 26.04, additional desktop platforms, credentialed external providers, browser SSH through WASM, external NAT, and TURN over TCP, TLS and DTLS were outside this run's verified scope. Prior integrated Stage 05 measurements and fresh focused tests support the Management assertions that the two-peer soak exercises separately. The release used fresh v0.85.1-derived binaries with the source-default version marker. The deployment guide records version stamping. The dependency and notice inventory identifies which notices apply to the tested binaries.
 
 The first browser and paired attempts lost SSH. The intermediate paired attempt recorded HTTP 503 before authenticated public PostgreSQL readiness. The isolated browser and disk-backed paired replays passed. The earlier Stage 06 post-restart HTTP 401 remains unexplained. The exact Stage 08 replay returned HTTP 200 on both private backends and the edge after a new login.
 

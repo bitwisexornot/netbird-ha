@@ -360,7 +360,7 @@ def check_persistence(fixture, http, seed):
         raise LabError("installer changed the Management owner identity")
 
 
-def refuse_active_upgrade(fixture, profile, http, persisted):
+def refuse_active_upgrade(fixture, profile, verify_persistence):
     alternate = json.loads(profile.read_text(encoding="utf-8"))
     app = json.loads(Path(alternate["services"]["netbird"]).read_text(encoding="utf-8"))
     app["server"]["metricsPort"] += 1
@@ -375,7 +375,7 @@ def refuse_active_upgrade(fixture, profile, http, persisted):
     service_control(fixture, new_profile, "prepare", refusal=rb"is running and its managed file netbird.conf would change")
     if hashlib.sha256(installed.read_bytes()).hexdigest() != original_hash or unit_stat(APP, "MainPID") != original_pid:
         raise LabError("refused active configuration change altered the installed config or process")
-    check_persistence(fixture, http, persisted)
+    verify_persistence()
     emit("installer_active_config_change_refusal", "PASS", process_unchanged=True, config_unchanged=True)
 
 
@@ -410,7 +410,7 @@ def run_lifecycle(fixture):
         verify_databases(fixture)
         persisted = seed_persisted_state(fixture, http)
         emit("installer_clean_activation", "PASS", generation=FIRST)
-        refuse_active_upgrade(fixture, profile, http, persisted)
+        refuse_active_upgrade(fixture, profile, lambda: check_persistence(fixture, http, persisted))
 
         fixture.run(first, "prepare", timeout=100)
         service_control(fixture, profile, "prepare")
