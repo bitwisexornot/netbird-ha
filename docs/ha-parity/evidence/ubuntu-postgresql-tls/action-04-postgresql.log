@@ -1,0 +1,3 @@
+{"case": "guest_guard", "kernel": "6.12.121+deb13-cloud-amd64", "result": "PASS", "virtualization": "qemu"}
+{"audit_event": true, "case": "remote_postgresql_separate_application_writes", "database_lifetime_preserved": true, "dex_owner": true, "management_owner": true, "result": "PASS", "setup_key": [redacted]
+{"all_tls": true, "case": "remote_postgresql_live_tls_sessions", "credentials_absent_from_logs": true, "private_client": "172.30.67.10", "result": "PASS", "roles": 3}

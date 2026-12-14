@@ -370,6 +370,11 @@ func parsePostgresDSN(dsn string) (*sql.Postgres, error) {
 			User:     params["user"],
 			Password: params["password"],
 		},
+		SSL: sql.SSL{
+			CAFile:   params["sslrootcert"],
+			CertFile: params["sslcert"],
+			KeyFile:  params["sslkey"],
+		},
 	}
 
 	if sslMode := params["sslmode"]; sslMode != "" {

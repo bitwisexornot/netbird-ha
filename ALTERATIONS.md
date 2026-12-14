@@ -24,15 +24,15 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | Management startup, configuration and admin CLI | 10 | 13 | 0 | 0 | 23 |
 | Management persistence, liveness and map propagation | 5 | 29 | 1 | 0 | 35 |
 | Management RPC, Proxy authorization and credential issuance | 4 | 14 | 0 | 0 | 18 |
-| Embedded identity, instance setup and Management HTTP | 2 | 10 | 0 | 0 | 12 |
+| Embedded identity, instance setup and Management HTTP | 3 | 11 | 0 | 0 | 14 |
 | Management caches, audit and delegated grants | 3 | 11 | 0 | 0 | 14 |
 | Signal ownership and distributed primitives | 16 | 7 | 0 | 0 | 23 |
 | Relay listeners, readiness and forwarding trust | 3 | 6 | 0 | 0 | 9 |
 | Native installer, edge, Dashboard and systemd | 23 | 1 | 14 | 0 | 38 |
 | Donor test harness and native service fixtures | 4 | 54 | 0 | 0 | 58 |
-| QEMU runner, topologies and compatibility regressions | 90 | 0 | 0 | 0 | 90 |
-| Parity, review and operations documentation | 27 | 1 | 0 | 0 | 28 |
-| **Total** | 192 | 179 | 79 | 0 | 450 |
+| QEMU runner, topologies and compatibility regressions | 95 | 0 | 0 | 0 | 95 |
+| Parity, review and operations documentation | 35 | 1 | 0 | 0 | 36 |
+| **Total** | 206 | 180 | 79 | 0 | 465 |
 
 To reproduce the exact path/status comparison, run this from the repository root at this revision. In a fresh clone, fetch `refs/tags/v0.85.1` from `netbirdio/netbird` and verify that it resolves to the donor commit above.
 
@@ -291,11 +291,13 @@ The gRPC changes cover session ownership, login admission, bounded peer-stream u
 
 ## Embedded identity, instance setup and Management HTTP
 
-Management restores shared instance setup state across replicas. The embedded Dex change admits the first owner atomically against the shared identity store. HTTP wiring and tests exercise setup and scoped authorization through native entry points. The identity migration CLI prints file-backed Dashboard settings.
+Management restores shared instance setup state across replicas. The embedded Dex change admits the first owner atomically against the shared identity store. Dex carries the PostgreSQL CA and optional client certificate paths into both storage and owner registration. HTTP wiring and tests exercise setup and scoped authorization through native entry points. The identity migration CLI prints file-backed Dashboard settings.
 
 | Status | Repository path |
 | --- | --- |
+| `M` | `idp/dex/config.go` |
 | `M` | `idp/dex/connector.go` |
+| `A` | `idp/dex/postgres_tls_test.go` |
 | `M` | `idp/dex/provider.go` |
 | `M` | `idp/dex/provider_test.go` |
 | `A` | `idp/dex/setup.go` |
@@ -487,7 +489,7 @@ The affected Agent Network, MCP, remote-job, reverse-proxy, network-map and uplo
 
 ## QEMU runner, topologies and compatibility regressions
 
-The fork adds the pinned Debian image manifest, the native guest runner, and stage-specific topologies and probes. The regressions exercise real startup, encrypted enrollment, permissions, native stores, transports, failover, upgrade and restore under QEMU where recorded.
+The fork adds pinned Debian and Ubuntu image manifests, the native guest runner, and QEMU topologies and probes. The regressions exercise real startup, encrypted enrollment, permissions, native stores, transports, failover, upgrade and restore under QEMU where recorded.
 
 | Status | Repository path |
 | --- | --- |
@@ -513,6 +515,7 @@ The fork adds the pinned Debian image manifest, the native guest runner, and sta
 | `A` | `tests/integration/guest/mesh.py` |
 | `A` | `tests/integration/guest/native-stores.example.json` |
 | `A` | `tests/integration/guest/native_stores.py` |
+| `A` | `tests/integration/guest/remote_postgresql.py` |
 | `A` | `tests/integration/guest/run_go_suite.py` |
 | `A` | `tests/integration/guest/signalha/signal_ha_test.go` |
 | `A` | `tests/integration/guest/smoke.example.json` |
@@ -553,6 +556,8 @@ The fork adds the pinned Debian image manifest, the native guest runner, and sta
 | `A` | `tests/integration/guest/stage08_ha.py` |
 | `A` | `tests/integration/guest/transport/transport_test.go` |
 | `A` | `tests/integration/guest/turnprobe/turn_test.go` |
+| `A` | `tests/integration/guest/ubuntu_postgresql_client.py` |
+| `A` | `tests/integration/guest/ubuntu_remote_installer.py` |
 | `A` | `tests/integration/guest/version_probe.py` |
 | `A` | `tests/integration/guest/versions.example.json` |
 | `A` | `tests/integration/qemu/debian13-amd64.image.sha256` |
@@ -581,6 +586,8 @@ The fork adds the pinned Debian image manifest, the native guest runner, and sta
 | `A` | `tests/integration/qemu/stage08-focused.example.json` |
 | `A` | `tests/integration/qemu/stage08-ha.example.json` |
 | `A` | `tests/integration/qemu/two-node.example.json` |
+| `A` | `tests/integration/qemu/ubuntu-remote-postgresql-tls.example.json` |
+| `A` | `tests/integration/qemu/ubuntu26-amd64.image.sha256` |
 
 ## Parity, review and operations documentation
 
@@ -594,6 +601,13 @@ The fork documents provenance, migration paths, verified execution scope and rem
 | `A` | `docs/REBASE_GUIDE.md` |
 | `A` | `docs/TESTING.md` |
 | `A` | `docs/ha-parity/defect-ledger.md` |
+| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/action-01-postgresql.log` |
+| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/action-02-ubuntu-installer.log` |
+| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/action-03-ubuntu-installer.log` |
+| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/action-04-postgresql.log` |
+| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/debian-packages.lock.tsv` |
+| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/run.json` |
+| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/ubuntu-packages.lock.tsv` |
 | `A` | `docs/ha-parity/feature-contracts.md` |
 | `A` | `docs/ha-parity/fork-path-disposition.md` |
 | `A` | `docs/ha-parity/licenses-v0.85.1.md` |
@@ -615,4 +629,5 @@ The fork documents provenance, migration paths, verified execution scope and rem
 | `A` | `docs/ha-parity/stage08-dependencies.md` |
 | `A` | `docs/ha-parity/stage08-evidence.md` |
 | `A` | `docs/ha-parity/stage08-runtime-dependencies.tsv` |
+| `A` | `docs/ha-parity/ubuntu-remote-postgresql-tls.md` |
 | `M` | `docs/testing-privileged.md` |

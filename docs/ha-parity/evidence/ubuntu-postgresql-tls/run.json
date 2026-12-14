@@ -1,0 +1,85 @@
+{
+  "accel": "tcg",
+  "actions": [
+    {
+      "command": "sudo -n python3 guest/remote_postgresql.py prepare --config remote-postgresql.json",
+      "elapsed_seconds": 152.904,
+      "exit_code": 0,
+      "index": 1,
+      "node": "postgresql",
+      "status": "PASS",
+      "timeout_seconds": 480
+    },
+    {
+      "command": "sudo -n python3 guest/ubuntu_postgresql_client.py packages",
+      "elapsed_seconds": 64.559,
+      "exit_code": 0,
+      "index": 2,
+      "node": "ubuntu-installer",
+      "status": "PASS",
+      "timeout_seconds": 150
+    },
+    {
+      "command": "sudo -n python3 guest/ubuntu_remote_installer.py --config ubuntu-installer.json",
+      "elapsed_seconds": 462.076,
+      "exit_code": 0,
+      "index": 3,
+      "node": "ubuntu-installer",
+      "status": "PASS",
+      "timeout_seconds": 900
+    },
+    {
+      "command": "sudo -n python3 guest/remote_postgresql.py audit --config remote-postgresql.json",
+      "elapsed_seconds": 8.055,
+      "exit_code": 0,
+      "index": 4,
+      "node": "postgresql",
+      "status": "PASS",
+      "timeout_seconds": 75
+    }
+  ],
+  "artifacts": {
+    "binaries": {
+      "bin/dex-tls.test": "ac6b09441a0652e0252287671b3a772fc514915dd3611b3f68a0c46a47029ba9",
+      "bin/netbird-server": "7d796994919ab2e2eca3a3ab7ea830cdf37019a0a716d3855744edbca7eafee6"
+    },
+    "bytes": 77799697,
+    "sha256": "a96db25670ca475818fbb5b30c870c36b5beb97dd04dcd829e0928fae0819c1f"
+  },
+  "image": {
+    "name": "ubuntu-26.04-server-cloudimg-amd64.img",
+    "sha256": "28e6cfe70a195c262710462f8047639f7948b48adcb4a3f1417fe1a53850ab6d"
+  },
+  "nodes": [
+    {
+      "link_address": "172.30.67.10/24",
+      "memory_mib": 2048,
+      "name": "ubuntu-installer",
+      "role": "installer",
+      "ssh_port": 23461,
+      "vcpus": 2
+    },
+    {
+      "link_address": "172.30.67.11/24",
+      "memory_mib": 1280,
+      "name": "postgresql",
+      "role": "database",
+      "ssh_port": 23462,
+      "vcpus": 2
+    }
+  ],
+  "peer_artifacts": {
+    "binaries": {},
+    "bytes": 84135481,
+    "node": "postgresql",
+    "sha256": "6a2ee654a43040605f39aa06261b2ec56d36cbf293b59b176477f185704d563d"
+  },
+  "peer_image": {
+    "name": "debian-13-genericcloud-amd64.qcow2",
+    "node": "postgresql",
+    "sha256": "003af4aaabaa9d85652a235b56ee2a15c8cfc2eb8f2c933d4d4223358e7e0bf0"
+  },
+  "peer_link_port": 23463,
+  "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+  "result": "PASS"
+}

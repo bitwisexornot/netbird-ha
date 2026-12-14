@@ -127,11 +127,23 @@ func openSetupPostgres(ctx context.Context, cfg *YAMLConfig) (*pgx.Conn, error) 
 		return nil, errors.New("instance setup requires PostgreSQL identity storage")
 	}
 	dsn, _ := cfg.Storage.Config["dsn"].(string)
-	// Use the same parsed endpoint and TLS defaults as Dex's normal SQL
-	// storage. In particular, do not honor a different DSN search_path.
-	pg, err := parsePostgresDSN(dsn)
+	setupDSN, err := setupPostgresDSN(dsn)
 	if err != nil {
 		return nil, errors.New("invalid PostgreSQL identity storage configuration")
+	}
+	conn, err := pgx.Connect(ctx, setupDSN)
+	if err != nil {
+		return nil, errors.New("cannot connect to PostgreSQL identity storage for setup")
+	}
+	return conn, nil
+}
+
+func setupPostgresDSN(dsn string) (string, error) {
+	// Match Dex SQL storage's endpoint and TLS settings. Additional DSN options,
+	// such as search_path, are deliberately excluded from setup.
+	pg, err := parsePostgresDSN(dsn)
+	if err != nil {
+		return "", err
 	}
 	sslMode := pg.SSL.Mode
 	if sslMode == "" {
@@ -142,17 +154,22 @@ func openSetupPostgres(ctx context.Context, cfg *YAMLConfig) (*pgx.Conn, error) 
 		"port":    {strconv.Itoa(int(pg.Port))},
 		"sslmode": {sslMode},
 	}
+	for key, path := range map[string]string{
+		"sslrootcert": pg.SSL.CAFile,
+		"sslcert":     pg.SSL.CertFile,
+		"sslkey":      pg.SSL.KeyFile,
+	} {
+		if path != "" {
+			params.Set(key, path)
+		}
+	}
 	endpoint := url.URL{
 		Scheme:   "postgres",
 		User:     url.UserPassword(pg.User, pg.Password),
 		Path:     "/" + pg.Database,
 		RawQuery: params.Encode(),
 	}
-	conn, err := pgx.Connect(ctx, endpoint.String())
-	if err != nil {
-		return nil, errors.New("cannot connect to PostgreSQL identity storage for setup")
-	}
-	return conn, nil
+	return endpoint.String(), nil
 }
 
 func closeSetupPostgres(conn *pgx.Conn) {

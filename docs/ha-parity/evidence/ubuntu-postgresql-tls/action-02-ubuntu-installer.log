@@ -1,0 +1,2 @@
+{"case": "guest_guard", "kernel": "7.0.0-44-generic", "result": "PASS", "virtualization": "qemu"}
+{"case": "ubuntu_native_psql", "client": "psql (PostgreSQL) 18.7 (Ubuntu 18.7-0ubuntu0.26.04.1)", "local_server_installed": false, "os": "Ubuntu 26.04", "packages": {"libpq5": "18.7-0ubuntu0.26.04.1", "postgresql-client-18": "18.7-0ubuntu0.26.04.1", "postgresql-client-common": "290ubuntu1"}, "result": "PASS"}
