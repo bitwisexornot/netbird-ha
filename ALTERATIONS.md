@@ -22,11 +22,11 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | Project root | 2 | 12 | 2 | 0 | 16 |
 | client | 37 | 71 | 33 | 0 | 141 |
 | combined | 1 | 7 | 3 | 0 | 11 |
-| docs | 40 | 1 | 0 | 0 | 41 |
+| docs | 41 | 1 | 0 | 0 | 42 |
 | e2e | 4 | 44 | 8 | 0 | 56 |
 | formatter | 0 | 1 | 0 | 0 | 1 |
 | idp | 0 | 0 | 29 | 0 | 29 |
-| infrastructure_files | 44 | 1 | 15 | 0 | 60 |
+| infrastructure_files | 45 | 1 | 15 | 0 | 61 |
 | integration_tests | 0 | 3 | 0 | 0 | 3 |
 | management | 97 | 137 | 69 | 0 | 303 |
 | proxy | 11 | 20 | 6 | 0 | 37 |
@@ -38,7 +38,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | tools | 0 | 0 | 4 | 0 | 4 |
 | trustedproxy | 0 | 1 | 0 | 0 | 1 |
 | upload-server | 0 | 1 | 2 | 0 | 3 |
-| **All paths** | 379 | 356 | 212 | 0 | 947 |
+| **All paths** | 381 | 356 | 212 | 0 | 949 |
 
 ## .devcontainer
 
@@ -288,6 +288,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `docs/QUALIFICATION-261215-v2.md` |
 | `A` | `docs/QUALIFICATION-261215.md` |
 | `A` | `docs/REBASE_GUIDE.md` |
+| `A` | `docs/SITE_OBSERVATION_V1.md` |
 | `A` | `docs/TESTING.md` |
 | `A` | `docs/combined-261215.tsv` |
 | `A` | `docs/ha-parity/defect-ledger.md` |
@@ -483,6 +484,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `infrastructure_files/native/test_convert_identity.py` |
 | `A` | `infrastructure_files/native/test_deployment_tools.py` |
 | `A` | `infrastructure_files/native/test_export_boundary.py` |
+| `A` | `infrastructure_files/native/test_observation.py` |
 | `D` | `infrastructure_files/setup.env.example` |
 | `D` | `infrastructure_files/tests/setup.env` |
 | `D` | `infrastructure_files/tests/test-getting-started-enterprise.sh` |

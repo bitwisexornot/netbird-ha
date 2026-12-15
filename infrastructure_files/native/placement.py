@@ -1,4 +1,4 @@
-# placement.py|infrastructure_files/native/placement.py|rev 2.0.0
+# placement.py|infrastructure_files/native/placement.py|rev 2.1.0
 """Read-only Linux placement planner and admission witness for NetBird HA."""
 import argparse
 import hashlib
@@ -15,7 +15,7 @@ import time
 import tomllib
 import uuid
 
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey, Ed25519PrivateKey
 from cryptography.exceptions import InvalidSignature
 
 CONFIG = Path("/etc/netbird/placement")
@@ -525,6 +525,40 @@ def transition(previous, new):
              previous["generation"] != new["generation"], "drain and renew placement before changing allocation")
 
 
+def signed_observation(owner, latest, policy, seed):
+    """Sign only a fresh result of the local commissioned observation."""
+    shape(policy, "version arm deploymentID allocationSHA256 generation publicKey")
+    need(positive(policy["version"]) == 1 and policy["arm"] in ("A", "B") and
+         policy["arm"] == owner["intent"]["arm"] and owner["intent"]["state"] == "active" and
+         identity(policy["generation"]) == owner["generation"], "wrong observation scope")
+    shape(latest, "allocationSHA256 observedMS expiresMS healthy")
+    need(latest["healthy"] is True and digest(policy["allocationSHA256"]) ==
+         latest["allocationSHA256"] == owner["allocationSHA256"], "unapproved observation")
+    now = time.time_ns() // 1_000_000
+    start = positive(latest["observedMS"])
+    stop = positive(latest["expiresMS"])
+    need(owner["notBefore"] * 1000 <= start <= now < stop <= min(start+5000, owner["expires"]*1000),
+         "observation expired")
+    need(len(seed) == 32 and any(seed), "invalid observation key")
+    key = Ed25519PrivateKey.from_private_bytes(seed)
+    body = dict(latest, version=1, arm=policy["arm"], deploymentID=identity(policy["deploymentID"]))
+    message = b"netbird-ha/site-observation/v1\x00" + encode(body)[:-1]
+    sig = key.sign(message)
+    Ed25519PublicKey.from_public_bytes(bytes.fromhex(digest(policy["publicKey"]))).verify(sig, message)
+    return dict(body, signature=sig.hex())
+
+
+def export_observation(owner, latest):
+    profile = CONFIG / "observation.json"
+    if not profile.exists() and not profile.is_symlink():
+        return
+    policy = strict_json(read(profile))
+    key = CONFIG / "observation.key"
+    need(key.lstat().st_mode & 0o777 in (0o400, 0o600), "observation key permissions")
+    signed = signed_observation(owner, latest, policy, read(key, 32))
+    publish(STATE / (signed["arm"] + ".json"), signed)
+
+
 def witness(owner, observed_ns, start_boot):
     now = time.time_ns() // 1_000_000
     observed = observed_ns // 1_000_000
@@ -566,11 +600,14 @@ def observe(phase):
         measure(owner["intent"]["paths"])
         need(owner == approved(), "approval changed during observation")
         result = witness(owner, wall, boot)
+        export_observation(owner, result)
         publish(STATE / "current", result)
         return result
 
 
 def unhealthy():
+    for arm in ("A", "B"):
+        (STATE / (arm + ".json")).unlink(missing_ok=True)
     now = time.time_ns() // 1_000_000
     publish(STATE / "current", {"allocationSHA256": "0"*64, "observedMS": now, "expiresMS": now, "healthy": False})
 
