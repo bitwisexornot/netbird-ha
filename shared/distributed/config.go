@@ -111,9 +111,14 @@ func (c Config) connectionSettings() (connectionSettings, error) {
 	case c.RedisUsername != "" && (!validComponent(c.RedisUsername, 128) || c.RedisPasswordFile == ""):
 		return connectionSettings{}, errors.New("redisUsername requires a valid ACL name and redisPasswordFile")
 	}
-	tlsConfig, err := c.redisTLS(host)
-	if err != nil {
-		return connectionSettings{}, err
+	var tlsConfig *tls.Config
+	if c.TLS {
+		tlsConfig, err = c.redisTLS(host)
+		if err != nil {
+			return connectionSettings{}, err
+		}
+	} else if c.TLSCAFile != "" || c.TLSServerName != "" || c.TLSCertFile != "" || c.TLSKeyFile != "" {
+		return connectionSettings{}, errors.New("redis TLS file and server-name settings require tls to be enabled")
 	}
 	password := ""
 	if c.RedisPasswordFile != "" {
@@ -134,12 +139,6 @@ func (c Config) connectionSettings() (connectionSettings, error) {
 }
 
 func (c Config) redisTLS(host string) (*tls.Config, error) {
-	if !c.TLS {
-		if c.TLSCAFile != "" || c.TLSServerName != "" || c.TLSCertFile != "" || c.TLSKeyFile != "" {
-			return nil, errors.New("Redis TLS file and server-name settings require tls to be enabled")
-		}
-		return nil, nil
-	}
 	if (c.TLSCertFile == "") != (c.TLSKeyFile == "") {
 		return nil, errors.New("tlsCertFile and tlsKeyFile must be supplied together")
 	}

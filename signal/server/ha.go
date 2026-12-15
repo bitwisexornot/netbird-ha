@@ -457,5 +457,7 @@ func (s *Server) receiveHA(ctx context.Context, expected distributed.Owner, auth
 	if session == nil {
 		return
 	}
-	s.forwardHA(ctx, msg, session, start, authenticated, false)
+	if _, err := s.forwardHA(ctx, msg, session, start, authenticated, false); err != nil && ctx.Err() == nil {
+		log.Debug("HA delivery refused or session ended")
+	}
 }

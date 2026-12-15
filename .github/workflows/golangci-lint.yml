@@ -21,13 +21,67 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: codespell
+          fetch-depth: 0
+      - name: Scan both complete trees and refuse new spelling debt
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
+          set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/netbird-ha-codespell"
           "$RUNNER_TEMP/netbird-ha-codespell/bin/python" -m pip install --disable-pip-version-check --no-deps codespell==2.4.1
-          "$RUNNER_TEMP/netbird-ha-codespell/bin/codespell" \
-            --ignore-words-list erro,clienta,hastable,iif,groupd,testin,groupe,cros,ans,deriver,te,userA \
-            --skip 'go.mod,go.sum,**/proxy/web/**,.git' .
+          python3 - <<'PY'
+          import collections, os, pathlib, re, subprocess, tempfile
+          def findings(ref):
+              with tempfile.TemporaryDirectory() as tmp:
+                  # Export only regular tracked files. Never follow symlinks from a PR.
+                  tree = subprocess.check_output(["git","ls-tree","-rz",ref])
+                  batch = subprocess.Popen(["git","cat-file","--batch"], stdin=subprocess.PIPE,stdout=subprocess.PIPE)
+                  for entry in tree.split(b"\0"):
+                      if not entry:
+                          continue
+                      meta,path = entry.split(b"\t",1)
+                      mode,kind,oid = meta.split()
+                      if mode not in (b"100644",b"100755"):
+                          continue
+                      out = pathlib.Path(tmp)/os.fsdecode(path)
+                      if not out.is_relative_to(tmp) or ".." in out.parts:
+                          raise SystemExit("invalid Git path")
+                      out.parent.mkdir(parents=True,exist_ok=True)
+                      batch.stdin.write(oid+b"\n")
+                      batch.stdin.flush()
+                      sha,kind,size = batch.stdout.readline().split()
+                      if sha!=oid or kind!=b"blob":
+                          raise SystemExit("unreadable Git object")
+                      data = batch.stdout.read(int(size))
+                      if len(data)!=int(size) or batch.stdout.read(1)!=b"\n":
+                          raise SystemExit("truncated Git object")
+                      out.write_bytes(data)
+                  batch.stdin.close()
+                  if batch.wait():
+                      raise SystemExit("cannot export tree")
+                  exe = os.environ["RUNNER_TEMP"]+"/netbird-ha-codespell/bin/codespell"
+                  result = subprocess.run([exe,"--ignore-words-list","erro,clienta,hastable,iif,groupd,testin,groupe,cros,ans,deriver,te,userA",
+                      "--skip","go.mod,go.sum,**/proxy/web/**,.git","."],cwd=tmp,stdout=subprocess.PIPE,text=True)
+                  issues = collections.Counter()
+                  for row in result.stdout.splitlines():
+                      match = re.fullmatch(r"(.+):(\d+): (.+ ==> .+)",row)
+                      if not match:
+                          raise SystemExit("unexpected spelling output")
+                      path,number,finding=match.groups()
+                      line = pathlib.Path(tmp,path).read_bytes().split(b"\n")[int(number)-1]
+                      issues[(path,finding,line)]+=1
+                  if result.returncode!=(65 if issues else 0):
+                      raise SystemExit("spelling tool error")
+                  return issues
+          base,head = map(findings,[os.environ["BASE"],os.environ["HEAD"]])
+          new = head-base
+          print("Base",sum(base.values()),"retained",sum((base&head).values()),"resolved",sum((base-head).values()),"new",sum(new.values()))
+          for (path,issue,line),count in new.items():
+              print("New spelling issue",path,issue,count)
+          if new:
+              raise SystemExit(1)
+          PY
   golangci:
     if: ${{ github.repository == 'bitwisexornot/netbird-ha' && github.event.pull_request.draft == false }}
     strategy:

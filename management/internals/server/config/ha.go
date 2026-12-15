@@ -35,7 +35,7 @@ type ManagementHA struct {
 func LoadManagementHA(path string) (ManagementHA, error) {
 	raw, err := distributed.ReadPrivateFile(path, managementHAInputLimit)
 	if err != nil {
-		return ManagementHA{}, fmt.Errorf("Management HA configuration: %w", err)
+		return ManagementHA{}, fmt.Errorf("invalid Management HA configuration: %w", err)
 	}
 
 	decoder := yaml.NewDecoder(bytes.NewReader(raw))
@@ -46,7 +46,7 @@ func LoadManagementHA(path string) (ManagementHA, error) {
 	}
 	var extra yaml.Node
 	if err := decoder.Decode(&extra); err != io.EOF {
-		return ManagementHA{}, errors.New("Management HA configuration requires one YAML document")
+		return ManagementHA{}, errors.New("the Management HA configuration requires one YAML document")
 	}
 	switch {
 	case !managementClusterID.MatchString(cfg.ClusterID):

@@ -66,3 +66,7 @@ Run the script with `export` using the same isolated Python invocation. Save its
 ## Verification limits
 
 The local witness measures names, ownership, endpoints and kernel routing state. It cannot prove packet reachability through a different guest, physical fault independence, every firewall rule, or the meaning of a forwarded application protocol. Inventory evidence includes the exact reviewed fixture configuration. Confirm actual site listeners, lease-controlled traffic and both directions of TLS independently. The unsigned example above cannot activate admission.
+
+## Optional paired observation
+
+See the [signed site observation protocol](../../docs/SITE_OBSERVATION_V1.md) for the optional per-arm publisher, enrollment profile, signature, delivery and receiver rules. The local admission witness works without a publication profile.
