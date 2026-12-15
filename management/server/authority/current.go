@@ -1,4 +1,4 @@
-// current.go|management/server/authority/current.go|rev 2.0.0
+// current.go|management/server/authority/current.go|rev 2.1.0
 
 package authority
 
@@ -45,15 +45,20 @@ func (s *Store) readyDeployment(ctx context.Context) error {
 	var ok bool
 	err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM authority_deployment WHERE id AND
  deployment_id=$1 AND organization_id=$2 AND config_digest=$3 AND active)
- AND to_regclass('authority_maintenance') IS NOT NULL AND to_regclass('authority_tombstones') IS NOT NULL
+ AND to_regclass('authority_maintenance') IS NOT NULL AND to_regclass('issuer_live_sponsor') IS NOT NULL AND to_regclass('authority_tombstones') IS NOT NULL
  AND to_regclass('authority_audit') IS NOT NULL AND to_regclass('authority_audit_receipt') IS NOT NULL
  AND to_regclass('authority_audit_cursor') IS NOT NULL
  AND EXISTS(SELECT FROM pg_trigger WHERE tgrelid='authority_receipts'::regclass
     AND tgname='authority_receipt_audit' AND tgenabled IN ('O','A'))
- AND (NOT $4 OR to_regclass('resource_dispatch') IS NOT NULL)
- AND (NOT $5 OR to_regclass('credential_v2.accounts') IS NOT NULL)`,
-		p.DeploymentID, p.OrganizationID, p.Digest, p.ResourceFile != "", p.CredentialFile != "").Scan(&ok)
+ AND (NOT $4 OR (SELECT count(*)=2 FROM pg_catalog.pg_constraint WHERE conrelid=to_regclass('resource_dispatch')
+   AND contype='c' AND convalidated AND conname IN ('decision_evidence_complete','application_evidence_complete')))
+ AND (NOT $5 OR to_regclass('credential_v2.accounts') IS NOT NULL)
+ AND (NOT $6 OR to_regclass('authority_endpoint_current') IS NOT NULL)`,
+		p.DeploymentID, p.OrganizationID, p.Digest, p.ResourceFile != "", p.CredentialFile != "", p.EndpointPolicy == 1).Scan(&ok)
 	if err != nil || !ok {
+		return ErrUnavailable
+	}
+	if !verifyObjects(ctx, db, p.CredentialFile != "") {
 		return ErrUnavailable
 	}
 	for aud, id := range map[string]string{nbjwt.DashboardAudience: p.DashboardStream, nbjwt.CLIAudience: p.CLIStream} {
@@ -86,16 +91,43 @@ func (s *Store) waitForBearer(ctx context.Context, u *auth.UserAuth) error {
 	if !s.profile.Placed() {
 		return ErrDenied
 	}
-	until := time.Now().Add(time.Duration(s.profile.AdmissionWaitMS) * time.Millisecond)
+	return waitForRevision(ctx, u, time.Duration(s.profile.AdmissionWaitMS)*time.Millisecond, func(check context.Context) (int64, error) {
+		return issuerstate.CheckBearer(check, s.db.Statement.ConnPool, *u)
+	})
+}
+
+// A zero budget permits one immediate database check, with no queue retry.
+// Rechecking the elapsed deadline also catches a driver returning late success.
+func waitForRevision(ctx context.Context, u *auth.UserAuth, budget time.Duration, probe func(context.Context) (int64, error)) error {
+	once := budget == 0
+	if once {
+		budget = 250 * time.Millisecond
+	}
+	until := time.Now().Add(budget)
 	for {
-		check, cancel := context.WithTimeout(ctx, time.Second)
-		rev, err := issuerstate.CheckBearer(check, s.db.Statement.ConnPool, *u)
+		now := time.Now()
+		if ctx.Err() != nil || !now.Before(until) || !now.Before(u.ExpiresAt) {
+			return ErrDenied
+		}
+		end := now.Add(time.Second)
+		if until.Before(end) {
+			end = until
+		}
+		if u.ExpiresAt.Before(end) {
+			end = u.ExpiresAt
+		}
+		check, cancel := context.WithDeadline(ctx, end)
+		end, _ = check.Deadline()
+		rev, err := probe(check)
+		now = time.Now()
+		valid := check.Err() == nil && now.Before(end) && now.Before(u.ExpiresAt)
 		cancel()
-		if err == nil && rev > 0 && time.Now().Before(u.ExpiresAt) {
+		if valid && err == nil && rev > 0 {
 			u.IssuerRevision = rev
 			return nil
 		}
-		if time.Now().Add(100*time.Millisecond).After(until) || !time.Now().Before(u.ExpiresAt) {
+		retry := now.Add(100 * time.Millisecond)
+		if once || !retry.Before(until) || !retry.Before(u.ExpiresAt) {
 			return ErrDenied
 		}
 		select {

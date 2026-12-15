@@ -438,7 +438,11 @@ func (c *GrpcClient) handleSyncStream(ctx context.Context, serverPubKey wgtypes.
 	ctx, cancelStream := context.WithCancel(ctx)
 	defer cancelStream()
 
-	stream, err := c.connectToSyncStream(ctx, serverPubKey, getInfo(ctx))
+	hello, err := endpointHello(ctx, c.key.PublicKey().String())
+	if err != nil {
+		return err
+	}
+	stream, err := c.connectToSyncStream(ctx, serverPubKey, getInfo(ctx), hello)
 	if err != nil {
 		log.Debugf("failed to open Management Service stream: %s", err)
 		c.notifyDisconnected(err)
@@ -467,7 +471,7 @@ func (c *GrpcClient) handleSyncStream(ctx context.Context, serverPubKey wgtypes.
 	backOff.Reset()
 
 	// blocking until error
-	err = c.receiveUpdatesEvents(stream, serverPubKey, msgHandler)
+	err = c.receiveUpdatesEvents(stream, serverPubKey, msgHandler, hello)
 	if err != nil {
 		c.notifyDisconnected(err)
 		c.setSyncStreamDisconnected(err)
@@ -485,8 +489,8 @@ func (c *GrpcClient) handleSyncStream(ctx context.Context, serverPubKey wgtypes.
 	return nil
 }
 
-func (c *GrpcClient) connectToSyncStream(ctx context.Context, serverPubKey wgtypes.Key, sysInfo *system.Info) (proto.ManagementService_SyncClient, error) {
-	req := &proto.SyncRequest{Meta: infoToMetaData(sysInfo)}
+func (c *GrpcClient) connectToSyncStream(ctx context.Context, serverPubKey wgtypes.Key, sysInfo *system.Info, hello *proto.EndpointHello) (proto.ManagementService_SyncClient, error) {
+	req := &proto.SyncRequest{Endpoint: hello, Meta: infoToMetaData(sysInfo)}
 
 	myPrivateKey := c.key
 	myPublicKey := myPrivateKey.PublicKey()
@@ -504,7 +508,8 @@ func (c *GrpcClient) connectToSyncStream(ctx context.Context, serverPubKey wgtyp
 	return sync, nil
 }
 
-func (c *GrpcClient) receiveUpdatesEvents(stream proto.ManagementService_SyncClient, serverPubKey wgtypes.Key, msgHandler func(msg *proto.SyncResponse) error) error {
+func (c *GrpcClient) receiveUpdatesEvents(stream proto.ManagementService_SyncClient, serverPubKey wgtypes.Key, msgHandler func(msg *proto.SyncResponse) error, hello *proto.EndpointHello) error {
+	var previous *proto.EndpointFrame
 	for {
 		update, err := stream.Recv()
 		if err == io.EOF {
@@ -524,8 +529,22 @@ func (c *GrpcClient) receiveUpdatesEvents(stream proto.ManagementService_SyncCli
 			return err
 		}
 
+		frame := decryptedResp.GetEndpoint()
+		if !acceptFrame(hello, previous, frame, c.key.PublicKey().String()) {
+			return errors.New("invalid endpoint stream binding")
+		}
 		if err := msgHandler(decryptedResp); err != nil {
+			if hello != nil {
+				return err
+			}
 			log.Errorf("failed handling an update message received from Management Service: %v", err.Error())
+			continue
+		}
+		if frame != nil {
+			if err := c.confirm(stream.Context(), serverPubKey, frame); err != nil {
+				return err
+			}
+			previous = frame
 		}
 	}
 }
@@ -627,7 +646,7 @@ func (c *GrpcClient) login(ctx context.Context, req *proto.LoginRequest) (*proto
 				return nil, readErr
 			}
 			// A registration is followed by a proof-only Login for the map.
-			return &proto.LoginResponse{SessionExpiresAt: deadline.SessionExpiresAt, PolicyExpiresAt: deadline.PolicyExpiresAt}, nil
+			return &proto.LoginResponse{EndpointPolicy: deadline.GetEndpointPolicy(), SessionExpiresAt: deadline.SessionExpiresAt, PolicyExpiresAt: deadline.PolicyExpiresAt}, nil
 		}
 		// PermissionDenied is how management asks an unknown peer to register,
 		// which the caller does next, so it is not an error worth reporting.

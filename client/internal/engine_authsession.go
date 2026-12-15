@@ -113,7 +113,7 @@ func (e *Engine) ExtendAuthSession(ctx context.Context, jwtToken string) (time.T
 	if ctx.Err() != nil {
 		return time.Time{}, errors.New("renewal outcome unknown")
 	}
-	if e.lease != nil && (!e.lease.authorize(resp.GetSessionExpiresAt(), resp.GetPolicyExpiresAt(), true, time.Now()) || !e.lease.publish(false)) {
+	if e.lease != nil && !e.lease.authorize(resp.GetSessionExpiresAt(), resp.GetPolicyExpiresAt(), true, time.Now()) {
 		e.clientCancel()
 		return time.Time{}, errors.New("invalid or expired renewal")
 	}

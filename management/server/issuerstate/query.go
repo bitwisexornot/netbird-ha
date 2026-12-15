@@ -1,4 +1,4 @@
-// query.go|management/server/issuerstate/query.go|rev 2.0.0
+// query.go|management/server/issuerstate/query.go|rev 2.1.0
 
 package issuerstate
 
@@ -17,7 +17,12 @@ import (
 // reader, service or authorized peer can use this generation.
 //
 //go:embed schema.sql
-var Schema string
+var baseDDL string
+
+//go:embed reader_upgrade.sql
+var readerDDL string
+
+var Schema = baseDDL + "\n" + readerDDL
 
 type Queryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row

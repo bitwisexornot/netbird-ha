@@ -1,4 +1,4 @@
-<!-- README.md|infrastructure_files/native/dashboard/README.md|rev 2.0.0 -->
+<!-- README.md|infrastructure_files/native/dashboard/README.md|rev 2.1.0 -->
 
 # Dashboard and public TLS gateway
 
@@ -97,6 +97,8 @@ Use separate origin, socket, key, upstream and readiness addresses when preparin
 
 Set `replicas` to the maximum number of active front ends sharing the portal's admission budget, including overlap during upgrades. Allowed values run from 1 through 5. Each process accepts at most `floor(5 / replicas)` login attempts per client IP and `floor(25 / replicas)` total per rolling minute. The portal enforces a separate 30-attempt limit. The gateway counters are local and reset on restart. Enforce a persistent shared admission limit at the upstream boundary when process restarts or direct access could invalidate the budget. Keep old replicas drained for a full interval when changing the count.
 
+Portal requests have a five-second credential read budget and a twelve-second response budget around the upstream operation. A missing deadline mechanism blocks the request. A partial write, failed flush or failed timeout reset ends the connection. Treat a lost login or rotation as uncertain. Start recovery at the owner and prevent automatic resubmission. The CLI role requires a numeric code of six to ten digits and still rejects rotation.
+
 The private `GET /ready` on `127.0.0.1:18082` reports 204 after a successful TLS key-publication probe. It polls once per minute and never spends a login attempt. Verify the API and actual permissions separately. The static page, Management `GET /api/health/management` returning 204 and Traefik ping cannot establish a successful user login.
 
 ## Session and failure handling
@@ -107,10 +109,12 @@ The browser accepts one sign-in at a time and blocks further writes after an unc
 
 ## QEMU checks
 
-The current patch SHA-256 is `1e29e62ebcd9565e37a95e7e1b37f1a923cd4784be8fb39d8da67cd2bfd6421f`. The release build produced 42 HTML pages. In the Debian Trixie guest the production session module passed seven Node checks. Chromium 156.0.8078.79 passed keyboard, numeric factor, API header, storage, renewal and sign-out checks. Firefox ESR 153.5.1 passed keyboard input, factor denial and acceptance, credential-field clearing, authenticated API, separate tabs, storage and logout using a test CA and BiDi. Renewal was exercised in Chromium. The role test covered CLI-only routes, factor requirements and divided quotas. These use isolated fixtures. They cannot certify a site's real issuer, stream liveness or grant state.
+For this release, the Trixie QEMU guest ran the installed gateway against a synthetic HTTPS portal and routing fixture. Health, TLS 1.3, publication freshness, static policy, exact paths, header filtering, framing, login quotas, renewal and logout passed. The CLI gateway fixture also verified origin and factor refusal plus aggregate local quotas across one through five declared replicas. A real upstream portal, a running Traefik cluster, persistent shared throttling and restart behavior require independent site tests.
+
+The current patch SHA-256 is `1e29e62ebcd9565e37a95e7e1b37f1a923cd4784be8fb39d8da67cd2bfd6421f`. The unchanged production export contains 42 HTML pages. In the Debian Trixie guest the production session module passed seven Node checks. Chromium 156.0.8078.79 passed the 1280 and 1440 desktop layout, keyboard, numeric factor, API header, storage, renewal and sign-out checks against the installed gateway. Firefox ESR 153.5.1 passed both desktop layouts, keyboard input, factor denial and acceptance, credential-field clearing, authenticated API access, foreground renewal, separate tabs, storage and logout using a test CA and BiDi. These use isolated fixtures. They cannot certify a site's real issuer, stream liveness or grant state.
 
 
-Run the following as an unprivileged user in a fresh Debian Trixie amd64 QEMU guest with Python 3, OpenSSL, Node 20.19 or newer, Chromium and a matching ChromeDriver. Supply a copy of this source tree, the compiled gateway, the complete export and the optional guest-only module emitted by the build command. Keep that module outside the production document root. Use an isolated test subnet with no external credentials. Keep ports 19441–19445 and 19647 free. Do not run a live Dashboard service on these ports during the fixture.
+Run the following as an unprivileged user in a fresh Debian Trixie amd64 QEMU guest with Python 3, OpenSSL, Node 20.19 or newer, Chromium and a matching ChromeDriver. Supply a copy of this source tree, the compiled gateway, the complete export and the optional guest-only module emitted by the build command. Keep that module outside the production document root. Use an isolated test subnet with no external credentials. Keep ports 19441–19445, 19448 and 19647 free. Do not run a live Dashboard service on these ports during the fixture. For the Firefox run, also install Firefox ESR, `python3-websocket` and `libnss3-tools`. Bind the fixture name `console.example` exclusively to `127.0.0.1` in this disposable guest. Use a separate browser profile and run one browser at a time. The fixture limits speculative processes and cache memory while keeping TLS verification and browser isolation enabled.
 
 ```sh
 node infrastructure_files/native/dashboard/portal_test.mjs /srv/netbird-ha-build/portal.mjs
@@ -118,6 +122,9 @@ python3 -I infrastructure_files/native/dashboard/portal_smoke.py \
   --guard /srv/netbird-ha-build/portalguard --site /srv/netbird-ha-build/dashboard-out
 python3 -I infrastructure_files/native/dashboard/portal_smoke.py \
   --guard /srv/netbird-ha-build/portalguard --site /srv/netbird-ha-build/dashboard-out --browser
+python3 -I tests/integration/guest/v2_firefox.py \
+  --dashboard "$PWD/infrastructure_files/native/dashboard" \
+  --guard /srv/netbird-ha-build/portalguard --site /srv/netbird-ha-build/dashboard-out
 ```
 
 The Node suite uses synthetic replies and the actual compiled session module to check deadlines, concurrent requests, generation changes and unknown outcomes. The Python fixture starts the real gateway and static server, two local TLS doubles, and optionally Chromium with a disposable profile pinned to the generated test certificate. It uses synthetic credentials and unsigned test data. It exercises HTTP routing and user interaction independently from issuer signature checks. Repeat deployment qualification through the actual Traefik release, enrolled vendor portal and Management with real policy fixtures in an isolated lab. Verify stream continuity, HA failover, key rotation, expired grants, other browser engines, stale tabs, rollback and effective traffic cutoff before production admission. Keep only sanitized counts and evidence. Do not archive browser profiles or record credentials.

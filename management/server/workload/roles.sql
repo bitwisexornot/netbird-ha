@@ -1,4 +1,4 @@
--- roles.sql|management/server/workload/roles.sql|rev 2.0.0
+-- roles.sql|management/server/workload/roles.sql|rev 2.1.0
 -- psql -X -v ON_ERROR_STOP=1 with distinct, pre-reviewed principal names.
 -- Apply per installed family. Do not grant membership or schema ownership.
 BEGIN;
@@ -17,6 +17,8 @@ GRANT SELECT,INSERT,UPDATE(outcome,decision,until_utc) ON credential_v2.operatio
 GRANT INSERT ON credential_v2.outbox,credential_v2.receipts TO :"executor";
 -- Restricted to an executor's own credential rows by authenticated login.
 GRANT SELECT,INSERT,UPDATE(latest,deadline) ON credential_v2.machines TO :"executor";
+GRANT SELECT,INSERT ON credential_v2.submissions,credential_v2.dispositions TO :"executor";
+GRANT SELECT ON credential_v2.owner_history TO :"reader";
 GRANT SELECT ON credential_v2.verifiers TO :"executor";
 GRANT SELECT ON credential_v2.inventory,credential_v2.history TO :"reader";
 GRANT INSERT(credential,reason) ON credential_v2.retired TO :"custodian";

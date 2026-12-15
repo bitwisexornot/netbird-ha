@@ -13,20 +13,22 @@ import (
 	"github.com/netbirdio/netbird/version"
 )
 
-func main() {
+func main() { os.Exit(execute()) }
+func execute() int {
 	path := flag.String("config", "", "absolute path to the protected deployment")
 	family := flag.String("family", "", "commissioned machine, setup or pat arm")
 	commission := flag.Bool("import", false, "offline approved grant import, no listener")
 	showVersion := flag.Bool("version", false, "print release version")
 	flag.Parse()
 	if *showVersion && flag.NArg() == 0 && flag.NFlag() == 1 {
-		fmt.Println(version.NetbirdVersion())
-		return
+		fmt.Fprintln(os.Stdout, version.NetbirdVersion())
+		return 0
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if flag.NArg() != 0 || workload.Run(ctx, *path, *family, *commission) != nil {
 		fmt.Fprintln(os.Stderr, "credential gateway withheld")
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }

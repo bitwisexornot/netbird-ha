@@ -1,13 +1,17 @@
-// decision.go|management/server/resourcegate/decision.go|rev 2.0.0
+// decision.go|management/server/resourcegate/decision.go|rev 2.1.0
 package resourcegate
 
 import (
 	"context"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"github.com/netbirdio/netbird/management/server/deployment"
 	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
 	pb "github.com/netbirdio/netbird/shared/management/proto"
+	"sort"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -42,11 +46,10 @@ func (p Policy) accept(reply []byte, i *pb.ResourceIntent, g *pb.ResourceProof) 
 	now := time.Now().UnixMilli()
 	if transport.Decode(reply, &d) != nil || d.Protocol != 1 || !deployment.ID(d.ID) || d.Operation != i.OperationId ||
 		!d.Allowed || d.Recovered || d.Expires <= now || d.Expires > now+5000 || d.Revision != g.Revision || d.PolicyRevision != p.Revision ||
-		!deployment.ValidHash(d.Evidence) || !p.Verify(i, g, now) {
+		!deployment.ValidHash(d.Evidence) || d.Evidence != p.ownerDigest(i, g) || !p.Verify(i, g, now) {
 		return Decision{}, ErrDenied
 	}
-	// The producer's durable evidence hash is opaque. Post authenticates the
-	// digest of the original wire request independently before decoding.
+	// This commitment is independent of the authenticated wire digests.
 	d.Expires = min(g.ExpiresMs, d.Expires)
 	return d, nil
 }
@@ -62,10 +65,85 @@ func (p Policy) Decide(ctx context.Context, client *transport.Client, i *pb.Reso
 		return Decision{}, e
 	}
 	defer clear(b)
-	reply, e := client.Post(ctx, "/private/v1/decide", b)
+	reply, proof, e := client.PostEvidence(ctx, "/private/v1/decide", b)
 	if e != nil {
 		return Decision{}, ErrDenied
 	}
 	defer clear(reply)
-	return p.accept(reply, i, g)
+	d, err := p.accept(reply, i, g)
+	if err != nil || len(reply) > 2048 {
+		return Decision{}, ErrDenied
+	}
+	i.DecisionRequestSha256 = deployment.SHA(b)
+	i.DecisionReply = append([]byte(nil), reply...)
+	i.DecisionSignature = proof.Signature
+	i.DecisionSha256 = d.Evidence
+	if _, err := p.verifyDecision(i, g.Revision, d.Evidence, time.Now().UnixMilli()); err != nil {
+		return Decision{}, ErrDenied
+	}
+	return d, nil
+}
+
+// ownerDigest reproduces PostgreSQL 17 jsonb text for this flat ASCII
+// projection. Never apply this ordering to arbitrary JSON or signed wire bytes.
+func (p Policy) ownerDigest(i *pb.ResourceIntent, g *pb.ResourceProof) string {
+	if !p.Integrated() {
+		return ""
+	}
+	attrs := p.fields(i, g)
+	attrs["compact_sha256"] = i.CompactSha256
+	attrs["management_key_sha256"] = deployment.SHA(p.PublicKey())
+	keys := make([]string, 0, len(attrs))
+	for k := range attrs {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(a, b int) bool {
+		if len(keys[a]) == len(keys[b]) {
+			return keys[a] < keys[b]
+		}
+		return len(keys[a]) < len(keys[b])
+	})
+	var buf strings.Builder
+	buf.WriteString("wave-resource/v1:" + p.ClientLeaf + ":{")
+	for n, k := range keys {
+		if n > 0 {
+			buf.WriteString(", ")
+		}
+		buf.WriteString(strconv.Quote(k) + ": ")
+		switch x := attrs[k].(type) {
+		case int64:
+			buf.WriteString(dec(x))
+		case string:
+			for _, r := range x {
+				if r < 33 || r > 126 {
+					return ""
+				}
+			}
+			buf.WriteString(strconv.Quote(x))
+		default:
+			return ""
+		}
+	}
+	buf.WriteByte('}')
+	return deployment.SHA([]byte(buf.String()))
+}
+
+func noDecision(i *pb.ResourceIntent) bool {
+	return i.DecisionSha256 == "" && i.DecisionRequestSha256 == "" && len(i.DecisionReply) == 0 && i.DecisionSignature == ""
+}
+
+// Management checks the issuer's signature again. The stored reduced request
+// binds the reply to this exact proof even though the bearer never reaches us.
+func (p Policy) verifyDecision(i *pb.ResourceIntent, rev int64, commitment string, now int64) (Decision, error) {
+	var d Decision
+	key, err := hex.DecodeString(p.DecisionKey)
+	if !p.Integrated() || err != nil || len(i.DecisionReply) > 2048 || len(i.DecisionReply) == 0 ||
+		i.DecisionReply[len(i.DecisionReply)-1] != '\n' || !deployment.ValidHash(i.DecisionRequestSha256) ||
+		!transport.VerifyDigests(key, "/private/v1/decide", p.ClientLeaf, i.DecisionRequestSha256, deployment.SHA(i.DecisionReply), i.DecisionSignature) ||
+		transport.Decode(i.DecisionReply, &d) != nil || d.Protocol != 1 || !deployment.ID(d.ID) || d.Operation != i.OperationId ||
+		!d.Allowed || d.Recovered || d.Expires <= now || d.Expires > now+5000 || d.Revision != rev || d.PolicyRevision != p.Revision ||
+		!deployment.ValidHash(commitment) || d.Evidence != commitment || i.DecisionSha256 != commitment {
+		return Decision{}, ErrDenied
+	}
+	return d, nil
 }

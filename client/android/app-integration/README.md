@@ -1,4 +1,4 @@
-<!-- README.md | client/android/app-integration/README.md | rev 2.0.0 -->
+<!-- README.md | client/android/app-integration/README.md | rev 2.1.0 -->
 # Android client integration
 
 The Android app is a separate upstream project. This directory contains a source patch for [netbirdio/android-client at 2370dfa80de8906dd445ea81c40c8d89931b8cea](https://github.com/netbirdio/android-client/tree/2370dfa80de8906dd445ea81c40c8d89931b8cea) and its upstream GPLv3 license. The patch does not include an app binary or third party vendor implementation. Keep this distribution separate from the Go library.
@@ -38,7 +38,7 @@ The Application registers an Android Keystore bridge before reading profiles. A 
 
 ## Source verification
 
-The initial patch digest was `0bb0296462626129f079032a835236094ad0603d672d84f5bbce757b7e15e728`. The updated patch applies to the pinned donor. All five regenerated Java API hashes matched `abi.sha256`. No SDK, NDK, AAR, APK or physical-device result is asserted. The framework receives the system VPN revoke channel. The app's own binder accepts only direct same-process calls. Withdrawal-sensitive deployments remain unavailable on Android until a separately qualified OS enforcement mechanism is provided.
+The SHA-256 of `native-portal.patch` is `a678f03871a384f57a929ff5c90bc18da32b8af11cabde41be4833bbb2604838`. In the Debian Trixie QEMU guest, Git checked the patch against the pinned donor, applied it and verified that it could be reversed. All nine file hashes matched the patch's expected output. All five regenerated Java API hashes matched `abi.sha256`. No SDK, NDK, AAR, APK or physical-device result is asserted. The framework receives the system VPN revoke channel. The app's own binder accepts only direct same-process calls. Withdrawal-sensitive deployments remain unavailable on Android until a separately qualified OS enforcement mechanism is provided.
 
 ## Required qualification
 

@@ -1,4 +1,4 @@
-// main.go|infrastructure_files/native/dashboard/portalguard/main.go|rev 2.0.0
+// main.go|infrastructure_files/native/dashboard/portalguard/main.go|rev 2.1.0
 
 // Command portalguard protects the four public portal operations before a
 // general-purpose proxy can normalize the request target or rewrite headers.
@@ -24,6 +24,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -46,12 +47,12 @@ var (
 		"X-WAVE-JWKS-Version", "X-WAVE-JWKS-Issuer", "X-WAVE-JWKS-Purpose",
 		"X-WAVE-JWKS-Epoch", "X-WAVE-JWKS-SHA256",
 	}
-	invalid = errors.New("invalid gateway input")
-	silent  = log.New(io.Discard, "", 0)
-	dns     = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
-	bearer  = regexp.MustCompile(`^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$`)
-	factor  = regexp.MustCompile(`^[0-9]{0,10}$`)
-	retired = regexp.MustCompile(`(?i)^/(?:auth|setup|install|invite|nb-auth|nb-silent-auth|oauth2|mcp|reverse-proxy|\.well-known|peer/(?:ssh|rdp|vnc)|management\.ProxyService|api/(?:auth|identity-providers|instance|setup|mcp|oauth2|reverse-proxies|services|ssh|users/invites))(?:[./]|$)`)
+	errInvalid = errors.New("invalid gateway input")
+	silent     = log.New(io.Discard, "", 0)
+	dns        = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+	bearer     = regexp.MustCompile(`^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$`)
+	factor     = regexp.MustCompile(`^[0-9]{0,10}$`)
+	retired    = regexp.MustCompile(`(?i)^/(?:auth|setup|install|invite|nb-auth|nb-silent-auth|oauth2|mcp|reverse-proxy|\.well-known|peer/(?:ssh|rdp|vnc)|management\.ProxyService|api/(?:auth|identity-providers|instance|setup|mcp|oauth2|reverse-proxies|services|ssh|users/invites))(?:[./]|$)`)
 )
 
 type endpoint struct {
@@ -73,12 +74,12 @@ type config struct {
 
 func file(name string, limit int64, secret bool) ([]byte, error) {
 	if !filepath.IsAbs(name) || filepath.Clean(name) != name {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	info, err := os.Lstat(name)
 	if err != nil || !info.Mode().IsRegular() || info.Mode()&0022 != 0 || info.Size() < 1 || info.Size() > limit ||
 		secret && info.Mode()&0077 != 0 {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	return os.ReadFile(name)
 }
@@ -87,11 +88,11 @@ func file(name string, limit int64, secret bool) ([]byte, error) {
 // escaped aliases) and never reports malformed input back to the caller.
 func parseObject(data []byte, required ...string) (map[string]json.RawMessage, error) {
 	if !utf8.Valid(data) {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	fields := make(map[string]json.RawMessage)
 	for decoder.More() {
@@ -99,19 +100,19 @@ func parseObject(data []byte, required ...string) (map[string]json.RawMessage, e
 		key, ok := token.(string)
 		var value json.RawMessage
 		if err != nil || !ok || fields[key] != nil || decoder.Decode(&value) != nil {
-			return nil, invalid
+			return nil, errInvalid
 		}
 		fields[key] = value
 	}
 	if _, err := decoder.Token(); err != nil {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	if _, err := decoder.Token(); err != io.EOF || len(fields) != len(required) {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	for _, name := range required {
 		if fields[name] == nil {
-			return nil, invalid
+			return nil, errInvalid
 		}
 	}
 	return fields, nil
@@ -121,31 +122,31 @@ func load(name string) (config, error) {
 	var cfg config
 	b, err := file(name, 8192, false)
 	if err != nil {
-		return cfg, invalid
+		return cfg, errInvalid
 	}
 	fields, err := parseObject(b, "version", "role", "replicas", "publicOrigin", "listen", "readiness", "certificate", "portal", "traefik")
 	if err != nil || json.Unmarshal(b, &cfg) != nil || cfg.Version != 2 || (cfg.Role != "dashboard" && cfg.Role != "cli") || cfg.Replicas < 1 || cfg.Replicas > 5 {
-		return cfg, invalid
+		return cfg, errInvalid
 	}
 	for _, key := range []string{"portal", "traefik"} {
 		if _, err := parseObject(fields[key], "address", "serverName", "ca"); err != nil {
-			return cfg, invalid
+			return cfg, errInvalid
 		}
 	}
 	u, err := url.Parse(cfg.Origin)
 	if err != nil || u.User != nil || !dns.MatchString(u.Hostname()) || len(u.Hostname()) > 253 ||
 		cfg.Origin != "https://"+u.Host || u.Port() == "443" || strings.HasSuffix(u.Host, ":") ||
 		cfg.Traefik.ServerName != u.Hostname() {
-		return cfg, invalid
+		return cfg, errInvalid
 	}
 	pub, err := netip.ParseAddrPort(cfg.Listen)
 	if err != nil || pub.Port() == 0 || pub.Addr().Zone() != "" || pub.Addr().IsMulticast() ||
 		pub.Port() == 443 && u.Port() != "" || pub.Port() != 443 && u.Port() != port(cfg.Listen) {
-		return cfg, invalid
+		return cfg, errInvalid
 	}
 	ready, err := netip.ParseAddrPort(cfg.Readiness)
 	if err != nil || !ready.Addr().IsLoopback() || ready.Port() < 1024 || ready.Port() == pub.Port() {
-		return cfg, invalid
+		return cfg, errInvalid
 	}
 	for _, ep := range []endpoint{cfg.Traefik, cfg.Portal} {
 		addr, err := netip.ParseAddrPort(ep.Address)
@@ -153,11 +154,11 @@ func load(name string) (config, error) {
 			!(addr.Addr().IsLoopback() || ep == cfg.Portal && addr.Addr().IsPrivate()) ||
 			!dns.MatchString(ep.ServerName) || len(ep.ServerName) > 253 || addr == ready ||
 			addr.Addr().IsLoopback() && addr.Port() == pub.Port() {
-			return cfg, invalid
+			return cfg, errInvalid
 		}
 	}
 	if cfg.Portal.Address == cfg.Traefik.Address {
-		return cfg, invalid
+		return cfg, errInvalid
 	}
 	return cfg, nil
 }
@@ -168,7 +169,7 @@ func transport(ep endpoint, portal bool) (*http.Transport, error) {
 	pool := x509.NewCertPool()
 	b, err := file(ep.CA, 1<<20, false)
 	if err != nil || !pool.AppendCertsFromPEM(b) {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	return &http.Transport{
 		TLSClientConfig:    &tls.Config{MinVersion: tls.VersionTLS13, ServerName: ep.ServerName, RootCAs: pool},
@@ -326,7 +327,7 @@ func hasFactor(body []byte) bool {
 	var form struct {
 		Code string `json:"totp"`
 	}
-	return json.Unmarshal(body, &form) == nil && form.Code != ""
+	return json.Unmarshal(body, &form) == nil && len(form.Code) >= 6
 }
 
 func credentials(b []byte) bool {
@@ -377,6 +378,7 @@ func (g *gateway) portal(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "invalid_request")
 		return
 	}
+	rc := http.NewResponseController(w)
 	var body []byte
 	if p == login {
 		if h.Get("Content-Type") != "application/json" {
@@ -387,7 +389,11 @@ func (g *gateway) portal(w http.ResponseWriter, r *http.Request) {
 			problem(w, 429, "rate_limited")
 			return
 		}
-		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(5 * time.Second))
+		if rc.SetReadDeadline(time.Now().Add(5*time.Second)) != nil {
+			problem(w, 503, "temporarily_unavailable")
+			return
+		}
+		defer releaseDeadline(rc.SetReadDeadline)
 		var err error
 		body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, 8192))
 		if err != nil || !credentials(body) || (g.cfg.Role == "cli" && !hasFactor(body)) {
@@ -395,7 +401,15 @@ func (g *gateway) portal(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Refuse unsupported writers before issuing a credential operation.
+	cutoff := time.Now().Add(12 * time.Second)
+	if rc.SetWriteDeadline(cutoff) != nil {
+		problem(w, 503, "temporarily_unavailable")
+		return
+	}
+	defer releaseDeadline(rc.SetWriteDeadline)
 	status, headers, data, err := g.send(r.Context(), p, body, h.Get("Authorization"))
+	defer clear(data)
 	if err != nil {
 		problem(w, 503, "outcome_unknown")
 		return
@@ -407,8 +421,20 @@ func (g *gateway) portal(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
+	if r.Context().Err() != nil || !time.Now().Before(cutoff) {
+		panic(http.ErrAbortHandler)
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.WriteHeader(status)
-	_, _ = w.Write(data)
+	if n, e := w.Write(data); e != nil || n != len(data) || rc.Flush() != nil || !time.Now().Before(cutoff) {
+		panic(http.ErrAbortHandler)
+	}
+}
+
+func releaseDeadline(set func(time.Time) error) {
+	if set(time.Time{}) != nil {
+		panic(http.ErrAbortHandler)
+	}
 }
 
 func (g *gateway) send(ctx context.Context, p string, body []byte, auth string) (int, http.Header, []byte, error) {
@@ -420,7 +446,7 @@ func (g *gateway) send(ctx context.Context, p string, body []byte, auth string) 
 	}
 	req, err := http.NewRequestWithContext(ctx, method, "https://"+g.cfg.Portal.Address+p, bytes.NewReader(body))
 	if err != nil {
-		return 0, nil, nil, invalid
+		return 0, nil, nil, errInvalid
 	}
 	req.Host = strings.TrimPrefix(g.cfg.Origin, "https://")
 	req.GetBody = nil
@@ -438,7 +464,7 @@ func (g *gateway) send(ctx context.Context, p string, body []byte, auth string) 
 	}
 	res, err := g.client.Do(req)
 	if err != nil {
-		return 0, nil, nil, invalid
+		return 0, nil, nil, errInvalid
 	}
 	defer res.Body.Close()
 	h := res.Header
@@ -447,54 +473,56 @@ func (g *gateway) send(ctx context.Context, p string, body []byte, auth string) 
 		len(h.Values("Content-Encoding")) != 0 || len(h.Values("Location")) != 0 ||
 		!strings.EqualFold(h.Get("Content-Type"), "application/json") &&
 			!strings.EqualFold(h.Get("Content-Type"), "application/json; charset=utf-8") {
-		return 0, nil, nil, invalid
+		return 0, nil, nil, errInvalid
 	}
 	b, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
 	if err != nil || int64(len(b)) > limit || len(res.Trailer) > 0 {
-		return 0, nil, nil, invalid
+		return 0, nil, nil, errInvalid
 	}
 	keys := []string{"access_token", "token_type", "expires_in"}
-	if res.StatusCode != 200 {
+	switch {
+	case res.StatusCode != 200:
 		keys = []string{"error"}
-	} else if p == jwks {
+	case p == jwks:
 		keys = []string{"keys"}
-	} else if p == logout {
+	case p == logout:
 		keys = []string{"revoked"}
 	}
 	fields, err := parseObject(b, keys...)
 	if err != nil {
-		return 0, nil, nil, invalid
+		return 0, nil, nil, errInvalid
 	}
-	if res.StatusCode != 200 {
+	switch {
+	case res.StatusCode != 200:
 		switch string(fields["error"]) {
 		case `"mfa_required"`, `"mfa_invalid"`, `"invalid_credentials"`, `"invalid_token"`, `"access_denied"`, `"invalid_request"`, `"rate_limited"`, `"temporarily_unavailable"`, `"outcome_unknown"`, `"unsupported_media_type"`, `"json_response_required"`:
 		default:
-			return 0, nil, nil, invalid
+			return 0, nil, nil, errInvalid
 		}
-	} else if p == jwks {
+	case p == jwks:
 		if ages := h.Values("Age"); len(ages) > 1 || len(ages) == 1 && ages[0] != "0" {
-			return 0, nil, nil, invalid
+			return 0, nil, nil, errInvalid
 		}
 		for _, name := range publicationHeaders {
 			if len(h.Values(name)) != 1 || h.Get(name) == "" {
-				return 0, nil, nil, invalid
+				return 0, nil, nil, errInvalid
 			}
 		}
 		var published []json.RawMessage
 		if json.Unmarshal(fields["keys"], &published) != nil || len(published) == 0 {
-			return 0, nil, nil, invalid
+			return 0, nil, nil, errInvalid
 		}
-	} else if p == logout {
+	case p == logout:
 		if string(fields["revoked"]) != "true" {
-			return 0, nil, nil, invalid
+			return 0, nil, nil, errInvalid
 		}
-	} else {
+	default:
 		var token string
 		var lifetime int
 		if json.Unmarshal(fields["access_token"], &token) != nil || !bearer.MatchString("Bearer "+token) ||
 			string(fields["token_type"]) != `"Bearer"` || json.Unmarshal(fields["expires_in"], &lifetime) != nil ||
 			lifetime < 1 || lifetime > 3600 {
-			return 0, nil, nil, invalid
+			return 0, nil, nil, errInvalid
 		}
 	}
 	return res.StatusCode, h, b, nil
@@ -515,7 +543,7 @@ func run(ctx context.Context, cfg config, keyFile string) error {
 	}
 	pair, err := tls.X509KeyPair(cert, key)
 	if err != nil || pair.Leaf == nil || pair.Leaf.VerifyHostname(cfg.Traefik.ServerName) != nil {
-		return invalid
+		return errInvalid
 	}
 	public := &http.Server{Addr: cfg.Listen, Handler: g, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 120 * time.Second,
 		MaxHeaderBytes: 32768, ErrorLog: silent,
@@ -559,8 +587,9 @@ func main() {
 		log.Fatal("invalid gateway profile")
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
-	if run(ctx, cfg, *key) != nil {
+	err = run(ctx, cfg, *key)
+	cancel()
+	if err != nil {
 		log.Fatal("gateway unavailable")
 	}
 }

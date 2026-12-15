@@ -215,19 +215,19 @@ func loadEnrollment(p deployment.Profile, family string) (boundary, reference, e
 	data, err := deployment.Read(p.CredentialFile)
 	if err != nil || digest(data) != p.CredentialSHA256 || transport.Decode(data, &e) != nil || e.Version != 2 ||
 		len(e.Boundaries) != 2 || len(e.BoundaryHashes) != 2 || !signed(p.CredentialFile, domain+"/site", data, e.ReviewKeys, reviewers) {
-		return boundary{}, reference{}, denied
+		return boundary{}, reference{}, errDenied
 	}
 	var accepted release
 	releaseData, er := deployment.Read(e.ReleaseFile)
 	if er != nil || transport.Decode(releaseData, &accepted) != nil || !signed(e.ReleaseFile, releaseVersion, releaseData,
 		map[string]string{"release": e.ReleaseKey, "migration": e.ReviewKeys["migration"]}, []string{"release", "migration"}) {
-		return boundary{}, reference{}, denied
+		return boundary{}, reference{}, errDenied
 	}
 	arms := map[string]boundary{}
 	seen := map[string]bool{digest(bytes64(e.ReleaseKey, 32)): true}
 	for _, key := range e.ReviewKeys {
 		if key == e.ReleaseKey {
-			return boundary{}, reference{}, denied
+			return boundary{}, reference{}, errDenied
 		}
 		seen[digest(bytes64(key, 32))] = true
 	}
@@ -237,25 +237,25 @@ func loadEnrollment(p deployment.Profile, family string) (boundary, reference, e
 		var doc boundary
 		if err != nil || digest(body) != e.BoundaryHashes[arm] || !signed(path, boundaryVersion, body, e.ReviewKeys, reviewers) ||
 			transport.Decode(body, &doc) != nil || !doc.check(p, arm, e.Archive, seen) || doc.Release != digest(releaseData) || !accepted.matches(doc) {
-			return boundary{}, reference{}, denied
+			return boundary{}, reference{}, errDenied
 		}
 		arms[arm] = doc
 	}
 	if !compatible(arms["A"], arms["B"]) || len(e.Duties) != len(arms["A"].Activation.Scopes) {
-		return boundary{}, reference{}, denied
+		return boundary{}, reference{}, errDenied
 	}
 	for f, r := range e.Duties {
 		if !pin(r.Digest) || r.File == "" || seen[r.Digest] || arms[r.Arm].Activation.Scopes[f].Family != f || f == "" {
-			return boundary{}, reference{}, denied
+			return boundary{}, reference{}, errDenied
 		}
 		seen[r.Digest] = true
 	}
 	if setup, ok := e.Duties["setup"]; ok && setup.Arm != e.Duties["machine"].Arm {
-		return boundary{}, reference{}, denied
+		return boundary{}, reference{}, errDenied
 	}
 	ref, ok := e.Duties[family]
 	if !ok {
-		return boundary{}, reference{}, denied
+		return boundary{}, reference{}, errDenied
 	}
 	return arms[ref.Arm], ref, nil
 }

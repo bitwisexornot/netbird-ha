@@ -1263,7 +1263,7 @@ func (e *Engine) handleSync(update *mgmProto.SyncResponse) (syncErr error) {
 	//   NetworkMap == nil                 -> config-only update (e.g. relay token rotation),
 	//                                        leave the previously applied checks untouched
 	if nm == nil {
-		if e.lease != nil && !e.lease.publish(false) {
+		if e.lease != nil && !e.lease.publish(false, update.GetEndpoint()) {
 			e.clientCancel()
 			return errors.New("policy heartbeat unavailable")
 		}
@@ -1304,7 +1304,7 @@ func (e *Engine) handleSync(update *mgmProto.SyncResponse) (syncErr error) {
 		}
 		return err
 	}
-	if e.lease != nil && !e.lease.publish(true) {
+	if e.lease != nil && !e.lease.publish(true, update.GetEndpoint()) {
 		e.clientCancel()
 		return errors.New("cannot enforce current network policy")
 	}
@@ -1770,7 +1770,11 @@ func (e *Engine) receiveManagementEvents() {
 		if !ok {
 			log.Warnf("posture checks not refreshed before the sync connect, sending the previous results")
 		}
-		err := e.mgmClient.Sync(e.ctx, e.syncInfoFunc(info), e.handleSync)
+		syncCtx := e.ctx
+		if e.lease != nil && e.lease.direct {
+			syncCtx = mgm.WithInstallation(syncCtx)
+		}
+		err := e.mgmClient.Sync(syncCtx, e.syncInfoFunc(info), e.handleSync)
 		if err != nil {
 			// happens if management is unavailable for a long time.
 			// We want to cancel the operation of the whole client

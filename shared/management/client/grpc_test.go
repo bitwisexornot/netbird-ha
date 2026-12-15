@@ -105,7 +105,7 @@ func TestLoginDisconnectedTransport(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, conn.Close())
 	client := &GrpcClient{conn: conn}
-	_, err = client.login(&mgmtProto.LoginRequest{})
+	_, err = client.login(t.Context(), &mgmtProto.LoginRequest{})
 	require.Error(t, err)
 	assert.Equal(t, codes.Unavailable, status.Code(err), "disconnected login must be retryable")
 }

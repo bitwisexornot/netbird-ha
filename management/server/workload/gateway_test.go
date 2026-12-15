@@ -1,4 +1,4 @@
-// gateway_test.go|management/server/workload/gateway_test.go|rev 2.0.0
+// gateway_test.go|management/server/workload/gateway_test.go|rev 2.1.0
 package workload
 
 import (
@@ -7,7 +7,7 @@ import (
 	"crypto/ecdh"
 	"crypto/ed25519"
 	"database/sql"
-	_ "embed"
+
 	"encoding/hex"
 	"encoding/json"
 	"flag"
@@ -163,11 +163,12 @@ func TestDistinctApprovals(t *testing.T) {
 	assert(t, !a.check(p, map[string]bool{}, now))
 }
 
-//go:embed schema.sql
-var migration string
 var withDB = flag.Bool("private-v2-db", false, "run in the disposable PostgreSQL guest as its system test custodian")
 
 func databaseFixture(t *testing.T, m material, profile string) *sql.DB {
+	return newDatabaseFixture(t, m, profile, true)
+}
+func newDatabaseFixture(t *testing.T, m material, profile string, seed bool) *sql.DB {
 	t.Helper()
 	if !*withDB {
 		t.Skip("requires private-v2-db in isolated QEMU guest")
@@ -202,11 +203,23 @@ func databaseFixture(t *testing.T, m material, profile string) *sql.DB {
 	must(t, err)
 	_, err = db.Exec(migration)
 	must(t, err)
+	_, err = db.Exec(sponsorMigration)
+	must(t, err)
 	_, err = db.Exec("INSERT INTO authority_bindings VALUES($1,'local-account','local-user',false,false,'user')", m.subject)
 	must(t, err)
 	b := m.binding
 	_, err = db.Exec("INSERT INTO authority_deployment VALUES(true,true,$1,$2,$3,$4,null)", profile, b.Deployment, b.Org, b.Stream)
 	must(t, err)
+	if !seed {
+		_, err = db.Exec(`ALTER TABLE authority_site ADD COLUMN jwks_epoch bigint DEFAULT 1, ADD COLUMN jwks_sha256 text;
+        ALTER TABLE authority_leases ADD COLUMN account_id text, ADD COLUMN deadline timestamptz, ADD COLUMN revision bigint,
+        ADD COLUMN dirty boolean, ADD COLUMN withdrawn_at bigint;
+        ALTER TABLE accounts ADD COLUMN network_serial bigint;
+        CREATE TABLE authority_notifications(account_id text PRIMARY KEY,revision bigint);
+        CREATE TABLE authority_receipts(subject uuid,token_sha256 text,peer_key text,outcome text,resolved_at timestamptz);`)
+		must(t, err)
+		return db
+	}
 	_, err = db.Exec(`INSERT INTO issuer_scope(stream_id,deployment_id,org_id,issuer,audience,epoch,cursor,head_cursor,digest,head_digest,
  issued_ms,expires_ms,deadline,acknowledged,blocked)
  SELECT $1,$2,$3,$4,'netbird-cli',1,4,4,$5,$5,n,n+15000,clock_timestamp()+interval '15s',4,false
@@ -232,18 +245,26 @@ func (x *stub) PostEvidence(ctx context.Context, path string, wire []byte) ([]by
 }
 
 func (x *stub) Post(ctx context.Context, path string, wire []byte) ([]byte, error) {
+	if path == lookupPath {
+		var req lookupRequest
+		if transport.Decode(wire, &req) != nil || req.Protocol != 2 {
+			return nil, errDenied
+		}
+		now := time.Now().UnixMilli()
+		return json.Marshal(ownerReceipt{lookupRequest: req, Revision: 7, ID: uid(), Recorded: now - 1, Issued: now, Expires: now + 4000, Audit: key(), Disposition: "approved"})
+	}
 	if path != issuerPath {
-		return nil, denied
+		return nil, errDenied
 	}
 	x.count.Add(1)
 	if x.fail {
-		return nil, denied
+		return nil, errDenied
 	}
 	fields := map[string]any{}
 	d := json.NewDecoder(bytes.NewReader(wire))
 	d.UseNumber()
 	if d.Decode(&fields) != nil {
-		return nil, denied
+		return nil, errDenied
 	}
 	pub := bytes64(fields["management_key"].(string), 32)
 	sig := bytes64(fields["management_signature"].(string), 64)
@@ -251,7 +272,7 @@ func (x *stub) Post(ctx context.Context, path string, wire []byte) ([]byte, erro
 	delete(fields, "management_signature")
 	fields["management_key_sha256"] = digest(pub)
 	if !ed25519.Verify(pub, transcript(fields, x.sign.Leaf), sig) {
-		return nil, denied
+		return nil, errDenied
 	}
 	body, _ := json.Marshal(fields)
 	var h string
@@ -334,7 +355,11 @@ func TestWorkloadWriter(t *testing.T) {
 	assert(t, e != nil)
 	r, e = pa.status(ctx, failed.Operation.ID)
 	must(t, e)
-	assert(t, r.Outcome == "unconfirmed" && r.Online == nil)
+	assert(t, r.Outcome == "unconfirmed" && r.Online == nil && r.Until == 0)
+	must(t, pa.reconcile(ctx, r))
+	var recovered int
+	must(t, db.QueryRow(`SELECT count(*) FROM credential_v2.owner_history WHERE local_outcome='unconfirmed' AND disposition='approved'`).Scan(&recovered))
+	assert(t, recovered == 1)
 	_, e = pa.challenge(ctx, newOperation(pa.cfg.Grant, "pat_access"))
 	assert(t, e != nil)
 	_, e = db.Exec("INSERT INTO issuer_fence(stream_id,scope,target,subject,reason) VALUES($1,'peer',$2,$3,'peer_withdrawn')", m.binding.Stream, ma.cfg.Grant.peer(), m.subject)

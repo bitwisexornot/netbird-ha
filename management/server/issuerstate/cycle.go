@@ -1,4 +1,4 @@
-// cycle.go|management/server/issuerstate/cycle.go|rev 2.0.0
+// cycle.go|management/server/issuerstate/cycle.go|rev 2.1.0
 
 package issuerstate
 
@@ -99,6 +99,9 @@ func (w *worker) cycle(ctx context.Context, snapshot bool) error {
 		if pos.Cursor != w.previous.Cursor {
 			continue
 		}
+		if e = w.refreshSponsors(ctx, pos); e != nil {
+			return e
+		}
 		return w.open(ctx, pos)
 	}
 	return ErrUnavailable
@@ -148,37 +151,44 @@ func (w *worker) ack(ctx context.Context) error {
 func (w *worker) resolve(ctx context.Context) error {
 	// Historical and incomplete disclosures never block durable withdrawals.
 	// Retrieve current identities only after applying the head.
-	rows, e := w.db.QueryContext(ctx, `SELECT q.subject,q.revision,q.digest FROM issuer_subject q
- WHERE q.stream_id=$1 AND q.complete AND NOT q.mapped
- AND EXISTS (SELECT FROM issuer_generation g WHERE g.stream_id=q.stream_id AND g.subject=q.subject
- AND g.revision=q.revision AND g.complete AND NOT g.retired AND g.horizon_ms>extract(epoch FROM clock_timestamp())*1000)
- ORDER BY q.subject LIMIT 32`, w.scope.StreamID)
-	if e != nil {
-		return e
-	}
 	type request struct {
 		Subject  string `json:"subject"`
 		Revision int64  `json:"revision"`
 	}
-	var batch []struct {
+	type attempt struct {
 		request
 		digest string
 	}
-	for rows.Next() {
-		var v struct {
-			request
-			digest string
+	var batch []attempt
+	// Reserve a fair turn before making any network calls. Even a reader
+	// restart, conflict or refusal cannot continually prefer the first page.
+	e := w.transaction(ctx, func(t *sql.Tx) error {
+		rows, err := t.QueryContext(ctx, `WITH pending AS (
+   SELECT q.subject FROM issuer_subject q WHERE q.stream_id=$1 AND q.complete AND NOT q.mapped
+   AND q.resolve_after<=statement_timestamp()
+   AND EXISTS(SELECT FROM issuer_generation g WHERE g.stream_id=q.stream_id AND g.subject=q.subject
+     AND g.revision=q.revision AND g.complete AND NOT g.retired AND g.horizon_ms>extract(epoch FROM clock_timestamp())*1000)
+   ORDER BY q.resolve_after,q.subject LIMIT 32 FOR UPDATE
+  ) UPDATE issuer_subject q SET resolve_after=statement_timestamp()+make_interval(secs=>least(30,1<<q.resolve_attempts::int)),
+    resolve_attempts=least(6,q.resolve_attempts+1)
+    FROM pending p WHERE q.stream_id=$1 AND q.subject=p.subject
+    RETURNING q.subject,q.revision,q.digest`, w.scope.StreamID)
+		if err != nil {
+			return err
 		}
-		if e = rows.Scan(&v.Subject, &v.Revision, &v.digest); e != nil {
-			rows.Close()
-			return e
+		defer rows.Close()
+		for rows.Next() {
+			var v attempt
+			if err = rows.Scan(&v.Subject, &v.Revision, &v.digest); err != nil {
+				return err
+			}
+			batch = append(batch, v)
 		}
-		batch = append(batch, v)
-	}
-	if e = rows.Err(); e != nil {
+		return rows.Err()
+	})
+	if e != nil {
 		return e
 	}
-	rows.Close()
 	for _, v := range batch {
 		var result Entitlement
 		p, e := w.call(ctx, "entitlements", v.request, &result)
@@ -236,6 +246,7 @@ func (w *worker) open(ctx context.Context, c cursor) error {
    deadline=to_timestamp($2::double precision/1000),blocked=false
    FROM authority_deployment d,authority_site site
    WHERE s.stream_id=$1 AND NOT s.fault AND s.cursor=s.acknowledged AND s.cursor=s.head_cursor
+   AND NOT EXISTS(SELECT FROM issuer_snapshot WHERE stream_id=$1)
    AND s.digest=s.head_digest AND s.cursor=$3 AND s.digest=$4
    AND d.id AND d.config_digest=$5 AND d.organization_id=s.org_id AND d.deployment_id=s.deployment_id
    AND site.singleton AND site.version=2 AND site.issuer=s.issuer

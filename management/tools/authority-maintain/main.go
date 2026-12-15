@@ -45,7 +45,8 @@ type approvals struct {
 	Network  string `json:"network"`
 }
 
-func main() {
+func main() { os.Exit(execute()) }
+func execute() int {
 	action := flag.String("action", "plan", "plan, status, export or apply")
 	dsn := flag.String("dsn-file", "", "protected primary connection file")
 	trust := flag.String("trust", "", "installed reviewer profile")
@@ -57,8 +58,9 @@ func main() {
 	defer cancel()
 	if os.Geteuid() != 0 || flag.NArg() != 0 || run(ctx, *action, *dsn, *trust, *file, *signatures, *after) != nil {
 		fmt.Fprintln(os.Stderr, "operation refused or unconfirmed, inspect status before retrying")
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
 
 const inspect = `SELECT d.config_digest,coalesce((SELECT change_digest FROM authority_maintenance ORDER BY ordinal DESC LIMIT 1),d.review_sha256),
@@ -90,7 +92,11 @@ func run(ctx context.Context, action, dsn, trustFile, path, sigs string, after i
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		if err := tx.Rollback(ctx); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+			fmt.Fprintln(os.Stderr, "transaction cleanup unconfirmed")
+		}
+	}()
 	if action == "export" && path == "" && trustFile == "" {
 		return export(ctx, tx, after)
 	}
@@ -108,8 +114,8 @@ func run(ctx context.Context, action, dsn, trustFile, path, sigs string, after i
 		if err := tx.QueryRow(ctx, `SELECT m.change_digest FROM authority_maintenance m,authority_deployment d WHERE m.operation_id=$1 AND d.trust_sha256=$2 AND m.request_digest=$3`, op.Operation, digest, d.SHA(raw)).Scan(&hash); err != nil {
 			return err
 		}
-		fmt.Println(hash)
-		return nil
+		_, err = fmt.Fprintln(os.Stdout, hash)
+		return err
 	}
 	if action != "apply" && action != "plan" || op.Expires <= time.Now().Unix() || op.Expires > time.Now().Unix()+86400 {
 		return d.ErrInvalid
@@ -188,8 +194,8 @@ func run(ctx context.Context, action, dsn, trustFile, path, sigs string, after i
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
-	fmt.Println(d.SHA(data))
-	return nil
+	_, err = fmt.Fprintln(os.Stdout, d.SHA(data))
+	return err
 }
 
 func apply(ctx context.Context, tx pgx.Tx, op change) error {

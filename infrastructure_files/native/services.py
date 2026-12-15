@@ -1,4 +1,4 @@
-# services.py|infrastructure_files/native/services.py|rev 2.0.0
+# services.py|infrastructure_files/native/services.py|rev 2.1.0
 """Prepare the native NetBird HA systemd services."""
 
 import argparse
@@ -250,7 +250,7 @@ def deployment_profile(data):
         raise ServiceError("expected a version 2 deployment profile")
     required = {"version", "organizationID", "deploymentID", "dashboardStream", "cliStream",
                 "issuer", "tenant", "minimumKeyset", "minimumEpoch", "publicSHA256", "admissionWaitMS"}
-    optional = {"resourceFile", "resourceSHA256", "credentialFile", "credentialSHA256",
+    optional = {"endpointPolicy", "generation", "resourceFile", "resourceSHA256", "credentialFile", "credentialSHA256",
                 "placementFile", "placementSHA256", "placementWitness"}
     if not required <= profile.keys() <= (required | optional):
         raise ServiceError("deployment fields incomplete or unknown")
@@ -263,6 +263,8 @@ def deployment_profile(data):
     if (not isinstance(profile["tenant"], str) or not profile["tenant"] or
             not isinstance(profile["issuer"], str) or not profile["issuer"].startswith("https://") or
             type(profile["minimumEpoch"]) is not int or profile["minimumEpoch"] <= 0 or
+            type(profile.get("generation", 0)) is not int or not 1 <= profile.get("generation", 1) <= 2**63-1 or
+            type(profile.get("endpointPolicy", 0)) is not int or profile.get("endpointPolicy", 1) != 1 or
             type(profile["admissionWaitMS"]) is not int or not 0 <= profile["admissionWaitMS"] <= 3000):
         raise ServiceError("invalid deployment scope or deadlines")
     for name in ("minimumKeyset", "publicSHA256"):

@@ -1,4 +1,4 @@
-// roles_test.go|management/server/workload/roles_test.go|rev 2.0.0
+// roles_test.go|management/server/workload/roles_test.go|rev 2.1.0
 package workload
 
 import (
@@ -108,8 +108,24 @@ func TestConcurrentPeerClaim(t *testing.T) {
 		_, e := db.Exec("INSERT INTO peers VALUES('contended',$1,'local-user','local-account')", peerText(g))
 		result <- e
 	}()
-	assert(t, (<-result == nil) != (<-result == nil))
+	first, second := <-result, <-result
+	assert(t, (first == nil) != (second == nil))
 	var count int
 	must(t, db.QueryRow("SELECT (SELECT count(*) FROM peers WHERE key=$1)+(SELECT count(*) FROM credential_v2.grants WHERE peer_hash=$2)", peerText(g), g.peer()).Scan(&count))
 	assert(t, count == 1)
+}
+
+func TestCredentialReadiness(t *testing.T) {
+	db := databaseFixture(t, fixtures(), key())
+	ctx := t.Context()
+	assert(t, VerifySchema(ctx, db))
+	_, err := db.Exec("ALTER TABLE public.peers DISABLE TRIGGER preserve_peer_class")
+	must(t, err)
+	assert(t, !VerifySchema(ctx, db))
+	_, err = db.Exec("ALTER TABLE public.peers ENABLE TRIGGER preserve_peer_class")
+	must(t, err)
+	assert(t, VerifySchema(ctx, db))
+	_, err = db.Exec("ALTER FUNCTION credential_v2.terminal() RESET search_path")
+	must(t, err)
+	assert(t, !VerifySchema(ctx, db))
 }

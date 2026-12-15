@@ -1,4 +1,4 @@
-// main.go|management/tools/authority-upgrade/main.go|rev 2.0.0
+// main.go|management/tools/authority-upgrade/main.go|rev 2.1.0
 
 // Command authority-upgrade installs the feed generation on a frozen primary.
 // It never connects to a third party database. Use external independent signers.
@@ -35,37 +35,53 @@ type signaturePair struct {
 	Network  string `json:"network"`
 }
 type transition struct {
-	Version     int    `json:"version"`
-	OperationID string `json:"operationID"`
-	Database    string `json:"database"`
-	Deployment  string `json:"deploymentSHA256"`
-	Trust       string `json:"trustSHA256"`
-	Previous    string `json:"previousApproval"`
-	Inventory   string `json:"inventorySHA256"`
-	Readback    string `json:"readbackSHA256"`
-	Backup      string `json:"backupSHA256"`
-	Schema      string `json:"schemaSHA256"`
-	Expires     int64  `json:"expires"`
+	Version       int    `json:"version"`
+	OperationID   string `json:"operationID"`
+	Database      string `json:"database"`
+	Deployment    string `json:"deploymentSHA256"`
+	Trust         string `json:"trustSHA256"`
+	Previous      string `json:"previousApproval"`
+	Inventory     string `json:"inventorySHA256"`
+	Readback      string `json:"readbackSHA256"`
+	Backup        string `json:"backupSHA256"`
+	Schema        string `json:"schemaSHA256"`
+	CurrentBackup string `json:"currentBackupSHA256,omitempty"`
+	Expires       int64  `json:"expires"`
 }
 
-func main() {
+// Both approval windows must still be open at the final writer checks.
+// Only a successor review adds a new backup commitment to the signed plan.
+func (t *transition) bindApproval(archived d.Archived, now time.Time) error {
+	expires := min(t.Expires, archived.Expires)
+	if expires <= now.Unix() || !d.ValidHash(archived.CurrentBackup) || archived.Plan == "" && t.Backup != archived.CurrentBackup {
+		return d.ErrInvalid
+	}
+	t.Expires = expires
+	if archived.Plan != "" {
+		t.CurrentBackup = archived.CurrentBackup
+	}
+	return nil
+}
+func main() { os.Exit(execute()) }
+func execute() int {
 	config := flag.String("config", "", "protected upgrade configuration")
 	trust := flag.String("trust", "", "independently installed reviewer profile")
 	signatures := flag.String("signatures", "", "two detached signatures for apply")
-	action := flag.String("action", "plan", "plan, apply or status")
+	action := flag.String("action", "plan", "inventory, plan, apply or status")
 	flag.Parse()
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	if flag.NArg() != 0 || run(ctx, *config, *trust, *signatures, *action) != nil {
 		fmt.Fprintln(os.Stderr, "authority upgrade refused or unconfirmed, keep admissions closed and inspect status")
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
 func run(ctx context.Context, path, trustPath, sigPath, action string) error {
 	var cfg settings
 	raw, err := d.Read(path)
 	if err != nil || d.Decode(raw, &cfg) != nil || !d.ID(cfg.OperationID) || !d.ValidHash(cfg.Mapping) || !d.ValidHash(cfg.Permissions) || !d.ValidHash(cfg.Backup) ||
-		action != "plan" && action != "apply" && action != "status" || (action == "apply") != (sigPath != "") {
+		action != "inventory" && action != "plan" && action != "apply" && action != "status" || (action == "apply") != (sigPath != "") {
 		return d.ErrInvalid
 	}
 	p, err := d.Load(cfg.DeploymentFile)
@@ -89,7 +105,11 @@ func run(ctx context.Context, path, trustPath, sigPath, action string) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		if err := tx.Rollback(ctx); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+			fmt.Fprintln(os.Stderr, "transaction cleanup unconfirmed")
+		}
+	}()
 	var installed bool
 	if err = tx.QueryRow(ctx, "SELECT to_regclass('authority_deployment') IS NOT NULL").Scan(&installed); err != nil {
 		return err
@@ -103,16 +123,29 @@ func run(ctx context.Context, path, trustPath, sigPath, action string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Println(receipt)
-		return nil
+		_, err = fmt.Fprintln(os.Stdout, receipt)
+		return err
 	}
-	if installed || cfg.Expires <= time.Now().Unix() || cfg.Expires > time.Now().Unix()+86400 {
+	if installed || p.Generation != 0 || cfg.Expires <= time.Now().Unix() || cfg.Expires > time.Now().Unix()+86400 {
 		return d.ErrInvalid
 	}
 	if action == "apply" {
 		if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(5639154652056668225);
     LOCK TABLE authority_site,authority_bindings,authority_groups,authority_receipts,authority_leases,accounts,users,peers,groups IN SHARE ROW EXCLUSIVE MODE`); err != nil {
 			return err
+		}
+	}
+	if _, err = tx.Exec(ctx, "SET LOCAL TIME ZONE 'UTC'"); err != nil {
+		return err
+	}
+	if p.EndpointPolicy == 1 {
+		if action == "apply" {
+			if _, err = tx.Exec(ctx, "LOCK TABLE authority_endpoint_current IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+				return d.ErrInvalid
+			}
+		}
+		if !d.EndpointProjectionReady(ctx, tx) {
+			return d.ErrInvalid
 		}
 	}
 	var operation, approved, target, dbid, inventory string
@@ -157,7 +190,17 @@ func run(ctx context.Context, path, trustPath, sigPath, action string) error {
 	if len(principal["newSite"]) != 0 {
 		purpose = "principal-new"
 	}
-	scope := d.Scope{Operation: operation, Purpose: purpose, Tenant: p.Tenant, Issuer: p.Issuer, Source: d.SHA(report), Target: target, Mapping: cfg.Mapping, Permissions: cfg.Permissions, Backup: cfg.Backup}
+	var archived d.Archived
+	scope := d.Scope{Original: &archived, Inventory: inventory, Operation: operation, Purpose: purpose, Tenant: p.Tenant, Issuer: p.Issuer, Source: d.SHA(report), Target: target, Mapping: cfg.Mapping, Permissions: cfg.Permissions, Backup: cfg.Backup}
+	if action == "inventory" {
+		// This read-only export remains usable before successor signatures exist.
+		var b d.RenewalBundle
+		v, e := d.Read(cfg.ReadbackFile)
+		if e != nil || d.Decode(v, &b) != nil || b.Version != 2 || !d.ValidHash(b.CurrentBackup) {
+			return d.ErrInvalid
+		}
+		return json.NewEncoder(os.Stdout).Encode(map[string]string{"inventorySHA256": inventory, "reviewInventorySHA256": d.RenewalInventory(scope, b.CurrentBackup), "originalOperationID": operation})
+	}
 	var packet, planSHA string
 	receipt, err := d.VerifyFiles(ctx, trust, scope, cfg.ReadbackFile, report, func(c context.Context, raw string) (string, error) {
 		var digest string
@@ -169,7 +212,12 @@ func run(ctx context.Context, path, trustPath, sigPath, action string) error {
 	if err != nil {
 		return err
 	}
-	t := transition{2, cfg.OperationID, dbid, p.Digest, trustHash, approved, inventory, receipt, cfg.Backup, d.SHA([]byte(authority.UpgradeSQL())), cfg.Expires}
+	// The historical plan binds the original backup. A successor separately
+	// commits the currently held backup and may expire before this upgrade.
+	t := transition{Version: 2, OperationID: cfg.OperationID, Database: dbid, Deployment: p.Digest, Trust: trustHash, Previous: approved, Inventory: inventory, Readback: receipt, Backup: cfg.Backup, Schema: d.SHA([]byte(authority.UpgradeSQL())), Expires: cfg.Expires}
+	if err := t.bindApproval(archived, time.Now()); err != nil {
+		return err
+	}
 	review, err := json.Marshal(t)
 	if err != nil {
 		return err
@@ -192,27 +240,47 @@ func run(ctx context.Context, path, trustPath, sigPath, action string) error {
 		return err
 	}
 	proof := d.Evidence{Operation: operation, Purpose: purpose, Trust: trustHash, Receipt: receipt, Report: d.SHA(report), Packet: packet, Plan: planSHA, Mapping: cfg.Mapping, Permissions: cfg.Permissions}
+	if archived.Plan != "" {
+		proof.Receipt, proof.Packet, proof.Plan = archived.Receipt, archived.Packet, archived.Plan
+	}
 	if _, err = tx.Exec(ctx, d.EvidenceInsert+" ON CONFLICT (operation_id) DO NOTHING", proof.Args()...); err != nil {
 		return err
 	}
 	var same bool
+	if archived.Plan != "" {
+		if _, err = tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS authority_renewals(operation_id uuid PRIMARY KEY, original_operation uuid NOT NULL REFERENCES authority_approvals(operation_id), original_receipt text NOT NULL, new_receipt text NOT NULL UNIQUE,new_packet text NOT NULL,new_plan text NOT NULL, inventory text NOT NULL,original_backup text NOT NULL,current_backup text NOT NULL,accepted_expires bigint NOT NULL,applied_at timestamptz NOT NULL DEFAULT clock_timestamp())`); err != nil {
+			return err
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO authority_renewals(operation_id,original_operation,original_receipt,new_receipt,new_packet,new_plan,inventory,original_backup,current_backup,accepted_expires) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, cfg.OperationID, operation, archived.Receipt, receipt, packet, planSHA, inventory, cfg.Backup, t.CurrentBackup, t.Expires); err != nil {
+			return err
+		}
+		if _, err = tx.Exec(ctx, `REVOKE ALL ON authority_renewals FROM PUBLIC`); err != nil {
+			return err
+		}
+	}
 	if tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM authority_approvals WHERE operation_id=$1 AND purpose=$2 AND trust_sha256=$3 AND receipt_sha256=$4 AND report_sha256=$5 AND packet_sha256=$6 AND plan_sha256=$7 AND mapping_sha256=$8 AND permissions_sha256=$9)`, proof.Args()...).Scan(&same) != nil || !same {
 		return d.ErrInvalid
 	}
 	if _, err = tx.Exec(ctx, authority.UpgradeSQL()); err != nil {
 		return err
 	}
+	if archived.Plan != "" {
+		if _, err = tx.Exec(ctx, `CREATE TRIGGER authority_renewals_immutable BEFORE UPDATE OR DELETE ON authority_renewals FOR EACH ROW EXECUTE FUNCTION authority_immutable_row()`); err != nil {
+			return err
+		}
+	}
 	result, err := tx.Exec(ctx, `INSERT INTO authority_deployment(deployment_id,organization_id,config_digest,dashboard_stream,cli_stream,operation_id,predecessor_sha256,review_sha256,readback_sha256,trust_sha256)
- SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10 WHERE clock_timestamp()<to_timestamp($11)`, p.DeploymentID, p.OrganizationID, p.Digest, p.DashboardStream, p.CLIStream, cfg.OperationID, approved, d.SHA(review), receipt, trustHash, cfg.Expires)
+ SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10 WHERE clock_timestamp()<to_timestamp($11)`, p.DeploymentID, p.OrganizationID, p.Digest, p.DashboardStream, p.CLIStream, cfg.OperationID, approved, d.SHA(review), receipt, trustHash, t.Expires)
 	if err != nil || result.RowsAffected() != 1 {
 		return d.ErrInvalid
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO authority_audit(action,principal_digest,operation_digest) VALUES ('deployment.upgrade',$1,$2)`, trustHash, d.SHA(review)); err != nil {
-		return err
+	result, err = tx.Exec(ctx, `INSERT INTO authority_audit(action,principal_digest,operation_digest) SELECT 'deployment.upgrade',$1,$2 WHERE clock_timestamp()<to_timestamp($3)`, trustHash, d.SHA(review), t.Expires)
+	if err != nil || result.RowsAffected() != 1 || time.Now().Unix() >= t.Expires {
+		return d.ErrInvalid
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
-	fmt.Println(d.SHA(review))
-	return nil
+	_, err = fmt.Fprintln(os.Stdout, d.SHA(review))
+	return err
 }

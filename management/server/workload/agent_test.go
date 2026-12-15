@@ -1,4 +1,4 @@
-// agent_test.go|management/server/workload/agent_test.go|rev 2.0.0
+// agent_test.go|management/server/workload/agent_test.go|rev 2.1.0
 package workload
 
 import (
@@ -113,8 +113,14 @@ func TestPrivateAgent(t *testing.T) {
 			config, e := s.tlsConfig()
 			must(t, e)
 			server := &http.Server{Handler: s, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 4 * time.Second, WriteTimeout: 6 * time.Second}
-			defer server.Close()
-			go server.Serve(tls.NewListener(l, config))
+			served := make(chan error, 1)
+			go func() { served <- server.Serve(tls.NewListener(l, config)) }()
+			defer func() {
+				_ = server.Close()
+				if err := <-served; err != http.ErrServerClosed {
+					t.Errorf("agent listener: %v", err)
+				}
+			}()
 			for n, action := range families[family].Actions {
 				p.Journal = filepath.Join(root, "operation"+dec(int64(n)))
 				file := save("client.json", p)

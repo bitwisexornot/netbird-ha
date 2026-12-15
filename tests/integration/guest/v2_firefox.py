@@ -1,4 +1,4 @@
-# v2_firefox.py|tests/integration/guest/v2_firefox.py|rev 2.0.0
+# v2_firefox.py|tests/integration/guest/v2_firefox.py|rev 2.1.0
 """Run Firefox ESR and the Dashboard gateway together in the isolated Debian guest."""
 
 import argparse
@@ -29,7 +29,11 @@ class Browser:
         subprocess.run(["certutil", "-N", "--empty-password", "-d", store], check=True)
         subprocess.run(["certutil", "-A", "-d", store, "-n", "Disposable portal", "-t", "C,,",
                         "-i", str(cert)], check=True)
-        prefs = {"network.proxy.type": 0, "network.trr.mode": 5, "browser.shell.checkDefaultBrowser": False,
+        # Conserve memory in the small full-system guest. Keep site isolation,
+        # certificate verification and browser sandboxing enabled.
+        prefs = {"dom.ipc.processPrelaunch.enabled": False, "dom.ipc.processCount": 1,
+                 "dom.ipc.processCount.webIsolated": 1, "browser.cache.memory.capacity": 8192,
+                 "network.proxy.type": 0, "network.trr.mode": 5, "browser.shell.checkDefaultBrowser": False,
                  "datareporting.policy.dataSubmissionEnabled": False, "toolkit.telemetry.enabled": False,
                  "browser.startup.homepage_override.mstone": "ignore", "browser.startup.page": 0,
                  "browser.newtabpage.enabled": False, "browser.safebrowsing.downloads.remote.enabled": False,
@@ -114,6 +118,13 @@ def exercise(browser, fixture):
     signed_in = 'Array.from(document.querySelectorAll("button")).some(b => b.textContent==="Sign out")'
     fixture.wait(lambda: js(form), "sign-in form", 90)
     require(js("document.activeElement.name==='username'"), "keyboard focus")
+    for width, height in ((1280, 800), (1440, 900)):
+        browser.call("browsingContext.setViewport", context=browser.tab, viewport={"width": width, "height": height})
+        fixture.wait(lambda: js(f"innerWidth === {width} && document.documentElement.scrollWidth <= innerWidth && "
+                                "Array.from(document.querySelectorAll('input')).every(x=>"
+                                "x.getBoundingClientRect().right<=innerWidth && x.getBoundingClientRect().left>=0)"),
+                     "sign-in viewport")
+    print("PASS Firefox desktop layouts at 1280 and 1440", flush=True)
     for code in ("000000", fixture.CODE):
         for field, value in (("username", fixture.USER), ("password", fixture.SECRET), ("totp", code + "\ue007")):
             browser.type_text(field, value)
@@ -128,6 +139,10 @@ def exercise(browser, fixture):
     require(js(sentinels + ".every(v=>![location.href, document.documentElement.outerHTML,"
                "JSON.stringify(localStorage), JSON.stringify(sessionStorage)].some(s=>s.includes(v)))"),
             "sensitive browser persistence")
+    fixture.wait(lambda: len(fixture.Fixture.issued) == 2, "foreground renewal", 75)
+    require(fixture.Fixture.seen.count("/session/token") == 1, "duplicate renewal")
+    require(js(signed_in), "renewal lost the tab")
+    print("PASS Firefox foreground renewal", flush=True)
     original = browser.tab
     browser.tab = browser.call("browsingContext.create", type="tab")["context"]
     browser.call("browsingContext.navigate", context=browser.tab, url=fixture.ORIGIN + "/", wait="interactive")

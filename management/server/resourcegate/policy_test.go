@@ -1,4 +1,4 @@
-// policy_test.go|management/server/resourcegate/policy_test.go|rev 2.0.0
+// policy_test.go|management/server/resourcegate/policy_test.go|rev 2.1.0
 package resourcegate
 
 import (
@@ -34,7 +34,7 @@ func fixture(t *testing.T) (*Manager, Policy, *pb.ResourceIntent, *pb.ResourcePr
 	p := Policy{ListenerAddress: "100.89.0.9:8443", ListenerDevice: "wt0", ListenerKey: base64.StdEncoding.EncodeToString(listener), Mode: "resource", Account: "a", Service: "s", Proxy: "proxy", Cluster: "proxy.example.test", ProxyTokenID: "registered",
 		ClientLeaf: deployment.SHA([]byte("caller")), ManagementKey: hex.EncodeToString(pub), Origin: "https://api.example.test:8443",
 		Deployment: uuid.NewString(), Org: uuid.NewString(), Resource: uuid.NewString(), Stream: uuid.NewString(), Epoch: 1,
-		Issuer: "issuer", Audience: "netbird-proxy-sales", Revision: 17, Until: now + 60000, BackendIP: "10.22.5.9", BackendPort: 8443, SAN: "app.example.test", Leaf: deployment.SHA([]byte("server")),
+		Issuer: "issuer", DecisionKey: deployment.SHA([]byte("decision")), ReceiptKey: deployment.SHA([]byte("receipt")), Audience: "netbird-proxy-sales", Revision: 17, Until: now + 60000, BackendIP: "10.22.5.9", BackendPort: 8443, SAN: "app.example.test", Leaf: deployment.SHA([]byte("server")),
 		Routes: []Route{{"POST", "/api/v2/dispatch"}}}
 	if e = p.Validate(); e != nil {
 		t.Fatal(e)
@@ -80,7 +80,7 @@ func TestSignedResource(t *testing.T) {
 		}
 		*field = original
 	}
-	d := Decision{Protocol: 1, ID: uuid.NewString(), Operation: i.OperationId, Allowed: true, Expires: g.ExpiresMs, Revision: g.Revision, PolicyRevision: p.Revision, Evidence: deployment.SHA([]byte("opaque"))}
+	d := Decision{Protocol: 1, ID: uuid.NewString(), Operation: i.OperationId, Allowed: true, Expires: g.ExpiresMs, Revision: g.Revision, PolicyRevision: p.Revision, Evidence: p.ownerDigest(i, g)}
 	wire, _ := json.Marshal(d)
 	if _, e = p.accept(wire, i, g); e != nil {
 		t.Fatal(e)
@@ -129,25 +129,32 @@ func TestPolicyScope(t *testing.T) {
 
 //go:embed resource_dispatch.sql
 var schema string
-var pg = flag.Bool("resource-local-pg", false, "use an isolated disposable PostgreSQL database named nbha_resource_test")
+
+//go:embed resource_evidence.sql
+var evidenceSQL string
+var pg = flag.Bool("resource-local-pg", false, "use an isolated disposable PostgreSQL database named nbha_resource_v3_test")
 
 func TestDurableResource(t *testing.T) {
 	if !*pg {
 		t.Skip("requires disposable PostgreSQL guest")
 	}
-	db, e := sql.Open("pgx", "host=/var/run/postgresql dbname=nbha_resource_test sslmode=disable")
+	db, e := sql.Open("pgx", "host=/var/run/postgresql dbname=nbha_resource_v3_test sslmode=disable")
 	if e != nil {
 		t.Fatal(e)
 	}
 	defer db.Close()
 	// This fixture is an isolated schema in a disposable guest database.
-	if _, e = db.Exec(schema); e != nil {
-		t.Fatal(e)
+	if _, e = db.Exec(schema); e != nil || journalReady(db) {
+		t.Fatalf("old journal readiness: %v", e)
+	}
+	if _, e = db.Exec(evidenceSQL); e != nil || !journalReady(db) {
+		t.Fatalf("upgraded journal readiness: %v", e)
 	}
 	if _, e = db.Exec(`CREATE TABLE authority_leases(subject uuid, peer_id text,peer_key text);
  CREATE TABLE authority_live_peers(peer_id text,peer_key text,account_id text,policy_deadline timestamptz);`); e != nil {
 		t.Fatal(e)
 	}
+	testDecisionJournal(t, db)
 	m, p, i, _, peer := fixture(t)
 	m.db = db
 	if _, e = db.Exec(`INSERT INTO authority_leases VALUES($1,'peer',$2)`, i.Subject, peer); e != nil {
@@ -163,6 +170,12 @@ func TestDurableResource(t *testing.T) {
 		t.Fatal(e)
 	}
 	p.Mode, p.Stream, p.Epoch, p.Audience = "private", "", 0, ""
+	p.DecisionKey = ""
+	key, priv, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.ReceiptKey = hex.EncodeToString(key)
 	i.Subject, i.CompactSha256 = "", ""
 	i.PolicySha256 = p.Digest()
 	if e = p.Validate(); e != nil {
@@ -188,11 +201,24 @@ func TestDurableResource(t *testing.T) {
 		t.Fatal("changed dispatch")
 	}
 	i.BodySha256 = deployment.SHA([]byte("{}"))
-	outcomes := make(chan bool, 2)
-	for range 2 {
-		go func() { _, e := call(); outcomes <- e == nil }()
+	type attempt struct {
+		actor int
+		won   bool
 	}
-	if (<-outcomes) == (<-outcomes) {
+	outcomes := make(chan attempt, 2)
+	for actor := range 2 {
+		go func() { _, e := call(); outcomes <- attempt{actor, e == nil} }()
+	}
+	results := make([]attempt, 0, 2)
+	for range 2 {
+		select {
+		case r := <-outcomes:
+			results = append(results, r)
+		case <-time.After(10 * time.Second):
+			t.Fatal("dispatch contention stalled")
+		}
+	}
+	if results[0].actor == results[1].actor || results[0].won == results[1].won {
 		t.Fatal("exactly one replica must win")
 	}
 	if _, e = call(); e == nil {
@@ -200,6 +226,12 @@ func TestDurableResource(t *testing.T) {
 	}
 	i.Phase = pb.ResourceIntent_OBSERVED
 	i.ObservedStatus = 201
+	if _, e = call(); e == nil {
+		t.Fatal("accepted unsigned receipt")
+	}
+	prefix := uuid.NewString() + ".committed.201"
+	msg := "netbird-ha/application-receipt/1\n" + BackendOperation(p.Deployment, p.Resource, i.OperationId) + "\n" + intentDigest(i) + "\n" + prefix + "\n"
+	i.ApplicationReceipt = prefix + "." + base64.RawURLEncoding.EncodeToString(ed25519.Sign(priv, []byte(msg)))
 	if _, e = call(); e != nil {
 		t.Fatal(e)
 	}
@@ -212,6 +244,7 @@ func TestDurableResource(t *testing.T) {
 	i.Phase = pb.ResourceIntent_RESERVE
 	i.OperationId = uuid.NewString()
 	i.ObservedStatus = 0
+	i.ApplicationReceipt = ""
 	i.ProofSha256 = ""
 	if _, e = call(); e == nil {
 		t.Fatal("withdrawn listener authorized")
@@ -219,5 +252,147 @@ func TestDurableResource(t *testing.T) {
 	var count int
 	if e = db.QueryRow(`SELECT count(*) FROM resource_dispatch WHERE phase='observed' AND observed_status=201`).Scan(&count); e != nil || count != 1 {
 		t.Fatalf("evidence: %v %d", e, count)
+	}
+}
+
+func TestResourceIsolation(t *testing.T) {
+	_, p, _, _, _ := fixture(t)
+	q := p
+	q.Origin = "https://x.example.test:8443"
+	q.Audience = "netbird-proxy-service-2"
+	q.Resource = uuid.NewString()
+	q.Stream = uuid.NewString()
+	q.Service = "reports"
+	q.Leaf = deployment.SHA([]byte("reports"))
+	q.BackendIP = "10.22.5.11"
+	q.ClientLeaf = deployment.SHA([]byte("reports-reader"))
+	q.DecisionKey = deployment.SHA([]byte("reports-owner"))
+	q.ReceiptKey = deployment.SHA([]byte("reports-receipt"))
+	q.ManagementKey = deployment.SHA([]byte("reports-signer"))
+	if !ValidSet([]Policy{p, q}) {
+		t.Fatal("separate policies rejected")
+	}
+	for _, pair := range []struct {
+		field *string
+		other string
+	}{
+		{&q.Origin, p.Origin}, {&q.Audience, p.Audience}, {&q.Stream, p.Stream}, {&q.Service, p.Service}, {&q.Leaf, p.Leaf},
+		{&q.ClientLeaf, p.Leaf}, {&q.ManagementKey, p.ReceiptKey}, {&q.DecisionKey, p.DecisionKey}, {&q.ReceiptKey, ""},
+	} {
+		old := *pair.field
+		*pair.field = pair.other
+		if ValidSet([]Policy{p, q}) {
+			t.Fatal("scope collision")
+		}
+		*pair.field = old
+	}
+}
+func TestOwnerStatus(t *testing.T) {
+	_, p, i, _, _ := fixture(t)
+	q := StatusRequest{OwnerQuery: OwnerQuery{p.Deployment, p.Org, p.Resource, p.Stream, i.OperationId, deployment.SHA([]byte("op"))}, Protocol: 2, Nonce: deployment.SHA([]byte("nonce"))}
+	s := OwnerStatus{q, uuid.NewString(), 1, 12, deployment.SHA([]byte("evidence")), "approved", 2000, 6000}
+	b, e := json.Marshal(s)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if got, err := parseStatus(b, q, 2020); err != nil || got != s {
+		t.Fatal("valid disposition refused")
+	}
+	for _, now := range []int64{1999, 6000, 6001} {
+		if _, err := parseStatus(b, q, now); err == nil {
+			t.Fatal("status outside validity")
+		}
+	}
+	for _, field := range []*string{&q.Nonce, &q.Stream, &q.Operation, &q.Deployment, &q.Resource, &q.Request, &q.Organization} {
+		old := *field
+		*field = "changed"
+		if _, err := parseStatus(b, q, 2500); err == nil {
+			t.Fatal("unrelated disposition")
+		}
+		*field = old
+	}
+}
+
+// Exercise producer signature and PostgreSQL commitment independently of
+// the separate enrolled-feed tests. This case starts after identity checks.
+func testDecisionJournal(t *testing.T, db *sql.DB) {
+	t.Helper()
+	ctx := context.Background()
+	m, p, i, g, _ := fixture(t)
+	pub, priv, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.DecisionKey = hex.EncodeToString(pub)
+	p.Routes = []Route{{"GET", "/v1/report"}}
+	i.Method, i.Path = "GET", "/v1/report"
+	i.BodyBytes, i.BodySha256 = 0, deployment.SHA(nil)
+	i.PolicySha256 = p.Digest()
+	attrs := p.fields(i, g)
+	attrs["compact_sha256"] = i.CompactSha256
+	attrs["management_key_sha256"] = deployment.SHA(p.PublicKey())
+	b, err := json.Marshal(attrs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var commitment string
+	if e := db.QueryRow("SELECT encode(sha256(convert_to('wave-resource/v1:' || $1::text || ':' || $2::jsonb::text,'UTF8')),'hex')", p.ClientLeaf, string(b)).Scan(&commitment); e != nil || p.ownerDigest(i, g) != commitment {
+		t.Fatalf("canonical digest %v", e)
+	}
+	advance := func() bool {
+		tx, e := db.BeginTx(ctx, nil)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if !m.transition(ctx, tx, i, g, p) {
+			if e = tx.Rollback(); e != nil {
+				t.Fatal(e)
+			}
+			return false
+		}
+		if e = tx.Commit(); e != nil {
+			t.Fatal(e)
+		}
+		return true
+	}
+	if !advance() {
+		t.Fatal("reserve")
+	}
+	d := Decision{Protocol: 1, ID: uuid.NewString(), Operation: i.OperationId, Allowed: true, Expires: g.ExpiresMs, Revision: g.Revision, PolicyRevision: p.Revision, Evidence: commitment}
+	raw, _ := json.Marshal(d)
+	i.DecisionReply = append(raw, '\n')
+	i.DecisionRequestSha256 = deployment.SHA([]byte("wire bytes"))
+	i.DecisionSha256 = commitment
+	i.ProofSha256 = g.ProofSha256
+	i.Phase = pb.ResourceIntent_DISPATCH
+	sign := func() {
+		s := "WAVE-EXCHANGE/1\n/private/v1/decide\n" + p.ClientLeaf + "\n" + i.DecisionRequestSha256 + "\n" + deployment.SHA(i.DecisionReply) + "\n"
+		i.DecisionSignature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(priv, []byte(s)))
+	}
+	sign()
+	i.DecisionRequestSha256 = deployment.SHA([]byte("substituted"))
+	if advance() {
+		t.Fatal("substituted request accepted")
+	}
+	i.DecisionRequestSha256 = deployment.SHA([]byte("wire bytes"))
+	original := i.DecisionReply
+	i.DecisionReply = bytes.Replace(original, []byte(commitment), []byte(deployment.SHA(nil)), 1)
+	sign()
+	if advance() {
+		t.Fatal("unrelated owner decision")
+	}
+	i.DecisionReply = original
+	sign()
+	if !advance() {
+		t.Fatal("dispatch")
+	}
+	i.Phase = pb.ResourceIntent_OBSERVED
+	i.ObservedStatus = 200
+	if !advance() || advance() {
+		t.Fatal("one observation required")
+	}
+	var count int
+	if e := db.QueryRow("SELECT count(*) FROM resource_dispatch WHERE decision_id=$1 AND owner_request_sha256=$2 AND decision_reply_sha256=$3 AND decision_request_sha256=$4", d.ID, commitment, deployment.SHA(original), i.DecisionRequestSha256).Scan(&count); e != nil || count != 1 {
+		t.Fatal("signed outcome not retained")
 	}
 }

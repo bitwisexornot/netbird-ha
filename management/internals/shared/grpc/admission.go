@@ -103,7 +103,7 @@ func (s *Server) ReceiptStatus(ctx context.Context, req *rpc.EncryptedMessage) (
 	if err != nil {
 		return nil, err
 	}
-	body, err := encryption.EncryptMessage(key, serverKey, &rpc.ReceiptStatusResponse{PolicyExpiresAt: horizon, Committed: true, SessionExpiresAt: encodeSessionExpiresAt(deadline)})
+	body, err := encryption.EncryptMessage(key, serverKey, &rpc.ReceiptStatusResponse{EndpointPolicy: s.endpointPolicy(), PolicyExpiresAt: horizon, Committed: true, SessionExpiresAt: encodeSessionExpiresAt(deadline)})
 	if err != nil {
 		return nil, status.Error(codes.Internal, "receipt unavailable")
 	}

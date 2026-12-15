@@ -1,4 +1,4 @@
-<!-- README.md|README.md|rev 2.0.0 -->
+<!-- README.md|README.md|rev 2.1.0 -->
 
 <div align="center">
   <img width="234" src="docs/media/logo-full.png" alt="NetBird logo"/>
@@ -8,9 +8,19 @@
 
 **A dockerless implementation of self-hosted NetBird for sites with a third party vendor identity service.** This fork combines the [NetBird v0.85.1 network stack](https://github.com/netbirdio/netbird/tree/v0.85.1) with native systemd deployment, active-active Management and Signal, and separate human and private service authorization paths. Administrators approve existing accounts before users sign in. The network stores no portal passwords or TOTP seeds.
 
-**Breaking change.** This revision is incompatible with stock NetBird and with the parent NetBird HA deployment. Deploy the matching Management server, browser application, CLI and daemon together. An old client cannot negotiate the new peer lease. An old server cannot enforce it. Block mixed traffic and complete the [offline transition](docs/IDENTITY_CUTOVER.md) before opening ingress. Version 2.0.0 is an engineering release for controlled qualification. Its version number denotes a breaking change. [Current results and limitations](docs/QUALIFICATION-261215-v2.md) · [Previous user-only results](docs/QUALIFICATION-261215.md).
+**Breaking change.** This revision is incompatible with stock NetBird and with the parent NetBird HA deployment. Deploy the matching Management server, browser application, CLI and daemon together. An old client cannot negotiate the new peer lease. An old server cannot enforce it. Block mixed traffic and complete the [offline transition](docs/IDENTITY_CUTOVER.md) before opening ingress. Version 2.1.0 is an engineering release for controlled qualification. Existing 2.0 sites must follow the additive migration instructions before enabling new roles. [Current results and limitations](docs/QUALIFICATION-261215-v3.md) · [2.0 results](docs/QUALIFICATION-261215-v2.md) · [Previous user-only results](docs/QUALIFICATION-261215.md).
 
-## What changed in 2.0.0
+## What changed in 2.1.0
+
+Use the complete 2.1.0 source distribution for the features below. The public maintenance change supplies [signed site observations](docs/SITE_OBSERVATION_V1.md) and independent verification repairs. A source checkout containing only those changes lacks the paired authorization services.
+
+The Management writer now accepts signed, sequential deployment changes while the site is drained. The private readers isolate database logins by stream and keep durable retry state. A third party vendor can publish signed sponsor decisions without an interactive user session. Each optional family remains independently gated.
+
+For directly connected Linux peers, a reviewed deployment can require the client to acknowledge the exact installed policy and enforce separate packet deadlines for each remote. The private proxy supports dedicated sign-in and readback tools and a durable receipt protocol for uncertain outcomes. A separate local publisher can sign short-lived placement observations for an independent site operator.
+
+Read the [rollout and recovery instructions](docs/QUALIFICATION-261215-v3.md) before installing. A tested control or receipt does not independently approve the full deployment.
+
+## Deployment capabilities
 
 The public identity profile stays at version 1. A separate [generation-two deployment](docs/ISSUER_STATE.md) binds each Management installation to its own issuer streams and external recovery floors. Generation-one sites retain their original human-only path until an offline conversion. Generation two requires new client and daemon protocol support. After conversion, an older Management binary cannot use the upgraded authority schema. The new sync path checks full map markers and compares the last delivered serial with the writable database before renewing access. A serial check alone cannot attest that a remote device installed the policy. Keep optional credential families closed until the installation proves current sponsor import and withdrawal independently of a human CLI session.
 

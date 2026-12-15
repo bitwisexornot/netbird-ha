@@ -1,4 +1,4 @@
-// live_test.go|management/server/workload/live_test.go|rev 2.0.0
+// live_test.go|management/server/workload/live_test.go|rev 2.1.0
 package workload
 
 import (
@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/netbirdio/netbird/management/server/issuerstate"
 	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
 )
 
@@ -83,9 +84,11 @@ func TestLiveCredential(t *testing.T) {
 	var rollout struct {
 		Cursor int64
 		Digest string
+		Reader transport.Config
 		Duties map[string]struct {
 			Transport transport.Config
 			Seed      string
+			Policy    string
 		}
 	}
 	load(*liveProfile, &rollout)
@@ -98,9 +101,42 @@ func TestLiveCredential(t *testing.T) {
 	m.peer, e = ecdh.X25519().NewPrivateKey(fixture.Peer)
 	must(t, e)
 	profile := key()
-	db := databaseFixture(t, m, profile)
-	_, e = db.Exec("UPDATE issuer_scope SET cursor=$1, head_cursor=$1, acknowledged=$1,digest=$2,head_digest=$2", rollout.Cursor, rollout.Digest)
+	db := newDatabaseFixture(t, m, profile, false)
+	b := m.binding
+	keys := key()
+	_, e = db.Exec("UPDATE authority_site SET issuer=$1,jwks_sha256=$2", b.Issuer, keys)
 	must(t, e)
+	reader := issuerstate.Config{Transport: rollout.Reader, Scope: issuerstate.Scope{Protocol: 1, StreamID: b.Stream, DeploymentID: b.Deployment, OrgID: b.Org, Issuer: b.Issuer, Audience: "netbird-cli", Epoch: b.Epoch}, UncertaintyMS: 500, FloorFile: local("reader-floor.json")}
+	save("reader-floor.json", issuerstate.Floor{Scope: reader.Scope, DeploymentSHA256: profile, MinimumDigest: issuerstate.Zero, MinimumEpoch: 1, MinimumKeyset: keys, ValidUntil: time.Now().Add(3 * time.Minute).UnixMilli()})
+	for _, f := range []string{"machine", "setup", "pat"} {
+		g := fixture.Grants[f]
+		x := issuerstate.Sponsor{ID: g.ID, Subject: g.Subject, Revision: g.Revision, Policy: rollout.Duties[f].Policy}
+		if f != "pat" {
+			peer := g.peer()
+			x.Peer = &peer
+		}
+		reader.Sponsors = append(reader.Sponsors, x)
+	}
+	must(t, issuerstate.Run(t.Context(), db, reader, "init"))
+	refresh := func() {
+		t.Helper()
+		for i := 1; i <= 3; i++ {
+			err := issuerstate.Run(t.Context(), db, reader, "once")
+			if err == nil {
+				return
+			}
+			if err != issuerstate.ErrUnavailable || i == 3 {
+				t.Fatal("reader refresh", err)
+			}
+			t.Log("temporary feed interruption, resuming original reader operation")
+			time.Sleep(250 * time.Millisecond)
+		}
+	}
+	refresh()
+	var active, gen, subjects int
+	must(t, db.QueryRow("SELECT (SELECT count(*) FROM issuer_live_sponsor),(SELECT count(*) FROM issuer_generation WHERE subject=$1),(SELECT count(*) FROM issuer_subject WHERE subject=$1 AND mapped)", m.subject).Scan(&active, &gen, &subjects))
+	t.Log("live sponsored credentials, sponsor generations, mapped login subjects", active, gen, subjects)
+	assert(t, active == 3 && gen == 0 && subjects == 0)
 	secrets := map[string][]byte{}
 	gateways := map[string]*Gateway{}
 	ctx := context.Background()
@@ -112,6 +148,7 @@ func TestLiveCredential(t *testing.T) {
 		assert(t, len(seed) == 32)
 		s := m.makeDuty(f)
 		s.cfg.Grant = fixture.Grants[f]
+		s.cfg.Policy = cfg.Policy
 		s.signer = signer{ed25519.NewKeyFromSeed(seed), cfg.Transport.ClientSHA256, 5000, 5000}
 		s.db = db
 		s.profileHash = profile
@@ -125,6 +162,7 @@ func TestLiveCredential(t *testing.T) {
 		gateways[f] = s
 	}
 	apply := func(f, action string) {
+		refresh()
 		t.Log("requesting", action)
 		s := gateways[f]
 		op, e := s.challenge(ctx, newOperation(s.cfg.Grant, action))
@@ -135,7 +173,7 @@ func TestLiveCredential(t *testing.T) {
 		must(t, e)
 		assert(t, result.Outcome == "committed" && result.Until > time.Now().UnixMilli())
 		if f == "pat" {
-			assert(t, result.Online != nil && *result.Online)
+			assert(t, result.Online != nil && !*result.Online)
 		}
 		_, e = s.use(ctx, proof, secrets[f])
 		assert(t, e != nil)
@@ -145,4 +183,38 @@ func TestLiveCredential(t *testing.T) {
 	apply("machine", "machine_enroll")
 	apply("machine", "machine_connect")
 	apply("pat", "pat_access")
+	refresh()
+	s := gateways["pat"]
+	op, err := s.challenge(ctx, newOperation(s.cfg.Grant, "pat_access"))
+	must(t, err)
+	p, err := op.sign(m.binding, s.cfg.Grant, m.sign, m.peer)
+	must(t, err)
+	loss := &droppedReply{exchange: s.remote}
+	s.remote = loss
+	_, err = s.use(ctx, p, secrets["pat"])
+	assert(t, err != nil && loss.sent)
+	result, err := s.status(ctx, op.ID)
+	must(t, err)
+	assert(t, result.Outcome == "unconfirmed" && result.Until == 0 && result.Online == nil)
+	must(t, s.reconcile(ctx, result))
+	var n int
+	must(t, db.QueryRow(`SELECT count(*) FROM credential_v2.owner_history WHERE local_outcome='unconfirmed' AND disposition='approved' AND operation=$1`, op.ID).Scan(&n))
+	assert(t, n == 1)
+	_, err = s.challenge(ctx, newOperation(s.cfg.Grant, "pat_access"))
+	assert(t, err != nil)
+	t.Log("signed approval independently recovered after lost response, without local authorization or replay")
+}
+
+type droppedReply struct {
+	exchange
+	sent bool
+}
+
+func (x *droppedReply) PostEvidence(ctx context.Context, path string, wire []byte) ([]byte, transport.Evidence, error) {
+	body, proof, err := x.exchange.PostEvidence(ctx, path, wire)
+	if path == issuerPath && err == nil {
+		x.sent = true
+		return nil, transport.Evidence{}, context.DeadlineExceeded
+	}
+	return body, proof, err
 }

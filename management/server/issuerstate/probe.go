@@ -1,4 +1,4 @@
-// probe.go|management/server/issuerstate/probe.go|rev 2.0.0
+// probe.go|management/server/issuerstate/probe.go|rev 2.1.0
 
 package issuerstate
 
@@ -14,6 +14,7 @@ type Config struct {
 	UncertaintyMS int64            `json:"uncertaintyMS"`
 	DSNFile       string           `json:"dsnFile,omitempty"`
 	FloorFile     string           `json:"floorFile,omitempty"`
+	Sponsors      []Sponsor        `json:"sponsors,omitempty"`
 	Mappings      []Mapping        `json:"mappings,omitempty"`
 }
 type Mapping struct {
@@ -24,7 +25,7 @@ type Mapping struct {
 }
 
 func (c Config) reader() (*reader, error) {
-	if !c.Scope.valid() || c.UncertaintyMS < 1 || c.UncertaintyMS > 2000 {
+	if !c.validSponsors() || !c.Scope.valid() || c.UncertaintyMS < 1 || c.UncertaintyMS > 2000 {
 		return nil, ErrInvalid
 	}
 	client, e := transport.New(c.Transport)

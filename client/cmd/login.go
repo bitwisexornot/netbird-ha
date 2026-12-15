@@ -47,6 +47,9 @@ var loginCmd = &cobra.Command{
 	Short: "Log in to the NetBird network",
 	Long:  "Log in using the paired local daemon and protected portal. Fresh approval requires a controlling terminal and a current, unused authenticator code.",
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if _, err := getSetupKey(); err != nil {
+			return err
+		}
 		if err := setEnvAndFlags(cmd); err != nil {
 			return fmt.Errorf("set env and flags: %v", err)
 		}

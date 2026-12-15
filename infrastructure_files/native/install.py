@@ -1,4 +1,4 @@
-# install.py|infrastructure_files/native/install.py|rev 2.0.0
+# install.py|infrastructure_files/native/install.py|rev 2.1.0
 
 """Verify pinned sources and prepare native NetBird HA releases."""
 
@@ -38,7 +38,7 @@ READFILE = NOFOLLOW | os.O_RDONLY | os.O_NONBLOCK
 # launch, migrate, initialize or activate any component.
 TOOLS = frozenset({"authority-upgrade", "authority-maintain", "principal-migrate",
                    "identity-cutover", "issuer-sync", "credential-agent",
-                   "credential-gateway", "netbird", "netbird-proxy", "netbird-roster", "portalguard"})
+                   "credential-gateway", "netbird", "netbird-proxy", "netbird-roster", "resource-client", "resource-status", "portalguard"})
 MAX_CONTROL_SIZE = 256 * 1024
 MAX_PAYLOAD_SIZE = 512 * 1024 * 1024
 

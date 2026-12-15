@@ -1,0 +1,159 @@
+// grant_deadlines.go|management/server/authority/grant_deadlines.go|rev 2.1.0
+package authority
+
+import (
+	"context"
+	"crypto/rand"
+	"time"
+
+	"github.com/netbirdio/netbird/shared/management/endpoint"
+	rpc "github.com/netbirdio/netbird/shared/management/proto"
+	"gorm.io/gorm"
+)
+
+// EndpointPolicy is a separately enrolled capability. Compatibility sites
+// retain their original generation without installing the optional table.
+func (s *Store) EndpointPolicy() uint32 { return s.profile.EndpointPolicy }
+
+// WaitEndpoint serializes bursts on one live Sync stream. Do not hold writer
+// locks while waiting for a client to install the preceding map. OfferEndpoint
+// rechecks the exact acknowledged challenge when it rotates the projection.
+func (s *Store) WaitEndpoint(ctx context.Context, key string, previous *rpc.EndpointFrame) error {
+	if s.Version() != 2 || s.EndpointPolicy() != endpoint.Version || !s.profile.Placed() || key == "" || previous.GetRecipient() != key || !endpoint.ValidDigest(previous.Challenge) {
+		return ErrDenied
+	}
+	wait, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	tick := time.NewTicker(75 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		var applied bool
+		if e := s.db.Statement.ConnPool.QueryRowContext(wait, `SELECT applied_at IS NOT NULL
+   FROM authority_endpoint_current WHERE peer_key=$1 AND deployment_digest=$2
+   AND challenge=$3 AND NOT pg_is_in_recovery()`, key, s.profile.Digest, previous.Challenge).Scan(&applied); e != nil {
+			return ErrDenied
+		}
+		if applied {
+			return nil
+		}
+		if previous.Deadline <= time.Now().Unix() {
+			return ErrDenied
+		}
+		select {
+		case <-wait.Done():
+			return ErrDenied
+		case <-tick.C:
+		}
+	}
+}
+
+// OfferEndpoint binds the short packet authorization to the actual snapshot.
+// A missing remote lease denies that remote only. The writer serial and
+// acknowledged prefix must be current for the receiving peer.
+func (s *Store) OfferEndpoint(ctx context.Context, key string, hello *rpc.EndpointHello, previous *rpc.EndpointFrame,
+	serial uint64, mapDigest []byte, hosts []endpoint.Host, until int64) (*rpc.EndpointFrame, error) {
+	if s.Version() != 2 || s.EndpointPolicy() != endpoint.Version || !s.profile.Placed() || !endpoint.Hello(hello) || !endpoint.ValidDigest(mapDigest) ||
+		len(hosts) > 4096 || int64(serial) < 0 || until <= time.Now().Unix() || until > time.Now().Unix()+15 {
+		return nil, ErrDenied
+	}
+	f := &rpc.EndpointFrame{Hello: hello, Challenge: make([]byte, 32), Serial: serial, MapDigest: mapDigest, Deadline: until, Recipient: key, Sequence: 1}
+	if _, e := rand.Read(f.Challenge); e != nil {
+		return nil, ErrUnavailable
+	}
+	var prior []byte
+	if previous != nil {
+		if previous.Serial > serial || previous.Recipient != key || int64(previous.Sequence+1) <= 0 {
+			return nil, ErrDenied
+		}
+		f.Sequence = previous.Sequence + 1
+		prior = previous.Challenge
+	}
+	e := s.transaction(ctx, func(db gorm.ConnPool) error {
+		var account string
+		if e := db.QueryRowContext(ctx, `SELECT p.account_id,i.acknowledged,i.epoch FROM authority_live_peers p
+    JOIN accounts a ON a.id=p.account_id JOIN authority_deployment d ON d.active
+    JOIN issuer_scope i ON i.stream_id=d.cli_stream
+    WHERE p.peer_key=$1 AND d.config_digest=$2 AND a.network_serial=$3
+      AND p.policy_deadline>=to_timestamp($4) AND to_timestamp($4)>clock_timestamp()
+      AND NOT pg_is_in_recovery() FOR SHARE OF a,d,i`, key, s.profile.Digest, serial, until).Scan(&account, &f.Cursor, &f.Epoch); e != nil {
+			return ErrDenied
+		}
+		if previous != nil && (f.Cursor < previous.Cursor || f.Epoch < previous.Epoch) {
+			return ErrDenied
+		}
+		if len(hosts) != 0 {
+			keys := make([]string, len(hosts))
+			for i, p := range hosts {
+				if p.Key == "" || p.Key == key || i > 0 && keys[i-1] >= p.Key {
+					return ErrDenied
+				}
+				keys[i] = p.Key
+			}
+			rows, e := db.QueryContext(ctx, `SELECT peer_key,policy_deadline FROM authority_live_peers
+       WHERE account_id=$1 AND peer_key=ANY($2::text[]) AND policy_deadline>clock_timestamp()`, account, keys)
+			if e != nil {
+				return e
+			}
+			defer rows.Close()
+			ends := map[string]int64{}
+			for rows.Next() {
+				var remote string
+				var d time.Time
+				if e := rows.Scan(&remote, &d); e != nil {
+					return e
+				}
+				ends[remote] = min(d.Unix(), until)
+			}
+			if e := rows.Err(); e != nil {
+				return e
+			}
+			for _, k := range keys {
+				f.Grants = append(f.Grants, &rpc.EndpointGrant{PeerKey: k, Expires: ends[k]})
+			}
+		}
+		result, e := db.ExecContext(ctx, `INSERT INTO authority_endpoint_current AS old
+     (peer_key,deployment_digest,connection_id,boot_digest,challenge,sequence,serial,cursor_floor,epoch,map_digest,frame_digest,deadline)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,to_timestamp($12))
+    ON CONFLICT(peer_key) DO UPDATE SET deployment_digest=excluded.deployment_digest,
+    connection_id=excluded.connection_id,boot_digest=excluded.boot_digest,challenge=excluded.challenge,
+    sequence=excluded.sequence,serial=excluded.serial,cursor_floor=excluded.cursor_floor,epoch=excluded.epoch,
+    map_digest=excluded.map_digest,frame_digest=excluded.frame_digest,deadline=excluded.deadline,
+    issued_at=clock_timestamp(),applied_at=NULL
+    WHERE (old.deployment_digest<>excluded.deployment_digest OR
+       (excluded.serial>=old.serial AND excluded.cursor_floor>=old.cursor_floor AND excluded.epoch>=old.epoch
+       AND (excluded.serial<>old.serial OR excluded.map_digest=old.map_digest)))
+    AND ((excluded.sequence=1 AND old.connection_id<>excluded.connection_id)
+       OR (old.sequence+1=excluded.sequence AND old.connection_id=excluded.connection_id
+       AND old.boot_digest=excluded.boot_digest AND old.applied_at IS NOT NULL AND old.challenge=$13))`,
+			key, s.profile.Digest, hello.Connection, hello.Boot, f.Challenge, f.Sequence, serial, f.Cursor, f.Epoch, mapDigest, endpoint.Digest(f), until, prior)
+		if !changedOne(result, e) {
+			return ErrDenied
+		}
+		return nil
+	})
+	if e != nil {
+		return nil, e
+	}
+	return f, nil
+}
+
+// AcknowledgeEndpoint accepts one encrypted receipt against the writer's
+// current offer. It cannot issue an offer or advance a deadline.
+func (s *Store) AcknowledgeEndpoint(ctx context.Context, key string, r *rpc.EndpointReceipt) error {
+	if s.Version() != 2 || s.EndpointPolicy() != endpoint.Version || !s.profile.Placed() || !endpoint.ValidDigest(r.GetChallenge()) ||
+		!endpoint.ValidDigest(r.FrameDigest) || !endpoint.ValidDigest(r.InstalledMap) || len(r.ProtoReflect().GetUnknown()) != 0 {
+		return ErrDenied
+	}
+	result, e := s.db.Statement.ConnPool.ExecContext(ctx, `UPDATE authority_endpoint_current e
+   SET applied_at=clock_timestamp(),last_applied_at=clock_timestamp(),last_receipt=$6
+   FROM authority_live_peers p JOIN accounts a ON a.id=p.account_id
+   JOIN authority_deployment d ON d.active JOIN issuer_live_scope i ON i.stream_id=d.cli_stream
+   WHERE e.peer_key=$1 AND p.peer_key=e.peer_key AND d.config_digest=$2 AND e.deployment_digest=d.config_digest
+   AND e.challenge=$3 AND e.frame_digest=$4 AND e.map_digest=$5 AND e.applied_at IS NULL
+   AND e.serial=a.network_serial AND i.epoch>=e.epoch AND i.acknowledged>=e.cursor_floor
+   AND p.policy_deadline>=e.deadline AND e.deadline>clock_timestamp()`, key, s.profile.Digest, r.Challenge, r.FrameDigest, r.InstalledMap, endpoint.Digest(r))
+	if !changedOne(result, e) {
+		return ErrDenied
+	}
+	return nil
+}

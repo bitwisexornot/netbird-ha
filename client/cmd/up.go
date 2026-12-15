@@ -87,6 +87,9 @@ func init() {
 }
 
 func upFunc(cmd *cobra.Command, args []string) error {
+	if _, err := getSetupKey(); err != nil {
+		return err
+	}
 	cmd.SetOut(cmd.OutOrStdout())
 
 	err := util.InitLog(logLevel, util.LogConsole)

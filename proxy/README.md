@@ -1,4 +1,4 @@
-<!-- README.md|proxy/README.md|rev 2.0.0 -->
+<!-- README.md|proxy/README.md|rev 2.1.0 -->
 
 # Private resources and reverse proxy
 
@@ -30,7 +30,7 @@ The protected path serves one account on one approved resident Linux kernel Wire
 | Backend, decision and Management trust | Use separate, dedicated roots for each hop. Give the service access only to the specified CA, CRL and client files. Files accessed by the deployment reader must have mode `0640` or stricter. Isolate writable epoch state in `service-state/proxy`. |
 | `/run/netbird-ha-roster/peer.sock` | Systemd creates a dedicated runtime directory for `nbha-roster`. Group `nbha-roster` gives the proxy socket access. Only the isolated helper gets `CAP_NET_ADMIN` for the kernel interface query. Its socket families are limited to local Unix and netlink. It returns local IP, local public key and one caller public key. |
 
-The listener binds `SO_BINDTODEVICE` and a single overlay IPv4 address from `100.64.0.0/10` with an explicit unprivileged HTTPS port. Give that device just one IPv4 address. Publish the exact name and port privately. The kernel must enforce peer source addresses. The local helper requires one exact `/32` allowed IP and a recent handshake within 180 seconds. A broader subnet, stale or duplicate peer, wrong local key or unavailable helper denies access. Restart the proxy after recreating its device. An independent loopback health probe does not certify authorization. Before production, prove the listener is unreachable from every other interface and that both sender and listener lease withdrawal stop access.
+The listener binds `SO_BINDTODEVICE` and a single overlay IPv4 address from `100.64.0.0/10` with an explicit unprivileged HTTPS port. Give that device just one IPv4 address. Publish the exact name and port privately. The kernel must enforce peer source addresses. The local helper requires the caller peer to own exactly one `/32` allowed IP with no overlapping route on this device and a recent handshake within 180 seconds. A broader subnet, stale or duplicate peer, wrong local key or unavailable helper denies access. Restart the proxy after recreating its device. An independent loopback health probe does not certify authorization. Before production, prove the listener is unreachable from every other interface and that both sender and listener lease withdrawal stop access.
 
 ## Signed resource API
 
@@ -38,26 +38,59 @@ The `private` mode retains application authorization and requires a fresh signed
 
 Send a fresh canonical UUID in `X-Request-ID` for each operation. Private GET and HEAD may omit it. Preserve the UUID for reconciliation. The gateway supplies the backend with `X-NetBird-Operation-ID` after authorization. Client-provided NetBird headers are forbidden. Have the backend bind that identifier to the caller, action and request digest and retain a durable outcome. The ID alone confers no authority. Limit the application body to 32 KiB with known length and integrated request content type `application/json`. Keep GET and HEAD empty. Include any independently issued application credential solely in `X-Application-Authorization`. The backend must understand this header and enforce its own policy. Responses require bounded length, at most 1 MiB, no redirect, no streaming and no compressed encoding. Integrated responses require JSON except for a 204. Cookies and redirects are never relayed.
 
-Management checks a live proxy stream and current token, exact cluster, account, listener, service, target, policy digest, group permission and leases. The integrated mode also requires an acknowledged resource-stream head and current subject revision. The proxy verifies a separate, fresh, signed private decision. Recovered dispositions confer no forwarding permission. An approved request has at most five seconds, further bounded by every checked expiry. The gateway rechecks the kernel roster and the verified backend channel before dispatch. The incoming response writer must support deadlines. The gateway sets the cutoff before sending to the backend and flushes the response within that budget. Treat a failed write as uncertain and reconcile using the operation ID. The integrated decision evidence currently identifies the owner's request digest. It cannot independently reconstruct the signed reply or prove receipt by the application.
+Management checks a live proxy stream and current token, exact cluster, account, listener, service, target, policy digest, group permission and leases. The integrated mode also requires an acknowledged resource-stream head and current subject revision. The proxy verifies a separate, fresh, signed private decision. Recovered dispositions confer no forwarding permission. An approved request has at most five seconds, further bounded by every checked expiry. The gateway rechecks the kernel roster and the verified backend channel before dispatch. The incoming response writer must support deadlines. The gateway sets the cutoff before sending to the backend and flushes the response within that budget. Treat a failed write as uncertain and reconcile using the operation ID.
 
-During the offline transition apply [resource_dispatch.sql](../management/server/resourcegate/resource_dispatch.sql) **once, as a separate migration** on the shared writable Management primary. The general authority tool and installer do not apply this optional table. Use the approved migration owner, the same protected Management database profile and schema as the application, and stop competing writers first. Include the reviewed SQL digest and resulting table in recovery records. Grant the actual Management runtime role only SELECT, INSERT and UPDATE on this journal. Do not grant the proxy or any public role direct database access. Verify its owner, constraints and privileges on each recovery before accepting traffic.
+## Enrolling and upgrading protected services
+
+Keep ingress closed until an isolated two-peer rehearsal with independent credentials. Enroll a distinct `decisionKeyHex` per integrated resource. Pin the exact same public key in the gateway's `vendor.decision.signingKey`. Each administrative domain keeps its own private keys. A mutating route additionally needs an Ed25519 `applicationReceiptKeyHex` public key and [application-owned transaction and status handlers](backend/README.md). Leave such routes out until the application owner commissions the handler, including lost responses, key withdrawal and database failover. Every policy or key change requires matching Management and gateway profiles, renewed deployment approval and a coordinated drain.
+
+For two Management replicas, the common Management enrollment can carry a top-level `armFile` absolute path and an `arm` field of `A` or `B` on **every** entry. Both arms must be present in that file. At the same protected path on each node supply exactly one local letter and LF. Keep the selector root-owned and read-only to Management. Install only that arm's signing seeds on that host. Route its proxy stream and authorization requests to that same Management node with a dedicated pinned endpoint. A different node will reject the association. Give each proxy a unique token, enrolled resident peer, listener address and separate signing associations. Keep the service, target, routing, audience, policy revision and receipt key identical between replicas of one resource. Give unrelated resources distinct names, service IDs, backend addresses and leaf pins, resource IDs, audiences, streams and keys. Do not use process failover to replay a request.
+
+Install [resource_dispatch.sql](../management/server/resourcegate/resource_dispatch.sql) once for a **new** journal. Skip this first command only if the reviewed original journal already exists. Then apply [resource_evidence.sql](../management/server/resourcegate/resource_evidence.sql) once to either a new or a 2.0 journal. Use the Management migration owner, the same schema and writable primary as Management, with all writers fenced. Record both SQL digests and verify owner, constraints and privileges. Neither the installer nor the general authority tool runs these optional migrations.
 
 ```sh
 psql -X -v ON_ERROR_STOP=1 --single-transaction \
   --dbname='service=reviewed_management_migration' \
   --file=management/server/resourcegate/resource_dispatch.sql
+psql -X -v ON_ERROR_STOP=1 \
+  --dbname='service=reviewed_management_migration' \
+  --file=management/server/resourcegate/resource_evidence.sql
 ```
 
-The example names a protected libpq service definition in the migration operator's private `.pg_service.conf`. Keep passwords out of arguments. A failure due to an existing table requires an inventory check against the approved migration. Never drop an existing journal or issue a new operation to hide an uncertain outcome.
+The example uses the operator's protected `.pg_service.conf`. Keep secrets out of arguments. The second file contains its own transaction. Grant the Management runtime role only SELECT, INSERT and UPDATE on this journal. Do not grant the proxy or any public role database privileges. A configured site checks journal readiness before enabling Management. Historical rows keep unknown evidence fields. Never backfill signatures, drop the old journal, downgrade admission checks or issue a new operation to replace an unresolved one.
 
-The PostgreSQL `resource_dispatch` journal coordinates the replicas. A reservation is evidence of review. Only one replica may move it to `dispatched`. A later `observed` status records an HTTP response. Neither record proves an application commit. A lost or late response requires reconciliation by the original UUID and the backend's authoritative records. Do not retry the write. Keep unresolved operations and their backup history. Without owner receipts, keep workflows requiring recoverable business writes disabled.
+## Resource client
+
+Build `./proxy/cmd/resource-client` as a separate supervised terminal application. Provision [the client profile](examples/resource-client.example.json) and roots as root-owned `0640` files in a protected directory readable by the enrolled local user. Give each user a private `0700` directory for its monotonic verifier epoch file. Replace every example value. The factor-protected portal and overlay listener have the same enrolled HTTPS authority, with an explicit unprivileged port, and **different** numeric destinations, leaf pins and CA files. The portal uses a dedicated private address. The overlay uses the resident's mesh address. Enroll the correct audience and independent issuer trust floor. Avoid DNS-based forwarding between the listeners.
+
+Run `resource-client /etc/netbird-ha/resource-client/sales.json` on an authorized workstation with a live peer. It accepts interactive credentials without echo, obtains a resource bearer, verifies it, sends one enrolled read-only GET to the overlay and requests logout on the portal. The independent application credential is sent only to the overlay. The program writes JSON to standard output. Protect that output. Exit code 2 means logout could not be confirmed and requires portal review. No redirects, cookies, retries, refresh, browser session or arbitrary target selection are supported. Forced termination can leave the short-lived bearer outstanding. Do not use this client to provision a peer or permit background access.
+
+## Outcome reconciliation
+
+For an integrated request, Management records the local intent, policy digest, proof hash and canonical owner request commitment at reservation. One replica can dispatch after Management verifies the signed reply against the enrolled decision key, exact wire hashes and original commitment. The journal separates the signed decision ID, wire request and reply digests, signature, signer and expiry. An HTTP observation alone says nothing about application commit. For writes both the proxy and Management require the independently signed application disposition. A failure after dispatch may leave a committed operation without a local observation. Preserve the original UUID and do not retry.
+
+Build `./proxy/cmd/resource-status` separately. A privileged operator supplies a root-owned `0640` query file to the original proxy account. Use its matching protected `/etc/netbird-ha/proxy-resource.json` and private key files. Run `resource-status /etc/netbird-ha/recovery/query.json` under that account only. Capture output in the protected audit channel. Choose exactly one readback at a time.
+
+```json
+{
+  "service": "REVIEWED_SERVICE_ID",
+  "proxy": "ORIGINAL_PROXY_ID",
+  "cluster": "private.example",
+  "operation": "ORIGINAL_OPERATION_UUID",
+  "policySHA256": "JOURNAL_POLICY_SHA256",
+  "ownerRequestSHA256": "JOURNAL_OWNER_REQUEST_SHA256"
+}
+```
+
+- For the decision owner use `owner_request_sha256`. The mTLS request to `/private/v2/resource-status` includes a fresh nonce. A signed approval or denial is evidence only. It never grants dispatch.
+- For application readback replace `ownerRequestSHA256` with `applicationIntentSHA256` using the original `intent_sha256`. The tool derives the separate backend operation and verifies the stored application receipt. Do not substitute an owner hash or a bearer digest.
+- Reconcile all records with the independent owners and archive their signed evidence. The tool cannot change the journal or retrieve a response body. Missing, expired, rotated or conflicting evidence stays unresolved. Preserve spent IDs, backup history, trust floors and signer records across rollback. Do not reinstate an expired profile just to query it.
 
 ## Verification boundary
 
 Use `bash shared/management/proto/generate.sh /absolute/toolchain --proxy-only` to regenerate the private RPC types. The script checks pinned Linux amd64 SHA-256 values for protoc 34.1 and both Go plugins. The old external `ValidateTunnelPeer` method is absent. The internal Management function still checks the original peer policy on every RPC phase.
 
-Debian Trixie QEMU tests exercised signed proof and response refusals, JWT audience and lifetime, a local TLS 1.3 mutual-authenticated backend, exact HTTP handling, simulated roster changes, Linux device binding on loopback, synthetic kernel device records and concurrent journal transitions using PostgreSQL with fixture authority tables. A separate interoperability check submitted a synthetic signed packet to the third party vendor verifier. These checks do not commission actual devices, a remote listener, private issuer, paired Management nodes, broker delivery or a backend receipt service. Rehearse those paths on the site's isolated network before exposure.
-
+Debian Trixie QEMU checks exercised signatures, strict HTTP handling, output faults, TLS 1.3 mutual authentication and competing journal transitions on PostgreSQL 17.12. Two mTLS identities competed for one application operation. The application tests included rollback, response loss after commit, a signed refusal and original-caller-only receipt recovery. A separate test ran the installed roster helper under a restricted systemd account with a real kernel WireGuard handshake between two network namespaces and a second service account on the local socket. Exact peer lookup, unknown address, overlapping route and removal checks passed. A paired test also verified a signed third party vendor decision readback after session withdrawal. Management authority tables in the journal test are fixtures. The network test isolates the roster. Rehearse the complete two-node Management mapping, private portal, issuer, listener and actual application together before exposing the site.
 
 ## Public mappings and target rules
 

@@ -63,6 +63,7 @@ type PeerUpdateHandler struct {
 	policy             func(context.Context, string, uint64) (int64, error)
 	delivered          uint64
 	hasMap             bool
+	endpoint           *endpointSession
 }
 
 func (pu *PeerUpdateHandler) WithMetrics(appMetrics telemetry.AppMetrics) *PeerUpdateHandler {
@@ -217,6 +218,9 @@ func (pu *PeerUpdateHandler) SendUpdate(ctx context.Context, update *network_map
 				return err
 			}
 		}
+	}
+	if err := pu.endpoint.issue(ctx, pu.peerKey.String(), message); err != nil {
+		return err
 	}
 	if stampCertificateChallenges(message.GetChecks(), pu.challenger, pu.peerKey) && pu.onChallengeStamped != nil {
 		pu.onChallengeStamped()

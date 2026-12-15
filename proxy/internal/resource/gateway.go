@@ -1,4 +1,4 @@
-// gateway.go|proxy/internal/resource/gateway.go|rev 2.0.0
+// gateway.go|proxy/internal/resource/gateway.go|rev 2.1.0
 
 // Package resource handles private HTTP requests on a verified tunnel listener.
 // It intentionally bypasses the general reverse proxy transport, which can
@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -84,6 +85,27 @@ func profile(path string) (Profile, error) {
 	if err != nil || transport.Decode(raw, &cfg) != nil || cfg.Version != 2 || len(cfg.Targets) < 1 || len(cfg.Targets) > 256 || !deployment.ValidHash(cfg.ManagementLeaf) {
 		return Profile{}, resourcegate.ErrDenied
 	}
+	policies := make([]resourcegate.Policy, len(cfg.Targets))
+	private := map[string]bool{}
+	for n, t := range cfg.Targets {
+		policies[n] = t.Policy
+		if t.Policy.Integrated() != (t.Vendor != nil) {
+			return Profile{}, resourcegate.ErrDenied
+		}
+		paths := []string{t.BackendKey, t.BackendClientLeaf}
+		if t.Vendor != nil {
+			paths = append(paths, t.Vendor.EpochFile, t.Vendor.Decision.ClientSHA256, t.Vendor.Decision.KeyFile)
+		}
+		for _, path := range paths {
+			if path == "" || private[path] {
+				return Profile{}, resourcegate.ErrDenied
+			}
+			private[path] = true
+		}
+	}
+	if !resourcegate.ValidSet(policies) {
+		return Profile{}, resourcegate.ErrDenied
+	}
 	return cfg, nil
 }
 
@@ -117,8 +139,15 @@ func Bootstrap(path string) (string, string, string, *tls.Config, error) {
 }
 
 func Load(path, proxyID, cluster string, m management) (*Gateway, error) {
+	if m == nil {
+		return nil, resourcegate.ErrDenied
+	}
+	return prepare(path, proxyID, cluster, m)
+}
+
+func prepare(path, proxyID, cluster string, m management) (*Gateway, error) {
 	cfg, err := profile(path)
-	if err != nil || m == nil {
+	if err != nil {
 		return nil, resourcegate.ErrDenied
 	}
 	g := &Gateway{rpc: m, targets: make(map[string]*gatewayTarget)}
@@ -150,7 +179,7 @@ func Load(path, proxyID, cluster string, m management) (*Gateway, error) {
 			NextProtos: []string{"http/1.1"}, Certificates: []tls.Certificate{pair},
 		}}
 		if v := t.Vendor; v != nil {
-			if p.ClientLeaf != v.Decision.ClientSHA256 || v.Identity.Issuer != p.Issuer || v.Identity.ClientOrigin == p.Origin || v.Identity.DashboardOrigin == p.Origin ||
+			if p.DecisionKey != v.Decision.SigningKey || p.ClientLeaf != v.Decision.ClientSHA256 || v.Identity.Issuer != p.Issuer || v.Identity.ClientOrigin == p.Origin || v.Identity.DashboardOrigin == p.Origin ||
 				v.Decision.SigningSHA256 == deployment.SHA(p.PublicKey()) || v.Floor < 1 || !deployment.ValidHash(v.Keyset) ||
 				t.BackendClientLeaf == p.ClientLeaf || v.Decision.CAFile == t.BackendCA || v.Decision.CAFile == v.Identity.CAFile {
 				return nil, resourcegate.ErrDenied
@@ -265,7 +294,7 @@ func (g *Gateway) Serve(w http.ResponseWriter, r *http.Request, account, service
 		if rc.SetReadDeadline(until) != nil {
 			return false, 503
 		}
-		defer rc.SetReadDeadline(time.Time{})
+		defer resetDeadline(rc.SetReadDeadline)
 	}
 	b, id, ok := readRequest(r, p)
 	if !ok {
@@ -337,15 +366,20 @@ func (g *Gateway) Serve(w http.ResponseWriter, r *http.Request, account, service
 	if rc.SetWriteDeadline(deadline) != nil {
 		return false, 503
 	}
-	defer rc.SetWriteDeadline(time.Time{})
-	status, content, media, e := forward(conn, r, b, p, id)
+	defer resetDeadline(rc.SetWriteDeadline)
+	status, content, media, e := forward(conn, r, b, p, i, deadline)
 	if e != nil || time.Now().After(deadline) || ctx.Err() != nil {
 		return false, 502
 	}
 	defer clear(content)
 	i.Phase = pb.ResourceIntent_OBSERVED
 	i.ObservedStatus = int32(status)
-	if _, e := g.rpc.AuthorizeResource(ctx, i); e != nil || !current() || time.Now().After(deadline) {
+	observed, e := g.rpc.AuthorizeResource(ctx, i)
+	if e != nil || observed == nil || observed.OperationId != id || observed.ProofSha256 != i.ProofSha256 {
+		return false, 502
+	}
+	deadline = time.UnixMilli(min(deadline.UnixMilli(), observed.ExpiresMs-75))
+	if !current() || ctx.Err() != nil || !time.Now().Before(deadline) || rc.SetWriteDeadline(deadline) != nil {
 		return false, 502
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -353,13 +387,21 @@ func (g *Gateway) Serve(w http.ResponseWriter, r *http.Request, account, service
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", media)
 	w.WriteHeader(status)
-	if n, err := w.Write(content); err != nil || n != len(content) || rc.Flush() != nil {
+	if n, err := w.Write(content); err != nil || n != len(content) || rc.Flush() != nil || !time.Now().Before(deadline) {
 		panic(http.ErrAbortHandler)
 	}
 	return true, 0
 }
 
-func forward(conn *tls.Conn, in *http.Request, body []byte, p resourcegate.Policy, operationID string) (int, []byte, string, error) {
+// An unsupported reset must terminate the transport, including a connection
+// that would otherwise be reused by another request.
+func resetDeadline(set func(time.Time) error) {
+	if err := set(time.Time{}); err != nil {
+		panic(http.ErrAbortHandler)
+	}
+}
+
+func forward(conn *tls.Conn, in *http.Request, body []byte, p resourcegate.Policy, intent *pb.ResourceIntent, deadline time.Time) (int, []byte, string, error) {
 	// Write exactly once to the already authenticated channel. No HTTP transport,
 	// implicit proxy, cookie jar, automatic redial or redirect handling.
 	req := &http.Request{Method: in.Method, URL: &url.URL{Path: in.URL.Path}, Host: p.SAN, Header: make(http.Header), ContentLength: int64(len(body)), Close: true}
@@ -373,10 +415,19 @@ func forward(conn *tls.Conn, in *http.Request, body []byte, p resourcegate.Polic
 	}
 	// Never copy a caller-supplied internal header. Supply exactly the ID
 	// reserved by Management and bound to this request and destination.
+	operationID := intent.OperationId
 	if !deployment.ID(operationID) {
 		return 0, nil, "", resourcegate.ErrDenied
 	}
 	req.Header.Set("X-NetBird-Operation-ID", operationID)
+	if resourcegate.Mutating(in.Method) {
+		if !deployment.ValidHash(p.ReceiptKey) {
+			return 0, nil, "", resourcegate.ErrDenied
+		}
+		req.Header.Set("X-NetBird-Backend-Operation", resourcegate.BackendOperation(p.Deployment, p.Resource, operationID))
+		req.Header.Set("X-NetBird-Intent", resourcegate.IntentCommitment(intent))
+		req.Header.Set("X-NetBird-Expires-Ms", strconv.FormatInt(deadline.UnixMilli(), 10))
+	}
 	if req.Write(conn) != nil {
 		return 0, nil, "", resourcegate.ErrDenied
 	}
@@ -388,6 +439,19 @@ func forward(conn *tls.Conn, in *http.Request, body []byte, p resourcegate.Polic
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 && res.StatusCode < 400 || res.StatusCode > 599 || res.ContentLength < 0 ||
 		res.ContentLength > limit || len(res.TransferEncoding) > 0 || len(res.Trailer) > 0 || res.Header.Get("Content-Encoding") != "" || res.Header.Get("Upgrade") != "" {
+		return 0, nil, "", resourcegate.ErrDenied
+	}
+	receipts := res.Header.Values("X-NetBird-Receipt")
+	if resourcegate.Mutating(in.Method) {
+		if len(receipts) != 1 {
+			return 0, nil, "", resourcegate.ErrDenied
+		}
+		receipt, err := p.VerifyReceipt(req.Header.Get("X-NetBird-Backend-Operation"), req.Header.Get("X-NetBird-Intent"), receipts[0])
+		if err != nil || receipt.Status != res.StatusCode {
+			return 0, nil, "", resourcegate.ErrDenied
+		}
+		intent.ApplicationReceipt = receipts[0]
+	} else if len(receipts) > 0 {
 		return 0, nil, "", resourcegate.ErrDenied
 	}
 	media := res.Header.Get("Content-Type")

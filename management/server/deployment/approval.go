@@ -1,4 +1,4 @@
-// approval.go|management/server/deployment/approval.go|rev 2.0.0
+// approval.go|management/server/deployment/approval.go|rev 2.1.0
 
 package deployment
 
@@ -75,7 +75,8 @@ type Approvals struct {
 }
 type Scope struct {
 	Operation, Purpose, Tenant, Issuer, Source, Target, Mapping, Permissions, Backup string
-	Predecessor, Earlier                                                             string
+	Predecessor, Earlier, Inventory                                                  string
+	Original                                                                         *Archived
 }
 
 func (t Trust) Valid() bool {
@@ -97,9 +98,9 @@ func (r Reviewer) Verify(message []byte, signature string) bool {
 	sig, err := hex.DecodeString(signature)
 	return e == nil && err == nil && len(pub) == ed25519.PublicKeySize && len(sig) == ed25519.SignatureSize && hex.EncodeToString(sig) == signature && ed25519.Verify(pub, message, sig)
 }
-func migrationMessage(duty, op string, report, plan []byte) []byte {
+func signoffMessage(version, duty, op string, report, plan []byte) []byte {
 	h := sha256.Sum256(report)
-	b := append([]byte("wave.migration.signoff.v1\x00"+duty+"\x00"+op+"\x00"), h[:]...)
+	b := append([]byte("wave.migration.signoff."+version+"\x00"+duty+"\x00"+op+"\x00"), h[:]...)
 	return append(b, plan...)
 }
 
@@ -140,6 +141,13 @@ func VerifyReview(t Trust, s Scope, a Approvals, report, raw, receipt []byte, pa
 	default:
 		return ErrInvalid
 	}
+	return verifyReadback(t, a, p, rb, report, raw, receipt, packet, now, "v1")
+}
+
+func verifyReadback(t Trust, a Approvals, p Plan, rb Readback, report, raw, receipt []byte, packet string, now time.Time, version string) error {
+	if len(rb.Signoffs) != 2 || !ValidHash(packet) {
+		return ErrInvalid
+	}
 	if rb.Status != "approved" || rb.Operation != p.Operation || rb.Purpose != p.Purpose || rb.Review != p.Review || rb.Packet != packet || rb.Expires != p.Expires || len(rb.Signoffs) != 2 {
 		return ErrInvalid
 	}
@@ -152,7 +160,7 @@ func VerifyReview(t Trust, s Scope, a Approvals, report, raw, receipt []byte, pa
 		r := rb.Signoffs[i]
 		if r.Duty != duty || r.Operator != reviewer.Operator || r.Review != p.Review || r.Purpose != p.Purpose ||
 			r.Operation != p.Operation || r.Packet != packet || r.Expires != p.Expires || r.Time > now.UnixMilli() || r.Time < (p.Expires-86400)*1000 ||
-			!reviewer.Verify(migrationMessage(duty, r.Operator, report, raw), sig) {
+			!reviewer.Verify(signoffMessage(version, duty, r.Operator, report, raw), sig) {
 			return ErrInvalid
 		}
 		switch r.Status {
@@ -163,7 +171,7 @@ func VerifyReview(t Trust, s Scope, a Approvals, report, raw, receipt []byte, pa
 			return ErrInvalid
 		}
 	}
-	if approved != 1 || !t.Custodian.Verify([]byte("netbird-ha/readback/v1\x00"+SHA(raw)+"\x00"+SHA(receipt)), a.CustodianSignature) {
+	if approved != 1 || !t.Custodian.Verify([]byte("netbird-ha/readback/"+version+"\x00"+SHA(raw)+"\x00"+SHA(receipt)), a.CustodianSignature) {
 		return ErrInvalid
 	}
 	return nil

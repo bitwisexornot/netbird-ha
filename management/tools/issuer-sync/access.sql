@@ -1,4 +1,4 @@
--- access.sql|management/tools/issuer-sync/access.sql|rev 2.0.0
+-- access.sql|management/tools/issuer-sync/access.sql|rev 2.1.0
 -- Optional one-time capability roles. Apply as database owner with CREATEROLE
 -- on a dedicated Management cluster, after the authority upgrade. Grant these
 -- NOLOGIN roles only to the separate service identities in the operator guide.
@@ -37,4 +37,9 @@ GRANT SELECT ON issuer_scope,issuer_live_scope,issuer_live_subject,issuer_genera
 -- PostgreSQL locking clauses require UPDATE on at least one column. This
 -- column has no policy meaning and is never consulted for authorization.
 GRANT UPDATE(authorization_lock) ON issuer_scope TO nbha_stream_check;
+GRANT SELECT,INSERT ON issuer_sponsors TO nbha_stream_init;
+GRANT SELECT ON issuer_sponsors TO nbha_stream_reader;
+GRANT UPDATE(resolve_after,resolve_attempts) ON issuer_subject TO nbha_stream_reader;
+GRANT SELECT,INSERT,UPDATE ON issuer_disclosure TO nbha_stream_reader;
+GRANT SELECT ON issuer_live_sponsor TO nbha_stream_check;
 COMMIT;

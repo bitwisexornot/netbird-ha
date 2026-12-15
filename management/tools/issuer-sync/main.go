@@ -1,4 +1,4 @@
-// main.go|management/tools/issuer-sync/main.go|rev 2.0.0
+// main.go|management/tools/issuer-sync/main.go|rev 2.1.0
 //go:build unix
 
 package main
@@ -24,7 +24,7 @@ import (
 
 func main() {
 	path := flag.String("config", "", "absolute protected reader JSON path")
-	action := flag.String("action", "", "probe, init, run, once or snapshot")
+	action := flag.String("action", "", "probe, ready, init, enable-sponsors, run, once or snapshot")
 	flag.Parse()
 	if err := run(*path, *action); err != nil {
 		fmt.Fprintln(os.Stderr, "issuer reader:", err)
@@ -74,6 +74,11 @@ func run(path, action string) error {
 	defer db.Close()
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(0)
+	if action == "ready" {
+		now, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		return ready(now, db, cfg.Scope, cfg.Anchor())
+	}
 	return issuerstate.Run(ctx, db, cfg, action)
 }
 

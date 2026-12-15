@@ -113,7 +113,42 @@ message BundleResult {
   string upload_key = 1;
 }
 
+// Optional generation-two profile for acknowledged direct Linux packet policy.
+// All embedded exchanges are protected by the existing peer-key channel.
+message EndpointHello {
+  uint32 version = 1;
+  bytes connection = 2;
+  bytes boot = 3;
+}
+
+message EndpointGrant {
+  string peer_key = 1;
+  int64 expires = 2;
+}
+
+message EndpointFrame {
+  EndpointHello hello = 1;
+  bytes challenge = 2;
+  uint64 sequence = 3;
+  uint64 serial = 4;
+  bytes map_digest = 5;
+  uint64 cursor = 6;
+  uint64 epoch = 7;
+  int64 deadline = 8;
+  repeated EndpointGrant grants = 9;
+  string recipient = 10;
+}
+
+// An encrypted positive application receipt. The hash covers every field of
+// the exact frame including deadline, boot, recipient and all remote keys.
+message EndpointReceipt {
+  bytes challenge = 1;
+  bytes frame_digest = 2;
+  bytes installed_map = 3;
+}
+
 message SyncRequest {
+  EndpointHello endpoint = 2;
   // Meta data of the peer
   PeerSystemMeta meta = 1;
 }
@@ -149,6 +184,7 @@ message SyncResponse {
   google.protobuf.Timestamp sessionExpiresAt = 7;
   // Current online authorization horizon in Unix seconds. Zero only for generation one.
   int64 policy_expires_at = 10;
+  EndpointFrame endpoint = 11;
 
   // NetworkMapEnvelope carries the component-based wire format for peers that
   // advertise PeerCapabilityComponentNetworkMap. When set, NetworkMap (field 5)
@@ -160,6 +196,7 @@ message SyncResponse {
 }
 
 message  SyncMetaRequest {
+  EndpointReceipt applied = 2;
   // Meta data of the peer
   PeerSystemMeta meta = 1;
 }
@@ -302,6 +339,7 @@ message LoginResponse {
   //   set, valid timestamp     → new absolute UTC deadline
   google.protobuf.Timestamp sessionExpiresAt = 4;
   int64 policy_expires_at = 5;
+  uint32 endpoint_policy = 6;
 }
 
 // ExtendAuthSessionRequest carries a fresh JWT to refresh the peer's session deadline.
@@ -1332,4 +1370,5 @@ message ReceiptStatusResponse {
   bool committed = 1;
   google.protobuf.Timestamp sessionExpiresAt = 2;
   int64 policy_expires_at = 3;
+  uint32 endpoint_policy = 4;
 }

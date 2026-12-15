@@ -1,4 +1,4 @@
-// apply.go|management/server/issuerstate/apply.go|rev 2.0.0
+// apply.go|management/server/issuerstate/apply.go|rev 2.1.0
 
 package issuerstate
 
@@ -86,6 +86,7 @@ func apply(ctx context.Context, t *sql.Tx, s Scope, ev Event) error {
         AND local_scope.deployment_id=d.deployment_id
       WHERE (local_scope.stream_id=d.cli_stream OR local_scope.audience LIKE 'netbird-proxy-%')
        AND encode(sha256(convert_to('netbird-ha/v1/resource-peer','UTF8')||decode('00','hex')||decode(peer_key,'base64')),'hex')=$3
+     UNION ALL SELECT subject FROM issuer_sponsors WHERE stream_id=$2 AND peer_sha256=$3 AND $4::text='netbird-cli'
      UNION ALL SELECT subject FROM issuer_peer_bindings WHERE peer_sha256=$3 AND $4::text='netbird-cli'
     ) SELECT COALESCE(bool_and(subject=$1),false) FROM owners`, ev.Subject, id, ev.Target, s.Audience).Scan(&known)
 		if e != nil {
@@ -135,7 +136,7 @@ func refreshSubject(ctx context.Context, t *sql.Tx, s Scope, ev Event) error {
 	_, err = t.ExecContext(ctx, `INSERT INTO issuer_subject(stream_id,subject,revision,digest,complete)
  VALUES($1,$2,$3,$4,$5)
  ON CONFLICT(stream_id,subject) DO UPDATE SET revision=excluded.revision,digest=excluded.digest,
- complete=excluded.complete,mapped=false,mapping_version=0,member_count=0`, id, ev.Subject, ev.Revision, ev.Group, ev.Complete)
+ complete=excluded.complete,mapped=false,mapping_version=0,member_count=0,resolve_after=statement_timestamp(),resolve_attempts=0`, id, ev.Subject, ev.Revision, ev.Group, ev.Complete)
 	if err != nil {
 		return err
 	}

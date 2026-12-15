@@ -1,4 +1,4 @@
-// postgres_test.go|management/server/issuerstate/postgres_test.go|rev 2.0.0
+// postgres_test.go|management/server/issuerstate/postgres_test.go|rev 2.1.0
 
 package issuerstate
 
@@ -46,6 +46,8 @@ type synthetic struct {
 	lost     bool
 	short    bool
 	ack      string
+	failPage int64
+	resumeID string
 }
 
 func (f *synthetic) push(e Event) {
@@ -125,15 +127,31 @@ func (f *synthetic) post(_ context.Context, path string, req []byte) ([]byte, er
 			ID   string `json:"snapshot_id"`
 			Page int64  `json:"page"`
 		}
-		if transport.Decode(query.Params, &p) != nil || p.Page != 0 {
+		pages := int64((len(f.rows) + 31) / 32)
+		if transport.Decode(query.Params, &p) != nil || p.Page < 0 || p.Page >= pages || f.resumeID != "" && p.ID != f.resumeID {
 			return nil, ErrInvalid
 		}
-		var concat string
-		for _, ev := range f.rows {
-			concat += ev.Digest
+		if f.failPage > 0 && p.Page == f.failPage {
+			f.failPage = 0
+			f.resumeID = p.ID
+			return nil, ErrUnavailable
 		}
-		chunk := transport.SHA256([]byte(concat))
-		resp.Snapshot, _ = json.Marshal(snapshot{cursor{cp.Cursor, cp.Digest}, p.ID, 0, 1, chunk, transport.SHA256([]byte(chunk)), f.rows})
+		var final, chunk string
+		var items []Event
+		for i := int64(0); i < pages; i++ {
+			group := f.rows[i*32 : min(int64(len(f.rows)), (i+1)*32)]
+			var concat string
+			for _, ev := range group {
+				concat += ev.Digest
+			}
+			h := transport.SHA256([]byte(concat))
+			if i == p.Page {
+				chunk = h
+				items = group
+			}
+			final += h
+		}
+		resp.Snapshot, _ = json.Marshal(snapshot{cursor{cp.Cursor, cp.Digest}, p.ID, p.Page, pages, chunk, transport.SHA256([]byte(final)), items})
 	default:
 		return nil, ErrInvalid
 	}
@@ -268,7 +286,7 @@ func TestIssuerWriter(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		defer tx.Rollback()
+		defer func() { _ = tx.Rollback() }()
 		if err := apply(ctx, tx, service, ev); err != nil {
 			return err
 		}

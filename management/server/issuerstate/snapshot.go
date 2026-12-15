@@ -1,4 +1,4 @@
-// snapshot.go|management/server/issuerstate/snapshot.go|rev 2.0.0
+// snapshot.go|management/server/issuerstate/snapshot.go|rev 2.1.0
 
 package issuerstate
 
@@ -48,12 +48,16 @@ func (a *assembly) add(s Scope, cp Checkpoint, page snapshot) error {
 		return e
 	}
 	for _, ev := range page.Items {
-		io.WriteString(h, ev.Digest)
+		if _, err := io.WriteString(h, ev.Digest); err != nil {
+			return ErrInvalid
+		}
 	}
 	if hex.EncodeToString(h.Sum(nil)) != page.Chunk {
 		return ErrGap
 	}
-	io.WriteString(a.sum, page.Chunk)
+	if _, err := io.WriteString(a.sum, page.Chunk); err != nil {
+		return ErrInvalid
+	}
 	a.pos = pos
 	a.next++
 	if a.next == a.count && (a.pos != a.mark || hex.EncodeToString(a.sum.Sum(nil)) != a.final) {
@@ -68,6 +72,12 @@ func (a *assembly) add(s Scope, cp Checkpoint, page snapshot) error {
 func (w *worker) restore(ctx context.Context, old cursor) (cursor, error) {
 	id := w.scope.StreamID
 	var a assembly
+	if err := w.close(false); err != nil {
+		return old, err
+	}
+	// The maximum 4096 pinned page digests occupy 128 KiB. The full
+	// projection stays closed throughout page materialization and replay.
+	var pages [][sha256.Size]byte
 	e := w.db.QueryRowContext(ctx, `INSERT INTO issuer_snapshot(stream_id,operation_id) VALUES($1,$2)
   ON CONFLICT(stream_id) DO UPDATE SET stream_id=excluded.stream_id RETURNING operation_id`, id, uuid.NewString()).Scan(&a.id)
 	if e != nil {
@@ -85,10 +95,16 @@ func (w *worker) restore(ctx context.Context, old cursor) (cursor, error) {
 		if err = a.add(w.scope, p.cp, page); err != nil {
 			return old, err
 		}
+		for _, ev := range page.Items {
+			if ev.Cursor == old.Cursor && ev.Digest != old.Digest {
+				return old, ErrGap
+			}
+		}
 		body, err := json.Marshal(page)
 		if err != nil {
 			return old, err
 		}
+		pages = append(pages, sha256.Sum256(body))
 		if err = w.transaction(ctx, func(t *sql.Tx) error {
 			if e := remember(ctx, t, w.scope, "snapshot", p); e != nil {
 				return e
@@ -113,38 +129,48 @@ func (w *worker) restore(ctx context.Context, old cursor) (cursor, error) {
 	if a.mark.Cursor < old.Cursor {
 		return old, ErrGap
 	}
-	// Recheck staged bytes under the same lock as the atomic publication. A
-	// transaction abort leaves the previous projection and stronger fences intact.
-	err := w.transaction(ctx, func(t *sql.Tx) error {
-		verify := assembly{id: a.id}
-		for i := int64(0); i < a.count; i++ {
+	// Verify the pinned snapshot, existing prefix and complete manifest before
+	// doing any work. Partial work remains closed. Terminal fences may take
+	// effect immediately. A crash resumes the same operation, and identical
+	// events carry no duplicate effects. No page advances the accepted cursor.
+	for i, digest := range pages {
+		err := w.transaction(ctx, func(t *sql.Tx) error {
 			var raw []byte
-			if e := t.QueryRowContext(ctx, `SELECT content FROM issuer_pages WHERE stream_id=$1 AND operation_id=$2 AND page=$3 FOR UPDATE`, id, a.id, i).Scan(&raw); e != nil {
-				return e
+			if err := t.QueryRowContext(ctx, `SELECT p.content FROM issuer_pages p
+      JOIN issuer_snapshot h USING(stream_id,operation_id)
+      JOIN issuer_scope s USING(stream_id)
+      WHERE p.stream_id=$1 AND p.operation_id=$2 AND p.page=$3
+       AND s.blocked AND s.cursor=$4 AND s.digest=$5 FOR UPDATE OF p,h`, id, a.id, i, old.Cursor, old.Digest).Scan(&raw); err != nil {
+				return err
 			}
 			var page snapshot
-			if transport.Decode(raw, &page) != nil || verify.add(w.scope, w.previous, page) != nil {
+			if sha256.Sum256(raw) != digest || transport.Decode(raw, &page) != nil {
 				return ErrGap
 			}
 			for _, ev := range page.Items {
-				if ev.Cursor == old.Cursor && ev.Digest != old.Digest {
-					return ErrGap
-				}
-				if e := apply(ctx, t, w.scope, ev); e != nil {
-					return e
+				if err := apply(ctx, t, w.scope, ev); err != nil {
+					return err
 				}
 			}
+			return nil
+		})
+		if err != nil {
+			return old, err
 		}
-		if verify.mark != a.mark || verify.final != a.final || verify.count != a.count {
+	}
+	err := w.transaction(ctx, func(t *sql.Tx) error {
+		res, err := t.ExecContext(ctx, `DELETE FROM issuer_snapshot WHERE stream_id=$1 AND operation_id=$2
+   AND EXISTS(SELECT FROM issuer_scope WHERE stream_id=$1 AND blocked AND cursor=$3 AND digest=$4)`, id, a.id, old.Cursor, old.Digest)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
 			return ErrGap
 		}
 		if a.mark.Cursor > old.Cursor {
 			if e := commitPrefix(ctx, t, w.scope, a.mark); e != nil {
 				return e
 			}
-		}
-		if _, e := t.ExecContext(ctx, `DELETE FROM issuer_snapshot WHERE stream_id=$1 AND operation_id=$2`, id, a.id); e != nil {
-			return e
 		}
 		_, e := t.ExecContext(ctx, `UPDATE issuer_scope SET fault=false,blocked=true WHERE stream_id=$1`, id)
 		return e

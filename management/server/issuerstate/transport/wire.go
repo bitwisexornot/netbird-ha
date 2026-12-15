@@ -1,4 +1,4 @@
-// wire.go|management/server/issuerstate/transport/wire.go|rev 2.0.0
+// wire.go|management/server/issuerstate/transport/wire.go|rev 2.1.0
 
 // Package transport implements a single-use private HTTPS exchange. It must not
 // share credentials, response keys or trust with the public login transport.
@@ -30,7 +30,7 @@ func Hash(fields ...string) string {
 	for _, v := range fields {
 		binary.BigEndian.PutUint64(size[:], uint64(len(v)))
 		h.Write(size[:])
-		io.WriteString(h, v)
+		_, _ = io.WriteString(h, v)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }

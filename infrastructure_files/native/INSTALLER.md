@@ -1,4 +1,4 @@
-<!-- INSTALLER.md|infrastructure_files/native/INSTALLER.md|rev 2.0.0 -->
+<!-- INSTALLER.md|infrastructure_files/native/INSTALLER.md|rev 2.1.0 -->
 
 # Native installer for Debian and Ubuntu
 
@@ -30,7 +30,7 @@ Set the selected source names, versioned release identifier and actual payload S
 | `artifact_dir` | Absolute directory holding locally built, reviewed payloads. |
 | `source_dir` | Absolute directory for the selected, verified GitHub downloads. |
 | `sources` | Selected basenames in [sources.lock.json](sources.lock.json). |
-| `release` | Release identifier, for example `2.0.0`. |
+| `release` | Release identifier, for example `2.1.0`. |
 | `payloads` | Map relative destinations under `bin/` and `share/` to relative paths in `artifact_dir`, exact SHA-256 digests and `executable` or `data` modes. The server payload is `bin/netbird-server`. Executables use Linux amd64 ELF. |
 | `postgresql` | Absolute path to the private PostgreSQL preflight profile. |
 | `tools` | Optional unique list of reviewed executable names in `bin/`. An entry requires its own pinned executable payload for installation. |
@@ -83,7 +83,7 @@ Save the following source-only profile as `$HOME/.config/netbird-ha/sources.json
   "install_root": "/opt/netbird-ha",
   "artifact_dir": "/srv/netbird-ha-build",
   "source_dir": "/srv/netbird-ha-sources",
-  "release": "2.0.0",
+  "release": "2.1.0",
   "sources": ["go-redis-9.24.1.zip"]
 }
 ```
@@ -161,7 +161,7 @@ The preflight connects using each declared database login. It checks server vers
 
 `check` and `dry-run` verify inputs without modifying files or services. Installer `prepare` creates an immutable release generation. Reuse an existing identifier only when its payload bytes and modes match. Service `prepare` creates the unprivileged service users and writes units and protected configuration for the selected native services.
 
-Order local services before the units that consume them. Declare the bound ports and a readiness check on a concrete local address for each unit. An HTTP readiness check requires a successful response from its path. A TCP check verifies an accepted connection. Keep the PostgreSQL lifecycle under the database operator and leave it out of NetBird's list of activation units.
+Order local services before the units that consume them. Declare the bound ports and a readiness check on a concrete local address for each TCP service. For issuer workers, use the [portless readiness example](runtime-readers.example.json). The worker must own the expected stream and maintain an acknowledged live head. For `netbird-ha-roster.service`, declare `"ports":[]` and `"readiness":{"kind":"roster"}` to check the peer credentials of its local socket. These checks accept no arbitrary commands. Run `resource-client` and `resource-status` separately under restricted operator identities. An HTTP readiness check requires a successful response from its path. A TCP check verifies an accepted connection. Keep the PostgreSQL lifecycle under the database operator and leave it out of NetBird's list of activation units.
 
 After `activate`, verify authenticated application access through the intended route. Enable the selected units separately for boot persistence and verify startup order after reboot. For an optional public edge, provide the pinned Traefik payload and root-owned certificate and key inputs in the [edge profile](edge.example.json). Place Traefik after its local backends, probe its private `/ping` endpoint and verify the routed HTTPS application separately. [Edge configuration](../../docs/ha-parity/stage06-edge.md)
 

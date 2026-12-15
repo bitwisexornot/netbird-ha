@@ -27,7 +27,11 @@ func TestBindingEffects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		if err := tx.Rollback(ctx); err != nil && err != pgx.ErrTxClosed {
+			t.Error(err)
+		}
+	}()
 	if _, err = tx.Exec(ctx, `CREATE TEMP TABLE users(id text PRIMARY KEY,account_id text,role text,blocked boolean DEFAULT false,pending_approval boolean DEFAULT false,is_service_user boolean DEFAULT false);
  CREATE TEMP TABLE authority_bindings(subject uuid PRIMARY KEY,account_id text,user_id text UNIQUE,approved_role text,previous_issuer text,fenced_at bigint,disabled boolean DEFAULT false,conflicted boolean DEFAULT false);
  CREATE TEMP TABLE authority_tombstones(subject uuid PRIMARY KEY,operation_id uuid);

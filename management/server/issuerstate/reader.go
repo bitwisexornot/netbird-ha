@@ -1,14 +1,15 @@
-// reader.go|management/server/issuerstate/reader.go|rev 2.0.0
+// reader.go|management/server/issuerstate/reader.go|rev 2.1.0
 
 package issuerstate
 
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"log"
 	"math/rand/v2"
 	"time"
 )
@@ -37,6 +38,10 @@ func (c Config) floor() (Floor, error) {
 	}
 	return f, nil
 }
+
+// Anchor commits to the complete reviewed reader configuration.
+func (c Config) Anchor() string { return c.hash() }
+
 func (c Config) hash() string { b, _ := json.Marshal(c); return transport.SHA256(b) }
 
 type worker struct {
@@ -45,12 +50,19 @@ type worker struct {
 	cfg Config
 }
 
+func (w *worker) rollback(t *sql.Tx) {
+	if err := t.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+		log.Print("issuer transaction rollback unconfirmed, retiring database session")
+		_ = w.db.Raw(func(any) error { return driver.ErrBadConn })
+	}
+}
+
 func (w *worker) transaction(ctx context.Context, fn func(*sql.Tx) error) error {
 	t, e := w.db.BeginTx(ctx, nil)
 	if e != nil {
 		return ErrUnavailable
 	}
-	defer t.Rollback()
+	defer w.rollback(t)
 	var id string
 	if e = t.QueryRowContext(ctx, `SELECT stream_id FROM issuer_scope WHERE stream_id=$1 AND anchor_digest=$2 FOR UPDATE`, w.scope.StreamID, w.cfg.hash()).Scan(&id); e != nil {
 		return ErrDenied
@@ -61,7 +73,8 @@ func (w *worker) transaction(ctx context.Context, fn func(*sql.Tx) error) error 
 	return t.Commit()
 }
 
-func (w *worker) init(ctx context.Context) error {
+func (w *worker) init(ctx context.Context) error { return w.enroll(ctx, false) }
+func (w *worker) enroll(ctx context.Context, enable bool) error {
 	f, e := w.cfg.floor()
 	if e != nil {
 		return e
@@ -70,8 +83,26 @@ func (w *worker) init(ctx context.Context) error {
 	if e != nil {
 		return e
 	}
-	defer t.Rollback()
+	defer w.rollback(t)
 	s := w.scope
+	if !w.cfg.validSponsors() {
+		return ErrInvalid
+	}
+	if enable {
+		if len(w.cfg.Sponsors) == 0 {
+			return ErrInvalid
+		}
+		old := w.cfg
+		old.Sponsors = nil
+		res, err := t.ExecContext(ctx, `UPDATE issuer_scope SET anchor_digest=$1 WHERE stream_id=$2 AND blocked AND anchor_digest=$3
+       AND cursor=acknowledged AND NOT fault AND NOT EXISTS(SELECT FROM issuer_sponsors WHERE stream_id=$2)`, w.cfg.hash(), s.StreamID, old.hash())
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return ErrDenied
+		}
+	}
 	var id string
 	e = t.QueryRowContext(ctx, `INSERT INTO issuer_scope(stream_id,deployment_id,org_id,issuer,audience,epoch,anchor_digest,reader_leaf)
  SELECT $1,$2,$3,$4,$5,$6,$7,$8 FROM authority_deployment d JOIN authority_site site ON site.singleton
@@ -81,6 +112,17 @@ func (w *worker) init(ctx context.Context) error {
  RETURNING stream_id`, s.StreamID, s.DeploymentID, s.OrgID, s.Issuer, s.Audience, s.Epoch, w.cfg.hash(), w.cfg.Transport.ClientSHA256, f.DeploymentSHA256).Scan(&id)
 	if e != nil {
 		return e
+	}
+	for _, x := range w.cfg.Sponsors {
+		if _, err := t.ExecContext(ctx, `INSERT INTO issuer_sponsors(stream_id,credential,subject,policy_sha256,credential_revision,peer_sha256)
+      VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`, id, x.ID, x.Subject, x.Policy, x.Revision, x.Peer); err != nil {
+			return err
+		}
+		var bound bool
+		if err := t.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM issuer_sponsors WHERE stream_id=$1 AND credential=$2
+       AND subject=$3 AND policy_sha256=$4 AND credential_revision=$5 AND peer_sha256 IS NOT DISTINCT FROM $6)`, id, x.ID, x.Subject, x.Policy, x.Revision, x.Peer).Scan(&bound); err != nil || !bound {
+			return ErrDenied
+		}
 	}
 	for _, m := range w.cfg.Mappings {
 		if !validUUID(m.Connector) || !validUUID(m.Resource) || !transport.Digest(m.Label) || m.Account == "" || m.Group == "" || m.Version <= 0 {
@@ -110,7 +152,7 @@ func Run(ctx context.Context, db *sql.DB, c Config, action string) error {
 	if e != nil {
 		return e
 	}
-	if action != "init" && action != "once" && action != "run" && action != "snapshot" {
+	if action != "enable-sponsors" && action != "init" && action != "once" && action != "run" && action != "snapshot" {
 		return ErrInvalid
 	}
 	conn, e := db.Conn(ctx)
@@ -135,17 +177,25 @@ func Run(ctx context.Context, db *sql.DB, c Config, action string) error {
 	defer func() {
 		cancelCtx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
-		_, _ = conn.ExecContext(cancelCtx, `SELECT pg_advisory_unlock(hashtextextended($1,0))`, "issuerstate/2/"+c.Scope.StreamID)
+		var released bool
+		if err := conn.QueryRowContext(cancelCtx, `SELECT pg_advisory_unlock(hashtextextended($1,0))`, "issuerstate/2/"+c.Scope.StreamID).Scan(&released); err != nil || !released {
+			log.Print("issuer lock release unconfirmed, retiring database session")
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+		}
 	}()
 	w := worker{r, conn, c}
-	if action == "init" {
-		return redact(w.init(ctx))
+	if action == "init" || action == "enable-sponsors" {
+		return redact(w.enroll(ctx, action == "enable-sponsors"))
 	}
 	if e = w.close(false); e != nil {
 		return ErrUnavailable
 	}
 	if action == "run" {
-		defer w.close(false)
+		defer func() {
+			if err := w.close(false); err != nil {
+				log.Print("issuer shutdown fence unconfirmed, waiting for deadline")
+			}
+		}()
 	}
 	for {
 		budget := 45 * time.Second
@@ -168,7 +218,7 @@ func Run(ctx context.Context, db *sql.DB, c Config, action string) error {
 			return redact(e)
 		}
 		if e != nil {
-			fmt.Println("reader paused, local authorization closed")
+			log.Print("reader paused, local authorization closed")
 		}
 		select {
 		case <-ctx.Done():

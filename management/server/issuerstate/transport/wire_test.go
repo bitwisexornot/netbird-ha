@@ -1,4 +1,4 @@
-// wire_test.go|management/server/issuerstate/transport/wire_test.go|rev 2.0.0
+// wire_test.go|management/server/issuerstate/transport/wire_test.go|rev 2.1.0
 
 package transport
 
@@ -76,5 +76,32 @@ func TestExactResponse(t *testing.T) {
 	}
 	if _, e = c.Post(context.Background(), "/private/v1/decide?bad", req); e == nil {
 		t.Fatal("unapproved path")
+	}
+}
+
+func TestTranscriptDomains(t *testing.T) {
+	key, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf, req, res := SHA256([]byte("leaf")), SHA256([]byte("request")), SHA256([]byte("response"))
+	for _, path := range []string{"/private/v2/sponsor", "/private/v2/resource-status", "/private/v2/credential-status", "/private/v2/unapproved"} {
+		for _, domain := range []string{"WAVE-EXCHANGE/1", "WAVE-EXCHANGE/2"} {
+			sig := base64.RawURLEncoding.EncodeToString(ed25519.Sign(priv, []byte(strings.Join([]string{domain, path, leaf, req, res, ""}, "\n"))))
+			want := domain == "WAVE-EXCHANGE/2" && !strings.Contains(path, "unapproved")
+			if want != VerifyDigests(key, path, leaf, req, res, sig) || VerifyDigests(key, path, leaf, res, req, sig) || VerifyDigests(key, path, leaf, req, res+"\n", sig) {
+				t.Fatal(domain, path)
+			}
+		}
+	}
+}
+
+func TestInterruptedHeaders(t *testing.T) {
+	a, b := net.Pipe()
+	defer a.Close()
+	go func() { defer b.Close(); _, _ = io.WriteString(b, "HTTP/1.1 200 OK\r\nContent-Length: ") }()
+	_, err := (&Client{}).reply(a, time.Now().Add(time.Second), "/private/v1/poll", nil, &Evidence{})
+	if err != ErrUnavailable {
+		t.Fatal("interruption must not consume or latch", err)
 	}
 }

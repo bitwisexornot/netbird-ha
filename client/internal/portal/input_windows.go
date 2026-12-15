@@ -1,4 +1,4 @@
-// input_windows.go | client/internal/portal/input_windows.go | rev 2.0.0
+// input_windows.go | client/internal/portal/input_windows.go | rev 2.1.0
 //go:build windows
 
 package portal
@@ -25,7 +25,10 @@ func Desktop(ctx context.Context, origin, subject string) (Credentials, error) {
 	if err := prompt.Find(); err != nil {
 		return c, errors.New("secure Windows input unavailable")
 	}
-	target, _ := windows.UTF16PtrFromString(origin)
+	target, err := windows.UTF16PtrFromString(origin)
+	if err != nil || origin == "" {
+		return Credentials{}, ErrInvalid
+	}
 	title, _ := windows.UTF16PtrFromString("NetBird sign-in")
 	var name [257]uint16
 	var password [513]uint16
@@ -35,7 +38,10 @@ func Desktop(ctx context.Context, origin, subject string) (Credentials, error) {
 		if err := ctx.Err(); err != nil {
 			return Credentials{}, err
 		}
-		msg, _ := windows.UTF16PtrFromString(origin + "\nAccount " + subject + "\n" + []string{"Enter your username and password.", "Enter the current unused one-time code in the password box."}[i])
+		msg, err := windows.UTF16PtrFromString(origin + "\nAccount " + subject + "\n" + []string{"Enter your username and password.", "Enter the current unused one-time code in the password box."}[i])
+		if err != nil {
+			return Credentials{}, ErrInvalid
+		}
 		info := ui{Message: msg, Caption: title}
 		info.Size = uint32(unsafe.Sizeof(info))
 		flags := uintptr(0x40000 | 0x80 | 0x2 | 0x8)
@@ -44,11 +50,19 @@ func Desktop(ctx context.Context, origin, subject string) (Credentials, error) {
 		}
 		var save uint32
 		rc, _, _ := prompt.Call(uintptr(unsafe.Pointer(&info)), uintptr(unsafe.Pointer(target)), 0, 0, uintptr(unsafe.Pointer(&name[0])), uintptr(len(name)), uintptr(unsafe.Pointer(&password[0])), uintptr(len(password)), uintptr(unsafe.Pointer(&save)), flags)
-		if rc != 0 {
-			return Credentials{}, errors.New("Windows credential prompt canceled or unavailable")
+		if err := ctx.Err(); err != nil {
+			return Credentials{}, err
+		}
+		if rc != 0 || save != 0 {
+			return Credentials{}, errors.New("credential prompt canceled or unavailable on Windows")
 		}
 		if i == 0 {
 			c.Username = windows.UTF16ToString(name[:])
+			if c.Username == "" {
+				return Credentials{}, ErrInvalid
+			}
+		} else if windows.UTF16ToString(name[:]) != c.Username {
+			return Credentials{}, ErrIdentity
 		}
 		*field = windows.UTF16ToString(password[:])
 		clear(password[:])

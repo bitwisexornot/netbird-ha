@@ -277,6 +277,11 @@ func (s *Server) Sync(req *proto.EncryptedMessage, srv proto.ManagementService_S
 		s.syncSem.Add(-1)
 		return err
 	}
+	endpointStream, err := s.endpointStream(syncReq.GetEndpoint())
+	if err != nil {
+		s.syncSem.Add(-1)
+		return err
+	}
 	peerMeta := extractPeerMeta(ctx, syncReq.GetMeta())
 	peerMeta.Certificates = s.verifiedCertificates(ctx, peerKey, syncReq.GetMeta().GetCertificateProofs())
 
@@ -377,7 +382,7 @@ func (s *Server) Sync(req *proto.EncryptedMessage, srv proto.ManagementService_S
 	}
 
 	trackChallenge := func() { s.accountManager.TrackCertificateChallenges(ctx, accountID, peer.ID, syncStart) }
-	initialSnapshot, err := s.sendInitialSync(ctx, peerKey, peer, netMap, postureChecks, srv, dnsFwdPort, settings, trackChallenge, ownerCheck)
+	initialSnapshot, err := s.sendInitialSync(ctx, peerKey, peer, netMap, postureChecks, srv, dnsFwdPort, settings, trackChallenge, ownerCheck, endpointStream)
 	if err != nil {
 		log.WithContext(ctx).Debugf("error while sending initial sync for %s: %v", peerKey.String(), err)
 		s.syncSem.Add(-1)
@@ -433,7 +438,7 @@ func (s *Server) Sync(req *proto.EncryptedMessage, srv proto.ManagementService_S
 	return PeerUpdateHandlerFactory(peerKey, updates, s.secretsManager, s.challenger,
 		trackChallenge,
 		srv, func() { s.cancelPeerRoutines(ctx, accountID, peer, syncStart, updates) }).
-		withSyncSessionCheck(ownerCheck).withLease(s.liveLease).withPolicy(s, initialSnapshot).
+		withSyncSessionCheck(ownerCheck).withLease(s.liveLease).withPolicy(s, initialSnapshot).withEndpoint(endpointStream).
 		WithMetrics(s.appMetrics).HandleUpdates(ctx)
 }
 
@@ -885,6 +890,7 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 		return nil, err
 	}
 	loginResp.SessionExpiresAt = encodeSessionExpiresAt(deadline)
+	loginResp.EndpointPolicy = s.endpointPolicy()
 	loginResp.PolicyExpiresAt, err = s.policyHorizon(ctx, peerKey.String())
 	if err != nil {
 		return nil, err
@@ -1006,7 +1012,7 @@ func (s *Server) IsHealthy(ctx context.Context, req *proto.Empty) (*proto.Empty,
 }
 
 // sendInitialSync sends initial proto.SyncResponse to the peer requesting synchronization
-func (s *Server) sendInitialSync(ctx context.Context, peerKey wgtypes.Key, peer *nbpeer.Peer, networkMap *types.NetworkMap, postureChecks []*nmdata.PostureChecks, srv proto.ManagementService_SyncServer, dnsFwdPort int64, settings *types.Settings, onChallengeStamped func(), ownerCheck syncSessionCheck) (*proto.SyncResponse, error) {
+func (s *Server) sendInitialSync(ctx context.Context, peerKey wgtypes.Key, peer *nbpeer.Peer, networkMap *types.NetworkMap, postureChecks []*nmdata.PostureChecks, srv proto.ManagementService_SyncServer, dnsFwdPort int64, settings *types.Settings, onChallengeStamped func(), ownerCheck syncSessionCheck, endpointStream *endpointSession) (*proto.SyncResponse, error) {
 	var err error
 	var turnToken *Token
 
@@ -1077,6 +1083,9 @@ func (s *Server) sendInitialSync(ctx context.Context, peerKey wgtypes.Key, peer 
 	if err != nil {
 		return nil, err
 	}
+	if e := endpointStream.issue(ctx, peerKey.String(), plainResp); e != nil {
+		return nil, e
+	}
 	setAuthToken(plainResp.NetbirdConfig, authToken)
 
 	key, err := s.secretsManager.GetWGKey()
@@ -1093,6 +1102,13 @@ func (s *Server) sendInitialSync(ctx context.Context, peerKey wgtypes.Key, peer 
 	}
 
 	err = ownerCheck.send(ctx, func() error {
+		if s.requiresPolicy() {
+			serial, ok := mapRevision(plainResp)
+			current, e := s.mapHorizon(ctx, peerKey.String(), serial)
+			if !ok || e != nil || current < plainResp.PolicyExpiresAt || plainResp.PolicyExpiresAt <= time.Now().Unix() {
+				return deniedPeer()
+			}
+		}
 		return srv.Send(&proto.EncryptedMessage{
 			WgPubKey: key.PublicKey().String(),
 			Body:     encryptedResp,
@@ -1129,6 +1145,9 @@ func (s *Server) SyncMeta(ctx context.Context, req *proto.EncryptedMessage) (*pr
 
 	if _, err := s.liveLease(ctx, peerKey.String()); err != nil {
 		return nil, err
+	}
+	if syncMetaReq.Applied != nil {
+		return s.applied(ctx, peerKey.String(), syncMetaReq)
 	}
 	if syncMetaReq.GetMeta() == nil {
 		msg := status.Errorf(codes.FailedPrecondition,

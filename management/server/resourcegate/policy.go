@@ -1,4 +1,4 @@
-// policy.go|management/server/resourcegate/policy.go|rev 2.0.0
+// policy.go|management/server/resourcegate/policy.go|rev 2.1.0
 
 // Package resourcegate implements the one-request authorization protocol for
 // enrolled private HTTP targets. It does not handle portal credentials.
@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -46,6 +47,8 @@ type Policy struct {
 	ProxyTokenID    string  `json:"proxyTokenID"`
 	ClientLeaf      string  `json:"clientLeafSHA256"`
 	ManagementKey   string  `json:"managementKeyHex"`
+	DecisionKey     string  `json:"decisionKeyHex,omitempty"`
+	ReceiptKey      string  `json:"applicationReceiptKeyHex,omitempty"`
 	Origin          string  `json:"origin"`
 	Deployment      string  `json:"deploymentID"`
 	Org             string  `json:"orgID"`
@@ -92,7 +95,8 @@ func validDNS(s string) bool {
 	}
 	return true
 }
-func (p Policy) Validate() error {
+func (p Policy) Validate() error { return p.validateAt(time.Now().UnixMilli()) }
+func (p Policy) validateAt(atMS int64) error {
 	u, e := url.Parse(p.Origin)
 	if e != nil || u.Scheme != "https" || u.User != nil || "https://"+u.Host != p.Origin || !validDNS(u.Hostname()) || strings.HasSuffix(p.Origin, ":") {
 		return ErrDenied
@@ -128,14 +132,17 @@ func (p Policy) Validate() error {
 			return ErrDenied
 		}
 	}
-	if !deployment.ValidHash(p.ManagementKey) || !deployment.ValidHash(p.ClientLeaf) || !deployment.ValidHash(p.Leaf) || p.ClientLeaf == p.Leaf || p.ClientLeaf == deployment.SHA(p.PublicKey()) || p.Revision < 1 || p.Until <= time.Now().UnixMilli() {
+	if !deployment.ValidHash(p.ManagementKey) || !deployment.ValidHash(p.ClientLeaf) || !deployment.ValidHash(p.Leaf) || p.ClientLeaf == p.Leaf || p.ClientLeaf == deployment.SHA(p.PublicKey()) || p.Revision < 1 || p.Until <= atMS {
 		return ErrDenied
 	}
 	if p.Integrated() {
-		if !audienceForm.MatchString(p.Audience) || !deployment.ID(p.Stream) || p.Epoch < 1 {
+		if !deployment.ValidHash(p.DecisionKey) || p.DecisionKey == p.ManagementKey || !audienceForm.MatchString(p.Audience) || !deployment.ID(p.Stream) || p.Epoch < 1 {
 			return ErrDenied
 		}
-	} else if p.Mode != "private" || p.Audience != "" || p.Stream != "" || p.Epoch != 0 {
+	} else if p.DecisionKey != "" || p.Mode != "private" || p.Audience != "" || p.Stream != "" || p.Epoch != 0 {
+		return ErrDenied
+	}
+	if p.ReceiptKey != "" && (!deployment.ValidHash(p.ReceiptKey) || p.ReceiptKey == p.ManagementKey || p.ReceiptKey == p.DecisionKey) {
 		return ErrDenied
 	}
 	if len(p.Routes) == 0 || len(p.Routes) > 256 {
@@ -144,7 +151,11 @@ func (p Policy) Validate() error {
 	routes := map[Route]bool{}
 	for _, r := range p.Routes {
 		switch r.Method {
-		case "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE":
+		case "GET", "HEAD":
+		case "POST", "PUT", "PATCH", "DELETE":
+			if p.ReceiptKey == "" {
+				return ErrDenied
+			}
 		default:
 			return ErrDenied
 		}
@@ -174,7 +185,9 @@ func (p Policy) Digest() string {
 }
 
 func (p Policy) Matches(i *pb.ResourceIntent) bool {
-	if i == nil || i.PolicySha256 != p.Digest() || !deployment.ID(i.OperationId) || i.Origin != p.Origin || i.Cluster != p.Cluster || i.AccountId != p.Account || i.ProxyId != p.Proxy || i.ServiceId != p.Service || i.ResourceId != p.Resource || i.PolicyRevision != p.Revision ||
+	if i == nil || len(i.ProofSha256) > 64 || len(i.DecisionSha256) > 64 || len(i.DecisionRequestSha256) > 64 ||
+		len(i.DecisionReply) > 2048 || len(i.DecisionSignature) > 86 || len(i.ApplicationReceipt) > 256 ||
+		i.PolicySha256 != p.Digest() || !deployment.ID(i.OperationId) || i.Origin != p.Origin || i.Cluster != p.Cluster || i.AccountId != p.Account || i.ProxyId != p.Proxy || i.ServiceId != p.Service || i.ResourceId != p.Resource || i.PolicyRevision != p.Revision ||
 		i.BackendLeafSha256 != p.Leaf || i.ClientLeafSha256 != p.ClientLeaf || p.Until <= time.Now().UnixMilli() || !p.Allows(i.Method, i.Path) || len(i.ProtoReflect().GetUnknown()) > 0 {
 		return false
 	}
@@ -197,6 +210,10 @@ func intentDigest(i *pb.ResourceIntent) string {
 	stable.ProofSha256 = ""
 	stable.DecisionSha256 = ""
 	stable.ObservedStatus = 0
+	stable.DecisionRequestSha256 = ""
+	stable.DecisionSignature = ""
+	stable.DecisionReply = nil
+	stable.ApplicationReceipt = ""
 	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(stable)
 	if err != nil {
 		return ""
@@ -245,4 +262,48 @@ func (p Policy) Verify(i *pb.ResourceIntent, g *pb.ResourceProof, now int64) boo
 		return false
 	}
 	return len(p.PublicKey()) == 32 && ed25519.Verify(p.PublicKey(), p.transcript(i, g), g.Signature)
+}
+
+// ValidSet prevents two policies from silently sharing scope or key custody.
+// Replica-specific credentials are deliberately omitted from sameResource.
+func ValidSet(policies []Policy) bool { return validSetAt(policies, time.Now().UnixMilli()) }
+func validSetAt(policies []Policy, atMS int64) bool {
+	if len(policies) == 0 || len(policies) > 256 {
+		return false
+	}
+	for n, p := range policies {
+		if p.validateAt(atMS) != nil {
+			return false
+		}
+		for _, q := range policies[:n] {
+			sameProxy := p.Proxy == q.Proxy
+			sameService := p.Resource == q.Resource
+			if p.Deployment != q.Deployment || p.Org != q.Org || p.Issuer != q.Issuer ||
+				p.ManagementKey == q.ManagementKey || p.ClientLeaf == q.ClientLeaf ||
+				(p.ProxyTokenID == q.ProxyTokenID) != sameProxy ||
+				(sameProxy && (sameService || p.Cluster != q.Cluster || p.Account != q.Account || p.ListenerKey != q.ListenerKey || p.ListenerAddress != q.ListenerAddress || p.ListenerDevice != q.ListenerDevice)) ||
+				(!sameProxy && (p.ListenerKey == q.ListenerKey || p.ListenerAddress == q.ListenerAddress)) {
+				return false
+			}
+			if sameService {
+				if p.Account != q.Account || p.Cluster != q.Cluster || p.Service != q.Service || p.Mode != q.Mode || p.Origin != q.Origin ||
+					p.Address() != q.Address() || p.Leaf != q.Leaf || p.SAN != q.SAN || p.ReceiptKey != q.ReceiptKey ||
+					p.Audience != q.Audience || p.Stream != q.Stream || p.Epoch != q.Epoch || p.Revision != q.Revision ||
+					!slices.Equal(p.Routes, q.Routes) {
+					return false
+				}
+			} else if p.Service == q.Service || p.Domain() == q.Domain() || p.Address() == q.Address() || p.Leaf == q.Leaf ||
+				(p.ReceiptKey != "" && p.ReceiptKey == q.ReceiptKey) ||
+				(p.Integrated() && (p.Audience == q.Audience || p.Stream == q.Stream || p.DecisionKey == q.DecisionKey)) {
+				return false
+			}
+			if p.ManagementKey == q.DecisionKey || q.ManagementKey == p.DecisionKey ||
+				p.ManagementKey == q.ReceiptKey || q.ManagementKey == p.ReceiptKey ||
+				(p.DecisionKey != "" && p.DecisionKey == q.ReceiptKey) || (q.DecisionKey != "" && q.DecisionKey == p.ReceiptKey) ||
+				p.ClientLeaf == q.Leaf || q.ClientLeaf == p.Leaf {
+				return false
+			}
+		}
+	}
+	return true
 }

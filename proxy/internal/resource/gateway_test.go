@@ -1,4 +1,4 @@
-// gateway_test.go|proxy/internal/resource/gateway_test.go|rev 2.0.0
+// gateway_test.go|proxy/internal/resource/gateway_test.go|rev 2.1.0
 package resource
 
 import (
@@ -68,10 +68,11 @@ func TestResourceInput(t *testing.T) {
 // Management is a separate trust domain. This fixture signs a private route
 // using the public wire protocol and nothing from the local gateway state.
 type rpcFixture struct {
-	policy resourcegate.Policy
-	key    ed25519.PrivateKey
-	phase  int
-	proof  *pb.ResourceProof
+	policy      resourcegate.Policy
+	key         ed25519.PrivateKey
+	phase       int
+	proof       *pb.ResourceProof
+	observedTTL time.Duration
 }
 
 func (f *rpcFixture) AuthorizeResource(_ context.Context, i *pb.ResourceIntent, _ ...grpc.CallOption) (*pb.ResourceProof, error) {
@@ -91,6 +92,9 @@ func (f *rpcFixture) AuthorizeResource(_ context.Context, i *pb.ResourceIntent, 
 	if i.ProofSha256 != f.proof.ProofSha256 {
 		return nil, resourcegate.ErrDenied
 	}
+	if f.phase == 3 && f.observedTTL != 0 {
+		f.proof.ExpiresMs = time.Now().Add(f.observedTTL).UnixMilli()
+	}
 	if f.phase == 2 && i.Phase == pb.ResourceIntent_DISPATCH || f.phase == 3 && i.Phase == pb.ResourceIntent_OBSERVED && i.ObservedStatus == 200 {
 		return f.proof, nil
 	}
@@ -100,11 +104,47 @@ func (f *rpcFixture) AuthorizeResource(_ context.Context, i *pb.ResourceIntent, 
 type boundedRecorder struct {
 	*httptest.ResponseRecorder
 	until time.Time
+	fault string
+}
+
+func (r *boundedRecorder) Write(b []byte) (int, error) {
+	if r.fault == "short" {
+		return len(b) - 1, nil
+	}
+	return r.ResponseRecorder.Write(b)
+}
+
+func (r *boundedRecorder) FlushError() error {
+	switch r.fault {
+	case "flush":
+		return io.ErrUnexpectedEOF
+	case "slow":
+		if r.until.IsZero() {
+			return io.ErrClosedPipe
+		}
+		time.Sleep(time.Until(r.until) + time.Millisecond)
+	}
+	r.ResponseRecorder.Flush()
+	return nil
 }
 
 func (r *boundedRecorder) SetWriteDeadline(t time.Time) error {
 	r.until = t
 	return nil
+}
+
+func TestDeadlineResetFailure(t *testing.T) {
+	defer func() {
+		if recover() != http.ErrAbortHandler {
+			t.Fatal("deadline failure did not abort connection")
+		}
+	}()
+	resetDeadline(func(tm time.Time) error {
+		if !tm.IsZero() {
+			t.Fatal("unexpected deadline")
+		}
+		return http.ErrNotSupported
+	})
 }
 
 func TestPrivateResourceTLS(t *testing.T) {
@@ -149,6 +189,7 @@ func TestPrivateResourceTLS(t *testing.T) {
 	target := &gatewayTarget{policy: p, tls: &tls.Config{RootCAs: roots, ServerName: p.SAN, MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair}}}
 	rpc := &rpcFixture{policy: p, key: key}
 	g := Gateway{rpc: rpc, targets: map[string]*gatewayTarget{"svc": target}}
+	fault := ""
 	send := func(current func() bool) (bool, int) {
 		r := apiRequest()
 		r.Body = http.NoBody
@@ -156,7 +197,7 @@ func TestPrivateResourceTLS(t *testing.T) {
 		r.ContentLength = 0
 		r.Header.Set("X-Application-Authorization", "independent")
 		r.Header.Set("X-Custom", "do-not-send")
-		w := &boundedRecorder{ResponseRecorder: httptest.NewRecorder()}
+		w := &boundedRecorder{ResponseRecorder: httptest.NewRecorder(), fault: fault}
 		ok, status := g.Serve(w, r, "acct", "svc", netip.MustParseAddr("100.89.1.2"), id, current)
 		if ok && (!w.Flushed || !w.until.IsZero() || w.Code != 200 || w.Body.String() != "{}" || w.Header().Get("Set-Cookie") != "" || w.Header().Get("Location") != "") {
 			t.Fatal("unsafe response")
@@ -176,5 +217,23 @@ func TestPrivateResourceTLS(t *testing.T) {
 	target.policy.Leaf = deployment.SHA([]byte("wrong"))
 	if ok, _ := send(live); ok || calls.Load() != 1 || rpc.phase != 0 {
 		t.Fatal("wrong pin reached dispatch")
+	}
+	target.policy = p
+	rpc.observedTTL = -time.Second
+	if ok, _ := send(live); ok || calls.Load() != 2 || rpc.phase != 3 {
+		t.Fatal("expired observation released content")
+	}
+	for _, mode := range []string{"short", "flush", "slow"} {
+		t.Run(mode, func(t *testing.T) {
+			rpc.phase = 0
+			fault = mode
+			rpc.observedTTL = 350 * time.Millisecond
+			defer func() {
+				if recover() != http.ErrAbortHandler || rpc.phase != 3 {
+					t.Fatal("uncertain output did not abort")
+				}
+			}()
+			send(live)
+		})
 	}
 }

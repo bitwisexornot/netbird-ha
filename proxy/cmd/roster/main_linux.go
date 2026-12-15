@@ -1,4 +1,4 @@
-// main_linux.go|proxy/cmd/roster/main_linux.go|rev 2.0.0
+// main_linux.go|proxy/cmd/roster/main_linux.go|rev 2.1.0
 // Command roster exposes only peer keys for recent exact /32 routes on one
 // Linux kernel WireGuard interface. It has no access to proxy credentials.
 package main
@@ -28,8 +28,13 @@ func evidence(d *wgtypes.Device, local, remote netip.Addr, now time.Time) []byte
 	for _, peer := range d.Peers {
 		for _, prefix := range peer.AllowedIPs {
 			bits, total := prefix.Mask.Size()
-			if bits != 32 || total != 32 || !prefix.IP.Equal(net.IP(remote.AsSlice())) {
+			if !prefix.Contains(net.IP(remote.AsSlice())) {
 				continue
+			}
+			// Reject overlapping routes even when one exact /32 exists.
+			// A protected caller cannot simultaneously be a subnet router.
+			if bits != 32 || total != 32 || len(peer.AllowedIPs) != 1 {
+				return nil
 			}
 			age := now.Sub(peer.LastHandshakeTime)
 			if age < 0 || age > 180*time.Second || match != (wgtypes.Key{}) || peer.PublicKey == (wgtypes.Key{}) || peer.PublicKey == d.PublicKey {
@@ -90,7 +95,9 @@ func serve(c net.Conn, name string, client *wgctrl.Client) {
 	}
 	result := lookup(name, netip.AddrFrom4(raw), client)
 	if len(result) == 68 {
-		_, _ = c.Write(result)
+		if n, err := c.Write(result); err != nil || n != len(result) {
+			return
+		}
 	}
 }
 

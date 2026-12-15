@@ -1,4 +1,4 @@
-# portal_smoke.py|infrastructure_files/native/dashboard/portal_smoke.py|rev 2.0.0
+# portal_smoke.py|infrastructure_files/native/dashboard/portal_smoke.py|rev 2.1.0
 
 """Exercise the real gateway and static SPA against isolated TLS test doubles in Debian QEMU."""
 
@@ -338,6 +338,14 @@ def browser_checks(stack, tmp, cert):
 
     wait(lambda: js('return !!document.querySelector("input[name=username]:enabled")'), "sign-in form")
     require(js("return document.activeElement.name === 'username'"), "initial focus")
+    for width, height in ((1280, 800), (1440, 900)):
+        webdriver(session + "/window/rect", {"width": width, "height": height})
+        wait(lambda: js("return innerWidth >= arguments[0] - 32 && innerWidth <= arguments[0] + 5 && "
+                        "document.documentElement.scrollWidth <= innerWidth && "
+                        "Array.from(document.querySelectorAll('input')).every(x=>"
+                        "x.getBoundingClientRect().right<=innerWidth && x.getBoundingClientRect().left>=0)",
+                        width), "sign-in viewport")
+    print("PASS Chromium desktop layouts at 1280 and 1440", flush=True)
     submit("")
     wait(lambda: js('return document.body.innerText.includes("verification code is required")'), "factor challenge")
     require(js('return !document.querySelector("input[name=password]").value && !document.querySelector("input[name=totp]").value'),

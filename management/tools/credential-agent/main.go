@@ -18,7 +18,7 @@ func main() {
 	showVersion := flag.Bool("version", false, "print release version")
 	flag.Parse()
 	if *showVersion && flag.NArg() == 0 && flag.NFlag() == 1 {
-		fmt.Println(version.NetbirdVersion())
+		fmt.Fprintln(os.Stdout, version.NetbirdVersion())
 		return
 	}
 	if flag.NArg() == 0 {

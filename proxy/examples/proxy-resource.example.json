@@ -46,6 +46,7 @@
     {
       "policy": {
         "mode": "resource",
+        "decisionKeyHex": "SALES_DECISION_ED25519_PUBLIC_KEY_HEX",
         "account": "APPROVED_ACCOUNT_ID",
         "service": "SALES_SERVICE_ID",
         "cluster": "private.example",
@@ -107,7 +108,7 @@
           "keyFile": "/etc/netbird-ha/proxy-tls/sales/decision-client.key",
           "clientSHA256": "SALES_CALLER_DER_SHA256",
           "serverSHA256": "DECISION_SERVER_DER_SHA256",
-          "signingKey": "DECISION_ED25519_PUBLIC_KEY_HEX",
+          "signingKey": "SALES_DECISION_ED25519_PUBLIC_KEY_HEX",
           "signingSHA256": "DECISION_ED25519_PUBLIC_KEY_SHA256",
           "crlFloor": 1
         }

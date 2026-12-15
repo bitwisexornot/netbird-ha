@@ -55,11 +55,11 @@ func (op Operation) sign(b Binding, g Grant, key ed25519.PrivateKey, peer *ecdh.
 	if g.Family != "pat" {
 		pub, e := ecdh.X25519().NewPublicKey(bytes64(op.GatewayPeer, 32))
 		if e != nil || peer == nil || raw.EncodeToString(peer.PublicKey().Bytes()) != g.PeerKey {
-			return Proof{}, denied
+			return Proof{}, errDenied
 		}
 		shared, e := peer.ECDH(pub)
 		if e != nil {
-			return Proof{}, denied
+			return Proof{}, errDenied
 		}
 		defer clear(shared)
 		p.Peer = raw.EncodeToString(authTag(shared, "peer", msg))
@@ -109,11 +109,11 @@ type Envelope struct {
 func aead(own *ecdh.PrivateKey, other []byte, b Binding, g Grant) (cipher.AEAD, []byte, error) {
 	pub, e := ecdh.X25519().NewPublicKey(other)
 	if e != nil {
-		return nil, nil, denied
+		return nil, nil, errDenied
 	}
 	key, e := own.ECDH(pub)
 	if e != nil {
-		return nil, nil, denied
+		return nil, nil, errDenied
 	}
 	defer clear(key)
 	proof, scope := g.commitments(b)
@@ -121,7 +121,7 @@ func aead(own *ecdh.PrivateKey, other []byte, b Binding, g Grant) (cipher.AEAD, 
 	defer clear(enc)
 	block, e := aes.NewCipher(enc)
 	if e != nil {
-		return nil, nil, denied
+		return nil, nil, errDenied
 	}
 	a, e := cipher.NewGCMWithRandomNonce(block)
 	return a, []byte(transport.Hash(domain, "delivery", scope, proof, g.DeviceLeaf)), e
@@ -129,15 +129,15 @@ func aead(own *ecdh.PrivateKey, other []byte, b Binding, g Grant) (cipher.AEAD, 
 func seal(b Binding, g Grant, recipient, pepper []byte) (Envelope, string, error) {
 	if len(pepper) != 32 || allZero(pepper) || g.Family == "machine" || len(recipient) != 32 ||
 		raw.EncodeToString(recipient) == g.PeerKey || raw.EncodeToString(recipient) == g.DeviceKey {
-		return Envelope{}, "", denied
+		return Envelope{}, "", errDenied
 	}
 	ephemeral, e := ecdh.X25519().NewPrivateKey(random())
 	if e != nil {
-		return Envelope{}, "", denied
+		return Envelope{}, "", errDenied
 	}
 	a, ad, e := aead(ephemeral, recipient, b, g)
 	if e != nil {
-		return Envelope{}, "", denied
+		return Envelope{}, "", errDenied
 	}
 	secret := random()
 	defer clear(secret)
@@ -147,15 +147,15 @@ func seal(b Binding, g Grant, recipient, pepper []byte) (Envelope, string, error
 func (box Envelope) open(b Binding, g Grant, recipient []byte) ([]byte, error) {
 	k, e := ecdh.X25519().NewPrivateKey(recipient)
 	if e != nil || raw.EncodeToString(k.PublicKey().Bytes()) != box.Recipient {
-		return nil, denied
+		return nil, errDenied
 	}
 	a, ad, e := aead(k, bytes64(box.Ephemeral, 32), b, g)
 	if e != nil {
-		return nil, denied
+		return nil, errDenied
 	}
 	secret, e := a.Open(nil, nil, bytes64(box.Ciphertext, 32+a.Overhead()), ad)
 	if e != nil || len(secret) != 32 {
-		return nil, denied
+		return nil, errDenied
 	}
 	return secret, nil
 }

@@ -1,4 +1,4 @@
-# infrastructure_files/native/activation.py | rev 1.0.0
+# activation.py|infrastructure_files/native/activation.py|rev 2.1.0
 
 """Publish verified native releases and manage their systemd activation."""
 
@@ -16,6 +16,7 @@ import re
 import shutil
 import socket
 import stat
+import struct
 import subprocess
 import tempfile
 import time
@@ -350,6 +351,13 @@ def validate_runtime(value):
         if not isinstance(unit, str) or not UNIT.fullmatch(unit) or unit in validated:
             raise InstallerError("service names must be unique netbird-ha-*.service unit names")
         ports = service["ports"]
+        reader = re.fullmatch(r"netbird-ha-issuer-(cli|dashboard|resource)\.service", unit)
+        if reader or unit == "netbird-ha-roster.service":
+            required = {"kind": "issuer" if reader else "roster"}
+            if service["readiness"] != required or ports != []:
+                raise InstallerError("use the dedicated local service check and an empty port list")
+            validated[unit] = {"unit": unit, "ports": [], "readiness": required}
+            continue
         if not isinstance(ports, list) or not ports or len(ports) > 16:
             raise InstallerError(f"{unit} requires between 1 and 16 port declarations")
         ports = [endpoint(port) for port in ports]
@@ -376,6 +384,8 @@ def runtime_profile(path, *, recovery=False):
         if service["unit"] == LEGACY_DATABASE_UNIT:
             if not recovery:
                 raise InstallerError("PostgreSQL must be managed independently of NetBird activation")
+            continue
+        if not service["ports"]:
             continue
         address = service["readiness"]["address"]
         family = socket.AF_INET6 if ":" in address else socket.AF_INET
@@ -521,6 +531,40 @@ def own_listener(pid, probe):
     return listeners <= found
 
 
+def local_ready(unit, pid, uid, timeout):
+    """Check the exact service identity. A different process cannot supply the socket."""
+    role = unit.removeprefix("netbird-ha-").removesuffix(".service")
+    account = pwd.getpwuid(uid)
+    if account.pw_name != "nbha-" + role or account.pw_gid == 0:
+        raise InstallerError("local readiness requires the dedicated service account")
+    try:
+        if role == "roster":
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+                sock.settimeout(timeout)
+                sock.connect("/run/netbird-ha-roster/peer.sock")
+                peer = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+                return struct.unpack("3i", peer)[:2] == (pid, uid)
+        if role not in {"issuer-dashboard", "issuer-cli", "issuer-resource"}:
+            return False
+        args = Path(f"/proc/{pid}/cmdline").read_bytes().rstrip(b"\0").decode("ascii").split("\0")
+        if len(args) != 5 or args[1:4] != ["--action", "run", "--config"]:
+            return False
+        binary = Path(args[0])
+        root = binary.parents[2]
+        if (not binary.is_absolute() or ".." in binary.parts or binary != root / "current/bin/issuer-sync" or
+                not binary.samefile(f"/proc/{pid}/exe") or
+                args[4] != str(root / "service-config" / (role + ".conf"))):
+            return False
+        # Never execute with installer rights. No shell or inherited DB settings.
+        check = subprocess.run([binary, "--action", "ready", "--config", args[4]], cwd="/",
+                               user=uid, group=account.pw_gid, extra_groups=[], env={},
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=timeout, check=False)
+        return check.returncode == 0
+    except (IndexError, UnicodeError, OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def ready_pid(service, deadline):
     unit = service["unit"]
     remaining = deadline - time.monotonic()
@@ -536,7 +580,7 @@ def ready_pid(service, deadline):
     probe = service["readiness"]
     # A simple unit can expose a MainPID before systemd drops privileges and
     # execs the service. Evaluate its identity once it owns a listener.
-    if not own_listener(pid, probe):
+    if service["ports"] and not own_listener(pid, probe):
         return None
     try:
         proc_status = Path(f"/proc/{pid}/status").read_bytes()
@@ -544,8 +588,12 @@ def ready_pid(service, deadline):
         return None
     uid = re.search(rb"^Uid:[ \t]+(\d+)[ \t]+(\d+)[ \t]", proc_status, re.MULTILINE)
     if uid is None or int(uid[1]) != details["uid"] or int(uid[2]) != details["uid"]:
+        if not service["ports"]:
+            return None
         raise InstallerError(f"{unit} process does not run as its declared unprivileged user")
     remaining = deadline - time.monotonic()
+    if not service["ports"]:
+        return pid if remaining > 0 and local_ready(unit, pid, details["uid"], min(remaining, 3)) else None
     return pid if remaining > 0 and ready_probe(probe, min(remaining, 1)) else None
 
 

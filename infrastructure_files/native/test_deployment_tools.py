@@ -1,4 +1,4 @@
-# test_deployment_tools.py|infrastructure_files/native/test_deployment_tools.py|rev 2.0.0
+# test_deployment_tools.py|infrastructure_files/native/test_deployment_tools.py|rev 2.1.0
 """Run as root in a disposable Debian or Ubuntu QEMU guest. No services are started."""
 
 import hashlib
@@ -10,6 +10,7 @@ import tempfile
 import unittest
 import uuid
 
+import activation
 import install
 import services
 
@@ -26,7 +27,7 @@ class DeploymentTools(unittest.TestCase):
         self.build = self.base / "artifacts"
         (self.build / "bin").mkdir(parents=True)
         self.install = {"schema": 1, "install_root": str(self.root), "artifact_dir": str(self.build),
-                        "release": "2.0.0", "tools": sorted(install.TOOLS), "postgresql": "/root/preflight.json"}
+                        "release": "2.1.0", "tools": sorted(install.TOOLS), "postgresql": "/root/preflight.json"}
         self.deployment = {"version": 2, "issuer": "https://issuer.example", "tenant": "test", "minimumEpoch": 1,
                            "admissionWaitMS": 500, "publicSHA256": "1" * 64, "minimumKeyset": "2" * 64}
         self.deployment.update({field: str(uuid.uuid4()) for field in
@@ -57,6 +58,28 @@ class DeploymentTools(unittest.TestCase):
         self.install["tools"] = ["unknown"]
         with self.assertRaises(install.InstallerError):
             install.settings_from_file(self.write("install.json", self.install), "inventory")
+
+    def test_local_service_readiness(self):
+        for role, kind in (("issuer-dashboard", "issuer"), ("issuer-cli", "issuer"),
+                           ("issuer-resource", "issuer"), ("roster", "roster")):
+            service = {"unit": "netbird-ha-" + role + ".service", "ports": [], "readiness": {"kind": kind}}
+            profile = {"schema": 1, "services": [service]}
+            self.assertEqual(activation.validate_runtime(profile)["services"], [service])
+            service["readiness"]["command"] = "/bin/true"
+            with self.assertRaises(activation.InstallerError):
+                activation.validate_runtime(profile)
+            service["readiness"] = {"kind": "tcp", "address": "127.0.0.1", "port": 1234}
+            service["ports"] = [{"address":"127.0.0.1","port":1234,"protocol":"tcp"}]
+            with self.assertRaises(activation.InstallerError):
+                activation.validate_runtime(profile)
+
+    def test_opt_in_fields(self):
+        for field in ("generation", "endpointPolicy"):
+            for value in (0, False, -1, 2**63):
+                with self.assertRaises(services.ServiceError):
+                    services.deployment_profile(json.dumps(dict(self.deployment, **{field:value})).encode())
+        current = dict(self.deployment, endpointPolicy=1, generation=1)
+        self.assertEqual(services.deployment_profile(json.dumps(current).encode()), current)
 
     def test_reader_scoping(self):
         profile = {"schema": 1, "install_root": str(self.root), "postgresql": "/root/pg.json",

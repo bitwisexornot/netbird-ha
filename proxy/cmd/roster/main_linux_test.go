@@ -1,4 +1,4 @@
-// main_linux_test.go|proxy/cmd/roster/main_linux_test.go|rev 2.0.0
+// main_linux_test.go|proxy/cmd/roster/main_linux_test.go|rev 2.1.0
 package main
 
 import (
@@ -32,6 +32,17 @@ func TestKernelRoster(t *testing.T) {
 		t.Fatal("subnet route accepted")
 	}
 	d.Peers[0].AllowedIPs[0].Mask = net.CIDRMask(32, 32)
+	overlap := net.IPNet{IP: net.ParseIP("100.89.0.0").To4(), Mask: net.CIDRMask(24, 32)}
+	d.Peers[0].AllowedIPs = append(d.Peers[0].AllowedIPs, overlap)
+	if evidence(d, local, caller, now) != nil {
+		t.Fatal("additional subnet accepted")
+	}
+	d.Peers[0].AllowedIPs = d.Peers[0].AllowedIPs[:1]
+	d.Peers = append(d.Peers, wgtypes.Peer{PublicKey: wgtypes.Key{3}, LastHandshakeTime: now, AllowedIPs: []net.IPNet{overlap}})
+	if evidence(d, local, caller, now) != nil {
+		t.Fatal("overlapping subnet accepted")
+	}
+	d.Peers = d.Peers[:1]
 	d.Type = wgtypes.Userspace
 	if evidence(d, local, caller, now) != nil {
 		t.Fatal("userspace device")

@@ -2,6 +2,7 @@
 package internal
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/netbirdio/netbird/client/internal/leaseguard"
+	"github.com/netbirdio/netbird/shared/management/endpoint"
 	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
 )
 
@@ -27,6 +29,10 @@ type peerLease struct {
 	wake                  chan struct{}
 	gate                  *leaseguard.Gate
 	revision              policyRevision
+	direct                bool
+	local                 string
+	hosts                 []endpoint.Host
+	epoch, cursor         uint64
 }
 
 func newPeerLease() *peerLease { return &peerLease{wake: make(chan struct{}, 1)} }
@@ -79,6 +85,12 @@ func (l *peerLease) authorize(ts *timestamppb.Timestamp, policy int64, renew boo
 		return l.expireLocked()
 	}
 	previous := l.effective()
+	// An extension (including recovery from a lost response) can renew the
+	// human lease but does not attest the installed network map. Only a Sync
+	// from the current writer may increase the online horizon.
+	if renew && !l.policy.IsZero() {
+		policy = min(policy, previous.Unix())
+	}
 	if ts != nil || renew {
 		if !ts.IsValid() || !ts.AsTime().After(now) || ts.AsTime().Sub(now) > time.Hour {
 			return l.expireLocked()
@@ -113,8 +125,14 @@ func (l *peerLease) authorize(ts *timestamppb.Timestamp, policy int64, renew boo
 		}
 		l.elapsed = now.Add(delta)
 		l.bootExpiry = boot + delta
-		if l.gate != nil && l.ready && bound.Before(previous) && l.gate.Allow(bound, delta) != nil {
-			return l.expireLocked()
+		if l.gate != nil && l.ready && bound.Before(previous) {
+			if l.direct {
+				if l.gate.Suspend() != nil {
+					return l.expireLocked()
+				}
+			} else if l.gate.Allow(bound, delta) != nil {
+				return l.expireLocked()
+			}
 		}
 		select {
 		case l.wake <- struct{}{}:
@@ -181,6 +199,13 @@ func (l *peerLease) beginMap(nm *mgmProto.NetworkMap) bool {
 	if l.expired || l.gate == nil || !l.revision.accept(nm) || l.ready && l.gate.Suspend() != nil {
 		return l.expireLocked()
 	}
+	if l.direct {
+		hosts, digest, e := endpoint.Snapshot(nm, l.local)
+		if e != nil || !bytes.Equal(digest, l.revision.digest[:]) {
+			return l.expireLocked()
+		}
+		l.hosts = hosts
+	}
 	l.ready = false
 	return true
 }
@@ -196,14 +221,17 @@ func (l *peerLease) managed() bool {
 
 // Never open an empty client on a heartbeat. Refresh only an already applied
 // map or after a new authenticated map has been installed successfully.
-func (l *peerLease) publish(mapApplied bool) bool {
+func (l *peerLease) publish(mapApplied bool, frame *mgmProto.EndpointFrame) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.expired {
 		return false
 	}
+	if (frame != nil) != l.direct {
+		return l.expireLocked()
+	}
 	if l.policy.IsZero() {
-		return true
+		return !l.direct
 	}
 	if l.gate == nil {
 		return l.expireLocked()
@@ -211,10 +239,43 @@ func (l *peerLease) publish(mapApplied bool) bool {
 	l.ready = l.ready || mapApplied
 	boot, err := leaseguard.Clock()
 	remaining := l.remainingAt(time.Now(), boot)
-	if err != nil || remaining <= 0 || l.ready && l.gate.Allow(l.effective(), remaining) != nil {
+	if err != nil || remaining <= 0 {
+		return l.expireLocked()
+	}
+	if l.direct {
+		peers, ok := l.directPeers(frame)
+		if !ok || !l.ready || l.gate.AllowPeers(l.effective(), remaining, l.local, peers) != nil {
+			return l.expireLocked()
+		}
+		l.epoch, l.cursor = frame.Epoch, frame.Cursor
+		return true
+	}
+	if l.ready && l.gate.Allow(l.effective(), remaining) != nil {
 		return l.expireLocked()
 	}
 	return true
+}
+
+func (l *peerLease) directPeers(frame *mgmProto.EndpointFrame) ([]leaseguard.Peer, bool) {
+	if frame == nil || !l.revision.seen || frame.Recipient != l.local || frame.Deadline != l.policy.Unix() ||
+		frame.Serial != l.revision.serial || !bytes.Equal(frame.MapDigest, l.revision.digest[:]) ||
+		frame.Epoch == 0 || frame.Cursor == 0 || frame.Epoch < l.epoch || frame.Cursor < l.cursor ||
+		len(frame.Grants) != len(l.hosts) {
+		return nil, false
+	}
+	peers := make([]leaseguard.Peer, 0, len(l.hosts))
+	for i, h := range l.hosts {
+		grant := frame.Grants[i]
+		if grant == nil || grant.PeerKey != h.Key || grant.Expires < 0 || grant.Expires > frame.Deadline || len(grant.ProtoReflect().GetUnknown()) != 0 {
+			return nil, false
+		}
+		peer := leaseguard.Peer{Key: h.Key, Addresses: h.Addresses}
+		if grant.Expires > 0 {
+			peer.Until = time.Unix(grant.Expires, 0)
+		}
+		peers = append(peers, peer)
+	}
+	return peers, true
 }
 
 func (l *peerLease) close() {

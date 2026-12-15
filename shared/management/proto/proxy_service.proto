@@ -555,6 +555,13 @@ message ResourceIntent {
   string decision_sha256 = 21;
   int32 observed_status = 22;
   string policy_sha256 = 23;
+  // Only a signed nonsecret decision envelope may be presented. The
+  // credential-bearing request never crosses the Management channel.
+  string decision_request_sha256 = 24;
+  bytes decision_reply = 25;
+  string decision_signature = 26;
+  // Required for mutations at observation. Never supplied at reservation.
+  string application_receipt = 27;
 }
 
 message ResourceProof {

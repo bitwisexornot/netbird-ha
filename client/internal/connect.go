@@ -413,6 +413,11 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 			return wrapErr(err)
 		}
 		lease := newPeerLease()
+		if loginResp.GetEndpointPolicy() > 1 || loginResp.GetEndpointPolicy() != 0 && loginResp.GetPolicyExpiresAt() <= 0 {
+			return backoff.Permanent(gstatus.Error(codes.PermissionDenied, "unsupported endpoint policy"))
+		}
+		lease.direct = loginResp.GetEndpointPolicy() == 1
+		lease.local = myPrivateKey.PublicKey().String()
 		if !lease.authorize(loginResp.GetSessionExpiresAt(), loginResp.GetPolicyExpiresAt(), true, time.Now()) {
 			state.Set(StatusNeedsLogin)
 			return backoff.Permanent(gstatus.Error(codes.PermissionDenied, "missing or invalid peer lease"))

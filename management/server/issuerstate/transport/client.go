@@ -1,4 +1,4 @@
-// client.go|management/server/issuerstate/transport/client.go|rev 2.0.0
+// client.go|management/server/issuerstate/transport/client.go|rev 2.1.0
 
 package transport
 
@@ -63,21 +63,29 @@ func ReadFile(name string, secret bool) ([]byte, error) {
 			break
 		}
 	}
+	accept := func(i os.FileInfo) bool {
+		return i.Mode().IsRegular() && owned(i) && i.Size() <= 1<<20 && i.Mode().Perm()&0022 == 0 &&
+			(!secret || i.Mode().Perm() == 0400 || i.Mode().Perm() == 0600)
+	}
 	fi, e := os.Lstat(name)
-	if e != nil || !fi.Mode().IsRegular() || !owned(fi) || fi.Mode().Perm()&0022 != 0 || secret && fi.Mode().Perm()&0077 != 0 {
+	if e != nil || !accept(fi) {
 		return nil, ErrInvalid
 	}
-	f, e := os.Open(name)
+	f, e := openRegular(name)
 	if e != nil {
 		return nil, ErrInvalid
 	}
 	defer f.Close()
 	now, e := f.Stat()
-	if e != nil || !os.SameFile(fi, now) {
+	if e != nil || !os.SameFile(fi, now) || !accept(now) {
 		return nil, ErrInvalid
 	}
 	data, e := io.ReadAll(io.LimitReader(f, 1<<20+1))
 	if e != nil || len(data) > 1<<20 {
+		return nil, ErrInvalid
+	}
+	last, e := f.Stat()
+	if e != nil || !accept(last) || last.Size() != int64(len(data)) || !last.ModTime().Equal(now.ModTime()) || last.Mode() != now.Mode() {
 		return nil, ErrInvalid
 	}
 	return data, nil
@@ -232,7 +240,7 @@ func (c *Client) post(ctx context.Context, path string, request []byte, evidence
 	switch path {
 	case "/private/v1/decide":
 		limit = 16384
-	case "/private/v1/poll", "/private/v1/ack", "/private/v1/entitlements", "/private/v1/snapshot", "/private/v1/credential":
+	case "/private/v2/sponsor", "/private/v2/credential-status", "/private/v2/resource-status", "/private/v1/poll", "/private/v1/ack", "/private/v1/entitlements", "/private/v1/snapshot", "/private/v1/credential":
 	default:
 		return nil, ErrInvalid
 	}
@@ -289,6 +297,11 @@ func (c *Client) reply(conn net.Conn, end time.Time, path string, request []byte
 	for {
 		raw, e := reader.ReadSlice('\n')
 		total += len(raw)
+		// An interrupted response has no authenticated payload. Keep the
+		// scope closed but allow the original operation to be reconciled.
+		if e != nil && e != bufio.ErrBufferFull {
+			return nil, ErrUnavailable
+		}
 		if e != nil || total > 4096 || !bytes.HasSuffix(raw, []byte("\r\n")) {
 			return nil, ErrInvalid
 		}
@@ -338,7 +351,12 @@ func (c *Client) reply(conn net.Conn, end time.Time, path string, request []byte
 	if _, e := io.ReadFull(reader, body); e != nil {
 		return nil, ErrUnavailable
 	}
-	if _, e := reader.ReadByte(); e != io.EOF || body[n-1] != '\n' || SHA256(body) != headers["x-wave-content-sha256"] {
+	if _, e := reader.ReadByte(); e == nil {
+		return nil, ErrInvalid
+	} else if e != io.EOF {
+		return nil, ErrUnavailable
+	}
+	if body[n-1] != '\n' || SHA256(body) != headers["x-wave-content-sha256"] {
 		return nil, ErrInvalid
 	}
 	if !Verify(c.key, path, c.c.ClientSHA256, request, body, headers["x-wave-signature"]) {
@@ -350,10 +368,25 @@ func (c *Client) reply(conn net.Conn, end time.Time, path string, request []byte
 
 // Verify uses the actual request and response bytes including terminal LF.
 func Verify(key ed25519.PublicKey, path, leaf string, request, reply []byte, signature string) bool {
-	if len(key) != ed25519.PublicKeySize || !Digest(leaf) || len(signature) != 86 {
+	return VerifyDigests(key, path, leaf, SHA256(request), SHA256(reply), signature)
+}
+
+// VerifyDigests verifies a stored exchange receipt without retaining the sensitive
+// request or reply. Only pre-enrolled paths select the successor transcript.
+func VerifyDigests(key ed25519.PublicKey, path, leaf, requestSHA256, replySHA256, signature string) bool {
+	if len(key) != ed25519.PublicKeySize || !Digest(leaf) || len(signature) != 86 || !Digest(requestSHA256) || !Digest(replySHA256) {
 		return false
 	}
 	sig, e := base64.RawURLEncoding.Strict().DecodeString(signature)
-	msg := "WAVE-EXCHANGE/1\n" + path + "\n" + leaf + "\n" + SHA256(request) + "\n" + SHA256(reply) + "\n"
+	var prefix string
+	switch path {
+	case "/private/v1/poll", "/private/v1/ack", "/private/v1/entitlements", "/private/v1/snapshot", "/private/v1/credential", "/private/v1/decide":
+		prefix = "WAVE-EXCHANGE/1"
+	case "/private/v2/sponsor", "/private/v2/credential-status", "/private/v2/resource-status":
+		prefix = "WAVE-EXCHANGE/2"
+	default:
+		return false
+	}
+	msg := prefix + "\n" + path + "\n" + leaf + "\n" + requestSHA256 + "\n" + replySHA256 + "\n"
 	return e == nil && ed25519.Verify(key, []byte(msg), sig)
 }

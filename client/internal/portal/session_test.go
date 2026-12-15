@@ -121,7 +121,6 @@ func TestNativePortalLifecycle(t *testing.T) {
 			return
 		case 7:
 			w.Header().Set("Set-Cookie", "sid=untrusted")
-			break
 		case 8:
 			w.WriteHeader(503)
 			fmt.Fprint(w, "{\"error\":\"outcome_unknown\"}")

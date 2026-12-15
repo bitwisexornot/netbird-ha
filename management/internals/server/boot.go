@@ -379,7 +379,7 @@ func (s *BaseServer) ReverseProxyGRPCServer() *nbgrpc.ProxyServiceServer {
 					log.Fatal("resource database unavailable")
 				}
 				gate, err := resourcegate.Open(db, s.Config.DeploymentFile)
-				if err != nil {
+				if err != nil && err != resourcegate.ErrDisabled {
 					log.Fatal("protected resource enrollment invalid")
 				}
 				proxyService.SetResourceAuthority(gate)

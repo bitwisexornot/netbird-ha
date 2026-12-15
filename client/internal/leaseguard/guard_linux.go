@@ -1,4 +1,4 @@
-// guard_linux.go|client/internal/leaseguard/guard_linux.go|rev 2.0.0
+// guard_linux.go|client/internal/leaseguard/guard_linux.go|rev 2.1.0
 //go:build linux && !android
 
 // Package leaseguard bounds the lifetime of the tunnel separately from the
@@ -95,6 +95,10 @@ func (g *Gate) Allow(until time.Time, remaining time.Duration) error {
 }
 
 func (g *Gate) replace(until time.Time, remaining time.Duration) error {
+	return g.install(until, remaining, nil)
+}
+
+func (g *Gate) install(until time.Time, remaining time.Duration, policy *direct) error {
 	conn, err := nftables.New()
 	if err != nil {
 		return err
@@ -133,6 +137,11 @@ func (g *Gate) replace(until time.Time, remaining time.Duration) error {
 	if err := conn.AddSet(active, values); err != nil {
 		return err
 	}
+	if policy != nil {
+		if err := policy.build(conn, table); err != nil {
+			return err
+		}
+	}
 	for _, h := range []struct {
 		name       string
 		hook       *nftables.ChainHook
@@ -157,6 +166,9 @@ func (g *Gate) replace(until time.Time, remaining time.Duration) error {
 				add(&expr.Meta{Key: nftMetaTimeNS, Register: 1},
 					&expr.Byteorder{SourceRegister: 1, DestRegister: 2, Op: expr.ByteorderHton, Len: 8, Size: 8},
 					&expr.Cmp{Op: expr.CmpOpGte, Register: 2, Data: binaryutil.BigEndian.PutUint64(uint64(until.UnixNano()))})
+			}
+			if policy != nil {
+				policy.restrict(conn, table, chain, key, name, marker)
 			}
 		}
 	}

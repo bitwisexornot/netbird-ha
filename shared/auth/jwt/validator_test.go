@@ -293,7 +293,8 @@ func TestVerifierTransport(t *testing.T) {
 	})
 	t.Run("wrong origin", func(t *testing.T) {
 		f := setup(t, 0)
-		if _, err := f.v.client.Get("https://invalid.example" + jwksPath); err == nil {
+		if resp, err := f.v.client.Get("https://invalid.example" + jwksPath); err == nil {
+			_ = resp.Body.Close()
 			t.Fatal("cross-origin request accepted")
 		}
 	})

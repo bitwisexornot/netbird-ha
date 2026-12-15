@@ -34,9 +34,9 @@ const (
 )
 
 var (
-	denied = errors.New("private credential unavailable")
-	raw    = base64.RawURLEncoding.Strict()
-	dns    = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
+	errDenied = errors.New("private credential unavailable")
+	raw       = base64.RawURLEncoding.Strict()
+	dns       = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
 )
 
 func digest(b []byte) string { d := sha256.Sum256(b); return hex.EncodeToString(d[:]) }

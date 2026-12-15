@@ -1,4 +1,4 @@
-// store.go|management/server/workload/store.go|rev 2.0.0
+// store.go|management/server/workload/store.go|rev 2.1.0
 package workload
 
 import (
@@ -6,6 +6,9 @@ import (
 	"crypto/hmac"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"log"
 	"time"
 
 	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
@@ -42,17 +45,21 @@ func one(r sql.Result, e error) bool {
 func (s *Gateway) tx(ctx context.Context, f func(*sql.Tx) error) error {
 	t, e := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if e != nil {
-		return denied
+		return errDenied
 	}
-	defer t.Rollback()
+	defer func() {
+		if err := t.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+			log.Print("credential transaction rollback unconfirmed")
+		}
+	}()
 	if _, e = t.ExecContext(ctx, "SET LOCAL lock_timeout='400ms'"); e != nil {
-		return denied
+		return errDenied
 	}
 	if e = f(t); e != nil {
-		return denied
+		return errDenied
 	}
 	if t.Commit() != nil {
-		return denied
+		return errDenied
 	}
 	return nil
 }
@@ -67,20 +74,20 @@ func (s *Gateway) Import(ctx context.Context) error {
 		if e := t.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM public.authority_bindings b
    JOIN public.authority_deployment d ON d.id WHERE b.subject=$1 AND b.account_id=$2 AND NOT b.disabled AND NOT b.conflicted
     AND d.config_digest=$3 AND d.deployment_id=$4 AND d.organization_id=$5)`, g.Subject, g.LocalAccount, s.profileHash, b.Deployment, b.Org).Scan(&ok); e != nil || !ok {
-			return denied
+			return errDenied
 		}
 		if _, e := t.ExecContext(ctx, `INSERT INTO credential_v2.accounts(deployment,account,local_account) VALUES($1,$2,$3)
    ON CONFLICT DO NOTHING`, b.Deployment, g.Account, g.LocalAccount); e != nil {
-			return denied
+			return errDenied
 		}
 		if g.Family != "pat" {
 			if _, e := t.ExecContext(ctx, `INSERT INTO public.issuer_peer_bindings(peer_sha256,subject) VALUES($1,$2)
      ON CONFLICT DO NOTHING`, g.peer(), g.Subject); e != nil {
-				return denied
+				return errDenied
 			}
 			if e := t.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM public.issuer_peer_bindings WHERE peer_sha256=$1 AND subject=$2)
     AND NOT EXISTS(SELECT FROM public.peers WHERE key=$3)`, g.peer(), g.Subject, peerText(g)).Scan(&ok); e != nil || !ok {
-				return denied
+				return errDenied
 			}
 		}
 		if !one(t.ExecContext(ctx, `INSERT INTO credential_v2.grants(credential,deployment,stream,account,local_account,family,sponsor,
@@ -90,10 +97,10 @@ func (s *Gateway) Import(ctx context.Context) error {
 			g.ID, b.Deployment, b.Stream, g.Account, g.LocalAccount, g.Family, g.Subject, g.Revision, g.SubjectRevision, s.cfg.Arm, g.Target,
 			g.Link, keyHash(g.device()), g.peer(), time.UnixMilli(g.Staged), time.UnixMilli(g.Expires), s.packetHash, proof, scope,
 			rightsDigest(g), s.cfg.Policy, s.cfg.ReviewA, s.cfg.ReviewB, s.cfg.StepUp, s.cfg.Executor, s.cfg.Posture, s.profileHash)) {
-			return denied
+			return errDenied
 		}
 		if g.Family != "machine" && !one(t.ExecContext(ctx, `INSERT INTO credential_v2.verifiers(credential,key_id,verifier) VALUES($1,$2,$3)`, g.ID, s.cfg.KeyID, s.cfg.Verifier)) {
-			return denied
+			return errDenied
 		}
 		return s.audit(ctx, t, "import", "active", "", "")
 	})
@@ -102,7 +109,7 @@ func (s *Gateway) audit(ctx context.Context, t *sql.Tx, action, outcome, op, dec
 	g := s.cfg.Grant
 	if !one(t.ExecContext(ctx, `INSERT INTO credential_v2.outbox(credential,operation,action,outcome,decision,revision)
  VALUES($1,nullif($2,'')::uuid,$3,$4,nullif($5,'')::uuid,$6)`, g.ID, op, action, outcome, decision, g.Revision)) {
-		return denied
+		return errDenied
 	}
 	return nil
 }
@@ -115,7 +122,7 @@ func (s *Gateway) guard(ctx context.Context, t *sql.Tx, action string) (Head, bo
 		g.ID, g.Revision, s.packetHash, s.profileHash, b.Deployment, b.Org, b.Issuer, b.Stream, b.Epoch, action, g.LocalTarget).Scan(&head.Cursor, &head.Digest, &until, &up)
 	head.Expires = min(until.UnixMilli(), s.validUntil)
 	if err != nil || head.Expires <= time.Now().UnixMilli() || head.Cursor < 1 || !pin(head.Digest) {
-		return Head{}, false, denied
+		return Head{}, false, errDenied
 	}
 	return head, up, nil
 }
@@ -135,7 +142,7 @@ func (s *Gateway) limit(ctx context.Context, source string) bool {
      VALUES($1,date_trunc('second',statement_timestamp()),1) ON CONFLICT(bucket) DO UPDATE
      SET hits=CASE WHEN excluded.window_utc>b.window_utc THEN 1 ELSE least(b.hits+1,1000) END,
       window_utc=greatest(excluded.window_utc,b.window_utc) RETURNING hits`, transport.Hash(domain, "bucket", prefix, item.name)).Scan(&hits); e != nil || hits > item.cap {
-				return denied
+				return errDenied
 			}
 		}
 		return nil
@@ -149,26 +156,26 @@ func (s *Gateway) challenge(ctx context.Context, op Operation) (Operation, error
 	if g.Family != "pat" {
 		key, e := op.ephemeral(s.challengeKey)
 		if e != nil {
-			return Operation{}, denied
+			return Operation{}, errDenied
 		}
 		op.GatewayPeer = raw.EncodeToString(key.PublicKey().Bytes())
 	}
 	if !op.valid(g, now) {
-		return Operation{}, denied
+		return Operation{}, errDenied
 	}
 	e := s.tx(ctx, func(t *sql.Tx) error {
 		if _, _, e := s.guard(ctx, t, op.Action); e != nil {
-			return denied
+			return errDenied
 		}
 		if _, e := t.ExecContext(ctx, `DELETE FROM credential_v2.challenges WHERE credential=$1 AND until_utc<=clock_timestamp()`, g.ID); e != nil {
-			return denied
+			return errDenied
 		}
 		if !one(t.ExecContext(ctx, `INSERT INTO credential_v2.challenges(operation,credential,challenge,until_utc)
    SELECT $1,$2,$3,$4 WHERE (SELECT count(*) FROM credential_v2.challenges WHERE credential=$2 AND NOT spent)<4
     AND NOT EXISTS (SELECT FROM credential_v2.operations WHERE operation=$1 OR
     (credential=$2 AND (outcome<>'committed' OR (action=$5 AND action IN ('machine_enroll','setup_redeem')))))`,
 			op.ID, g.ID, op.hash(), time.UnixMilli(op.Expires), op.Action)) {
-			return denied
+			return errDenied
 		}
 		return nil
 	})
@@ -189,13 +196,13 @@ func (s *Gateway) secret(ctx context.Context, secret []byte) bool {
 func (s *Gateway) use(ctx context.Context, p Proof, secret []byte) (Result, error) {
 	g, b, op := s.cfg.Grant, s.binding, p.Operation
 	if !s.current() || !op.valid(g, time.Now().UnixMilli()) {
-		return Result{}, denied
+		return Result{}, errDenied
 	}
 	// Every proof attempt burns its challenge even if credential verification fails.
 	if !one(s.db.ExecContext(ctx, `UPDATE credential_v2.challenges SET spent=true
    WHERE operation=$1 AND credential=$2 AND challenge=$3 AND NOT spent AND until_utc>clock_timestamp()`, op.ID, g.ID, op.hash())) ||
 		!p.verify(b, g, s.challengeKey, time.Now().UnixMilli()) || !s.secret(ctx, secret) {
-		return Result{}, denied
+		return Result{}, errDenied
 	}
 	var reservation signedRequest
 	var issued Head
@@ -203,77 +210,82 @@ func (s *Gateway) use(ctx context.Context, p Proof, secret []byte) (Result, erro
 	if e := s.tx(ctx, func(t *sql.Tx) error {
 		head, _, err := s.guard(ctx, t, op.Action)
 		if err != nil {
-			return denied
+			return errDenied
 		}
 		issued = head
 		reservation, err = s.signer.prepare(b, g, op, head, time.Now().UnixMilli())
 		if err != nil {
-			return denied
+			return errDenied
 		}
 		if !one(t.ExecContext(ctx, `INSERT INTO credential_v2.operations(operation,credential,revision,action,commitment,request_hash)
    VALUES($1,$2,$3,$4,$5,$6)`, op.ID, g.ID, g.Revision, op.Action, intent, reservation.Expected)) {
-			return denied
+			return errDenied
+		}
+		proof, err := json.Marshal(p)
+		if err != nil || !one(t.ExecContext(ctx, `INSERT INTO credential_v2.submissions(operation,credential,wire_sha256,proof_sha256,client_sha256)
+  VALUES($1,$2,$3,$4,$5)`, op.ID, g.ID, digest(reservation.Wire), digest(proof), s.signer.Leaf)) {
+			return errDenied
 		}
 		return s.audit(ctx, t, op.Action, "pending", op.ID, "")
 	}); e != nil {
-		return Result{}, denied
+		return Result{}, errDenied
 	}
 	// No Management writer lock is held during the issuer exchange.
 	d, e := reservation.send(ctx, s.remote, g, op)
 	if e != nil || !s.current() {
 		s.unconfirmed(op)
-		return Result{}, denied
+		return Result{}, errDenied
 	}
 	result := Result{Operation: op.ID, Action: op.Action, Target: g.Target, Outcome: "committed"}
 	e = s.tx(ctx, func(t *sql.Tx) error {
 		head, up, e := s.guard(ctx, t, op.Action)
 		if e != nil || issued.Cursor != head.Cursor || issued.Digest != head.Digest || !p.verify(b, g, s.challengeKey, time.Now().UnixMilli()) {
-			return denied
+			return errDenied
 		}
 		result.Until = min(issued.Expires, head.Expires, d.Expires, op.Expires)
 		if g.Family == "machine" {
 			result.Until = min(result.Until, time.Now().UnixMilli()+g.LeaseCap)
 		}
 		if result.Until <= time.Now().UnixMilli() {
-			return denied
+			return errDenied
 		}
 		expiry := time.UnixMilli(result.Until)
 		if !one(t.ExecContext(ctx, `UPDATE credential_v2.operations SET outcome='committed',decision=$1,until_utc=$2
     WHERE operation=$3 AND credential=$4 AND commitment=$5 AND request_hash=$6 AND outcome='pending'
     AND clock_timestamp()<$2`, d.ID, expiry, op.ID, g.ID, intent, d.Request)) {
-			return denied
+			return errDenied
 		}
 		if d.evidence.ClientSHA256 != s.signer.Leaf || !one(t.ExecContext(ctx, `INSERT INTO credential_v2.receipts
    (operation,credential,decision,wire_sha256,reply_sha256,client_sha256,signer_sha256,signature)
    VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, op.ID, g.ID, d.ID, digest(reservation.Wire), d.replySHA256, d.evidence.ClientSHA256, d.evidence.SigningSHA256, d.evidence.Signature)) {
-			return denied
+			return errDenied
 		}
 		switch op.Action {
 		case "machine_enroll":
 			if !one(t.ExecContext(ctx, `INSERT INTO credential_v2.machines(credential,enrollment,latest,deadline) VALUES($1,$2,$2,$3)`, g.ID, op.ID, expiry)) {
-				return denied
+				return errDenied
 			}
 		case "machine_connect":
 			if !one(t.ExecContext(ctx, `UPDATE credential_v2.machines SET latest=$2,deadline=$3 WHERE credential=$1`, g.ID, op.ID, expiry)) {
-				return denied
+				return errDenied
 			}
 		case "pat_access":
 			result.Online = &up
 		case "setup_redeem":
 		default:
-			return denied
+			return errDenied
 		}
 		if !s.current() || time.Now().UnixMilli() >= result.Until {
-			return denied
+			return errDenied
 		}
 		return s.audit(ctx, t, op.Action, "committed", op.ID, d.ID)
 	})
 	if e != nil {
 		s.unconfirmed(op)
-		return Result{}, denied
+		return Result{}, errDenied
 	}
 	if time.Now().UnixMilli() >= result.Until {
-		return Result{}, denied
+		return Result{}, errDenied
 	}
 	return result, nil
 }
@@ -282,7 +294,7 @@ func (s *Gateway) unconfirmed(op Operation) {
 	defer cancel()
 	_ = s.tx(ctx, func(t *sql.Tx) error {
 		if !one(t.ExecContext(ctx, `UPDATE credential_v2.operations SET outcome='unconfirmed' WHERE operation=$1 AND credential=$2 AND outcome='pending'`, op.ID, s.cfg.Grant.ID)) {
-			return denied
+			return errDenied
 		}
 		return s.audit(ctx, t, op.Action, "unconfirmed", op.ID, "")
 	})
@@ -290,11 +302,16 @@ func (s *Gateway) unconfirmed(op Operation) {
 func (s *Gateway) status(ctx context.Context, op string) (Result, error) {
 	r := Result{Operation: op, Target: s.cfg.Grant.Target}
 	if !id(op) {
-		return Result{}, denied
+		return Result{}, errDenied
 	}
 	err := s.db.QueryRowContext(ctx, `SELECT action,outcome FROM credential_v2.operations WHERE operation=$1 AND credential=$2`, op, s.cfg.Grant.ID).Scan(&r.Action, &r.Outcome)
 	if err != nil {
-		return Result{}, denied
+		return Result{}, errDenied
+	}
+	if r.Outcome != "committed" && s.current() {
+		if err := s.reconcile(ctx, r); err != nil {
+			log.Print("owner disposition unresolved, credential remains blocked")
+		}
 	}
 	// Readback can confirm an outcome only. It never reissues rights or PAT data.
 	return r, nil

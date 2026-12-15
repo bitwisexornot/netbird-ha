@@ -104,6 +104,7 @@ func TestAuthorityLiveGeneration(t *testing.T) {
 	if _, e := s.MapHorizon(ctx, keys[0], 77); e != nil {
 		t.Fatal("matching map refused", e)
 	}
+	afterWithdrawal := exerciseEndpoint(t, s, db, keys, horizon)
 	exec(`UPDATE accounts SET network_serial=78 WHERE id='account'`)
 	if _, e := s.MapHorizon(ctx, keys[0], 77); e == nil {
 		t.Fatal("stale heartbeat authorized")
@@ -125,6 +126,7 @@ func TestAuthorityLiveGeneration(t *testing.T) {
 	if _, e := s.Lease(ctx, keys[1]); e != nil {
 		t.Fatal("unrelated peer withdrawn")
 	}
+	afterWithdrawal()
 	exec(`UPDATE issuer_scope SET acknowledged=1 WHERE stream_id=?`, p.CLIStream)
 	if _, e := s.Lease(ctx, keys[1]); e == nil {
 		t.Fatal("unacknowledged head accepted")
