@@ -9,15 +9,9 @@ Run these commands through [`../qemu`](../qemu) in disposable Debian 13 QEMU gue
 
 Copy this directory as `guest/` and run `sudo python3 guest/stage01.py self-check`. The self-check verifies guest identity, an actual HTTP readiness transition, rejection of HTTP 503 with a bounded deadline, process and temporary state cleanup, and redacted evidence after a generated canary reaches a private fixture log. It reports fixture behavior only.
 
-## Legacy single-node smoke
+## Current identity and installer coverage
 
-Place the host-built `./client` and `./combined` outputs as `bin/netbird` and `bin/netbird-server`. Copy [`smoke.example.json`](smoke.example.json) as `smoke.json` at the guest input root, beside `guest/` and `bin/`. The executable paths in the JSON are relative to the configuration file. Avoid forwarding its localhost application ports out of the guest. The combined binary also exposes guest-local services for embedded metrics, Relay and STUN.
-
-Copy `GeoLite2-City_20240305.mmdb` and `geonames_20240305.db` from `management/server/testdata/` to `geo/` beside `smoke.json`. The fixture verifies both repository test assets before copying them into the private server data directory. The old server can then start without downloading missing geographical datasets.
-
-Run `sudo python3 guest/stage01.py smoke --config smoke.json` with a 240-second action timeout. The fixture uses the combined legacy server with disposable SQLite and embedded authentication. It verifies the real instance and OIDC endpoints, initializes an owner, confirms that duplicate setup is rejected, authenticates through an authorization-code flow with PKCE, and uses the supported API to create a one-use setup key. The native client reads the key from a private file and must show Management and Signal connected in JSON status. The Management REST API must show the enrolled peer online at its assigned VPN address. A private client mount namespace and the disposable guest isolate the run's client state.
-
-Every run produces bounded JSON evidence and a nonzero result upon failure. The fixture discards raw logs, credentials, config and state. The smoke deliberately leaves routing, DNS and firewall qualification to their own guest cases. PostgreSQL, Redis, TURN, inter-peer traffic and HA failover need separate native QEMU scenarios.
+Use the revision fixtures with an isolated PostgreSQL cluster, a synthetic issuer and an explicitly approved principal. Provision the database and issuer first, apply the migration and only then run the admission and upgrade checks. The historical numbered suites and their original records describe older branches. Scenarios that required a local identity service, setup tokens or an authorization-code login stop with a diagnostic. Retained helpers are shared by the current guest fixtures. Do not report the older suites as passing against this fork.
 
 ## Optional package version probes
 

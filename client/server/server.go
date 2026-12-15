@@ -1,3 +1,4 @@
+// server.go | client/server/server.go | rev 1.0.0
 package server
 
 import (
@@ -57,9 +58,6 @@ const (
 	defaultMaxRetryTime     = 14 * 24 * time.Hour
 	defaultRetryMultiplier  = 1.7
 
-	// JWT token cache TTL for the client daemon (disabled by default)
-	defaultJWTCacheTTL = 0
-
 	errRestoreResidualState = "failed to restore residual state: %v"
 	errProfilesDisabled     = "profiles are disabled, you cannot use this feature without profiles enabled"
 	// errUpdateSettingsDisabled is returned with codes.FailedPrecondition, not
@@ -93,20 +91,8 @@ type Server struct {
 	// or a root-only file through it.
 	uiLogPath string
 
-	oauthAuthFlow oauthAuthFlow
-	// forceAccountPrompt makes the next startSSOLogin build its flow with a
-	// forced account prompt. Armed when a login came back for an account other
-	// than the hinted one: that flow's browser is gone, so the correction has to
-	// ride on the user's next connect. Guarded by mutex; deliberately not
-	// persisted — a lost flag only costs one more mismatch round.
-	forceAccountPrompt bool
-	// extendAuthSessionFlow holds the pending PKCE flow created by
-	// RequestExtendAuthSession until WaitExtendAuthSession resolves it.
-	// Kept separate from oauthAuthFlow (which is reserved for the SSH
-	// JWT path) so a concurrent SSH auth doesn't clobber the session
-	// extend flow or vice versa.
-	extendAuthSessionFlow *auth.PendingFlow
-
+	pending       *nativeHandoff
+	handoffCancel context.CancelFunc
 	// guardedConfigMu serializes a privilege check against the write it
 	// authorizes. Without it the two are separate steps over the same file, and a
 	// change that was allowed because the profile had the SSH server disabled
@@ -173,37 +159,7 @@ type Server struct {
 
 	updateManager *updater.Manager
 
-	jwtCache *jwtCache
-
-	// loginAttemptFn stands in for the Management login round trip. Tests set
-	// it to drive the login outcomes that need a server on the other end;
-	// production leaves it nil, and every login goes through loginAttempt.
-	loginAttemptFn func(ctx context.Context, setupKey, jwtToken string) (internal.StatusType, error)
-
 	isLoginRequiredFn func(ctx context.Context) (bool, error)
-}
-
-type oauthAuthFlow struct {
-	expiresAt time.Time
-	flow      auth.OAuthFlow
-	info      auth.AuthFlowInfo
-
-	// cacheGeneration is the SSH JWT cache's generation as of the start of the
-	// request that created this flow. A logout or a profile switch clears the
-	// flow, but the IdP may already have been polled by then, so reading the
-	// generation any later would read the new session's one and let the old
-	// session's token into the new session's cache.
-	cacheGeneration uint64
-
-	waitCancel context.CancelFunc
-	// hint is the account the flow was asked to sign in (login_hint). The token
-	// that comes back is compared against it; empty means nothing to compare.
-	hint string
-	// accountPrompted records that this flow already asked the IdP to re-decide
-	// the account (or could not ask — the device flow has no way to). A token
-	// for the wrong account is then let through with a warning instead of
-	// erroring again, so the flow cannot loop.
-	accountPrompted bool
 }
 
 // New server instance constructor.
@@ -220,8 +176,6 @@ func New(ctx context.Context, logFile string, configFile string, profilesDisable
 		updateSettingsDisabled: updateSettingsDisabled,
 		captureEnabled:         captureEnabled,
 		networksDisabled:       networksDisabled,
-		jwtCache:               newJWTCache(),
-		extendAuthSessionFlow:  auth.NewPendingFlow(),
 		probeThrottle:          newProbeThrottle(probeThreshold),
 	}
 	agent := &serverAgent{s}
@@ -263,7 +217,7 @@ func (s *Server) Start() error {
 	// SubscribeStatus snapshot, otherwise transitions that don't happen to
 	// be accompanied by a Mark{Management,Signal,...} call (e.g. plain
 	// StatusNeedsLogin after a PermissionDenied login, StatusLoginFailed
-	// after OAuth init failure, StatusIdle in the Login defer) leave the
+	// after portal initialization failure, StatusIdle in the Login defer) leave the
 	// UI stuck on the previous status until the next unrelated peer event.
 	// Binding the recorder here means new state.Set callsites don't have
 	// to opt in individually.
@@ -479,21 +433,15 @@ func (s *Server) connectionGoroutineRunning() bool {
 	}
 }
 
-// attemptLogin runs a login round trip against Management, or the stand-in a
-// test installed in place of it.
-func (s *Server) attemptLogin(ctx context.Context, setupKey, jwtToken string) (internal.StatusType, error) {
-	if s.loginAttemptFn != nil {
-		return s.loginAttemptFn(ctx, setupKey, jwtToken)
-	}
-	return s.loginAttempt(ctx, setupKey, jwtToken)
-}
-
 func (s *Server) isLoginRequired(ctx context.Context) (bool, error) {
 	if s.isLoginRequiredFn != nil {
 		return s.isLoginRequiredFn(ctx)
 	}
 
-	authClient, err := auth.NewAuth(ctx, s.config.PrivateKey, s.config.ManagementURL, s.config)
+	s.mutex.Lock()
+	cfg := s.config
+	s.mutex.Unlock()
+	authClient, err := auth.NewAuth(ctx, cfg.PrivateKey, cfg.ManagementURL, cfg)
 	if err != nil {
 		log.Errorf("failed to create auth client: %v", err)
 		return false, err
@@ -503,34 +451,6 @@ func (s *Server) isLoginRequired(ctx context.Context) (bool, error) {
 	return authClient.IsLoginRequired(ctx)
 }
 
-// loginAttempt attempts to login using the provided information. It returns
-// StatusNeedsLogin when Management refused the peer's credentials and
-// StatusLoginFailed for every other failure, so callers can tell an
-// authentication decision apart from a login that never got made.
-func (s *Server) loginAttempt(ctx context.Context, setupKey, jwtToken string) (internal.StatusType, error) {
-	authClient, err := auth.NewAuth(ctx, s.config.PrivateKey, s.config.ManagementURL, s.config)
-	if err != nil {
-		log.Errorf("failed to create auth client: %v", err)
-		return internal.StatusLoginFailed, err
-	}
-	defer authClient.Close()
-
-	var status internal.StatusType
-	err, isAuthError := authClient.Login(ctx, setupKey, jwtToken)
-	if err != nil {
-		if isAuthError {
-			log.Warnf("failed login: %v", err)
-			status = internal.StatusNeedsLogin
-		} else {
-			log.Errorf("failed login: %v", err)
-			status = internal.StatusLoginFailed
-		}
-		return status, err
-	}
-	return "", nil
-}
-
-// Login uses setup key to prepare configuration for the daemon.
 func (s *Server) SetConfig(callerCtx context.Context, msg *proto.SetConfigRequest) (*proto.SetConfigResponse, error) {
 	// Privilege gate: refuse the parts of the request that would let a local
 	// user turn the root daemon into a root shell. Held across the write so the
@@ -698,8 +618,12 @@ func (s *Server) setConfigInputFromRequest(msg *proto.SetConfigRequest, resolved
 	return config, nil
 }
 
-// Login uses setup key to prepare configuration for the daemon.
+// Login prepares the active profile for a native enrollment or reconnect.
 func (s *Server) Login(callerCtx context.Context, msg *proto.LoginRequest) (*proto.LoginResponse, error) {
+	if msg.GetSetupKey() != "" {
+		return nil, gstatus.Error(codes.PermissionDenied, "machine enrollment is unavailable in this user-only build")
+	}
+
 	activeProf, err := s.profileManager.GetActiveProfileState()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get active profile state: %w", err)
@@ -759,7 +683,7 @@ func (s *Server) Login(callerCtx context.Context, msg *proto.LoginRequest) (*pro
 		}
 	}()
 
-	ctx, activeProf, switched, err := s.authorizeAndPrepareLogin(callerCtx, msg, activeProf)
+	ctx, activeProf, _, err := s.authorizeAndPrepareLogin(callerCtx, msg, activeProf)
 	if err != nil {
 		// The RPC boundary is where this gets recorded: nothing logs handler
 		// errors for us, and a caller that retries would otherwise leave no
@@ -789,18 +713,15 @@ func (s *Server) Login(callerCtx context.Context, msg *proto.LoginRequest) (*pro
 	}
 	s.mutex.Lock()
 	s.config = config
-	if switched {
-		s.jwtCache.clear()
-	}
+	s.clearPendingAuthFlows()
 	s.mutex.Unlock()
 
 	s.localMetrics.Reconcile(config.LocalMetricsEnabled, config.LocalMetricsAddress)
 
 	// A probe that errors leaves the login undecided: Management unreachable, a
 	// restart mid-request, an internal error. Those are returned for the caller
-	// to retry, because turning them into an SSO prompt asks the user to solve
-	// something that is not theirs to solve, and a browser login cannot succeed
-	// while Management is unreachable anyway. Only Management refusing the
+	// to retry. Do not prompt a user for a password while the Management
+	// server cannot verify the peer. Only Management refusing the
 	// peer's key is a decision, and IsLoginRequired reports that as
 	// needsLogin=true rather than an error.
 	needsLogin, err := s.isLoginRequired(ctx)
@@ -813,338 +734,13 @@ func (s *Server) Login(callerCtx context.Context, msg *proto.LoginRequest) (*pro
 		return &proto.LoginResponse{}, nil
 	}
 
-	if msg.SetupKey == "" {
-		return s.startSSOLogin(ctx, msg, config, state)
-	}
-
-	// Setup-key path: we are about to dial Management with the key, so the
-	// Connecting paint is meaningful here — unlike the SSO branch above,
-	// which returns NeedsLogin and parks on the browser leg.
-	state.Set(internal.StatusConnecting)
-
-	if loginStatus, err := s.attemptLogin(ctx, msg.SetupKey, ""); err != nil {
-		state.Set(loginStatus)
-		return nil, err
-	}
-
-	return &proto.LoginResponse{}, nil
-}
-
-// startSSOLogin opens the interactive leg of a login: it reuses the in-flight
-// OAuth flow when one is still valid for the same client, and otherwise
-// requests fresh auth info and parks the daemon on StatusNeedsLogin.
-func (s *Server) startSSOLogin(ctx context.Context, msg *proto.LoginRequest, config *profilemanager.Config, state statusSetter) (*proto.LoginResponse, error) {
-	hint := ""
-	if msg.Hint != nil {
-		hint = *msg.Hint
-	}
-	oAuthFlow, err := auth.NewOAuthFlow(ctx, config, msg.IsUnixDesktopClient, false, hint, false)
+	handoff, err := s.startHandoff(callerCtx, false)
 	if err != nil {
 		state.Set(internal.StatusLoginFailed)
 		return nil, err
 	}
-
-	s.mutex.Lock()
-	promptForAccount := s.forceAccountPrompt
-	s.forceAccountPrompt = false
-	s.mutex.Unlock()
-	if promptForAccount && auth.RetryFlowForAccount(oAuthFlow) == nil {
-		// The device flow cannot ask; run it as-is. accountPrompted still goes
-		// true below so a second mismatch is let through instead of looping.
-		log.Warnf("the previous login returned a different account, but this flow cannot ask the IdP to choose one")
-	}
-
-	if resp := s.reuseOAuthFlow(ctx, oAuthFlow, state, promptForAccount); resp != nil {
-		return resp, nil
-	}
-
-	authInfo, err := oAuthFlow.RequestAuthInfo(ctx)
-	if err != nil {
-		log.Errorf("getting a request OAuth flow failed: %v", err)
-		return nil, err
-	}
-
-	s.replaceOAuthFlow(oauthAuthFlow{
-		flow:            oAuthFlow,
-		info:            authInfo,
-		expiresAt:       time.Now().Add(time.Duration(authInfo.ExpiresIn) * time.Second),
-		hint:            hint,
-		accountPrompted: promptForAccount,
-	})
-
 	state.Set(internal.StatusNeedsLogin)
-
-	return &proto.LoginResponse{
-		NeedsSSOLogin:           true,
-		VerificationURI:         authInfo.VerificationURI,
-		VerificationURIComplete: authInfo.VerificationURIComplete,
-		UserCode:                authInfo.UserCode,
-	}, nil
-}
-
-// replaceOAuthFlow installs next as the shared OAuth flow record and takes over
-// the wait it displaces, so a WaitSSOLogin still parked on the old flow is not
-// left without an owner: nothing would preempt it, and it could go on to run
-// attemptLogin or mutate the record behind the new flow.
-//
-// The displaced cancel is read in the same critical section that replaces the
-// record, so two callers racing here cannot both take the same predecessor. The
-// cancel runs after the unlock — the displaced wait takes s.mutex as it unwinds.
-func (s *Server) replaceOAuthFlow(next oauthAuthFlow) {
-	s.mutex.Lock()
-	staleCancel := s.oauthAuthFlow.waitCancel
-	s.oauthAuthFlow = next
-	s.mutex.Unlock()
-
-	if staleCancel != nil {
-		staleCancel()
-	}
-}
-
-func (s *Server) expireOAuthFlow(flow auth.OAuthFlow) {
-	s.mutex.Lock()
-	if s.oauthAuthFlow.flow == flow {
-		s.oauthAuthFlow.expiresAt = time.Now()
-	}
-	s.mutex.Unlock()
-}
-
-// reuseOAuthFlow returns the cached auth info when the previous flow targets
-// the same client and still has enough life left, and otherwise cancels the
-// stale wait and returns nil so the caller requests a fresh flow.
-//
-// promptForAccount rules reuse out: the cached flow was built without the
-// account prompt, so handing its URL back would repeat the silent
-// authorization that returned the wrong account — and with the flag already
-// consumed, no later round would ask either. The predecessor's wait is still
-// cancelled on the way out, so it is not orphaned on its device-code window.
-//
-// The whole decision runs off one snapshot taken under s.mutex: a concurrent
-// WaitSSOLogin replaces waitCancel and expires the flow, so reading the fields
-// one at a time could cancel a wait that no longer belongs to the flow just
-// judged stale, or answer with auth info from a flow that was already replaced.
-// The cancel itself is called after unlocking — it runs arbitrary teardown, and
-// WaitSSOLogin takes s.mutex on the way out.
-func (s *Server) reuseOAuthFlow(ctx context.Context, oAuthFlow auth.OAuthFlow, state statusSetter, promptForAccount bool) *proto.LoginResponse {
-	s.mutex.Lock()
-	current := s.oauthAuthFlow
-	s.mutex.Unlock()
-
-	if current.flow == nil || current.flow.GetClientID(ctx) != oAuthFlow.GetClientID(ctx) {
-		return nil
-	}
-
-	if promptForAccount || !current.expiresAt.After(time.Now().Add(90*time.Second)) {
-		log.Warnf("canceling previous waiting execution")
-		if current.waitCancel != nil {
-			current.waitCancel()
-		}
-		return nil
-	}
-
-	log.Debugf("using previous oauth flow info")
-	state.Set(internal.StatusNeedsLogin)
-	return &proto.LoginResponse{
-		NeedsSSOLogin:           true,
-		VerificationURI:         current.info.VerificationURI,
-		VerificationURIComplete: current.info.VerificationURIComplete,
-		UserCode:                current.info.UserCode,
-	}
-}
-
-// WaitSSOLogin validates the supplied userCode against the in-flight OAuth
-// device/PKCE flow and blocks until the user finishes the browser leg.
-//
-// The daemon holds StatusNeedsLogin for the whole browser wait (set on
-// entry): the login is not done until the token returns, so a client that
-// (re)attaches mid-wait — a restarted UI, a second `netbird up` — reads
-// "login required" and offers the affordance, instead of a Connecting that
-// never resolves. The wait is also tied to the caller's context (see the
-// goroutine below), so a client that goes away cancels the wait instead of
-// orphaning it on rootCtx until the device-code window expires.
-//
-// State transitions on exit:
-//
-//	┌──────────────────────────────────────────┬──────────────────────────────────┐
-//	│ Outcome                                  │ contextState                     │
-//	├──────────────────────────────────────────┼──────────────────────────────────┤
-//	│ Success → loginAttempt ok                │ NeedsLogin held; the caller's Up │
-//	│                                          │   drives Connecting → Connected  │
-//	│ Success → loginAttempt → still-NeedsLogin│ StatusNeedsLogin (loginAttempt)  │
-//	│ Success → loginAttempt error             │ StatusLoginFailed (loginAttempt) │
-//	│ UserCode mismatch                        │ StatusLoginFailed                │
-//	│ WaitToken: context.Canceled              │ NeedsLogin held. Caller gone     │
-//	│   (caller went away — UI restart /       │   (UI/CLI) → a fresh client      │
-//	│   Ctrl+C — or internal abort: profile    │   shows the login affordance;    │
-//	│   switch / app quit / another            │   internal aborts are            │
-//	│   WaitSSOLogin via actCancel/waitCancel) │   overwritten by the next Up.    │
-//	│ WaitToken: context.DeadlineExceeded      │ StatusNeedsLogin                 │
-//	│   (OAuth device-code window expired      │   (retryable; the UI's "Connect" │
-//	│   while waiting on the browser leg)      │   re-enters the Login flow)      │
-//	│ WaitToken: any other error               │ StatusLoginFailed                │
-//	│   (access_denied, expired_token, HTTP    │   (genuine auth/IO failure;      │
-//	│   failure, token validation rejection)   │   surfaced verbatim to caller)   │
-//	└──────────────────────────────────────────┴──────────────────────────────────┘
-//
-// The defer still applies a StatusIdle fallback for the early
-// oauth-flow-not-initialized return (before the entry Set), so a half state
-// doesn't leak when there is nothing to wait on.
-func (s *Server) WaitSSOLogin(callerCtx context.Context, msg *proto.WaitSSOLoginRequest) (*proto.WaitSSOLoginResponse, error) {
-	s.mutex.Lock()
-	if s.actCancel != nil {
-		s.actCancel()
-	}
-	ctx, cancel := context.WithCancel(s.rootCtx)
-
-	// Tie the in-flight browser wait to the caller. ctx stays rooted in
-	// rootCtx so CtxGetState resolves the daemon's contextState, but if the
-	// UI window or CLI that drove the login goes away mid-flow (restart,
-	// Ctrl+C) the gRPC callerCtx cancels and we cancel the wait instead of
-	// orphaning it on rootCtx until the OAuth device-code window expires.
-	// The goroutine exits as soon as either context completes, so it can't
-	// outlive the RPC.
-	go func() {
-		select {
-		case <-callerCtx.Done():
-			cancel()
-		case <-ctx.Done():
-		}
-	}()
-
-	md, ok := metadata.FromIncomingContext(callerCtx)
-	if ok {
-		ctx = metadata.NewOutgoingContext(ctx, md)
-	}
-
-	if msg.Hostname != "" {
-		// nolint
-		ctx = context.WithValue(ctx, system.DeviceNameCtxKey, msg.Hostname)
-	}
-
-	s.actCancel = cancel
-	// One snapshot of the flow this wait belongs to. hint and accountPrompted
-	// are judged against the token that comes back below, and WaitToken blocks
-	// for the whole browser leg: a concurrent Login or RequestJWTAuth replaces
-	// s.oauthAuthFlow meanwhile, so re-reading them after the wait would judge
-	// this flow's token against another flow's account.
-	pending := s.oauthAuthFlow
-	flow := pending.flow
-	s.mutex.Unlock()
-
-	if flow == nil {
-		return nil, gstatus.Errorf(codes.Internal, "oauth flow is not initialized")
-	}
-
-	state := internal.CtxGetState(ctx)
-	defer func() {
-		s, err := state.Status()
-		if err != nil || (s != internal.StatusNeedsLogin && s != internal.StatusLoginFailed) {
-			state.Set(internal.StatusIdle)
-		}
-	}()
-
-	// Hold NeedsLogin for the whole browser wait — the login is not done
-	// until the token returns, so a client that (re)attaches mid-wait
-	// (restarted UI, second `netbird up`) reads "login required" and offers
-	// the affordance instead of a Connecting that never resolves.
-	state.Set(internal.StatusNeedsLogin)
-
-	flowInfo := pending.info
-
-	if flowInfo.UserCode != msg.UserCode {
-		state.Set(internal.StatusLoginFailed)
-		return nil, gstatus.Errorf(codes.InvalidArgument, "sso user code is invalid")
-	}
-
-	waitCTX, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	// Swap in this wait's cancel and take over the one it displaces in a single
-	// critical section, so two WaitSSOLogin calls racing here cannot both read
-	// the same predecessor and leave one wait uncancelled. Cancelling happens
-	// after the unlock: the displaced wait takes s.mutex as it unwinds.
-	s.mutex.Lock()
-	if s.oauthAuthFlow.flow != flow {
-		s.mutex.Unlock()
-		return nil, gstatus.Errorf(codes.Canceled, "sso login was replaced by a newer login")
-	}
-	staleCancel := s.oauthAuthFlow.waitCancel
-	s.oauthAuthFlow.waitCancel = cancel
-	s.mutex.Unlock()
-
-	if staleCancel != nil {
-		staleCancel()
-	}
-
-	tokenInfo, err := flow.WaitToken(waitCTX, flowInfo)
-	if err != nil {
-		s.expireOAuthFlow(flow)
-		switch {
-		case errors.Is(err, context.Canceled):
-			// External abort. If our caller cancelled (the client closed
-			// the browser-login popup, or the UI went away — callerCtx is
-			// done), clear the abandoned OAuth flow so a fresh Login starts
-			// a new device code instead of reusing this one. The entry
-			// NeedsLogin stays in place, so a reattaching client shows the
-			// login affordance. An internal abort (actCancel from a new
-			// Login/WaitSSOLogin, callerCtx still live) leaves the flow for
-			// the new owner — don't clobber it.
-			if callerCtx.Err() != nil {
-				s.mutex.Lock()
-				if s.oauthAuthFlow.flow == flow {
-					s.oauthAuthFlow = oauthAuthFlow{}
-				}
-				s.mutex.Unlock()
-			}
-		case errors.Is(err, context.DeadlineExceeded):
-			// OAuth device-code window expired with no user action.
-			// Retryable — leave the daemon in NeedsLogin so the UI
-			// keeps the Login affordance instead of reading as a
-			// hard failure.
-			state.Set(internal.StatusNeedsLogin)
-		default:
-			state.Set(internal.StatusLoginFailed)
-		}
-		log.Errorf("waiting for browser login failed: %v", err)
-		return nil, err
-	}
-
-	s.expireOAuthFlow(flow)
-
-	if !tokenInfo.MatchesAccount(pending.hint) {
-		if !pending.accountPrompted {
-			// The IdP answered from a session belonging to another account. The
-			// browser for this flow is gone, so a new URL cannot be handed out
-			// here — arm the prompt for the user's next connect and fail this
-			// round. Never log in with the token: on a registered peer the
-			// server would reject it, and on a fresh one it would silently
-			// register the peer under the wrong account.
-			log.Warnf("login returned an account other than the one this profile is bound to; the next connect will ask the IdP to choose")
-			s.mutex.Lock()
-			if s.oauthAuthFlow.flow == flow {
-				s.oauthAuthFlow = oauthAuthFlow{}
-				s.forceAccountPrompt = true
-			}
-			s.mutex.Unlock()
-			state.Set(internal.StatusNeedsLogin)
-			return nil, gstatus.Errorf(codes.FailedPrecondition, "the login used a different account than this profile; connect again to choose the account")
-		}
-		// Already asked once; the account may legitimately differ (a changed
-		// email address). Refusing again would lock the user out of the profile,
-		// and the management server still rejects a token that does not own the
-		// peer.
-		log.Warnf("login still returned a different account after the prompt, continuing with it")
-	}
-
-	if loginStatus, err := s.attemptLogin(ctx, "", tokenInfo.GetTokenToUse()); err != nil {
-		state.Set(loginStatus)
-		return nil, err
-	}
-
-	log.Infof("SSO login flow finished, returning success to caller")
-	return &proto.WaitSSOLoginResponse{
-		Email: tokenInfo.Email,
-	}, nil
+	return &proto.LoginResponse{NeedsSSOLogin: true, UserCode: handoff.handle, ManagementOrigin: handoff.origin}, nil
 }
 
 // Up starts engine work in the daemon.
@@ -1401,23 +997,7 @@ func (s *Server) switchProfileIfNeeded(resolved *profilemanager.Profile, activeP
 }
 
 func (s *Server) dropPendingAuthFlows() {
-	// A pending login flow and the account-prompt flag describe the previous
-	// profile's login; carried across a switch they would judge the new
-	// profile's token against the old profile's account. CancelFunc is
-	// non-blocking, so calling it under the mutex is safe.
-	if cancel := s.oauthAuthFlow.waitCancel; cancel != nil {
-		cancel()
-	}
-	s.oauthAuthFlow = oauthAuthFlow{}
-	s.forceAccountPrompt = false
-
-	// A pending session extend belongs to the previous profile too: its device
-	// code was issued by that profile's IdP client, and WaitExtendAuthSession
-	// would submit the resulting token against the new profile's engine.
-	s.extendAuthSessionFlow.CancelWait()
-	s.extendAuthSessionFlow.Clear()
-
-	s.jwtCache.clear()
+	s.clearPendingAuthFlows()
 }
 
 // SwitchProfile switches the active profile in the daemon.
@@ -1514,20 +1094,13 @@ func (s *Server) Down(ctx context.Context, _ *proto.DownRequest) (*proto.DownRes
 	return &proto.DownResponse{}, nil
 }
 
-// clearPendingAuthFlows drops both pending authentication flows and wakes their
-// waiters. A flow is only ever authorized against the profile that was active
-// when it started, so leaving one behind across a switch or a logout would hand
-// its result to whoever owns the profile that comes next.
-//
-// The caller holds s.mutex.
+// Caller holds s.mutex. Also cancel a consumed but unfinished submission.
 func (s *Server) clearPendingAuthFlows() {
-	if s.oauthAuthFlow.waitCancel != nil {
-		s.oauthAuthFlow.waitCancel()
+	s.pending = nil
+	if s.handoffCancel != nil {
+		s.handoffCancel()
+		s.handoffCancel = nil
 	}
-	s.oauthAuthFlow = oauthAuthFlow{}
-
-	s.extendAuthSessionFlow.CancelWait()
-	s.extendAuthSessionFlow.Clear()
 }
 
 func (s *Server) cleanupConnection() error {
@@ -1578,6 +1151,7 @@ func (s *Server) cleanupConnection() error {
 
 func (s *Server) Logout(ctx context.Context, msg *proto.LogoutRequest) (*proto.LogoutResponse, error) {
 	s.mutex.Lock()
+	s.clearPendingAuthFlows()
 	defer s.mutex.Unlock()
 
 	if msg.ProfileName != nil && *msg.ProfileName != "" {
@@ -1602,8 +1176,10 @@ func (s *Server) handleProfileLogout(ctx context.Context, msg *proto.LogoutReque
 		return nil, err
 	}
 
+	// A remote outage cannot keep an explicitly disconnected tunnel open.
+	defer s.cleanupAfterProfileLogout(resolved)
 	if err := s.logoutFromProfile(ctx, resolved); err != nil {
-		log.Errorf("failed to logout from profile %s: %v", resolved.ID, err)
+		log.Warn("Management withdrawal unconfirmed")
 		// A refused deregistration is already a status error carrying the reason
 		// and the command to run; rewrapping it as Internal would flatten both
 		// into a gRPC dump for the user.
@@ -1612,8 +1188,6 @@ func (s *Server) handleProfileLogout(ctx context.Context, msg *proto.LogoutReque
 		}
 		return nil, gstatus.Errorf(codes.Internal, "logout: %v", err)
 	}
-
-	s.cleanupAfterProfileLogout(resolved)
 
 	return &proto.LogoutResponse{}, nil
 }
@@ -1638,7 +1212,6 @@ func (s *Server) cleanupAfterProfileLogout(profile *profilemanager.Profile) {
 	if err := s.cleanupConnection(); err != nil && !errors.Is(err, ErrServiceNotUp) {
 		log.Errorf("failed to cleanup connection: %v", err)
 	}
-	s.jwtCache.clear()
 	state := internal.CtxGetState(s.rootCtx)
 	state.Set(internal.StatusNeedsLogin)
 }
@@ -1657,21 +1230,19 @@ func (s *Server) handleActiveProfileLogout(ctx context.Context) (*proto.LogoutRe
 		s.config = config
 	}
 
-	if err := s.sendLogoutRequest(ctx); err != nil {
-		log.Errorf("failed to send logout request: %v", err)
-		return nil, err
-	}
+	withdrawal := s.sendLogoutRequest(ctx)
 
 	if err := s.cleanupConnection(); err != nil && !errors.Is(err, ErrServiceNotUp) {
 		// todo review to update the status in case any type of error
 		log.Errorf("failed to cleanup connection: %v", err)
 		return nil, err
 	}
-	s.jwtCache.clear()
 
 	state := internal.CtxGetState(s.rootCtx)
 	state.Set(internal.StatusNeedsLogin)
-
+	if withdrawal != nil {
+		return nil, gstatus.Error(codes.Unavailable, "local disconnect requested, Management withdrawal unconfirmed")
+	}
 	return &proto.LogoutResponse{}, nil
 }
 
@@ -1846,8 +1417,12 @@ func (s *Server) sendLogoutRequestWithConfig(ctx context.Context, config *profil
 		return fmt.Errorf("parse private key: %w", err)
 	}
 
-	mgmTlsEnabled := config.ManagementURL.Scheme == "https"
-	mgmClient, err := mgm.NewClient(ctx, config.ManagementURL.Host, key, mgmTlsEnabled)
+	if config.ManagementURL == nil || config.ManagementURL.Scheme != "https" {
+		return gstatus.Error(codes.FailedPrecondition, "Management withdrawal requires HTTPS")
+	}
+	ctx, cancel := context.WithTimeout(ctx, mgm.ConnectTimeout)
+	defer cancel()
+	mgmClient, err := mgm.NewClient(ctx, config.ManagementURL.Host, key, true)
 	if err != nil {
 		return fmt.Errorf("connect to management server: %w", err)
 	}
@@ -2113,294 +1688,12 @@ func (s *Server) GetPeerSSHHostKey(
 	return response, nil
 }
 
-// getJWTCacheTTL returns the JWT cache TTL from config or default (disabled)
-func (s *Server) getJWTCacheTTL() time.Duration {
-	s.mutex.Lock()
-	config := s.config
-	s.mutex.Unlock()
-
-	if config == nil || config.SSHJWTCacheTTL == nil {
-		return defaultJWTCacheTTL
-	}
-
-	seconds := *config.SSHJWTCacheTTL
-	if seconds == 0 {
-		log.Debug("SSH JWT cache disabled (configured to 0)")
-		return 0
-	}
-
-	ttl := time.Duration(seconds) * time.Second
-	log.Debugf("SSH JWT cache TTL set to %v from config", ttl)
-	return ttl
+// A native enrollment bearer never authorizes remote shell access.
+func (*Server) RequestJWTAuth(context.Context, *proto.RequestJWTAuthRequest) (*proto.RequestJWTAuthResponse, error) {
+	return nil, gstatus.Error(codes.Unimplemented, "SSH token authentication is unavailable")
 }
-
-// cachedJWT returns the cached SSH JWT to the identity that obtained it, and a
-// miss on a control channel that carries no caller identity.
-func (s *Server) cachedJWT(ctx context.Context) (string, bool) {
-	caller, ok := ipcauth.CallerIdentity(ctx)
-	if !ok {
-		// Expected and handled on a control channel with no peer identity: the
-		// caller re-authenticates. daemonServerOptions warns about it once at
-		// startup, so this stays out of the per-request log.
-		log.Debug("not serving the cached SSH JWT: the caller's identity cannot be verified on this control channel")
-		return "", false
-	}
-	return s.jwtCache.get(caller)
-}
-
-// RequestJWTAuth initiates JWT authentication flow for SSH
-func (s *Server) RequestJWTAuth(
-	ctx context.Context,
-	msg *proto.RequestJWTAuthRequest,
-) (*proto.RequestJWTAuthResponse, error) {
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-
-	// The generation is read here, with the config and under the same lock, not
-	// where the flow is stored below: RequestAuthInfo talks to the IdP in
-	// between, and a switch or a logout during that call would otherwise be
-	// read as the generation this flow belongs to. SwitchProfile holds
-	// s.mutex across its own clear(), so the pair cannot be torn.
-	s.mutex.Lock()
-	config := s.config
-	cacheGeneration := s.jwtCache.currentGeneration()
-	s.mutex.Unlock()
-
-	if config == nil {
-		return nil, gstatus.Errorf(codes.FailedPrecondition, "client is not configured")
-	}
-
-	jwtCacheTTL := s.getJWTCacheTTL()
-	if jwtCacheTTL > 0 {
-		if cachedToken, found := s.cachedJWT(ctx); found {
-			log.Debugf("JWT token found in cache, returning cached token for SSH authentication")
-
-			return &proto.RequestJWTAuthResponse{
-				CachedToken: cachedToken,
-				MaxTokenAge: int64(jwtCacheTTL.Seconds()),
-			}, nil
-		}
-	}
-
-	hint := ""
-	if msg.Hint != nil {
-		hint = *msg.Hint
-	}
-
-	if hint == "" {
-		hint = profilemanager.GetLoginHint()
-	}
-
-	// the daemon has no graphical session of its own, only the caller can answer this
-	oAuthFlow, err := auth.NewOAuthFlow(ctx, config, msg.GetHasGraphicalSession(), false, hint, false)
-	if err != nil {
-		return nil, gstatus.Errorf(codes.Internal, "failed to create OAuth flow: %v", err)
-	}
-
-	authInfo, err := oAuthFlow.RequestAuthInfo(ctx)
-	if err != nil {
-		return nil, gstatus.Errorf(codes.Internal, "failed to request auth info: %v", err)
-	}
-
-	// This flow carries no profile hint: leaving the previous login's hint and
-	// accountPrompted in place would have WaitSSOLogin judge a later token
-	// against them.
-	s.replaceOAuthFlow(oauthAuthFlow{
-		flow:            oAuthFlow,
-		info:            authInfo,
-		expiresAt:       time.Now().Add(time.Duration(authInfo.ExpiresIn) * time.Second),
-		cacheGeneration: cacheGeneration,
-	})
-
-	return &proto.RequestJWTAuthResponse{
-		VerificationURI:         authInfo.VerificationURI,
-		VerificationURIComplete: authInfo.VerificationURIComplete,
-		UserCode:                authInfo.UserCode,
-		DeviceCode:              authInfo.DeviceCode,
-		ExpiresIn:               int64(authInfo.ExpiresIn),
-		MaxTokenAge:             int64(jwtCacheTTL.Seconds()),
-	}, nil
-}
-
-// WaitJWTToken waits for JWT authentication completion
-func (s *Server) WaitJWTToken(
-	ctx context.Context,
-	req *proto.WaitJWTTokenRequest,
-) (*proto.WaitJWTTokenResponse, error) {
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-
-	s.mutex.Lock()
-	oAuthFlow := s.oauthAuthFlow.flow
-	authInfo := s.oauthAuthFlow.info
-	// Recorded when the flow was created, not read here: the flow survives a
-	// profile switch, and everything from RequestJWTAuth to the IdP answering
-	// has to count as the same session for the cache.
-	generation := s.oauthAuthFlow.cacheGeneration
-	s.mutex.Unlock()
-
-	if oAuthFlow == nil || authInfo.DeviceCode != req.DeviceCode {
-		return nil, gstatus.Errorf(codes.InvalidArgument, "invalid device code or no active auth flow")
-	}
-
-	tokenInfo, err := oAuthFlow.WaitToken(ctx, authInfo)
-	if err != nil {
-		return nil, gstatus.Errorf(codes.Internal, "failed to get token: %v", err)
-	}
-
-	token := tokenInfo.GetTokenToUse()
-
-	jwtCacheTTL := s.getJWTCacheTTL()
-	switch caller, ok := ipcauth.CallerIdentity(ctx); {
-	case jwtCacheTTL <= 0:
-		log.Debug("JWT caching disabled, not storing token")
-	case !ok:
-		log.Debug("not caching the SSH JWT: the caller's identity cannot be verified on this control channel")
-	default:
-		if s.jwtCache.store(token, caller, jwtCacheTTL, generation) {
-			log.Debugf("JWT token cached for SSH authentication, TTL: %v", jwtCacheTTL)
-		} else {
-			log.Debug("not caching the SSH JWT: the session it was obtained under ended while the IdP was polled")
-		}
-	}
-
-	s.mutex.Lock()
-	s.oauthAuthFlow = oauthAuthFlow{}
-	s.mutex.Unlock()
-	return &proto.WaitJWTTokenResponse{
-		Token:     tokenInfo.GetTokenToUse(),
-		TokenType: tokenInfo.TokenType,
-		ExpiresIn: int64(tokenInfo.ExpiresIn),
-	}, nil
-}
-
-// RequestExtendAuthSession initiates the SSO session-extension flow and
-// returns the verification URI the UI should open. The flow state is held
-// in s.extendAuthSessionFlow until WaitExtendAuthSession resolves it.
-func (s *Server) RequestExtendAuthSession(
-	ctx context.Context,
-	msg *proto.RequestExtendAuthSessionRequest,
-) (*proto.RequestExtendAuthSessionResponse, error) {
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-
-	s.mutex.Lock()
-	config := s.config
-	connectClient := s.connectClient
-	s.mutex.Unlock()
-
-	if config == nil {
-		return nil, gstatus.Errorf(codes.FailedPrecondition, "client is not configured")
-	}
-	if connectClient == nil {
-		return nil, gstatus.Errorf(codes.FailedPrecondition, "client is not running")
-	}
-	if connectClient.Engine() == nil {
-		return nil, gstatus.Errorf(codes.FailedPrecondition, "session can no longer be extended, log in again to reconnect")
-	}
-
-	hint := ""
-	if msg.Hint != nil {
-		hint = *msg.Hint
-	}
-	if hint == "" {
-		hint = profilemanager.GetLoginHint()
-	}
-
-	// the daemon has no graphical session of its own, only the caller can answer this
-	oAuthFlow, err := auth.NewOAuthFlow(ctx, config, msg.GetHasGraphicalSession(), false, hint, true)
-	if err != nil {
-		return nil, gstatus.Errorf(codes.Internal, "failed to create OAuth flow: %v", err)
-	}
-
-	authInfo, err := oAuthFlow.RequestAuthInfo(ctx)
-	if err != nil {
-		return nil, gstatus.Errorf(codes.Internal, "failed to request auth info: %v", err)
-	}
-
-	s.extendAuthSessionFlow.Set(oAuthFlow, authInfo)
-
-	return &proto.RequestExtendAuthSessionResponse{
-		VerificationURI:         authInfo.VerificationURI,
-		VerificationURIComplete: authInfo.VerificationURIComplete,
-		UserCode:                authInfo.UserCode,
-		DeviceCode:              authInfo.DeviceCode,
-		ExpiresIn:               int64(authInfo.ExpiresIn),
-	}, nil
-}
-
-// WaitExtendAuthSession blocks until the user completes the SSO step
-// initiated by RequestExtendAuthSession, then forwards the resulting JWT
-// to the management server's ExtendAuthSession RPC. The returned deadline
-// is also applied locally via the engine so SubscribeStatus consumers see
-// the refreshed state.
-func (s *Server) WaitExtendAuthSession(
-	ctx context.Context,
-	req *proto.WaitExtendAuthSessionRequest,
-) (*proto.WaitExtendAuthSessionResponse, error) {
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-
-	oAuthFlow, authInfo, ok := s.extendAuthSessionFlow.Get()
-
-	s.mutex.Lock()
-	connectClient := s.connectClient
-	s.mutex.Unlock()
-
-	if !ok || authInfo.DeviceCode != req.DeviceCode {
-		return nil, gstatus.Errorf(codes.InvalidArgument, "invalid device code or no active extend-session flow")
-	}
-
-	// Preempt a previous WaitExtendAuthSession (e.g. when the tray
-	// notification and the about-to-expire dialog both start a flow on
-	// the same deadline). The older waiter exits via context.Canceled;
-	// the new one takes over the IdP poll.
-	s.extendAuthSessionFlow.CancelWait()
-
-	waitCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	s.extendAuthSessionFlow.SetWaitCancel(cancel)
-
-	tokenInfo, err := oAuthFlow.WaitToken(waitCtx, authInfo)
-	if err != nil {
-		if errors.Is(err, context.Canceled) {
-			return nil, gstatus.Errorf(codes.Canceled, "extend-session flow preempted")
-		}
-		return nil, gstatus.Errorf(codes.Internal, "failed to obtain JWT token: %v", err)
-	}
-
-	// Clear pending flow before talking to mgm so a retry can re-initiate.
-	s.extendAuthSessionFlow.Clear()
-
-	if connectClient == nil {
-		return nil, gstatus.Errorf(codes.FailedPrecondition, "client is not running")
-	}
-	engine := connectClient.Engine()
-	if engine == nil {
-		return nil, gstatus.Errorf(codes.FailedPrecondition, "engine is not initialised")
-	}
-
-	deadline, err := engine.ExtendAuthSession(ctx, tokenInfo.GetTokenToUse())
-	if err != nil {
-		// Log the full wrapped chain, but return only the innermost gRPC
-		// status (code + clean desc) so the UI shows the root cause, not
-		// the daemon's wrapping layers.
-		log.Errorf("management ExtendAuthSession failed: %v", err)
-		if st := innermostStatus(err); st != nil {
-			return nil, gstatus.Error(st.Code(), st.Message())
-		}
-		return nil, gstatus.Errorf(codes.Internal, "%v", err)
-	}
-
-	resp := &proto.WaitExtendAuthSessionResponse{}
-	if !deadline.IsZero() {
-		resp.SessionExpiresAt = timestamppb.New(deadline)
-	}
-	return resp, nil
+func (*Server) WaitJWTToken(context.Context, *proto.WaitJWTTokenRequest) (*proto.WaitJWTTokenResponse, error) {
+	return nil, gstatus.Error(codes.Unimplemented, "SSH token authentication is unavailable")
 }
 
 // DismissSessionWarning forwards the user's "Dismiss" click on the

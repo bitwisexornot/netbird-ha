@@ -1,3 +1,4 @@
+// ssh_client.go | client/android/ssh_client.go | rev 1.0.0
 //go:build android
 
 package android
@@ -17,7 +18,6 @@ import (
 	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/netbirdio/netbird/client/internal"
-	"github.com/netbirdio/netbird/client/internal/auth"
 	"github.com/netbirdio/netbird/client/internal/profilemanager"
 	nbssh "github.com/netbirdio/netbird/client/ssh"
 	"github.com/netbirdio/netbird/client/ssh/detection"
@@ -116,9 +116,7 @@ func (s *SSHClient) SetListener(l SSHTerminalListener) {
 	s.mu.Unlock()
 }
 
-// SetURLOpener registers the Java URL opener used to display the device-code
-// authorization page in a Custom Tabs window when the target peer requires
-// JWT authentication. Must be set before Connect to be effective.
+// SetURLOpener is retained solely for old bindings and never called.
 func (s *SSHClient) SetURLOpener(opener URLOpener) {
 	s.mu.Lock()
 	s.urlOpener = opener
@@ -149,10 +147,7 @@ func (s *SSHClient) TrustHostKey(fingerprint string) {
 // SSH handshake. It auto-detects the server type via SSH banner inspection
 // and selects the appropriate authentication path:
 //
-//   - NetBird-SSH server requiring JWT: launches the OAuth 2.0 device-code
-//     flow, opens the verification URL through the registered URLOpener, and
-//     uses the resulting token as the SSH password. Host-key verification
-//     uses the NetBird peer registry.
+//   - Servers requiring a token are unavailable without a dedicated grant.
 //   - NetBird-SSH server without JWT: authenticates with the NetBird SSH
 //     private key. Host-key verification uses the NetBird peer registry.
 //   - Regular SSH server (e.g. OpenSSH): authenticates with the NetBird key
@@ -458,43 +453,8 @@ func (s *SSHClient) tofuHostKeyCallback() (gossh.HostKeyCallback, error) {
 	}, nil
 }
 
-func (s *SSHClient) requestJWTToken(cfg *profilemanager.Config, cfgPath string) (string, error) {
-	s.mu.Lock()
-	urlOpener := s.urlOpener
-	s.mu.Unlock()
-	if urlOpener == nil {
-		return "", errors.New("URL opener not configured for JWT auth")
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-
-	flow, err := auth.NewOAuthFlow(ctx, cfg, false, true, profileLoginHint(cfgPath), false)
-	if err != nil {
-		return "", fmt.Errorf("create oauth flow: %w", err)
-	}
-
-	// The status callback covers the browser round-trip, which would
-	// otherwise leave the terminal blank.
-	tokenInfo, err := runOAuthFlow(ctx, flow, urlOpener, func() {
-		s.notifyStatus("Waiting for browser authentication...")
-	})
-	if err != nil {
-		return "", err
-	}
-
-	token := tokenInfo.GetTokenToUse()
-	if token == "" {
-		return "", errors.New("empty token returned by IdP")
-	}
-
-	// Tells the client the browser round-trip is over so it can dismiss the
-	// surface it opened, the same way the login and session-extend flows do.
-	// Without it the Custom Tab stays in front of the terminal even though the
-	// token has already been collected.
-	urlOpener.OnLoginSuccess()
-
-	return token, nil
+func (s *SSHClient) requestJWTToken(*profilemanager.Config, string) (string, error) {
+	return "", errors.New("SSH token authentication is unavailable")
 }
 
 func (s *SSHClient) dialAndHandshake(gen uint64, host string, port int, clientConfig *gossh.ClientConfig) error {

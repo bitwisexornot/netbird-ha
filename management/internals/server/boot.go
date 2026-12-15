@@ -13,7 +13,6 @@ import (
 	grpcMiddleware "github.com/grpc-ecosystem/go-grpc-middleware/v2"
 	"github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/realip"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/rs/cors"
 	"github.com/rs/xid"
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc"
@@ -36,12 +35,11 @@ import (
 	"github.com/netbirdio/netbird/management/server/activity"
 	activitystore "github.com/netbirdio/netbird/management/server/activity/store"
 	"github.com/netbirdio/netbird/management/server/api/v1alpha1"
+	peerAuth "github.com/netbirdio/netbird/management/server/auth"
 	nbcache "github.com/netbirdio/netbird/management/server/cache"
 	nbContext "github.com/netbirdio/netbird/management/server/context"
 	nbhttp "github.com/netbirdio/netbird/management/server/http"
 	"github.com/netbirdio/netbird/management/server/http/middleware"
-	"github.com/netbirdio/netbird/management/server/idp"
-	nbinstance "github.com/netbirdio/netbird/management/server/instance"
 	"github.com/netbirdio/netbird/management/server/store"
 	"github.com/netbirdio/netbird/management/server/telemetry"
 	"github.com/netbirdio/netbird/management/server/types"
@@ -244,16 +242,11 @@ func (s *BaseServer) APIHandler() http.Handler {
 
 	_ = CreateNamed(s, "http_v0api", func() http.Handler {
 		apiRouter := s.ApiRouter()
-		var instanceOptions []nbinstance.Option
-		if s.managementHA != nil {
-			instanceOptions = append(instanceOptions, nbinstance.WithSharedSetupState())
-		}
 		_, err := nbhttp.NewAPIHandler(
 			context.Background(), apiRouter, s.AccountManager(), s.NetworksManager(), s.ResourcesManager(), s.RoutesManager(),
 			s.GroupsManager(), s.GeoLocationManager(), s.PermissionsManager(), s.SettingsManager(), s.ZonesManager(),
-			s.RecordsManager(), s.NetworkMapController(), s.IdpManager(), s.ServiceManager(), s.ReverseProxyDomainManager(),
-			s.AccessLogsManager(), s.ReverseProxyGRPCServer(), s.Config.ReverseProxy.TrustedHTTPProxies,
-			s.AgentNetworkManager(), nil, instanceOptions...,
+			s.RecordsManager(), s.NetworkMapController(), s.ServiceManager(), s.ReverseProxyDomainManager(),
+			s.AccessLogsManager(), s.AgentNetworkManager(), nil,
 		)
 		if err != nil {
 			log.Fatalf("failed to create API handler: %v", err)
@@ -261,44 +254,15 @@ func (s *BaseServer) APIHandler() http.Handler {
 		return apiRouter
 	})
 
-	// A block of its own: a server embedding BaseServer may build the v0 API above itself.
-	_ = CreateNamed(s, "http_mcp", func() http.Handler {
-		apiRouter := s.ApiRouter()
-		if err := s.registerMCPEndpoints(apiRouter); err != nil {
-			log.Fatalf("failed to register MCP endpoints: %v", err)
-		}
-		return apiRouter
-	})
-
 	return s.Router()
 }
 
-// IDPHandler returns the HTTP handler for the embedded IdP (Dex), or nil if
-// the deployment isn't using the embedded variant.
-func (s *BaseServer) IDPHandler() http.Handler {
-	embeddedIdP, ok := s.IdpManager().(*idp.EmbeddedIdPManager)
-	if !ok || embeddedIdP == nil {
-		return nil
-	}
-	return cors.AllowAll().Handler(embeddedIdP.Handler())
-}
-
-// Router returns the root HTTP router with the shared API middleware applied. With the MCP
-// OAuth broker running, a challenge sits ahead of that middleware, since only a wrapper
-// outside the auth middleware can add the RFC 9728 pointer to its 401, and the auth
-// middleware also accepts the broker's tokens on the MCP endpoint.
+// Router returns the root HTTP router with the shared API middleware applied.
 func (s *BaseServer) Router() *mux.Router {
 	return Create(s, func() *mux.Router {
 		router := mux.NewRouter()
 		chain := middleware.BuildMiddleware(s.RateLimiter(), s.AuthManager(), s.AccountManager(), s.Metrics(),
 			trustedproxy.FromPrefixes(s.Config.ReverseProxy.TrustedHTTPProxies))
-		if broker := s.MCPBroker(); broker != nil {
-			router.Use(broker.ChallengeMiddleware())
-			// BuildMiddleware ends with the auth middleware. The MCP server tests fail if that
-			// ever changes, because broker tokens would then reach the plain auth middleware.
-			last := len(chain) - 1
-			chain[last] = broker.AuthMiddleware(chain[last])
-		}
 		router.Use(chain...)
 		return router
 	})
@@ -384,7 +348,7 @@ func (s *BaseServer) ManagementGRPCServer() *nbgrpc.Server {
 		if s.managementHA != nil {
 			opts = append(opts, nbgrpc.WithLoginFilterStore(s.CacheStore()))
 		}
-		srv, err := nbgrpc.NewServer(s.Config, s.AccountManager(), s.SettingsManager(), s.JobManager(), s.SecretsManager(), s.Metrics(), s.AuthManager(), s.IntegratedValidator(), s.NetworkMapController(), s.OAuthConfigProvider(), s.SessionStore(), opts...)
+		srv, err := nbgrpc.NewServer(s.Config, s.AccountManager(), s.SettingsManager(), s.JobManager(), s.SecretsManager(), s.Metrics(), s.AuthManager(), s.IntegratedValidator(), s.NetworkMapController(), s.SessionStore(), opts...)
 		if err != nil {
 			log.Fatalf("failed to create management server: %v", err)
 		}
@@ -399,8 +363,11 @@ func (s *BaseServer) ManagementGRPCServer() *nbgrpc.Server {
 
 func (s *BaseServer) ReverseProxyGRPCServer() *nbgrpc.ProxyServiceServer {
 	return Create(s, func() *nbgrpc.ProxyServiceServer {
-		proxyService := nbgrpc.NewProxyServiceServer(s.AccessLogsManager(), s.ProxyTokenStore(), s.SingleUseStore(), s.proxyOIDCConfig(), s.PeersManager(), s.UsersManager(), s.IdpManager(), s.ProxyManager(), s.Store())
+		proxyService := nbgrpc.NewProxyServiceServer(s.AccessLogsManager(), s.ProxyTokenStore(), s.PeersManager(), s.UsersManager(), nil, s.ProxyManager(), s.Store())
 		s.AfterInit(func(s *BaseServer) {
+			if manager, ok := s.AuthManager().(peerAuth.PeerManager); ok && manager.Authority() != nil {
+				proxyService.SetTunnelLease(manager.Authority().Lease)
+			}
 			proxyService.SetServiceManager(s.ServiceManager())
 			proxyService.SetActivityManager(s.ProxyActivityManager())
 			proxyService.SetProxyController(s.ServiceProxyController())
@@ -433,32 +400,11 @@ func (a *agentNetworkSynthesizerAdapter) SynthesizeServiceForDomain(ctx context.
 	return agentnetwork.SynthesizeServiceForDomain(ctx, a.store, domain)
 }
 
-func (s *BaseServer) proxyOIDCConfig() nbgrpc.ProxyOIDCConfig {
-	return Create(s, func() nbgrpc.ProxyOIDCConfig {
-		return nbgrpc.ProxyOIDCConfig{
-			Issuer: s.Config.HttpConfig.AuthIssuer,
-			// todo: double check auth clientID value
-			ClientID:     s.Config.HttpConfig.AuthClientID, // Reuse dashboard client
-			Scopes:       []string{"openid", "profile", "email"},
-			CallbackURL:  s.Config.HttpConfig.AuthCallbackURL,
-			HMACKey:      []byte(s.Config.DataStoreEncryptionKey), // Use the datastore encryption key for OIDC state HMACs, this should ensure all management instances are using the same key.
-			Audience:     s.Config.HttpConfig.AuthAudience,
-			KeysLocation: s.Config.HttpConfig.AuthKeysLocation,
-		}
-	})
-}
-
 func (s *BaseServer) ProxyTokenStore() *nbgrpc.OneTimeTokenStore {
 	return Create(s, func() *nbgrpc.OneTimeTokenStore {
 		tokenStore := nbgrpc.NewOneTimeTokenStore(context.Background(), s.CacheStore())
 		log.Info("One-time token store initialized for proxy authentication")
 		return tokenStore
-	})
-}
-
-func (s *BaseServer) SingleUseStore() *nbgrpc.SingleUseStore {
-	return Create(s, func() *nbgrpc.SingleUseStore {
-		return nbgrpc.NewSingleUseStore(context.Background(), s.CacheStore())
 	})
 }
 

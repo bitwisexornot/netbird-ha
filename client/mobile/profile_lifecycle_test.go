@@ -1,3 +1,4 @@
+// profile_lifecycle_test.go | client/mobile/profile_lifecycle_test.go | rev 1.0.0
 package mobile
 
 import (
@@ -28,16 +29,7 @@ func loadAsTheMobileSDKsDo(t *testing.T, configPath string) *profilemanager.Conf
 	return reloaded
 }
 
-// A profile survives the whole round its user puts it through: created, logged
-// out, loaded again, and switched away from and back.
-//
-// Logout is the step that makes this worth asserting. It clears the peer's
-// keys in place so the next login registers a new peer rather than bringing
-// the old one back, which leaves a profile that legitimately carries no
-// identity — and both mobile SDKs go on loading that profile through the
-// serialized form. A load that refused it, or a creation that never wrote an
-// identity in the first place, breaks logout and profile switching on iOS and
-// Android without any of it being visible from the desktop client.
+// Revocation must leave the locally protected key set intact.
 func TestProfileSurvivesLogoutAndReload(t *testing.T) {
 	pm := newTestProfileManager(t)
 
@@ -55,16 +47,16 @@ func TestProfileSurvivesLogoutAndReload(t *testing.T) {
 	require.NotEmpty(t, before.PrivateKey)
 	managementURL := before.ManagementURL.String()
 
-	// Logged out: the identity is gone, on purpose.
+	// Sign-out revokes the remote session.
 	require.NoError(t, pm.LogoutProfile(created.ID))
-	require.Empty(t, privateKeyOf(t, pm, created.ID), "logout left the peer's key behind")
+	require.Equal(t, before.PrivateKey, privateKeyOf(t, pm, created.ID))
 
 	// Loaded again: the profile is still readable, and loading it neither
 	// fails nor mints a key that nothing would write down.
 	after := loadAsTheMobileSDKsDo(t, configPath)
-	assert.Empty(t, after.PrivateKey, "loading a logged-out profile minted a key nothing will persist")
-	assert.Empty(t, after.SSHKey, "loading a logged-out profile minted an SSH key")
-	assert.Empty(t, after.AuthKey, "loading a logged-out profile kept or minted a peer auth key")
+	assert.Equal(t, before.PrivateKey, after.PrivateKey)
+	assert.Equal(t, before.SSHKey, after.SSHKey)
+	assert.Equal(t, before.AuthKey, after.AuthKey)
 	assert.Equal(t, managementURL, after.ManagementURL.String(), "the rest of the profile did not survive the logout")
 
 	// Switched away from and back: still the same profile, still loadable.
@@ -93,6 +85,6 @@ func TestDefaultProfileSurvivesLogoutAndReload(t *testing.T) {
 	require.NoError(t, pm.LogoutProfile(profilemanager.DefaultProfileName))
 
 	reloaded := loadAsTheMobileSDKsDo(t, configPath)
-	assert.Empty(t, reloaded.PrivateKey, "loading the logged-out default profile minted a key")
+	assert.NotEmpty(t, reloaded.PrivateKey)
 	assert.NotNil(t, reloaded.ManagementURL, "the profile lost its management URL")
 }

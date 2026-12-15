@@ -34,7 +34,7 @@ func TestAffectedPeers_E2E_UpdateResource_DetachGroup_RefreshesOldGroupSources(t
 		require.NoError(t, s.manager.CreateGroup(ctx, s.accountID, userID, &types.Group{ID: detachGroupID, Name: "rs-detach"}))
 
 		const secondSourceGroupID = "rs-source-grp-2"
-		setupKey, err := s.manager.CreateSetupKey(ctx, s.accountID, "rs-detach-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
+		setupKey, err := s.manager.seedSetupKey(ctx, s.accountID, "rs-detach-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
 		require.NoError(t, err)
 		secondSourcePeer := addPeerToAccount(t, s.manager, s.accountID, setupKey.Key)
 		require.NoError(t, s.manager.CreateGroup(ctx, s.accountID, userID, &types.Group{
@@ -112,7 +112,7 @@ func TestAffectedPeers_E2E_UpdateRouter_RepointPeer_RefreshesOldRoutingPeer(t *t
 		require.NotEmpty(t, oldRoutingPeer)
 
 		// A new peer to become the routing peer in place of the old one.
-		setupKey, err := s.manager.CreateSetupKey(ctx, s.accountID, "rs-newrouter-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
+		setupKey, err := s.manager.seedSetupKey(ctx, s.accountID, "rs-newrouter-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
 		require.NoError(t, err)
 		newRoutingPeer := addPeerToAccount(t, s.manager, s.accountID, setupKey.Key)
 

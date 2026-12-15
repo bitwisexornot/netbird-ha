@@ -1,3 +1,4 @@
+// app.tsx | client/ui/frontend/src/app.tsx | rev 1.0.0
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "./globals.css";
@@ -13,7 +14,6 @@ import { SettingsPage } from "@/modules/settings/SettingsPage.tsx";
 import { SkeletonTheme } from "react-loading-skeleton";
 import "react-loading-skeleton/dist/skeleton.css";
 import { welcome } from "@/lib/welcome";
-import LoginWaitingForBrowserDialog from "@/modules/login/LoginWaitingForBrowserDialog.tsx";
 import { ThemeProvider } from "@/contexts/ThemeContext.tsx";
 import { initI18n } from "@/lib/i18n";
 import { initPlatform } from "@/lib/platform";
@@ -45,10 +45,6 @@ Promise.all([
                     <HashRouter>
                         <Routes>
                             <Route path={"dialog"}>
-                                <Route
-                                    path={"browser-login"}
-                                    element={<LoginWaitingForBrowserDialog />}
-                                />
                                 <Route
                                     path={"install-progress"}
                                     element={<UpdateInProgressDialog />}

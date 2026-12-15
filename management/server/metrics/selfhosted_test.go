@@ -4,10 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-
 	nbdns "github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/idp/dex"
 	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
 	resourceTypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
 	routerTypes "github.com/netbirdio/netbird/management/server/networks/routers/types"
@@ -30,9 +27,7 @@ func (mockDatasource) GetAllConnectedPeers() map[string]struct{} {
 
 // GetAllAccounts returns a list of *server.Account for use in tests with predefined information
 func (mockDatasource) GetAllAccounts(_ context.Context) []*types.Account {
-	localUserID := dex.EncodeDexUserID("10", "local")
-	idpUserID := dex.EncodeDexUserID("20", "zitadel-d5uv82dra0haedlf6kv0")
-	oidcUserID := dex.EncodeDexUserID("30", "d6jvvp69kmnc73c9pl40")
+	localUserID, idpUserID, oidcUserID := "10", "20", "30"
 	return []*types.Account{
 		{
 			Id:       "1",
@@ -300,7 +295,6 @@ func TestGenerateProperties(t *testing.T) {
 	worker := Worker{
 		dataSource:  ds,
 		connManager: ds,
-		idpManager:  EmbeddedType,
 	}
 
 	properties := worker.generateProperties(context.Background())
@@ -414,25 +408,6 @@ func TestGenerateProperties(t *testing.T) {
 		t.Errorf("expected 1 active_users_last_day, got %d", properties["active_users_last_day"])
 	}
 
-	if properties["local_users_count"] != 1 {
-		t.Errorf("expected 1 local_users_count, got %d", properties["local_users_count"])
-	}
-	if properties["idp_users_count"] != 2 {
-		t.Errorf("expected 2 idp_users_count, got %d", properties["idp_users_count"])
-	}
-	if properties["embedded_idp_users_local"] != 1 {
-		t.Errorf("expected 1 embedded_idp_users_local, got %v", properties["embedded_idp_users_local"])
-	}
-	if properties["embedded_idp_users_zitadel"] != 1 {
-		t.Errorf("expected 1 embedded_idp_users_zitadel, got %v", properties["embedded_idp_users_zitadel"])
-	}
-	if properties["embedded_idp_users_oidc"] != 1 {
-		t.Errorf("expected 1 embedded_idp_users_oidc, got %v", properties["embedded_idp_users_oidc"])
-	}
-	if properties["embedded_idp_count"] != 3 {
-		t.Errorf("expected 3 embedded_idp_count, got %v", properties["embedded_idp_count"])
-	}
-
 	if properties["services"] != 3 {
 		t.Errorf("expected 3 services, got %v", properties["services"])
 	}
@@ -504,53 +479,5 @@ func TestGenerateProperties(t *testing.T) {
 	}
 	if properties["custom_domains_validated"] != int64(2) {
 		t.Errorf("expected 2 custom_domains_validated, got %v", properties["custom_domains_validated"])
-	}
-}
-
-func TestGeneratePropertiesReportsMCP(t *testing.T) {
-	ds := mockDatasource{}
-	worker := Worker{dataSource: ds, connManager: ds}
-
-	properties := worker.generateProperties(context.Background())
-	assert.Equal(t, false, properties["mcp_enabled"], "a worker without an MCP source reports MCP off")
-	assert.Equal(t, false, properties["mcp_oauth_enabled"], "a worker without an MCP source reports OAuth off")
-	assert.Equal(t, 0, properties["mcp_tool_calls_last_day"], "no calls reported without an MCP source")
-	assert.Equal(t, 0, properties["mcp_active_users_last_day"], "no users reported without an MCP source")
-
-	worker.mcp = func() MCPMetrics {
-		return MCPMetrics{Enabled: true, OAuthEnabled: true, ToolCallsLastDay: 42, UsersLastDay: 3}
-	}
-	properties = worker.generateProperties(context.Background())
-	assert.Equal(t, true, properties["mcp_enabled"], "MCP reported on")
-	assert.Equal(t, true, properties["mcp_oauth_enabled"], "the OAuth broker reported on")
-	assert.Equal(t, 42, properties["mcp_tool_calls_last_day"], "tool calls of the last day")
-	assert.Equal(t, 3, properties["mcp_active_users_last_day"], "distinct callers of the last day")
-}
-
-func TestExtractIdpType(t *testing.T) {
-	tests := []struct {
-		connectorID string
-		expected    string
-	}{
-		{"okta-abc123def", "okta"},
-		{"zitadel-d5uv82dra0haedlf6kv0", "zitadel"},
-		{"entra-xyz789", "entra"},
-		{"google-abc123", "google"},
-		{"pocketid-abc123", "pocketid"},
-		{"microsoft-abc123", "microsoft"},
-		{"authentik-abc123", "authentik"},
-		{"keycloak-d5uv82dra0haedlf6kv0", "keycloak"},
-		{"local", "local"},
-		{"d6jvvp69kmnc73c9pl40", "oidc"},
-		{"", "oidc"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.connectorID, func(t *testing.T) {
-			result := extractIdpType(tt.connectorID)
-			if result != tt.expected {
-				t.Errorf("extractIdpType(%q) = %q, want %q", tt.connectorID, result, tt.expected)
-			}
-		})
 	}
 }

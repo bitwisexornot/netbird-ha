@@ -1,3 +1,4 @@
+// identity.go | client/internal/ipcauth/identity.go | rev 1.0.0
 // Package ipcauth provides the kernel-authenticated identity of a local IPC
 // (gRPC) caller and the transport credentials that surface it into the gRPC
 // context, so the daemon can authorize individual RPCs by caller identity.
@@ -12,14 +13,10 @@ package ipcauth
 import (
 	"context"
 	"fmt"
-	"os"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
-
-	log "github.com/sirupsen/logrus"
 
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
@@ -34,36 +31,9 @@ const (
 	sidAdministrators = "S-1-5-32-544" // BUILTIN\Administrators
 )
 
-const EnvDisableProfileOwnership = "NB_DISABLE_PROFILE_OWNERSHIP"
-
-var logProfileOwnershipDisabledOrError sync.Once
-
-// ProfileOwnershipDisabled reports whether profile ownership is turned off, so
-// every identified caller reaches every profile and controls its session.
-//
-// Mobile records no owners. The app is the only caller and the platform sandbox
-// already isolates one install from another.
+// Only sandboxed mobile SDKs operate without per-user daemon profiles.
 func ProfileOwnershipDisabled() bool {
-	if runtime.GOOS == "android" || runtime.GOOS == "ios" {
-		return true
-	}
-	val := os.Getenv(EnvDisableProfileOwnership)
-	if val == "" {
-		return false
-	}
-	disabled, err := strconv.ParseBool(val)
-	if err != nil {
-		logProfileOwnershipDisabledOrError.Do(func() {
-			log.Warnf("failed to parse %s: %v", EnvDisableProfileOwnership, err)
-		})
-		return false
-	}
-	if disabled {
-		logProfileOwnershipDisabledOrError.Do(func() {
-			log.Infof("%s is set, ownership of profiles are disabled and any identified caller can use the profile", EnvDisableProfileOwnership)
-		})
-	}
-	return disabled
+	return runtime.GOOS == "android" || runtime.GOOS == "ios"
 }
 
 // Identity is the kernel-authenticated identity of a local IPC caller. The

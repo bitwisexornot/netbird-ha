@@ -12,7 +12,7 @@ from activation import InstallerError, check_path, read_json, trusted_file
 
 
 MINIMUM_VERSION = 170011
-DATABASES = {"management", "identity", "events"}
+DATABASES = {"management", "events"}
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{0,62}\Z")
 HOST_LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\Z")
 QUERY = """
@@ -71,7 +71,7 @@ def load_postgresql(path):
     databases = value["databases"]
     if (not isinstance(databases, dict) or not DATABASES <= databases.keys()
             or not databases.keys() <= DATABASES | {"access_logs"}):
-        raise InstallerError("PostgreSQL profile requires management, identity and events databases")
+        raise InstallerError("PostgreSQL profile requires management and events databases")
     for database in databases.values():
         if (not isinstance(database, dict) or database.keys() != {"name", "user"}
                 or any(not isinstance(item, str) or not IDENTIFIER.fullmatch(item)

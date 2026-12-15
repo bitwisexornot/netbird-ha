@@ -2,6 +2,8 @@
 
 # Two-guest native HA qualification
 
+> **Historical test record.** These scenarios describe the pre-cutover branch. Local sign-in, enrollment and browser flows have been retired. For current checks, use the [revision fixtures](README.md#current-identity-and-installer-coverage).
+
 Use the pinned Debian 13 amd64 cloud image and freshly built Linux amd64 NetBird executables. Place the harness temporary directory on a disk-backed filesystem with room for both guest overlays and the guest input archive. The first tmpfs-backed trial lost SSH during enrollment. The disk-backed replay reached real peer traffic and the injected service failures. See the [release testing index](../../../docs/TESTING.md) for separate qualification lanes.
 
 | Artifact path | Input |

@@ -30,7 +30,7 @@ func TestGroupIPv6Assignment(t *testing.T) {
 	require.NoError(t, am.Store.SaveAccount(ctx, account))
 
 	// Create setup key
-	setupKey, err := am.CreateSetupKey(ctx, account.Id, "ipv6-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
+	setupKey, err := am.seedSetupKey(ctx, account.Id, "ipv6-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
 	require.NoError(t, err)
 
 	// Create an IPv6-enabled group

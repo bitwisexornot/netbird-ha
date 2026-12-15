@@ -131,7 +131,7 @@ def assert_permissions():
         raise LabError("an unrelated service user did not fail a direct key readability check")
 
 
-def tls_get(certificate, path="/api/instance", headers=None):
+def tls_get(certificate, path="/api/health/management", headers=None):
     expected = ssl.PEM_cert_to_DER_cert(Path(certificate).read_text(encoding="ascii"))
     context = ssl.create_default_context(cafile=certificate)
     with socket.create_connection(("127.0.0.1", PUBLIC_PORT), timeout=6) as transport:
@@ -180,46 +180,7 @@ def runtime_service(unit, ports, probe_port, probe_path):
 
 
 def prepare_inputs(source, postgres_profile):
-    inputs = WORK / "inputs"
-    (inputs / "bin").mkdir(parents=True)
-    for artifact in ("netbird-server", "traefik"):
-        input_path = source / "bin" / artifact
-        target = inputs / "bin" / artifact
-        # Move the guest's private copy before the installer writes the release.
-        shutil.move(input_path, target)
-        os.chown(target, 0, 0)
-        target.chmod(0o555)
-    if digest(inputs / "bin/traefik") != TRAEFIK_SHA256:
-        raise LabError("Traefik does not match the pinned guest executable")
-    runtime = write_json("runtime.json", {"schema": 1, "readiness_timeout_seconds": 35, "services": [
-        runtime_service(APP, [
-            ("127.0.0.1", APP_PORT, "tcp"), ("127.0.0.1", HEALTH_PORT, "tcp"),
-            ("::", METRICS_PORT, "tcp"), ("::", STUN_PORT, "udp"),
-        ], APP_PORT, "/api/instance"),
-        runtime_service(EDGE, [
-            ("127.0.0.1", PUBLIC_PORT, "tcp"), ("127.0.0.1", PROBE_PORT, "tcp"),
-        ], PROBE_PORT, "/ping"),
-    ]})
-    config = write_json("install.json", {
-        "schema": 1, "install_root": str(WORK / "install"), "artifact_dir": str(inputs),
-        "release": "0.85.1-ha.edge",
-        "runtime": str(runtime), "postgresql": str(postgres_profile),
-        "payloads": {f"bin/{name}": {
-            "path": f"bin/{name}", "mode": "executable", "sha256": digest(inputs / "bin" / name),
-        } for name in ("netbird-server", "traefik")},
-    })
-    signal = secrets.token_urlsafe(32)
-    encryption = base64.b64encode(secrets.token_bytes(32)).decode()
-    base = f"http://127.0.0.1:{APP_PORT}"
-    management = write_json("management.json", {"server": {
-        "listenAddress": f"127.0.0.1:{APP_PORT}", "healthcheckAddress": f"127.0.0.1:{HEALTH_PORT}",
-        "metricsPort": METRICS_PORT, "stunPorts": [STUN_PORT], "exposedAddress": base,
-        "dataDir": str(WORK / "install/service-state/netbird"), "disableAnonymousMetrics": True,
-        "disableGeoliteUpdate": True, "logFile": "console", "logLevel": "warn",
-        "store": {"engine": "sqlite", "encryptionKey": encryption},
-        "authSecret": signal, "auth": {"issuer": base + "/oauth2", "dashboardRedirectURIs": [base + "/nb-auth"]},
-    }})
-    return config, management, (signal, encryption)
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def prepare_profile(management, postgres_profile, tls):
@@ -249,7 +210,7 @@ def seed_geo(source):
 
 def assert_logs(certificate, markers):
     marker = secrets.token_hex(20)
-    status, _ = tls_get(certificate, f"/api/instance?credential={marker}", {
+    status, _ = tls_get(certificate, f"/api/health/management?credential={marker}", {
         "Authorization": f"Bearer {marker}", "Cookie": f"session={marker}", "X-Real-IP": "192.0.2.22",
     })
     if status != 200:

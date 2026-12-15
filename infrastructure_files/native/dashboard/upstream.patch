@@ -1,250 +1,286 @@
 diff --git a/next.config.js b/next.config.js
-index 6ce436c..45da938 100644
+index 6ce436c..edc171d 100644
 --- a/next.config.js
 +++ b/next.config.js
-@@ -3,0 +4,5 @@ const nextConfig = {
+@@ -3,0 +4,6 @@ const nextConfig = {
 +  experimental: {
-+    cpus: 2,
-+    staticGenerationMaxConcurrency: 2,
++    cpus: 1,
++    webpackMemoryOptimizations: true,
++    staticGenerationMaxConcurrency: 1,
 +  },
 +  generateBuildId: async () => "netbird-dashboard-v2.101.0-next16.5.1",
-@@ -10,2 +15 @@ const nextConfig = {
+@@ -10,2 +16 @@ const nextConfig = {
 -    NEXT_PUBLIC_DASHBOARD_VERSION:
 -      process.env.NEXT_PUBLIC_DASHBOARD_VERSION || "development",
 +    NEXT_PUBLIC_DASHBOARD_VERSION: "v2.101.0",
 diff --git a/package-lock.json b/package-lock.json
-index 566d0c7..e284674 100644
+index 566d0c7..6b8ac4b 100644
 --- a/package-lock.json
 +++ b/package-lock.json
-@@ -68 +68 @@
+@@ -13 +12,0 @@
+-        "@axa-fr/react-oidc": "^7.29.8",
+@@ -68 +67 @@
 -        "next": "16.4.6",
 +        "next": "16.5.1",
-@@ -1697,3 +1697,3 @@
+@@ -78 +76,0 @@
+-        "react-jwt": "^1.3.0",
+@@ -459,30 +456,0 @@
+-    "node_modules/@axa-fr/oidc-client": {
+-      "version": "7.29.8",
+-      "resolved": "https://registry.npmjs.org/@axa-fr/oidc-client/-/oidc-client-7.29.8.tgz",
+-      "integrity": "sha512-qrBV3H70EGzohV17Z7J+XClUOdTh+QDWySXn7qbGDjNI7p0GG4/Y3+0AQ4Jdfys621LHrVMQ5XXD8qRr+tGrRQ==",
+-      "hasInstallScript": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "@axa-fr/oidc-client-service-worker": "7.29.8"
+-      }
+-    },
+-    "node_modules/@axa-fr/oidc-client-service-worker": {
+-      "version": "7.29.8",
+-      "resolved": "https://registry.npmjs.org/@axa-fr/oidc-client-service-worker/-/oidc-client-service-worker-7.29.8.tgz",
+-      "integrity": "sha512-icXA6AAH+YFRi2PGaUEcBKr46aa1mgjfSfYhNhOEI3sUzwysrme3CovfYVNx/1BmZFBMQNbrzpUx/EdY0a7CJw==",
+-      "license": "MIT"
+-    },
+-    "node_modules/@axa-fr/react-oidc": {
+-      "version": "7.29.8",
+-      "resolved": "https://registry.npmjs.org/@axa-fr/react-oidc/-/react-oidc-7.29.8.tgz",
+-      "integrity": "sha512-erctGiswTz3DzAebX0E3ebrdDy+ANurv7+ltG08Lr29B7nmEJq0jBlU0iufQqFiksmDnyhMvYZGnbzc2uzLFqA==",
+-      "hasInstallScript": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "@axa-fr/oidc-client": "7.29.8",
+-        "@axa-fr/oidc-client-service-worker": "7.29.8"
+-      },
+-      "peerDependencies": {
+-        "react": "^17.0.0 || ^18.0.0 || ^19.0.0"
+-      }
+-    },
+@@ -1697,3 +1665,3 @@
 -      "version": "0.35.5",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-darwin-arm64/-/sharp-darwin-arm64-0.35.5.tgz",
 -      "integrity": "sha512-QRUlFQ0WxvdWyqqG/WtI3iupfD5rBzmCHXSdPsY91sAtVtTo7Q4cb6zOccZ3gqEqkr0f1As1ehLqmEpDsRf+lg==",
 +      "version": "0.35.6",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-darwin-arm64/-/sharp-darwin-arm64-0.35.6.tgz",
 +      "integrity": "sha512-KYADSb7k/uEBsH4qROTt7d3Kyw/6EhJ7U3cfAnS3lNLahelMWpLkCNkkYQEcC0fvo2B5v4zbRS+iNvcARKS57A==",
-@@ -1715 +1715 @@
+@@ -1715 +1683 @@
 -        "@img/sharp-libvips-darwin-arm64": "1.3.4"
 +        "@img/sharp-libvips-darwin-arm64": "1.3.5"
-@@ -1719,3 +1719,3 @@
+@@ -1719,3 +1687,3 @@
 -      "version": "0.35.5",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-darwin-x64/-/sharp-darwin-x64-0.35.5.tgz",
 -      "integrity": "sha512-+BR255RhDlpygUpOc/Jdt1nT6DQ3XG/ERo5wbcdOf5Q320dKtPCKPLR1LJs9VGXRaMa8l1uUa0tkCNOXiAxZUw==",
 +      "version": "0.35.6",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-darwin-x64/-/sharp-darwin-x64-0.35.6.tgz",
 +      "integrity": "sha512-JmPryNzWaIMVgJp0wtGH9Cnzg2y9iZBCh0ZpydpjX81GrrJ6TV5fdZ2iqY/41dzXZNi7zUfNCrOEO/gyxb9WzA==",
-@@ -1737 +1737 @@
+@@ -1737 +1705 @@
 -        "@img/sharp-libvips-darwin-x64": "1.3.4"
 +        "@img/sharp-libvips-darwin-x64": "1.3.5"
-@@ -1741,3 +1741,3 @@
+@@ -1741,3 +1709,3 @@
 -      "version": "0.35.5",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-freebsd-wasm32/-/sharp-freebsd-wasm32-0.35.5.tgz",
 -      "integrity": "sha512-Y/z91nEZ4uIBX5X3nfTovjU9lHNKFYbL2lpHCLVNmXQK03VIZvXBBt0KxbPGp2SdGSF+2mQU4e+hQaWOt86iAw==",
 +      "version": "0.35.6",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-freebsd-wasm32/-/sharp-freebsd-wasm32-0.35.6.tgz",
 +      "integrity": "sha512-LJKJXPzEEodPm/sxojGM3Hyw+ZRLEyiGWb7kbFSKp45Myu5z6Nz8AtXvPxRPYLqrovf57fVx2vMJjp8QpyK1kw==",
-@@ -1750 +1750 @@
+@@ -1750 +1718 @@
 -        "@img/sharp-wasm32": "0.35.5"
 +        "@img/sharp-wasm32": "0.35.6"
-@@ -1760,3 +1760,3 @@
+@@ -1760,3 +1728,3 @@
 -      "version": "1.3.4",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-darwin-arm64/-/sharp-libvips-darwin-arm64-1.3.4.tgz",
 -      "integrity": "sha512-5R89nBYiRdUlSWJxPhO+GVtaXzXSxKnRu/xqMn3KTA3L9EB9Oy/P+Nn2f2vlhPuUdy/Zusb2DarbyTpGCfEDuw==",
 +      "version": "1.3.5",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-darwin-arm64/-/sharp-libvips-darwin-arm64-1.3.5.tgz",
 +      "integrity": "sha512-MJiGpG6czDeMzK6UdnrrCLYJEouGtLtsqiZZK8MOk0i+GPuKQ+lcpt7Hdi28h5Q0PLGpgTSm1AdWtAxSn6CD+A==",
-@@ -1776,3 +1776,3 @@
+@@ -1776,3 +1744,3 @@
 -      "version": "1.3.4",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-darwin-x64/-/sharp-libvips-darwin-x64-1.3.4.tgz",
 -      "integrity": "sha512-iR2OKH80yi0U+dUplyh3/xdpFvps6YkCwsXenIJxqxR1v9o+xtKTGbS9H7cps+2Vxjc8B1j96p75NmTGjIhtpQ==",
 +      "version": "1.3.5",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-darwin-x64/-/sharp-libvips-darwin-x64-1.3.5.tgz",
 +      "integrity": "sha512-jFJxbGYWkY2heVwjNBMGq0C3p/iXO185mnTXXHmMsSU++/gUJRKRaeyEkNXAMq4/G5S+0wgI9cgJi6uPI+N1xw==",
-@@ -1792,3 +1792,3 @@
+@@ -1792,3 +1760,3 @@
 -      "version": "1.3.4",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-arm/-/sharp-libvips-linux-arm-1.3.4.tgz",
 -      "integrity": "sha512-LmRtTsOHuvM2+wlO2Db37dx5MiZhB0FvSunciw48YjdOkZz9KAiRbm8ujeMOA1INqmei5NapFxYEK1D1ZSidmw==",
 +      "version": "1.3.5",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-arm/-/sharp-libvips-linux-arm-1.3.5.tgz",
 +      "integrity": "sha512-rxz62CIW3nu8nVQtjNzLsxU3I590vF3KyD5WIlGAxkFRAF8SRgCxuwJDxMUDFoRXDohHFuBO9l3KNOBY4FfPzQ==",
-@@ -1811,3 +1811,3 @@
+@@ -1811,3 +1779,3 @@
 -      "version": "1.3.4",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-arm64/-/sharp-libvips-linux-arm64-1.3.4.tgz",
 -      "integrity": "sha512-Y3dgX/6lE2QhQb+Gxy0WZxfg9MEm/JBjamZpS2IklP7xIQoKN4hzAm7KcMVGtaVDt3neE9OKBC7vAfonA/Lr1A==",
 +      "version": "1.3.5",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-arm64/-/sharp-libvips-linux-arm64-1.3.5.tgz",
 +      "integrity": "sha512-uobFASVW42cKPBb+Vzk/ISzq9POzJ2BurZFvZqamTctzBxcAHc8mOBg3m+kxywHoDaOFziZeTg6uCcMv3s3vkA==",
-@@ -1830,3 +1830,3 @@
+@@ -1830,3 +1798,3 @@
 -      "version": "1.3.4",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-ppc64/-/sharp-libvips-linux-ppc64-1.3.4.tgz",
 -      "integrity": "sha512-Le6boB8Tai0Nis+gIxIpKx68UDVVIqdR8Tin5Yf1z2LJJQLDJvCDRqRu+jC2qCoD+eIomonmOwB4smBRxfVpYQ==",
 +      "version": "1.3.5",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-ppc64/-/sharp-libvips-linux-ppc64-1.3.5.tgz",
 +      "integrity": "sha512-GGNQrxW1GlzSrAYU1s0e6Uf8w24xefGnqxdeC5nebMq/3vG5zhn1nejvUOEmCP97K2W8OnE3jkz+mJiYZonR9g==",
-@@ -1849,3 +1849,3 @@
+@@ -1849,3 +1817,3 @@
 -      "version": "1.3.4",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-riscv64/-/sharp-libvips-linux-riscv64-1.3.4.tgz",
 -      "integrity": "sha512-aHkkIEHPRdQEegJN20MLmGtxYD9R2wQr3Cwpddnu5+YKMt6Uzax7S9h5gpZTo8wyrGuZSlfQ63OevL5mTyOC7Q==",
 +      "version": "1.3.5",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-riscv64/-/sharp-libvips-linux-riscv64-1.3.5.tgz",
 +      "integrity": "sha512-GPkVkpYZ0SUIntq4rVW5rdw9MDYCMHnRk4rk7jUb9kyBHaK4hZIyzaco5c4scbcOrihrx00ju2moYIVwaQb76g==",
-@@ -1868,3 +1868,3 @@
+@@ -1868,3 +1836,3 @@
 -      "version": "1.3.4",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-s390x/-/sharp-libvips-linux-s390x-1.3.4.tgz",
 -      "integrity": "sha512-ra/mB6MikESDUO7Yg+Mi95bFBb9GsObURuhnOv3OqknjGe9sZrG8tCe9q0xSIGrtLgvgw0gKnFWcK4blSgQOuQ==",
 +      "version": "1.3.5",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-s390x/-/sharp-libvips-linux-s390x-1.3.5.tgz",
 +      "integrity": "sha512-euEyiYAiYzQsQaMiD2ozdHIhv6z7zpQAQ/+DF4U+rK+WX5O/HOtoUG4gzE9RDG3SnH14fjmb0doIETOmSXIXnQ==",
-@@ -1887,3 +1887,3 @@
+@@ -1887,3 +1855,3 @@
 -      "version": "1.3.4",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-x64/-/sharp-libvips-linux-x64-1.3.4.tgz",
 -      "integrity": "sha512-GJ//SSXbnwSDes02umB3nDJLFcQzw8a18V8fyhqr6tV515tOEMdImjjxj1AoafMRz56F3PHgftnj1QEKSU1zkw==",
 +      "version": "1.3.5",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-x64/-/sharp-libvips-linux-x64-1.3.5.tgz",
 +      "integrity": "sha512-3VGDsRGFGVidz6AIeLWYxNlo6yZizVkEr0O3dgex6rsNHtCm6jgIj6bseSfOamn8Nq/Hcw6JZ9TxTT5ASjy+Sg==",
-@@ -1906,3 +1906,3 @@
+@@ -1906,3 +1874,3 @@
 -      "version": "1.3.4",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linuxmusl-arm64/-/sharp-libvips-linuxmusl-arm64-1.3.4.tgz",
 -      "integrity": "sha512-hvulFwtjUcagsis6BBxHwGFwWoNZjgYmULGVrZcyfNbjA8hKILbRxGg15/7w5HDyXHXUos/j6baAWqnCyQ2DWA==",
 +      "version": "1.3.5",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linuxmusl-arm64/-/sharp-libvips-linuxmusl-arm64-1.3.5.tgz",
 +      "integrity": "sha512-9HL8D3phclHet2O7tYDc2iCvXWwK53K2Aq8vAhyRP0sGlaaPkNrjPSIHB0Zv70OV/k2XEOfM/R/TOQZf5YqTuA==",
-@@ -1925,3 +1925,3 @@
+@@ -1925,3 +1893,3 @@
 -      "version": "1.3.4",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linuxmusl-x64/-/sharp-libvips-linuxmusl-x64-1.3.4.tgz",
 -      "integrity": "sha512-6zXKeE/p39I1AmA3cJG35eyBGNqNddLnUXjhwBnsGjFPWqf5VKkDBEqaEkPDoTEtkxwi2vv8Tcr2mDyP4So7Fg==",
 +      "version": "1.3.5",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linuxmusl-x64/-/sharp-libvips-linuxmusl-x64-1.3.5.tgz",
 +      "integrity": "sha512-jqKulDPZucLJvnGhItA8h48eIiV8NbN5pPhYfv2KOYAA7JhuKSLIyrkhXcSoOpeTGpp6M9ALEPWR3WSD1lWTFg==",
-@@ -1944,3 +1944,3 @@
+@@ -1944,3 +1912,3 @@
 -      "version": "0.35.5",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-linux-arm/-/sharp-linux-arm-0.35.5.tgz",
 -      "integrity": "sha512-LEaXK2WdXVK5ykcw0buWyPMsmLLL2vpHLD6yrNSW+JGEL3BZPA4tpKN6iaMc4AxTTAoaX/sU1rOL51lcIz48ZQ==",
 +      "version": "0.35.6",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-linux-arm/-/sharp-linux-arm-0.35.6.tgz",
 +      "integrity": "sha512-Bt+upJ9wz8U77LRFAX+Js8m4YV77rSJzQaproiujWp+iuGixrb5K7fiB45r4z6Ggr2bNKtwOTAAYz/QwfLtGjw==",
-@@ -1965 +1965 @@
+@@ -1965 +1933 @@
 -        "@img/sharp-libvips-linux-arm": "1.3.4"
 +        "@img/sharp-libvips-linux-arm": "1.3.5"
-@@ -1969,3 +1969,3 @@
+@@ -1969,3 +1937,3 @@
 -      "version": "0.35.5",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-linux-arm64/-/sharp-linux-arm64-0.35.5.tgz",
 -      "integrity": "sha512-LYVx5JTsOM2CBzmxreh+nl64/3H6Xb09iSLknqH47z2T2DFFxDeFLP5y4dJwe6H7uGQlHPyEEtIqyo3DYsRwdQ==",
 +      "version": "0.35.6",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-linux-arm64/-/sharp-linux-arm64-0.35.6.tgz",
 +      "integrity": "sha512-XcdFuf3VFqBnbe6GzK2HJVrm4qxZFjvVt7MUO3+kIY2vVVt92/6RgnFlyYPr2jIMMYh2L0u3y6Cu51W+vlDeXg==",
-@@ -1990 +1990 @@
+@@ -1990 +1958 @@
 -        "@img/sharp-libvips-linux-arm64": "1.3.4"
 +        "@img/sharp-libvips-linux-arm64": "1.3.5"
-@@ -1994,3 +1994,3 @@
+@@ -1994,3 +1962,3 @@
 -      "version": "0.35.5",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-linux-ppc64/-/sharp-linux-ppc64-0.35.5.tgz",
 -      "integrity": "sha512-QVxAAq8evVRI9ia2vqgwrmWucn5Dfv+JdWzj75pD8omHLPSP7f8p20O8jxzjCcuCEQEOtYOZUmX1hkiZ0kdevA==",
 +      "version": "0.35.6",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-linux-ppc64/-/sharp-linux-ppc64-0.35.6.tgz",
 +      "integrity": "sha512-kjOL3DyNNtMZp/yMMNjak5F0LrAB0tdkI23mq5vLBqKBbT/z4+Xm3BIt588j/1OIuj2/zT37B6HuuL65KLDUJQ==",
-@@ -2015 +2015 @@
+@@ -2015 +1983 @@
 -        "@img/sharp-libvips-linux-ppc64": "1.3.4"
 +        "@img/sharp-libvips-linux-ppc64": "1.3.5"
-@@ -2019,3 +2019,3 @@
+@@ -2019,3 +1987,3 @@
 -      "version": "0.35.5",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-linux-riscv64/-/sharp-linux-riscv64-0.35.5.tgz",
 -      "integrity": "sha512-LtdreXguaavKODPIfzJ4kffx7UNt1omwtK0rch4EBbbSTXPnxWmYSayXdLJw0fJzQ97kHt1gL/yh4tvU+nCyRQ==",
 +      "version": "0.35.6",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-linux-riscv64/-/sharp-linux-riscv64-0.35.6.tgz",
 +      "integrity": "sha512-Py3xmzx9Kdfon125Y8mhUxty+8HT002EZvXpO/5ChlBUssL7/wTsdioqe90ssgcKUacBIY6XPWDCNy3ga3vO7g==",
-@@ -2040 +2040 @@
+@@ -2040 +2008 @@
 -        "@img/sharp-libvips-linux-riscv64": "1.3.4"
 +        "@img/sharp-libvips-linux-riscv64": "1.3.5"
-@@ -2044,3 +2044,3 @@
+@@ -2044,3 +2012,3 @@
 -      "version": "0.35.5",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-linux-s390x/-/sharp-linux-s390x-0.35.5.tgz",
 -      "integrity": "sha512-UZasTOFiYzotTsGOCu42BfUzP6Tu6Do/947iRm1RsLKvlllxwGcn4RN27LibGWceix4Y+Pmw3jsnTcCQIgWjqA==",
 +      "version": "0.35.6",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-linux-s390x/-/sharp-linux-s390x-0.35.6.tgz",
 +      "integrity": "sha512-zaUowlVkx7BNhLh4FwTiR3rPK24BzgdS31V2FBdYZPVPqCjevlWj+UyoEvAjUEsaVAIBBWvJ3ykExLgMAIz/rQ==",
-@@ -2065 +2065 @@
+@@ -2065 +2033 @@
 -        "@img/sharp-libvips-linux-s390x": "1.3.4"
 +        "@img/sharp-libvips-linux-s390x": "1.3.5"
-@@ -2069,3 +2069,3 @@
+@@ -2069,3 +2037,3 @@
 -      "version": "0.35.5",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-linux-x64/-/sharp-linux-x64-0.35.5.tgz",
 -      "integrity": "sha512-SxFtLTeJInhAA9Q836kux2vZNeOBQEx658qvbboZScr0wIARym3IcGmW7KpVD5sbVg0Ojy+udFQdayYIZyoNog==",
 +      "version": "0.35.6",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-linux-x64/-/sharp-linux-x64-0.35.6.tgz",
 +      "integrity": "sha512-z3/TzV7HWy04uyYKJwZPoUIbiKeFhDZCfDbnSs8QidcXNT+EIWm5TqveYCRqcpN3prdZsG4rp58ImdPZXmeKQQ==",
-@@ -2090 +2090 @@
+@@ -2090 +2058 @@
 -        "@img/sharp-libvips-linux-x64": "1.3.4"
 +        "@img/sharp-libvips-linux-x64": "1.3.5"
-@@ -2094,3 +2094,3 @@
+@@ -2094,3 +2062,3 @@
 -      "version": "0.35.5",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-linuxmusl-arm64/-/sharp-linuxmusl-arm64-0.35.5.tgz",
 -      "integrity": "sha512-9HbMclmI1zlNkFRs3z9/eBtDjfD0sGlrX1z6b1qwmiFY5ElDLh4BC0LPBdVp7z1DXFiKlIcznf+ZlsuZzLxQqg==",
 +      "version": "0.35.6",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-linuxmusl-arm64/-/sharp-linuxmusl-arm64-0.35.6.tgz",
 +      "integrity": "sha512-1Zm1Fls7MArY5PYUDb9NXjm12oKCmhMoT0gd2u+gIzzXURtEe00Z7iBOYmgHmeSOk2vnQt1mQ73wvnRoWLT5Ag==",
-@@ -2115 +2115 @@
+@@ -2115 +2083 @@
 -        "@img/sharp-libvips-linuxmusl-arm64": "1.3.4"
 +        "@img/sharp-libvips-linuxmusl-arm64": "1.3.5"
-@@ -2119,3 +2119,3 @@
+@@ -2119,3 +2087,3 @@
 -      "version": "0.35.5",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-linuxmusl-x64/-/sharp-linuxmusl-x64-0.35.5.tgz",
 -      "integrity": "sha512-4KOphqB035HrVdqLZfCgMzzERrQkkzOwRhl4OAkRO1YCldbaFjySXMaK534Mo0V+LndnlJk+sbUyLeU0ULyD1A==",
 +      "version": "0.35.6",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-linuxmusl-x64/-/sharp-linuxmusl-x64-0.35.6.tgz",
 +      "integrity": "sha512-PW4giS1EckJ9xRssMaqByoapbipIlHqeisneFxzyMfe6DzWm7l0n7P/6pYXisNKVG0YCLpGi2O7SHlap0qn7Fg==",
-@@ -2140 +2140 @@
+@@ -2140 +2108 @@
 -        "@img/sharp-libvips-linuxmusl-x64": "1.3.4"
 +        "@img/sharp-libvips-linuxmusl-x64": "1.3.5"
-@@ -2144,3 +2144,3 @@
+@@ -2144,3 +2112,3 @@
 -      "version": "0.35.5",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-wasm32/-/sharp-wasm32-0.35.5.tgz",
 -      "integrity": "sha512-Ptsga1su4tQx+LLF1ECS9U6nz5kmrXKo6XVbtR48Ke3ZRxxgaWBu7IDtEe1quo8hiupwm6WFqxVlXaSf7IINGQ==",
 +      "version": "0.35.6",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-wasm32/-/sharp-wasm32-0.35.6.tgz",
 +      "integrity": "sha512-rHnklXQRJbyqcbSXK6mKSep9M9XM70xtiYQfwmlgzlWDgXutzvDXRL8Si2lYleuypW1VENqZoupsiKJEaS0kjg==",
-@@ -2160,3 +2160,3 @@
+@@ -2160,3 +2128,3 @@
 -      "version": "0.35.5",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-webcontainers-wasm32/-/sharp-webcontainers-wasm32-0.35.5.tgz",
 -      "integrity": "sha512-hfhF/FmoQyTUkA0bIKFOtw536BQSeBMe6BF6QyWlrPxT754+TFLaZ7sKKTfvvM0yJgKgaYTwnFCIZ/GuDw5SUA==",
 +      "version": "0.35.6",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-webcontainers-wasm32/-/sharp-webcontainers-wasm32-0.35.6.tgz",
 +      "integrity": "sha512-N7Bw58M1wpNGLdW7i0PQ79Mrp9btFePJEee68kD1ucxBcMbEwbQHGrzClqDZ1S7eNDK5LuSqs661VwW9LilAlA==",
-@@ -2169 +2169 @@
+@@ -2169 +2137 @@
 -        "@img/sharp-wasm32": "0.35.5"
 +        "@img/sharp-wasm32": "0.35.6"
-@@ -2179,3 +2179,3 @@
+@@ -2179,3 +2147,3 @@
 -      "version": "0.35.5",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-win32-arm64/-/sharp-win32-arm64-0.35.5.tgz",
 -      "integrity": "sha512-X4t7g+7ZA5DKblCBEXGjUqqemj4vczING/5viFwAL8h4N3qYeyjwdCvRLHi4EdOUI+2Z7UFlp1VM+p/AuEtm6Q==",
 +      "version": "0.35.6",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-win32-arm64/-/sharp-win32-arm64-0.35.6.tgz",
 +      "integrity": "sha512-KpzGhqW+gri4DQI2qWNSWFluXyX6Ads+9I+zAvfTzBJGPV77M8fx7pNSrt/U9LiYpgQwLFxINl0QpKckYD5h3A==",
-@@ -2198,3 +2198,3 @@
+@@ -2198,3 +2166,3 @@
 -      "version": "0.35.5",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-win32-ia32/-/sharp-win32-ia32-0.35.5.tgz",
 -      "integrity": "sha512-5Zm82LoBc43nhwNybZlG7Y1KO//Zhsn306fQl29ZOuStHLGTo3BWL83q3cznX0poxSAMuYL1On/BHBxkBeKr6A==",
 +      "version": "0.35.6",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-win32-ia32/-/sharp-win32-ia32-0.35.6.tgz",
 +      "integrity": "sha512-c/6yly6sQDY0C4f95WJ798K6pkzVETMrxCoWeaZAS7G/GKdQAgJXZZ410KhTle0xsmVYn1APJgiuSERRIgX4FQ==",
-@@ -2217,3 +2217,3 @@
+@@ -2217,3 +2185,3 @@
 -      "version": "0.35.5",
 -      "resolved": "https://registry.npmjs.org/@img/sharp-win32-x64/-/sharp-win32-x64-0.35.5.tgz",
 -      "integrity": "sha512-x76eH0vEiHlcMQu8Y8IenntaACtddpT6W0wmXtWrnKcnKI7ME5DdgqhAD6SEWOEl1v2zDvkZDhFA9KnURwpfqg==",
 +      "version": "0.35.6",
 +      "resolved": "https://registry.npmjs.org/@img/sharp-win32-x64/-/sharp-win32-x64-0.35.6.tgz",
 +      "integrity": "sha512-EUgDbmorr4LYwGXHxhioVad3HkCu3kFVuuDzIQqEKrk6XwOCxXEIgqQchMdZpzfb1rnWLa/jDlC2ZLU5hz6zNQ==",
-@@ -2334,3 +2334,3 @@
+@@ -2334,3 +2302,3 @@
 -      "version": "16.4.6",
 -      "resolved": "https://registry.npmjs.org/@next/env/-/env-16.4.6.tgz",
 -      "integrity": "sha512-SunBjJ6t+oBtecS3dTjdVuMhUogP5wD/vrGL5EVuQYM1iS4O5ilL51HkiJ3sPjMzRHiCChvr4dbaSJbR7F3lxA==",
 +      "version": "16.5.1",
 +      "resolved": "https://registry.npmjs.org/@next/env/-/env-16.5.1.tgz",
 +      "integrity": "sha512-D1m3eyvnEKz7i2HtYrcghprEvR5WGLI1AfVaWRmJzdWy2glqibp9r03UGhdqyR5XVKmLVvn7eABIvDDe622CgA==",
-@@ -2338,0 +2339,182 @@
+@@ -2338,0 +2307,182 @@
 +    "node_modules/@next/safe-image-optimization": {
 +      "version": "0.0.5",
 +      "resolved": "https://registry.npmjs.org/@next/safe-image-optimization/-/safe-image-optimization-0.0.5.tgz",
@@ -427,63 +463,63 @@ index 566d0c7..e284674 100644
 +        "win32"
 +      ]
 +    },
-@@ -2340,3 +2522,3 @@
+@@ -2340,3 +2490,3 @@
 -      "version": "16.4.6",
 -      "resolved": "https://registry.npmjs.org/@next/swc-darwin-arm64/-/swc-darwin-arm64-16.4.6.tgz",
 -      "integrity": "sha512-kJ4VVZkley17xKaJx72QN2IBqjrj7zenCQZaUF0l9ShS/1Mt2kW4+Z5KGG6vgr3L/J562xTOizVyM1iA/u5nlg==",
 +      "version": "16.5.1",
 +      "resolved": "https://registry.npmjs.org/@next/swc-darwin-arm64/-/swc-darwin-arm64-16.5.1.tgz",
 +      "integrity": "sha512-6FqbasT2/e2spNL/4aBe9OkeKTry6CMqHQ6IFpOLNP6tZCxYoppAIQpXaKb2z35to+JotXh312OG6RGtp0KWXw==",
-@@ -2356,3 +2538,3 @@
+@@ -2356,3 +2506,3 @@
 -      "version": "16.4.6",
 -      "resolved": "https://registry.npmjs.org/@next/swc-darwin-x64/-/swc-darwin-x64-16.4.6.tgz",
 -      "integrity": "sha512-eIPGZIqC+8JKaeZmvnCANJQF4xWkkHqSnAAajtFxgwDMAOnCgxNvP52SeWZ41PyVwoe+Le/NQuZSaQ8j7YshSA==",
 +      "version": "16.5.1",
 +      "resolved": "https://registry.npmjs.org/@next/swc-darwin-x64/-/swc-darwin-x64-16.5.1.tgz",
 +      "integrity": "sha512-Oo4Opvz+vVZEtIa8aMd8VngQswuCv+9T/erwkWQk503qTTv+x0e7X+JOF7/JeQRLiDM8W/MlWlKkr0BcsN9Y1Q==",
-@@ -2372,3 +2554,3 @@
+@@ -2372,3 +2522,3 @@
 -      "version": "16.4.6",
 -      "resolved": "https://registry.npmjs.org/@next/swc-linux-arm64-gnu/-/swc-linux-arm64-gnu-16.4.6.tgz",
 -      "integrity": "sha512-9nI6O8vvczH2D9ZNdMGqb/3NuT15T9ksOZnAmx9/gjF2cOi74+xxyf1Hk96uIMfm14c9y6wHeBq6SH8g6udvcA==",
 +      "version": "16.5.1",
 +      "resolved": "https://registry.npmjs.org/@next/swc-linux-arm64-gnu/-/swc-linux-arm64-gnu-16.5.1.tgz",
 +      "integrity": "sha512-HwPS+z+G1hHtme6dZoFRGRc6ftYWKUE0vTUKw4UOAB3eZwQ7xDG07nqpe9r77CC3VCCE44/D6zKT+EUS5/M9VA==",
-@@ -2391,3 +2573,3 @@
+@@ -2391,3 +2541,3 @@
 -      "version": "16.4.6",
 -      "resolved": "https://registry.npmjs.org/@next/swc-linux-arm64-musl/-/swc-linux-arm64-musl-16.4.6.tgz",
 -      "integrity": "sha512-7/qPhTxDp2ScluOJOhLuhWmlA17o1yZ0SIgpISBCpBxXgtnK4+KGywBpFkfLPiU1rnSM1faFGzYkH6i7JdTrqA==",
 +      "version": "16.5.1",
 +      "resolved": "https://registry.npmjs.org/@next/swc-linux-arm64-musl/-/swc-linux-arm64-musl-16.5.1.tgz",
 +      "integrity": "sha512-EUDi0kB0vikVzg7u9ptYnhcNIn5k3EkmsAr1VB5TTLoXNoKukzPClFQpZo+l6sSUj1PYUFbeq98mci46LC94tQ==",
-@@ -2410,3 +2592,3 @@
+@@ -2410,3 +2560,3 @@
 -      "version": "16.4.6",
 -      "resolved": "https://registry.npmjs.org/@next/swc-linux-x64-gnu/-/swc-linux-x64-gnu-16.4.6.tgz",
 -      "integrity": "sha512-oOpbNa8XOW1qCGd9VvzC4fbkkRxEls7/WI6tz+YHC0xRA7KpV1U7DrAnCPjzVyOk/karzWEepCOcTIDmwK8FwQ==",
 +      "version": "16.5.1",
 +      "resolved": "https://registry.npmjs.org/@next/swc-linux-x64-gnu/-/swc-linux-x64-gnu-16.5.1.tgz",
 +      "integrity": "sha512-YmxdXdsqOhG78kaoU4XWi5nIurt3QMEr4W1lK/e3NSnDVkfN8V7HZezk61omXtB1D4nxrfVv9l39Zd2L+kkzXQ==",
-@@ -2429,3 +2611,3 @@
+@@ -2429,3 +2579,3 @@
 -      "version": "16.4.6",
 -      "resolved": "https://registry.npmjs.org/@next/swc-linux-x64-musl/-/swc-linux-x64-musl-16.4.6.tgz",
 -      "integrity": "sha512-aM8CZ+OR2EwXaAYw7KGkW2GDmNDsLBIRe1MMRZCJPTdw/xhTD0IMUVO4sf3KqrzuRouGzwwLZn34+gFeVXiUQA==",
 +      "version": "16.5.1",
 +      "resolved": "https://registry.npmjs.org/@next/swc-linux-x64-musl/-/swc-linux-x64-musl-16.5.1.tgz",
 +      "integrity": "sha512-2d8Sa5sZDOBtsPFZs4PonzFU6Od5uVLWofba7ZbUVVIBk6mDnimAtyYoU8RK9JfgUJYolBRJWRaAL7lmATh8xA==",
-@@ -2448,3 +2630,3 @@
+@@ -2448,3 +2598,3 @@
 -      "version": "16.4.6",
 -      "resolved": "https://registry.npmjs.org/@next/swc-win32-arm64-msvc/-/swc-win32-arm64-msvc-16.4.6.tgz",
 -      "integrity": "sha512-U0p7/tEtqvHX2crhd841CDwKtp5CFkKXVjOhmfccR3Pvp64sj8KBwRqsvltqLOwVBbj0NtkxwXSDpEHYGbxeXQ==",
 +      "version": "16.5.1",
 +      "resolved": "https://registry.npmjs.org/@next/swc-win32-arm64-msvc/-/swc-win32-arm64-msvc-16.5.1.tgz",
 +      "integrity": "sha512-e1WqZja1QchFf4U25ltA8gSWzhkd7TVRHfd3K4QMTo9iOG0zWKI5Pz/2dp+ENabh5JtE+uv7XQNfWu9AenDXTw==",
-@@ -2464,3 +2646,3 @@
+@@ -2464,3 +2614,3 @@
 -      "version": "16.4.6",
 -      "resolved": "https://registry.npmjs.org/@next/swc-win32-x64-msvc/-/swc-win32-x64-msvc-16.4.6.tgz",
 -      "integrity": "sha512-3ZG15/5WIdlTQsIEvc9sPTTSL5XFrlLklIKmfF4fwsDnoAhu6NcBDXsk3mbGxNyo6aVLEGex+fHCv2MahY7a9g==",
 +      "version": "16.5.1",
 +      "resolved": "https://registry.npmjs.org/@next/swc-win32-x64-msvc/-/swc-win32-x64-msvc-16.5.1.tgz",
 +      "integrity": "sha512-xWyqkDtS21d3PyKdQSHb6EqLAeCePWSADum3rbkEuYsY/ZYoJtS0dJ+qLum4Z8CAMrGRUvDKru+/+5LOH8BC+A==",
-@@ -8463,7 +8645,4 @@
+@@ -8463,7 +8613,4 @@
 -      "version": "0.5.23",
 -      "resolved": "https://registry.npmjs.org/@swc/helpers/-/helpers-0.5.23.tgz",
 -      "integrity": "sha512-5lSsMOTXURePglDfvuAQUqkGek9Hg2kksOYay2m0+XR++b2NWYL/4sWyuvVBIs8oKnJaxkdi9whaL/sqN13afw==",
@@ -495,20 +531,20 @@ index 566d0c7..e284674 100644
 +      "resolved": "https://registry.npmjs.org/@swc/helpers/-/helpers-0.5.24.tgz",
 +      "integrity": "sha512-6tcXo4kA8HgGO7AVmawB57RYi/piBPYVHVcO6dXjX+SZw8GoHmi262sp4v2Ha2kNP9Cx84qei27yT+fjS1lxgg==",
 +      "license": "Apache-2.0"
-@@ -15663,3 +15842,3 @@
+@@ -15663,3 +15810,3 @@
 -      "version": "16.4.6",
 -      "resolved": "https://registry.npmjs.org/next/-/next-16.4.6.tgz",
 -      "integrity": "sha512-QZJiYhaZLJMo2KpkQGQIwvmd79WVsAWeYIU554a8d7zArS3si/IRy3lBNV/rtYhE70oLwdLYhPAXLPx8HwcwtA==",
 +      "version": "16.5.1",
 +      "resolved": "https://registry.npmjs.org/next/-/next-16.5.1.tgz",
 +      "integrity": "sha512-xGxfPz9+YECp/Cc9ayKaIYvAJ9QvsHIcI3EI2dffX0f4XRN6JJTOGuys7zZVvQPfYCC5turaww9qfpUjrhGCHw==",
-@@ -15668,2 +15847,3 @@
+@@ -15668,2 +15815,3 @@
 -        "@next/env": "16.4.6",
 -        "@swc/helpers": "0.5.23",
 +        "@next/env": "16.5.1",
 +        "@next/safe-image-optimization": "0.0.5",
 +        "@swc/helpers": "0.5.24",
-@@ -15682,9 +15862,9 @@
+@@ -15682,9 +15830,9 @@
 -        "@next/swc-darwin-arm64": "16.4.6",
 -        "@next/swc-darwin-x64": "16.4.6",
 -        "@next/swc-linux-arm64-gnu": "16.4.6",
@@ -527,24 +563,40 @@ index 566d0c7..e284674 100644
 +        "@next/swc-win32-arm64-msvc": "16.5.1",
 +        "@next/swc-win32-x64-msvc": "16.5.1",
 +        "sharp": "^0.35.6"
-@@ -18300,3 +18480,3 @@
+@@ -17703,15 +17850,0 @@
+-    "node_modules/react-jwt": {
+-      "version": "1.3.0",
+-      "resolved": "https://registry.npmjs.org/react-jwt/-/react-jwt-1.3.0.tgz",
+-      "integrity": "sha512-aC+X6q8pi63zoO7A060/4mfF5jM6Ay+4YyY4QgdD8dDOqp89sPcg0IhWEHyPACnVETMjBWzmxMPgIPosQNeYyw==",
+-      "license": "MIT",
+-      "engines": {
+-        "node": ">=10"
+-      },
+-      "optionalDependencies": {
+-        "fsevents": "^2.3.2"
+-      },
+-      "peerDependencies": {
+-        "react": "^16.0.0 || ^17.0.0 || ^18.0.0 || ^19.0.0"
+-      }
+-    },
+@@ -18300,3 +18433,3 @@
 -      "version": "7.8.5",
 -      "resolved": "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz",
 -      "integrity": "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==",
 +      "version": "7.8.6",
 +      "resolved": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz",
 +      "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
-@@ -18368,3 +18548,3 @@
+@@ -18368,3 +18501,3 @@
 -      "version": "0.35.5",
 -      "resolved": "https://registry.npmjs.org/sharp/-/sharp-0.35.5.tgz",
 -      "integrity": "sha512-Ywn4OnzGukp7CDMrp08RQ50YKmuwG47brZgIVPTvBaaAfQlRlygrRqSrxdCiL9M+LlzLBiJ68IR1QqvzHyjC7g==",
 +      "version": "0.35.6",
 +      "resolved": "https://registry.npmjs.org/sharp/-/sharp-0.35.6.tgz",
 +      "integrity": "sha512-6MTx2/BiKtKIqmYG49Rovjaw9pSk/CM8w4Dy6gMCPFKw+ZpK/icwIJQnEGlkIzCR+HS4arUBzxNM6sE9CgNyeA==",
-@@ -18376 +18556 @@
+@@ -18376 +18509 @@
 -        "semver": "^7.8.5"
 +        "semver": "^7.8.6"
-@@ -18385,25 +18565,25 @@
+@@ -18385,25 +18518,25 @@
 -        "@img/sharp-darwin-arm64": "0.35.5",
 -        "@img/sharp-darwin-x64": "0.35.5",
 -        "@img/sharp-freebsd-wasm32": "0.35.5",
@@ -596,14 +648,27 @@ index 566d0c7..e284674 100644
 +        "@img/sharp-win32-ia32": "0.35.6",
 +        "@img/sharp-win32-x64": "0.35.6"
 diff --git a/package.json b/package.json
-index 1bdb2bf..e64ae93 100644
+index 1bdb2bf..93bc9d4 100644
 --- a/package.json
 +++ b/package.json
-@@ -86 +86 @@
+@@ -9,2 +8,0 @@
+-    "copy": "copyfiles -f ./node_modules/@axa-fr/react-oidc/dist/OidcServiceWorker.js ./public",
+-    "copytrusted": "copyfiles -f ./public/local/OidcTrustedDomains.js ./public",
+@@ -12 +10 @@
+-    "build": "next build",
++    "build": "next build --webpack",
+@@ -31 +28,0 @@
+-    "@axa-fr/react-oidc": "^7.29.8",
+@@ -86 +83 @@
 -    "next": "16.4.6",
 +    "next": "16.5.1",
+@@ -96 +92,0 @@
+-    "react-jwt": "^1.3.0",
+@@ -138,2 +133,0 @@
+-    "@axa-fr/oidc-client": false,
+-    "@axa-fr/react-oidc": false,
 diff --git a/postbuild.js b/postbuild.js
-index 036348a..9c6242e 100644
+index 036348a..d459777 100644
 --- a/postbuild.js
 +++ b/postbuild.js
 @@ -12,0 +13 @@ const PLACEHOLDER = "NB_INLINE_SCRIPT_PLACEHOLDER";
@@ -618,37 +683,1643 @@ index 036348a..9c6242e 100644
 +  const newFile = withRuntimeConfig.replace(
 @@ -72,0 +78 @@ htmlFiles.forEach((file) => {
 +    writeFileSync(file, withRuntimeConfig, "utf8");
-diff --git a/src/contexts/InstanceSetupProvider.tsx b/src/contexts/InstanceSetupProvider.tsx
-index 796e9b5..f42c8e1 100644
---- a/src/contexts/InstanceSetupProvider.tsx
-+++ b/src/contexts/InstanceSetupProvider.tsx
-@@ -7,0 +8 @@ import { isNetBirdCloud } from "@utils/netbird";
-+import loadConfig from "@utils/config";
-@@ -21 +22 @@ export const useInstanceSetup = () => useContext(InstanceSetupContext);
--// Check if we're in an OIDC callback flow (hash-based routing)
-+// The native static server also serves the root export at both OIDC callback paths.
-@@ -23,0 +25,2 @@ const isOIDCCallback = () => {
-+  const { redirectURI, silentRedirectURI } = loadConfig();
-+  const path = window.location.pathname;
-@@ -25 +28,6 @@ const isOIDCCallback = () => {
--  return hash.startsWith("#callback") || hash.startsWith("#silent-callback");
+@@ -79 +85 @@ htmlFiles.forEach((file) => {
+-  const hash = createHash("md5").update(chunk).digest("hex").slice(0, 8);
++  const hash = createHash("sha256").update(chunk).digest("hex");
+@@ -93 +99,8 @@ htmlFiles.forEach((file) => {
+-  writeFileSync(file, updatedFile, "utf8");
++  const protectedFile = updatedFile.replace(/<script([^>]*)src="(\/[^"]+)"([^>]*)>/g,
++    (tag, before, url, after) => {
++      if (url === "/netbird-runtime-config.js") return tag;
++      const data = readFileSync(join(baseDir, decodeURIComponent(url.split("?")[0])));
++      const integrity = createHash("sha384").update(data).digest("base64");
++      return '<script integrity="sha384-' + integrity + '"' + before + 'src="' + url + '"' + after + '>';
++    });
++  writeFileSync(file, protectedFile, "utf8");
+diff --git a/src/app/(dashboard)/peer/page.tsx b/src/app/(dashboard)/peer/page.tsx
+index 0360ee8..75e146d 100644
+--- a/src/app/(dashboard)/peer/page.tsx
++++ b/src/app/(dashboard)/peer/page.tsx
+@@ -73,4 +72,0 @@ import { PeerSSHToggle } from "@/modules/peer/PeerSSHToggle";
+-import { isSSHSupportedOnOS } from "@/modules/remote-access/osSupport";
+-import { RDPButton } from "@/modules/remote-access/rdp/RDPButton";
+-import { SSHButton } from "@/modules/remote-access/ssh/SSHButton";
+-import { VNCButton } from "@/modules/remote-access/vnc/VNCButton";
+@@ -457,7 +453 @@ const PeerOverviewTabContent = () => {
+-  const isSSHSupported = isSSHSupportedOnOS(peer?.os);
+-  // Named in the order the buttons appear below, and only the ones that do.
+-  // RDP and VNC are unconditional: those servers need not be ours, so any
+-  // system may be running one.
+-  const remoteAccessMethods = [isSSHSupported && "SSH", "RDP", "VNC"]
+-    .filter(Boolean)
+-    .join(", ");
++  const isSSHSupported = false;
+@@ -494,11 +483,0 @@ const PeerOverviewTabContent = () => {
+-          <div>
+-            <Label>Remote Access</Label>
+-            <HelpText>
+-              Connect directly to this peer via {remoteAccessMethods}.
+-            </HelpText>
+-            <div className="flex gap-3">
+-              <SSHButton peer={peer} />
+-              <RDPButton peer={peer} />
+-              <VNCButton peer={peer} />
+-            </div>
+-          </div>
+diff --git a/src/app/(dashboard)/settings/page.tsx b/src/app/(dashboard)/settings/page.tsx
+index b247f79..bdf0d5e 100644
+--- a/src/app/(dashboard)/settings/page.tsx
++++ b/src/app/(dashboard)/settings/page.tsx
+@@ -27,2 +26,0 @@ import DangerZoneTab from "@/modules/settings/DangerZoneTab";
+-import IdentityProvidersTab from "@/modules/settings/IdentityProvidersTab";
+-import MCPTab from "@/modules/settings/MCPTab";
+@@ -79,7 +76,0 @@ export default function NetBirdSettings() {
+-              {account?.settings?.embedded_idp_enabled &&
+-                permission?.identity_providers?.read && (
+-                  <VerticalTabs.Trigger value="identity-providers">
+-                    <FingerprintIcon size={14} />
+-                    Identity Providers
+-                  </VerticalTabs.Trigger>
+-                )}
+@@ -118,4 +108,0 @@ export default function NetBirdSettings() {
+-              <VerticalTabs.Trigger value="mcp" data-testid="settings-tab-mcp">
+-                <CodeIcon size={14} />
+-                MCP
+-              </VerticalTabs.Trigger>
+@@ -134,2 +120,0 @@ export default function NetBirdSettings() {
+-            {account?.settings?.embedded_idp_enabled &&
+-              permission?.identity_providers?.read && <IdentityProvidersTab />}
+@@ -141 +125,0 @@ export default function NetBirdSettings() {
+-            {account && permission.settings.read && <MCPTab />}
+diff --git a/src/app/error/page.tsx b/src/app/error/page.tsx
+index 6c96d2e..3251627 100644
+--- a/src/app/error/page.tsx
++++ b/src/app/error/page.tsx
+@@ -3 +3 @@
+-import { useOidc } from "@axa-fr/react-oidc";
++import { useSession } from "@/auth/Session";
+@@ -6 +5,0 @@ import Paragraph from "@components/Paragraph";
+-import loadConfig from "@utils/config";
+@@ -14 +12,0 @@ import { PendingApproval } from "@/modules/users/PendingApproval";
+-const config = loadConfig();
+@@ -17 +15 @@ export default function ErrorPage() {
+-  const { logout, isAuthenticated } = useOidc();
++  const { logout, isAuthenticated } = useSession();
+@@ -49 +47 @@ export default function ErrorPage() {
+-    logout("/", { client_id: config.clientId });
++    logout();
+diff --git a/src/app/page.tsx b/src/app/page.tsx
+index 77eaafd..666843e 100644
+--- a/src/app/page.tsx
++++ b/src/app/page.tsx
+@@ -4 +3,0 @@ import FullScreenLoading from "@components/ui/FullScreenLoading";
+-import { useLocalStorage } from "@hooks/useLocalStorage";
+@@ -6,6 +4,0 @@ import { useRedirect } from "@hooks/useRedirect";
+-import { useEffect, useState } from "react";
+-
+-type Props = {
+-  url: string;
+-  queryParams?: string;
+-};
+@@ -14,30 +7 @@ export default function Home() {
+-  const [mounted, setMounted] = useState(false);
+-  const [tempQueryParams, setTempQueryParams] = useLocalStorage<{
+-    path: string;
+-    params: string;
+-  } | null>("netbird-query-params", null);
+-  const [queryParams, setQueryParams] = useState("");
+-
+-  useEffect(() => {
+-    const currentPath = window.location.pathname || "/";
+-    if (tempQueryParams?.path === currentPath && tempQueryParams?.params) {
+-      setQueryParams(tempQueryParams.params);
+-    }
+-    setTempQueryParams(null);
+-    setMounted(true);
+-    // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, []);
+-
+-  return mounted ? (
+-    <Redirect
+-      url={window?.location?.pathname || "/"}
+-      queryParams={queryParams}
+-    />
+-  ) : (
+-    <FullScreenLoading />
+-  );
+-}
+-
+-const Redirect = ({ url, queryParams }: Props) => {
+-  const params = queryParams && `?${queryParams}`;
+-  useRedirect(url == "/" ? `/peers${params}` : `${url}${params}`, true);
++  useRedirect("/peers", true);
+@@ -45 +9 @@ const Redirect = ({ url, queryParams }: Props) => {
+-};
++}
+diff --git a/src/auth/Session.tsx b/src/auth/Session.tsx
+new file mode 100644
+index 0000000..a31c321
+--- /dev/null
++++ b/src/auth/Session.tsx
+@@ -0,0 +1,242 @@
++// Session.tsx|src/auth/Session.tsx|rev 2.0.0
++"use client";
++
++import React, {
++  createContext,
++  useContext,
++  useEffect,
++  useRef,
++  useState,
++} from "react";
++import { SWRConfig } from "swr";
++import type { User } from "@/interfaces/User";
++import loadConfig from "@/utils/config";
++import { issueMessage, Portal } from "./portal";
++
++type Account = Pick<User, "name" | "email"> & {
++  sub: string;
++  preferred_username?: string;
++  family_name?: string;
++  given_name?: string;
++};
++type SessionContext = {
++  isAuthenticated: boolean;
++  currentUser?: Account;
++  api: Portal["api"];
++  logout: Portal["logout"];
++  remaining: Portal["remaining"];
++};
++const SessionContext = createContext<SessionContext | null>(null);
++export function useSession() {
++  const value = useContext(SessionContext);
++  if (!value) throw new Error("Sign in first.");
++  return value;
++}
++
++export function SessionStatus() {
++  const { logout, remaining } = useSession();
++  const [seconds, setSeconds] = useState(() => Math.floor(remaining() / 1000));
++  useEffect(() => {
++    const timer = setInterval(
++      () => setSeconds(Math.floor(remaining() / 1000)),
++      1000,
++    );
++    return () => clearInterval(timer);
++  }, [remaining]);
 +  return (
-+    path === redirectURI ||
-+    path === silentRedirectURI ||
-+    hash.startsWith("#callback") ||
-+    hash.startsWith("#silent-callback")
++    <div className="flex items-center gap-2 text-sm">
++      <span
++        className="hidden sm:inline tabular-nums"
++        title="Access remaining before renewal or sign-out"
++      >
++        {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
++      </span>
++      <button
++        className="underline underline-offset-4 whitespace-nowrap"
++        type="button"
++        onClick={() => void logout()}
++      >
++        Sign out
++      </button>
++    </div>
 +  );
++}
++
++export default function Session({ children }: { children: React.ReactNode }) {
++  const [active, setActive] = useState<SessionContext | null>(null);
++  const [busy, setBusy] = useState(false);
++  const [message, setMessage] = useState("");
++  const [origin, setOrigin] = useState("");
++  const owner = useRef<Portal | null>(null);
++  const first = useRef<HTMLInputElement>(null);
++  const notice = useRef<HTMLParagraphElement>(null);
++
++  useEffect(() => {
++    const close = () => {
++      owner.current?.clear("Page restored. Sign in again.");
++    };
++    if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
++      setMessage(
++        "Remove the previous site worker and reopen the Dashboard before signing in.",
++      );
++    } else {
++      setOrigin(loadConfig().apiOrigin);
++    }
++    window.addEventListener("pagehide", close);
++    return () => {
++      window.removeEventListener("pagehide", close);
++      close();
++    };
++  }, []);
++
++  useEffect(() => {
++    if (!active && !busy) (message ? notice : first).current?.focus();
++  }, [active, busy, message, origin]);
++
++  async function signIn(event: React.FormEvent<HTMLFormElement>) {
++    event.preventDefault();
++    const form = event.currentTarget;
++    const fields = new FormData(form);
++    form.reset();
++    if (owner.current || !origin || busy) return;
++    setBusy(true);
++    setMessage("");
++    const session = new Portal(origin, (reason) => {
++      if (owner.current !== session) return;
++      owner.current = null;
++      setActive(null);
++      setBusy(false);
++      setMessage(reason);
++    });
++    owner.current = session;
++    try {
++      const attempt = session.login(
++        String(fields.get("username")),
++        String(fields.get("password")),
++        String(fields.get("totp")),
++      );
++      fields.delete("password");
++      fields.delete("totp");
++      await attempt;
++      if (owner.current !== session) return;
++      const logout = async () => {
++        if (owner.current !== session) return;
++        setBusy(true);
++        setActive(null);
++        await session.logout();
++      };
++      const context = {
++        api: session.api,
++        remaining: session.remaining,
++        logout,
++        isAuthenticated: true,
++      };
++      setActive(context);
++      setBusy(false);
++      // Only Management supplies profile data. The bearer is never a user record.
++      void session
++        .api(origin + "/api/users/current")
++        .then(async (response) => {
++          if (!response.ok) return;
++          const { id, name, email } = await response.json();
++          if (owner.current === session && typeof id === "string")
++            setActive(
++              (old) => old && { ...old, currentUser: { sub: id, name, email } },
++            );
++        })
++        .catch(() => {});
++    } catch (error) {
++      session.clear(issueMessage(error));
++    }
++  }
++
++  if (active)
++    return (
++      <SessionContext.Provider value={active}>
++        <SWRConfig
++          value={{ provider: () => new Map(), shouldRetryOnError: false }}
++        >
++          {children}
++        </SWRConfig>
++      </SessionContext.Provider>
++    );
++
++  const style =
++    "w-full mt-1 rounded border border-slate-500 bg-slate-900 p-3 text-white focus:ring-2 focus:ring-orange-400";
++  return (
++    <main className="grid min-h-screen place-items-center bg-slate-950 p-5 text-slate-100">
++      <form
++        className="w-full max-w-md rounded-xl border border-slate-700 bg-slate-900 p-7 space-y-5"
++        method="post"
++        autoComplete="off"
++        onSubmit={signIn}
++        aria-busy={busy}
++      >
++        <h1 className="text-2xl font-semibold">Sign in to NetBird HA</h1>
++        <p className="text-sm break-all">
++          Verify this address before entering credentials.
++          <br />
++          <strong>{origin}</strong>
++        </p>
++        <label className="block">
++          Username
++          <input
++            ref={first}
++            className={style}
++            name="username"
++            required
++            maxLength={256}
++            autoCapitalize="none"
++            spellCheck={false}
++            autoComplete="off"
++            disabled={busy || !origin}
++          />
++        </label>
++        <label className="block">
++          Password
++          <input
++            className={style}
++            type="password"
++            name="password"
++            required
++            maxLength={1024}
++            autoComplete="off"
++            disabled={busy || !origin}
++          />
++        </label>
++        <label className="block">
++          Verification code (if required)
++          <input
++            className={style}
++            name="totp"
++            type="password"
++            inputMode="numeric"
++            maxLength={10}
++            pattern="[0-9]{0,10}"
++            autoComplete="off"
++            disabled={busy || !origin}
++          />
++        </label>
++        <p
++          className="text-sm text-amber-200"
++          role="alert"
++          ref={notice}
++          tabIndex={-1}
++        >
++          {message}
++        </p>
++        <button
++          type="submit"
++          disabled={!origin || busy}
++          className="rounded bg-orange-400 text-black font-semibold px-5 py-3 disabled:opacity-60"
++        >
++          {busy ? "Please wait…" : "Sign in"}
++        </button>
++        <p className="text-sm text-slate-300">
++          Keep this tab private. Reloading requires a new sign-in. Sign out
++          before leaving a shared device.
++        </p>
++      </form>
++    </main>
++  );
++}
+diff --git a/src/auth/portal.ts b/src/auth/portal.ts
+new file mode 100644
+index 0000000..e876f4e
+--- /dev/null
++++ b/src/auth/portal.ts
+@@ -0,0 +1,339 @@
++// portal.ts|src/auth/portal.ts|rev 2.0.0
++
++const MAX_RESPONSE = 32768;
++const MAX_SESSION_MS = 3600000;
++const UNKNOWN =
++  "The outcome is unknown. Check the service before signing in again.";
++const OFFLINE =
++  "Connection lost. The outcome is unknown. Check the service before signing in again.";
++const EXPIRED = "The session expired. Sign in again.";
++const REVOKED = "The session was refused or revoked. Sign in again.";
++const LOGOUT_UNKNOWN =
++  "Signed out locally. Remote revocation is unconfirmed. Check the service before signing in again.";
++
++export class SessionIssue extends Error {}
++
++const bytes = (value: string) => new TextEncoder().encode(value).byteLength;
++
++async function readJSON(response: Response) {
++  if (
++    !/^application\/json(?:;\s*charset=utf-8)?$/i.test(
++      response.headers.get("Content-Type") ?? "",
++    )
++  )
++    throw new SessionIssue(UNKNOWN);
++  const reader = response.body?.getReader();
++  if (!reader) throw new SessionIssue(UNKNOWN);
++  let total = 0;
++  let body = "";
++  const decoder = new TextDecoder("utf-8", { fatal: true });
++  for (;;) {
++    const { done, value } = await reader.read();
++    if (done) break;
++    total += value.length;
++    if (total > MAX_RESPONSE) {
++      await reader.cancel();
++      throw new SessionIssue(UNKNOWN);
++    }
++    body += decoder.decode(value, { stream: true });
++  }
++  const object = JSON.parse(body + decoder.decode());
++  if (!object || typeof object !== "object" || Array.isArray(object))
++    throw new SessionIssue(UNKNOWN);
++  return object;
++}
++
++function refused(status: number, code: string): SessionIssue {
++  if (status === 401 && code === "mfa_required")
++    return new SessionIssue(
++      "A verification code is required. Enter your password and a fresh code.",
++    );
++  if (status === 401 && code === "mfa_invalid")
++    return new SessionIssue(
++      "Verification failed. Enter your password and a fresh code.",
++    );
++  if (status === 401 && code === "invalid_credentials")
++    return new SessionIssue("The sign-in details were refused.");
++  if (status === 401) return new SessionIssue(REVOKED);
++  if (status === 403 || status === 423)
++    return new SessionIssue(
++      "Access denied or locked. Contact your administrator.",
++    );
++  if (status === 429)
++    return new SessionIssue("Too many attempts. Wait before signing in again.");
++  if (status === 400)
++    return new SessionIssue("Invalid sign-in request. Check your entries.");
++  if (status === 406 || status === 415)
++    return new SessionIssue(
++      "The sign-in service does not support this request format.",
++    );
++  if (status === 503 && code === "temporarily_unavailable")
++    return new SessionIssue("The sign-in service is temporarily unavailable.");
++  return new SessionIssue(UNKNOWN);
++}
++
++export const issueMessage = (e: unknown) =>
++  e instanceof SessionIssue ? e.message : UNKNOWN;
++
++const requestPolicy: RequestInit = {
++  mode: "same-origin",
++  redirect: "error",
++  credentials: "omit",
++  cache: "no-store",
++  referrerPolicy: "same-origin",
++};
++
++type Operation = "/session" | "/session/token" | "/session/logout";
++
++export class Portal {
++  private readonly origin: string;
++  private readonly stop = new AbortController();
++  private readonly onEnd: (message: string) => void;
++  private readonly born = performance.now();
++  private readonly bornWall = Date.now();
++  private current = "";
++  private serial = "";
++  private subject = "";
++  private deadline = 0;
++  private signedDeadline = 0;
++  private rotating?: Promise<void>;
++  private signingOut = false;
++  private renewal?: ReturnType<typeof setTimeout>;
++  private expiry?: ReturnType<typeof setTimeout>;
++
++  constructor(origin: string, onEnd: (message: string) => void) {
++    if (origin !== window.location.origin || !origin.startsWith("https://"))
++      throw new SessionIssue("Dashboard origin mismatch.");
++    this.origin = origin;
++    this.onEnd = onEnd;
++  }
++
++  async login(username: string, password: string, totp: string) {
++    if (
++      this.current ||
++      !username ||
++      !password ||
++      bytes(username) > 256 ||
++      bytes(password) > 1024 ||
++      !/^[0-9]{0,10}$/.test(totp)
++    ) {
++      throw new SessionIssue(
++        "Check the username, password and numeric code lengths.",
++      );
++    }
++    const body = JSON.stringify({ username, password, totp });
++    if (bytes(body) > 4096)
++      throw new SessionIssue("The encoded sign-in request is too long.");
++    return this.exchange("/session", body);
++  }
++
++  private async exchange(path: Operation, body?: string) {
++    const started = performance.now();
++    const headers: Record<string, string> = { Accept: "application/json" };
++    if (path === "/session") headers["Content-Type"] = "application/json";
++    else headers.Authorization = "Bearer " + this.current;
++    const response = await fetch(this.origin + path, {
++      ...requestPolicy,
++      method: "POST",
++      headers,
++      body,
++      signal: AbortSignal.any([this.stop.signal, AbortSignal.timeout(12000)]),
++    }).catch(() => {
++      throw new SessionIssue(OFFLINE);
++    });
++    const result = await readJSON(response);
++    this.stop.signal.throwIfAborted();
++    if (response.status !== 200) throw refused(response.status, result.error);
++    if (path === "/session/logout") {
++      if (result.revoked !== true || Object.keys(result).length !== 1)
++        throw new SessionIssue(LOGOUT_UNKNOWN);
++      return;
++    }
++
++    const {
++      access_token: token,
++      expires_in: lifetime,
++      token_type: kind,
++    } = result;
++    if (
++      kind !== "Bearer" ||
++      !Number.isSafeInteger(lifetime) ||
++      lifetime < 1 ||
++      lifetime > 3600 ||
++      typeof token !== "string" ||
++      !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token) ||
++      Object.keys(result).length !== 3
++    )
++      throw new SessionIssue(UNKNOWN);
++
++    // These untrusted hints may only shorten the local timer or reject a
++    // response. Management verifies signatures, identity and permissions.
++    const encoded = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
++    const { exp, sub, jti, aud } = JSON.parse(atob(encoded));
++    if (
++      !Number.isSafeInteger(exp) ||
++      !sub ||
++      typeof sub !== "string" ||
++      (this.subject && sub !== this.subject) ||
++      !jti ||
++      typeof jti !== "string" ||
++      this.serial === jti ||
++      aud !== "netbird-dashboard"
++    )
++      throw new SessionIssue(UNKNOWN);
++    this.signedDeadline = Math.min(exp * 1000, this.bornWall + MAX_SESSION_MS);
++    this.deadline =
++      Math.min(
++        started + lifetime * 1000,
++        performance.now() + this.signedDeadline - Date.now(),
++        this.born + MAX_SESSION_MS,
++      ) - 1000;
++    const remaining = this.remaining();
++    if (remaining <= 0) throw new SessionIssue(EXPIRED);
++    this.current = token;
++    this.serial = jti;
++    this.subject = sub;
++    clearTimeout(this.expiry);
++    clearTimeout(this.renewal);
++    this.expiry = setTimeout(() => this.clear(EXPIRED), remaining);
++    const margin = Math.min(60000, remaining * (0.18 + Math.random() * 0.07));
++    if (
++      !this.signingOut &&
++      remaining >= 12000 &&
++      this.born + MAX_SESSION_MS - started > 16000
++    ) {
++      this.renewal = setTimeout(() => {
++        void this.rotate().catch(() => {});
++      }, remaining - margin);
++    }
++  }
++
++  remaining = () =>
++    Math.max(
++      0,
++      Math.min(
++        this.deadline - performance.now(),
++        this.signedDeadline - Date.now(),
++        MAX_SESSION_MS,
++      ),
++    );
++
++  private rotate() {
++    if (this.rotating) return this.rotating;
++    if (this.signingOut || !this.current || !this.remaining()) {
++      if (!this.signingOut) this.clear(EXPIRED);
++      return Promise.reject(new SessionIssue(EXPIRED));
++    }
++    clearTimeout(this.renewal);
++    this.rotating = this.exchange("/session/token")
++      .catch((e) => {
++        this.clear(this.signingOut ? LOGOUT_UNKNOWN : issueMessage(e));
++        throw e;
++      })
++      .finally(() => {
++        this.rotating = undefined;
++      });
++    return this.rotating;
++  }
++
++  api = (input: RequestInfo, init: RequestInit = {}) =>
++    this.send(input, init, true);
++
++  private async send(
++    input: RequestInfo,
++    init: RequestInit,
++    allowReadRetry: boolean,
++  ): Promise<Response> {
++    if (typeof input !== "string" || !input.startsWith(this.origin + "/api/"))
++      throw new SessionIssue("Unapproved request destination.");
++    const url = new URL(input);
++    const method = init.method ?? "GET";
++    if (
++      url.origin !== this.origin ||
++      url.username ||
++      url.password ||
++      url.hash ||
++      !url.pathname.startsWith("/api/") ||
++      /[\\%]|\/\//.test(url.pathname) ||
++      /^\/api\/(?:mcp|oauth2|identity-providers|setup|users\/invites|reverse-proxies|services|ssh|auth)(?:\/|$)/i.test(
++        url.pathname,
++      ) ||
++      !["GET", "PUT", "POST", "DELETE"].includes(method)
++    )
++      throw new SessionIssue("Unapproved API request.");
++    if (this.rotating) await this.rotating;
++    if (!this.remaining()) this.clear(EXPIRED);
++    if (this.signingOut || !this.current) throw new SessionIssue(EXPIRED);
++    const serial = this.serial;
++    const read = method === "GET";
++    const operation = read ? "" : crypto.randomUUID();
++    const headers: Record<string, string> = {
++      Authorization: "Bearer " + this.current,
++      Accept: "application/json",
++      "Content-Type": "application/json",
++    };
++    if (operation) headers["X-Request-ID"] = operation;
++    const signals = [this.stop.signal, AbortSignal.timeout(30000)];
++    if (init.signal) signals.push(init.signal);
++    const response = await fetch(url, {
++      ...requestPolicy,
++      method,
++      headers,
++      body: init.body,
++      signal: AbortSignal.any(signals),
++    }).catch(() => {
++      throw new SessionIssue(
++        read
++          ? "Cannot reach Management."
++          : "Write outcome unknown. Check Management before retrying request " +
++            operation +
++            ".",
++      );
++    });
++    this.stop.signal.throwIfAborted();
++    if (response.status === 401) {
++      // A request might have crossed an already running renewal. Never
++      // initiate renewal on a refusal or repeat a mutating request.
++      if (read && allowReadRetry && (this.rotating || this.serial !== serial)) {
++        await this.rotating;
++        this.stop.signal.throwIfAborted();
++        if (this.serial !== serial) return this.send(input, init, false);
++      }
++      if (this.serial === serial && !this.rotating) this.clear(REVOKED);
++    }
++    if (!read && response.status >= 500)
++      throw new SessionIssue(
++        "Write outcome unknown. Reconcile request " +
++          operation +
++          " before retrying.",
++      );
++    return response;
++  }
++
++  logout = async () => {
++    if (this.signingOut) return;
++    this.signingOut = true;
++    clearTimeout(this.renewal);
++    try {
++      await this.rotating;
++      if (!this.current || !this.remaining())
++        throw new SessionIssue(LOGOUT_UNKNOWN);
++      await this.exchange("/session/logout");
++      this.clear("Signed out.");
++    } catch {
++      this.clear(LOGOUT_UNKNOWN);
++    }
++  };
++
++  clear = (message: string) => {
++    if (this.stop.signal.aborted) return;
++    clearTimeout(this.renewal);
++    clearTimeout(this.expiry);
++    this.current = "";
++    this.serial = "";
++    this.subject = "";
++    this.deadline = 0;
++    this.stop.abort();
++    this.onEnd(message);
++  };
++}
+diff --git a/src/cloud/analytics/Hubspot.tsx b/src/cloud/analytics/Hubspot.tsx
+index fff6379..e3924e7 100644
+--- a/src/cloud/analytics/Hubspot.tsx
++++ b/src/cloud/analytics/Hubspot.tsx
+@@ -1 +1 @@
+-import { useOidcUser } from "@axa-fr/react-oidc";
++import { useSession } from "@/auth/Session";
+@@ -40 +40 @@ export const Hubspot = () => {
+-  const { oidcUser } = useOidcUser();
++  const { currentUser } = useSession();
+@@ -90 +90 @@ export const Hubspot = () => {
+-            value: oidcUser?.email || loggedInUser?.email || "",
++            value: currentUser?.email || loggedInUser?.email || "",
+@@ -95,2 +95,2 @@ export const Hubspot = () => {
+-              oidcUser?.given_name ||
+-              oidcUser?.name ||
++              currentUser?.given_name ||
++              currentUser?.name ||
+@@ -102 +102 @@ export const Hubspot = () => {
+-            value: oidcUser?.family_name || "",
++            value: currentUser?.family_name || "",
+diff --git a/src/cloud/cloud-hooks/useDomainCategory.tsx b/src/cloud/cloud-hooks/useDomainCategory.tsx
+index 9beed89..7673b42 100644
+--- a/src/cloud/cloud-hooks/useDomainCategory.tsx
++++ b/src/cloud/cloud-hooks/useDomainCategory.tsx
+@@ -1,37 +1 @@
+-import { useOidcAccessToken, useOidcIdToken } from "@axa-fr/react-oidc";
+-import loadConfig from "@utils/config";
+-import { useMemo } from "react";
+-import { decodeToken } from "react-jwt";
+-
+-const config = loadConfig();
+-export const useDomainCategory = () => {
+-  const tokenSource = config?.tokenSource || "accessToken";
+-  const { idToken } = useOidcIdToken();
+-  const { accessToken } = useOidcAccessToken();
+-  const token = tokenSource.toLowerCase() == "idtoken" ? idToken : accessToken;
+-
+-  const domainCategory = useMemo(() => {
+-    try {
+-      const decodedToken = token
+-        ? decodeToken<Record<any, any>>(token)
+-        : undefined;
+-      const key = decodedToken
+-        ? Object.keys(decodedToken)
+-            .filter((key) => key.includes("wt_account_domain_category"))
+-            .pop()
+-        : undefined;
+-      return key && decodedToken ? (decodedToken[key] as string) : undefined;
+-    } catch (e) {
+-      return undefined;
+-    }
+-  }, [token]);
+-
+-  const isPrivate = useMemo(() => {
+-    return domainCategory === "private";
+-  }, [domainCategory]);
+-
+-  return {
+-    domainCategory,
+-    isPrivate,
+-  };
+-};
++export const useDomainCategory = () => ({ domainCategory: undefined, isPrivate: false });
+diff --git a/src/cloud/mfa/AccountMFASettings.tsx b/src/cloud/mfa/AccountMFASettings.tsx
+index 581061c..d58eba5 100644
+--- a/src/cloud/mfa/AccountMFASettings.tsx
++++ b/src/cloud/mfa/AccountMFASettings.tsx
+@@ -100 +100 @@ export const AccountMFASettings = () => {
+-              mfaRememberBrowser: rememberBrowser,
++              mfaRememberBrowser: rememberBrowser ?? accountMfa.mfaRememberBrowser,
+diff --git a/src/components/ui/AddPeerButton.tsx b/src/components/ui/AddPeerButton.tsx
+index a1f3497..881449c 100644
+--- a/src/components/ui/AddPeerButton.tsx
++++ b/src/components/ui/AddPeerButton.tsx
+@@ -1 +1 @@
+-import { useOidcUser } from "@axa-fr/react-oidc";
++import { useSession } from "@/auth/Session";
+@@ -17 +17 @@ function AddPeerButton({ isUserDevice }: Readonly<Props>) {
+-  const { oidcUser: user } = useOidcUser();
++  const { currentUser: user } = useSession();
+diff --git a/src/components/ui/AddPeerDropdown.tsx b/src/components/ui/AddPeerDropdown.tsx
+index 24c75b5..83644ef 100644
+--- a/src/components/ui/AddPeerDropdown.tsx
++++ b/src/components/ui/AddPeerDropdown.tsx
+@@ -1 +1 @@
+-import { useOidcUser } from "@axa-fr/react-oidc";
++import { useSession } from "@/auth/Session";
+@@ -28 +28 @@ function AddPeerDropdown() {
+-  const { oidcUser: user } = useOidcUser();
++  const { currentUser: user } = useSession();
+diff --git a/src/contexts/ApplicationProvider.tsx b/src/contexts/ApplicationProvider.tsx
+index 31ecfae..8c90326 100644
+--- a/src/contexts/ApplicationProvider.tsx
++++ b/src/contexts/ApplicationProvider.tsx
+@@ -1 +1 @@
+-import { useOidcUser } from "@axa-fr/react-oidc";
++import { useSession } from "@/auth/Session";
+@@ -37,4 +37 @@ export default function ApplicationProvider({ children }: Props) {
+-  const [latestRelease, setLatestRelease] = useLocalStorage<
+-    NetbirdRelease | undefined
+-  >("netbird-latest-release", undefined);
+-  const { oidcUser: user } = useOidcUser();
++  const { currentUser: user } = useSession();
+@@ -43,2 +39,0 @@ export default function ApplicationProvider({ children }: Props) {
+-  const userRequest = useApiCall<User[]>(`/users`, true);
+-  const [show, setShow] = useState(false);
+@@ -49,22 +44 @@ export default function ApplicationProvider({ children }: Props) {
+-  const requestCalled = useRef(false);
+-  const maxTries = 3;
+-
+-  const [globalApiParams, setGlobalApiParams] = useLocalStorage<
+-    Params | undefined
+-  >("netbird-api-params", undefined);
+-
+-  const populateCache = useCallback(
+-    async (tries = 0) => {
+-      if (tries >= maxTries) {
+-        setShow(true);
+-        return Promise.reject();
+-      }
+-      try {
+-        await userRequest.get().then(() => setShow(true));
+-        return Promise.resolve();
+-      } catch (e) {
+-        setTimeout(() => populateCache(tries + 1), 500);
+-      }
+-    },
+-    [userRequest, setShow],
+-  );
++  const [globalApiParams, setGlobalApiParams] = useState<Params | undefined>();
+@@ -76,8 +49,0 @@ export default function ApplicationProvider({ children }: Props) {
+-  useEffect(() => {
+-    if (!requestCalled.current) {
+-      populateCache().then();
+-      requestCalled.current = true;
+-    }
+-    // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, []);
+-
+@@ -91,19 +57,2 @@ export default function ApplicationProvider({ children }: Props) {
+-  useEffect(() => {
+-    async function fetchLatestRelease() {
+-      const release = await getLatestNetbirdRelease(latestRelease);
+-      setLatestRelease(release);
+-    }
+-    fetchLatestRelease().then();
+-    const interval = setInterval(
+-      fetchLatestRelease,
+-      1000 * 60 * 30, // Run every 30 minutes
+-    );
+-    return () => clearInterval(interval);
+-    // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, []);
+-
+-  const latestVersion = useMemo(
+-    () => latestRelease?.latest_version,
+-    [latestRelease],
+-  );
+-  const latestUrl = useMemo(() => latestRelease?.url, [latestRelease]);
++  const latestVersion = undefined;
++  const latestUrl = undefined;
+@@ -115 +64 @@ export default function ApplicationProvider({ children }: Props) {
+-  return show ? (
++  return (
+@@ -131,2 +79,0 @@ export default function ApplicationProvider({ children }: Props) {
+-  ) : (
+-    <FullScreenLoading />
+diff --git a/src/contexts/UsersProvider.tsx b/src/contexts/UsersProvider.tsx
+index 754b083..adfdc24 100644
+--- a/src/contexts/UsersProvider.tsx
++++ b/src/contexts/UsersProvider.tsx
+@@ -1 +1 @@
+-import { useOidc } from "@axa-fr/react-oidc";
++import { useSession } from "@/auth/Session";
+@@ -4 +3,0 @@ import useFetchApi, { type ErrorResponse } from "@utils/api";
+-import loadConfig from "@utils/config";
+@@ -12 +10,0 @@ import { PendingApproval } from "@/modules/users/PendingApproval";
+-const config = loadConfig();
+@@ -122 +120 @@ const UserProfileProvider = ({ children }: Props) => {
+-  const { logout } = useOidc();
++  const { logout } = useSession();
+@@ -176 +174 @@ const UserProfileProvider = ({ children }: Props) => {
+-        onLogout={() => logout("/", { client_id: config.clientId })}
++        onLogout={() => logout()}
+@@ -201 +199 @@ export const useLoggedInUser = () => {
+-  const { logout: oidcLogout } = useOidc();
++  const { logout: sessionLogout } = useSession();
+@@ -210 +208 @@ export const useLoggedInUser = () => {
+-    return oidcLogout("/", { client_id: config.clientId }).then(() => {
++    return sessionLogout().then(() => {
+diff --git a/src/hooks/useRedirect.tsx b/src/hooks/useRedirect.tsx
+index f691dc5..8c2d1de 100644
+--- a/src/hooks/useRedirect.tsx
++++ b/src/hooks/useRedirect.tsx
+@@ -1 +0,0 @@
+-import loadConfig from "@utils/config";
+@@ -5 +3,0 @@ import { useEffect, useRef } from "react";
+-const config = loadConfig();
+@@ -17 +14,0 @@ export const useRedirect = (
+-  const callBackUrls = useRef([config.redirectURI, config.silentRedirectURI]);
+@@ -26,2 +23 @@ export const useRedirect = (
+-    // If redirect is disabled or the url is already in the callback urls then do not redirect
+-    if (!enable || callBackUrls.current.includes(url)) {
++    if (!enable) {
+diff --git a/src/layouts/AppLayout.tsx b/src/layouts/AppLayout.tsx
+index bfc59fe..52599e8 100644
+--- a/src/layouts/AppLayout.tsx
++++ b/src/layouts/AppLayout.tsx
+@@ -14,2 +14 @@ import { Toaster } from "sonner";
+-import OIDCProvider from "@/auth/OIDCProvider";
+-import { useAWSMarketplace } from "@/cloud/aws/useAWSMarketplace";
++import Session from "@/auth/Session";
+@@ -17,3 +16 @@ import FullScreenLoading from "@/components/ui/FullScreenLoading";
+-import AnalyticsProvider, {
+-  GoogleTagManagerHeadScript,
+-} from "@/contexts/AnalyticsProvider";
++import AnalyticsProvider from "@/contexts/AnalyticsProvider";
+@@ -22,2 +18,0 @@ import ErrorBoundaryProvider from "@/contexts/ErrorBoundary";
+-import InstanceSetupProvider from "@/contexts/InstanceSetupProvider";
+-import { NavigationEvents } from "@/contexts/NavigationEvents";
+@@ -25 +19,0 @@ import { ThemeProvider } from "@/contexts/ThemeProvider";
+-import { useSignupSource } from "@/hooks/useSignupSource";
+@@ -43,3 +36,0 @@ export default function AppLayout({
+-  useAWSMarketplace();
+-  useSignupSource();
+-
+@@ -65 +55,0 @@ export default function AppLayout({
+-        <GoogleTagManagerHeadScript />
+@@ -69,26 +59,23 @@ export default function AppLayout({
+-          <AnalyticsProvider>
+-            <DialogProvider>
+-              <ThemeProvider>
+-                <ErrorBoundaryProvider>
+-                  <InstanceSetupProvider>
+-                    <OIDCProvider>
+-                      <TooltipProvider delayDuration={0}>
+-                        {children}
+-                      </TooltipProvider>
+-                    </OIDCProvider>
+-                  </InstanceSetupProvider>
+-                </ErrorBoundaryProvider>
+-              </ThemeProvider>
+-            </DialogProvider>
+-            <Toaster
+-              position="top-center"
+-              duration={3000}
+-              toastOptions={{ unstyled: true }}
+-              style={{ "--width": "28rem" } as React.CSSProperties}
+-              gap={0}
+-              visibleToasts={5}
+-              offset="12px"
+-            />
+-            <NavigationEvents />
+-            <DisableDarkReader />
+-          </AnalyticsProvider>
++          <Session>
++            <AnalyticsProvider>
++              <DialogProvider>
++                <ThemeProvider>
++                  <ErrorBoundaryProvider>
++                    <TooltipProvider delayDuration={0}>
++                      {children}
++                    </TooltipProvider>
++                  </ErrorBoundaryProvider>
++                </ThemeProvider>
++              </DialogProvider>
++              <Toaster
++                position="top-center"
++                duration={3000}
++                toastOptions={{ unstyled: true }}
++                style={{ "--width": "28rem" } as React.CSSProperties}
++                gap={0}
++                visibleToasts={5}
++                offset="12px"
++              />
++              <DisableDarkReader />
++            </AnalyticsProvider>
++          </Session>
+diff --git a/src/layouts/DashboardLayout.tsx b/src/layouts/DashboardLayout.tsx
+index d454090..a8a8e66 100644
+--- a/src/layouts/DashboardLayout.tsx
++++ b/src/layouts/DashboardLayout.tsx
+@@ -4 +4 @@ import "../app/globals.css";
+-import { useOidcUser } from "@axa-fr/react-oidc";
++import { useSession } from "@/auth/Session";
+@@ -55 +54,0 @@ export default function DashboardLayout({
+-                        {!isNetBirdCloud() && <OnboardingProvider />}
+@@ -95 +94 @@ function DashboardPageContent({
+-  const { oidcUser: user } = useOidcUser();
++  const { currentUser: user } = useSession();
+diff --git a/src/layouts/Header.tsx b/src/layouts/Header.tsx
+index 98b6c72..2259ad9 100644
+--- a/src/layouts/Header.tsx
++++ b/src/layouts/Header.tsx
+@@ -2,0 +3 @@
++import { SessionStatus } from "@/auth/Session";
+@@ -78 +79 @@ export default function NavbarWithDropdown() {
+-            <HelpAndSupportButton />
++            <SessionStatus />
+diff --git a/src/layouts/Navigation.tsx b/src/layouts/Navigation.tsx
+index 96c0646..b5186fc 100644
+--- a/src/layouts/Navigation.tsx
++++ b/src/layouts/Navigation.tsx
+@@ -16 +15,0 @@ import PeerIcon from "@/assets/icons/PeerIcon";
+-import ReverseProxyIcon from "@/assets/icons/ReverseProxyIcon";
+@@ -332,49 +330,0 @@ const NetworkingItems = () => {
+-      <SidebarItem
+-        icon={<ReverseProxyIcon />}
+-        labelClassName={"pr-0"}
+-        label={
+-          <div className={"flex items-center gap-2"}>
+-            Reverse Proxy
+-            <SmallBadge
+-              text={"Beta"}
+-              variant={"sky"}
+-              className={"text-[8px] leading-none py-[3px] px-[5px]"}
+-              textClassName={"top-0"}
+-            />
+-          </div>
+-        }
+-        href={"/reverse-proxy"}
+-        collapsible
+-        exactPathMatch={false}
+-        visible={permission?.services?.read}
+-      >
+-        <SidebarItem
+-          label="Services"
+-          isChild
+-          href={"/reverse-proxy/services"}
+-          exactPathMatch={true}
+-          visible={permission?.services?.read}
+-        />
+-        <SidebarItem
+-          label="Custom Domains"
+-          isChild
+-          href={"/reverse-proxy/custom-domains"}
+-          exactPathMatch={true}
+-          visible={permission?.services?.read}
+-        />
+-        <SidebarItem
+-          label="Clusters"
+-          isChild
+-          href={"/reverse-proxy/clusters"}
+-          exactPathMatch={true}
+-          visible={permission?.services?.read}
+-        />
+-        <SidebarItem
+-          label="Access Logs"
+-          isChild
+-          href={"/reverse-proxy/logs"}
+-          exactPathMatch={true}
+-          visible={permission?.services?.read}
+-        />
+-      </SidebarItem>
+-
+diff --git a/src/modules/assistant/useAssistantHeaders.ts b/src/modules/assistant/useAssistantHeaders.ts
+index 4b74800..817e8e8 100644
+--- a/src/modules/assistant/useAssistantHeaders.ts
++++ b/src/modules/assistant/useAssistantHeaders.ts
+@@ -1,6 +0,0 @@
+-import { useOidcAccessToken, useOidcIdToken } from "@axa-fr/react-oidc";
+-import loadConfig from "@utils/config";
+-import { sleep } from "@utils/helpers";
+-import { useCallback, useRef } from "react";
+-import { isExpired } from "react-jwt";
+-
+@@ -8,20 +2 @@ export function useAssistantHeaders(): (() => Promise<Record<string, string>>) |
+-  const { idToken } = useOidcIdToken();
+-  const { accessToken } = useOidcAccessToken();
+-  const tokenSource = loadConfig().tokenSource || "accessToken";
+-  const token = tokenSource.toLowerCase() === "idtoken" ? idToken : accessToken;
+-
+-  // The resolver is captured once per conversation,
+-  // while the OIDC client refreshes tokens behind it.
+-  const tokenRef = useRef(token);
+-  // eslint-disable-next-line react-hooks/refs -- deliberate: see above
+-  tokenRef.current = token;
+-
+-  const resolve = useCallback(async () => {
+-    let attempts = 4;
+-    while (isExpired(tokenRef.current) && attempts > 0) {
+-      await sleep(500);
+-      attempts -= 1;
+-    }
+-    return { Authorization: `Bearer ${tokenRef.current}` };
+-  }, []);
+-  return token ? resolve : undefined;
++  return undefined;
+diff --git a/src/modules/control-center/draft/modals/DraftInstallPeerModal.test.tsx b/src/modules/control-center/draft/modals/DraftInstallPeerModal.test.tsx
+index 467d468..7a9614f 100644
+--- a/src/modules/control-center/draft/modals/DraftInstallPeerModal.test.tsx
++++ b/src/modules/control-center/draft/modals/DraftInstallPeerModal.test.tsx
+@@ -26 +26 @@ vi.mock("@xyflow/react", () => ({
+-vi.mock("@axa-fr/react-oidc", () => ({ useOidcUser: () => ({ oidcUser: {} }) }));
++vi.mock("@/auth/Session", () => ({ useSession: () => ({ currentUser: {} }) }));
+diff --git a/src/modules/control-center/draft/modals/DraftInstallPeerModal.tsx b/src/modules/control-center/draft/modals/DraftInstallPeerModal.tsx
+index 89f587b..4625d83 100644
+--- a/src/modules/control-center/draft/modals/DraftInstallPeerModal.tsx
++++ b/src/modules/control-center/draft/modals/DraftInstallPeerModal.tsx
+@@ -1 +1 @@
+-import { useOidcUser } from "@axa-fr/react-oidc";
++import { useSession } from "@/auth/Session";
+@@ -36 +36 @@ export const DraftInstallPeerModal = () => {
+-  const { oidcUser: user } = useOidcUser();
++  const { currentUser: user } = useSession();
+diff --git a/src/modules/integrations/sso/useSSOConnections.tsx b/src/modules/integrations/sso/useSSOConnections.tsx
+index b35a047..f8058af 100644
+--- a/src/modules/integrations/sso/useSSOConnections.tsx
++++ b/src/modules/integrations/sso/useSSOConnections.tsx
+@@ -1,53 +1,8 @@
+-import { useOidcUser } from "@axa-fr/react-oidc";
+-import useFetchApi from "@utils/api";
+-import loadConfig from "@utils/config";
+-import { useMemo } from "react";
+-import { SSOConnection } from "@/interfaces/IdentityProvider";
+-
+-const config = loadConfig();
+-
+-export const useSSOConnections = () => {
+-  const { oidcUser } = useOidcUser();
+-  const { data: ssos, isLoading: isSSOLoading } = useFetchApi<SSOConnection[]>(
+-    "/service/idp/sso",
+-    true,
+-    false,
+-    !!config.authServiceUrl,
+-    {
+-      origin: config.authServiceUrl,
+-      shouldRetryOnError: false,
+-    },
+-  );
+-
+-  const jumpCloudConnection = useMemo(() => {
+-    return ssos?.find((sso) => sso.provider === "jumpcloud");
+-  }, [ssos]);
+-
+-  const genericConnection = useMemo(() => {
+-    // Exclude connections derived from user profile
+-    return ssos?.find((sso) => sso.id !== "none");
+-  }, [ssos]);
+-
+-  const entraConnection = useMemo(() => {
+-    const entraConnection = ssos?.find((sso) => sso.name === "azure-oauth2");
+-    if (entraConnection) return entraConnection;
+-
+-    const sub = oidcUser?.sub;
+-    const isEntra = sub?.includes("oauth2|azure-oauth2");
+-    return isEntra
+-      ? ({
+-          strategy: "oauth2",
+-          name: "azure-oauth2",
+-          id: "none",
+-          provider: "azure-oauth2",
+-        } as SSOConnection)
+-      : undefined;
+-  }, [ssos, oidcUser]);
+-
+-  return {
+-    jumpCloudConnection,
+-    genericConnection,
+-    entraConnection,
+-    isSSOLoading,
+-  };
+-};
++import type { SSOConnection } from "@/interfaces/IdentityProvider";
++
++export const useSSOConnections = (): {
++  jumpCloudConnection?: SSOConnection;
++  genericConnection?: SSOConnection;
++  entraConnection?: SSOConnection;
++  isSSOLoading: boolean;
++} => ({ isSSOLoading: false });
+diff --git a/src/modules/onboarding/OnboardingEnd.tsx b/src/modules/onboarding/OnboardingEnd.tsx
+index 8b39a97..bc19f7f 100644
+--- a/src/modules/onboarding/OnboardingEnd.tsx
++++ b/src/modules/onboarding/OnboardingEnd.tsx
+@@ -1 +1 @@
+-import { useOidcUser } from "@axa-fr/react-oidc";
++import { useSession } from "@/auth/Session";
+@@ -16 +16 @@ export const OnboardingEnd = ({ onFinish }: Props) => {
+-  const { oidcUser: user } = useOidcUser();
++  const { currentUser: user } = useSession();
+diff --git a/src/modules/onboarding/OnboardingSurvey.tsx b/src/modules/onboarding/OnboardingSurvey.tsx
+index ee7b9e5..a8e55cf 100644
+--- a/src/modules/onboarding/OnboardingSurvey.tsx
++++ b/src/modules/onboarding/OnboardingSurvey.tsx
+@@ -1 +1 @@
+-import { useOidcUser } from "@axa-fr/react-oidc";
++import { useSession } from "@/auth/Session";
+@@ -107 +107 @@ export const OnboardingSurvey = ({ domainCategory, onSubmit }: Props) => {
+-  const { oidcUser: user } = useOidcUser();
++  const { currentUser: user } = useSession();
+@@ -226 +226 @@ export const OnboardingSurvey = ({ domainCategory, onSubmit }: Props) => {
+-      // Fallback: use OIDC user email if loggedInUser?.email is missing
++      // Fallback: use current user email if loggedInUser?.email is missing
+diff --git a/src/modules/onboarding/agent-network/AgentNetworkSignupForm.tsx b/src/modules/onboarding/agent-network/AgentNetworkSignupForm.tsx
+index 3de2cbe..163cd31 100644
+--- a/src/modules/onboarding/agent-network/AgentNetworkSignupForm.tsx
++++ b/src/modules/onboarding/agent-network/AgentNetworkSignupForm.tsx
+@@ -1 +1 @@
+-import { useOidcUser } from "@axa-fr/react-oidc";
++import { useSession } from "@/auth/Session";
+@@ -47 +47 @@ export const AgentNetworkSignupForm = ({ onSubmit }: Props) => {
+-  const { oidcUser: user } = useOidcUser();
++  const { currentUser: user } = useSession();
+@@ -271 +271 @@ export const AgentNetworkSignupForm = ({ onSubmit }: Props) => {
+-                placeholder={"e.g. Internal RAG service, MCP tools"}
++                placeholder={"e.g. Internal services"}
+diff --git a/src/modules/peers/PeerActionCell.tsx b/src/modules/peers/PeerActionCell.tsx
+index 77da51a..7f8a8f1 100644
+--- a/src/modules/peers/PeerActionCell.tsx
++++ b/src/modules/peers/PeerActionCell.tsx
+@@ -31,4 +30,0 @@ import { useIntegrations } from "@/modules/integrations/edr/useIntegrations";
+-import { isSSHSupportedOnOS } from "@/modules/remote-access/osSupport";
+-import { RDPButton } from "@/modules/remote-access/rdp/RDPButton";
+-import { SSHButton } from "@/modules/remote-access/ssh/SSHButton";
+-import { VNCButton } from "@/modules/remote-access/vnc/VNCButton";
+@@ -129 +125 @@ export default function PeerActionCell() {
+-  const isSSHSupported = isSSHSupportedOnOS(peer?.os);
++  const isSSHSupported = false;
+@@ -252,8 +247,0 @@ export default function PeerActionCell() {
+-          {peer.connected && (
+-            <>
+-              <DropdownMenuSeparator />
+-              <SSHButton peer={peer} isDropdown={true} />
+-              <RDPButton peer={peer} isDropdown={true} />
+-              <VNCButton peer={peer} isDropdown={true} />
+-            </>
+-          )}
+diff --git a/src/modules/peers/PeerConnectButton.tsx b/src/modules/peers/PeerConnectButton.tsx
+index 3607570..802b624 100644
+--- a/src/modules/peers/PeerConnectButton.tsx
++++ b/src/modules/peers/PeerConnectButton.tsx
+@@ -1,74 +1 @@
+-import {
+-  DropdownMenu,
+-  DropdownMenuContent,
+-  DropdownMenuTrigger,
+-} from "@components/DropdownMenu";
+-import FullTooltip from "@components/FullTooltip";
+-import { IconChevronDown } from "@tabler/icons-react";
+-import * as React from "react";
+-import { usePeer } from "@/contexts/PeerProvider";
+-import { RDPButton } from "@/modules/remote-access/rdp/RDPButton";
+-import { SSHButton } from "@/modules/remote-access/ssh/SSHButton";
+-import { cn } from "@utils/helpers";
+-
+-export const PeerConnectButton = () => {
+-  const { peer } = usePeer();
+-  const isConnected = peer.connected;
+-
+-  return isConnected ? (
+-    <>
+-      <DropdownMenu modal={false}>
+-        <DropdownMenuTrigger
+-          asChild={true}
+-          onClick={(e) => {
+-            e.stopPropagation();
+-            e.preventDefault();
+-          }}
+-        >
+-          <div className={"group"}>
+-            <ConnectButton />
+-          </div>
+-        </DropdownMenuTrigger>
+-        <DropdownMenuContent
+-          className="w-auto"
+-          align="start"
+-          side={"bottom"}
+-          sideOffset={8}
+-        >
+-          <SSHButton peer={peer} isDropdown={true} />
+-          <RDPButton peer={peer} isDropdown={true} />
+-        </DropdownMenuContent>
+-      </DropdownMenu>
+-    </>
+-  ) : (
+-    <FullTooltip
+-      content={
+-        <div className={"max-w-[200px] text-xs"}>
+-          Connecting via SSH or RDP is only available when the peer is online.
+-        </div>
+-      }
+-    >
+-      <ConnectButton disabled={true} />
+-    </FullTooltip>
+-  );
+-};
+-
+-const ConnectButton = ({ disabled }: { disabled?: boolean }) => {
+-  return (
+-    <button
+-      className={cn(
+-        "flex gap-2 items-center text-sm text-nb-gray-300 hover:text-nb-gray-100 dark:hover:text-white disabled:cursor-not-allowed enabled:cursor-pointer enabled:hover:bg-nb-gray-800/60 rounded-md py-2 px-3 disabled:text-nb-gray-700",
+-        // group data state open
+-        "group-data-[state=open]:bg-nb-gray-800/30",
+-      )}
+-      disabled={disabled}
+-      onClick={(e) => {
+-        e.stopPropagation();
+-        e.preventDefault();
+-      }}
+-    >
+-      Connect
+-      <IconChevronDown size={14} />
+-    </button>
+-  );
+-};
++export const PeerConnectButton = () => null;
+diff --git a/src/modules/settings/AuthenticationTab.tsx b/src/modules/settings/AuthenticationTab.tsx
+index 7a2041c..ad78bad 100644
+--- a/src/modules/settings/AuthenticationTab.tsx
++++ b/src/modules/settings/AuthenticationTab.tsx
+@@ -35 +34,0 @@ import { useSWRConfig } from "swr";
+-import { AccountMFASettings } from "@/cloud/mfa/AccountMFASettings";
+@@ -83,8 +81,0 @@ export default function AuthenticationTab({ account }: Readonly<Props>) {
+-  // Local MFA (UI only, not wired to the backend yet)
+-  const [isLocalMFAEnabled, setIsLocalMFAEnabled] = useState<boolean>(() => {
+-    try {
+-      return account?.settings?.local_mfa_enabled || false;
+-    } catch (error) {
+-      return false;
+-    }
+-  });
+@@ -131 +121,0 @@ export default function AuthenticationTab({ account }: Readonly<Props>) {
+-    isLocalMFAEnabled,
+@@ -158 +147,0 @@ export default function AuthenticationTab({ account }: Readonly<Props>) {
+-            local_mfa_enabled: isLocalMFAEnabled,
+@@ -172 +160,0 @@ export default function AuthenticationTab({ account }: Readonly<Props>) {
+-            isLocalMFAEnabled,
+@@ -269,31 +256,0 @@ export default function AuthenticationTab({ account }: Readonly<Props>) {
+-          {!account.settings.local_auth_disabled &&
+-          account.settings.embedded_idp_enabled ? (
+-            <div className={"flex flex-col"}>
+-              <FancyToggleSwitch
+-                value={isLocalMFAEnabled}
+-                onChange={setIsLocalMFAEnabled}
+-                data-testid={"local-mfa-enabled"}
+-                label={
+-                  <>
+-                    <KeyRound size={15} />
+-                    Enable Local MFA
+-                    <SmallBadge
+-                      text={"Beta"}
+-                      variant={"sky"}
+-                      className={"text-[9px] leading-none py-[3px] px-[5px]"}
+-                      textClassName={"top-0"}
+-                    />
+-                  </>
+-                }
+-                helpText={
+-                  <>
+-                    Require multi-factor authentication for users
+-                    <br />
+-                    authenticating with local credentials.
+-                  </>
+-                }
+-                disabled={!permission.settings.update}
+-              />
+-            </div>
+-          ) : null}
+-
+@@ -320 +277 @@ export default function AuthenticationTab({ account }: Readonly<Props>) {
+-                  registered with SSO.
++                  registered with interactive login.
+@@ -403,11 +359,0 @@ export default function AuthenticationTab({ account }: Readonly<Props>) {
+-      {isNetBirdCloud() && (
+-        <>
+-          <Separator />
+-          <div className={"p-default py-8 pb-0 max-w-2xl"}>
+-            <div className={"max-w-6xl"}>
+-              <AccountMFASettings />
+-            </div>
+-          </div>
+-        </>
+-      )}
+-
+diff --git a/src/utils/api.tsx b/src/utils/api.tsx
+index 5912687..a499ce1 100644
+--- a/src/utils/api.tsx
++++ b/src/utils/api.tsx
+@@ -1,5 +1 @@
+-import {
+-  useOidc,
+-  useOidcAccessToken,
+-  useOidcIdToken,
+-} from "@axa-fr/react-oidc";
++import { useSession } from "@/auth/Session";
+@@ -7,3 +2,0 @@ import loadConfig from "@utils/config";
+-import { sleep } from "@utils/helpers";
+-import { usePathname } from "next/navigation";
+-import { isExpired } from "react-jwt";
+@@ -42 +35 @@ async function apiRequest<T>(
+-  oidcFetch: (input: RequestInfo, init?: RequestInit) => Promise<Response>,
++  sessionFetch: (input: RequestInfo, init?: RequestInit) => Promise<Response>,
+@@ -54 +47 @@ async function apiRequest<T>(
+-  const res = await oidcFetch(`${origin}${newUrl}`, {
++  const res = await sessionFetch(`${origin}${newUrl}`, {
+@@ -85,42 +78,2 @@ export function useNetBirdFetch(ignoreError: boolean = false): {
+-  const tokenSource = config.tokenSource || "accessToken";
+-  const { idToken } = useOidcIdToken();
+-  const { accessToken } = useOidcAccessToken();
+-  const token = tokenSource.toLowerCase() == "idtoken" ? idToken : accessToken;
+-  const handleErrors = useApiErrorHandling(ignoreError);
+-
+-  const isTokenExpired = async () => {
+-    let attempts = 4;
+-    while (isExpired(token) && attempts > 0) {
+-      await sleep(500);
+-      attempts = attempts - 1;
+-    }
+-    return isExpired(token);
+-  };
+-
+-  const nativeFetch = async (input: RequestInfo, init?: RequestInit) => {
+-    const tokenExpired = await isTokenExpired();
+-    if (tokenExpired) {
+-      return handleErrors({
+-        code: 401,
+-        message: "token expired",
+-      } as ErrorResponse);
+-    }
+-
+-    const headers = {
+-      "Content-Type": "application/json",
+-      Accept: "application/json",
+-      Authorization: `Bearer ${token}`,
+-    };
+-
+-    return fetch(input, {
+-      ...init,
+-      headers,
+-    });
+-  };
+-
+-  return {
+-    fetch: nativeFetch as (
+-      input: RequestInfo,
+-      init?: RequestInit,
+-    ) => Promise<Response>,
+-  };
++  const { api } = useSession();
++  return { fetch: api };
+@@ -167 +120 @@ export default function useFetchApi<T>(
+-      shouldRetryOnError: options?.shouldRetryOnError ?? true,
++      shouldRetryOnError: false,
+@@ -267,2 +219,0 @@ export function useApiErrorHandling(ignoreError = false) {
+-  const { login } = useOidc();
+-  const currentPath = usePathname();
+@@ -273 +223,0 @@ export function useApiErrorHandling(ignoreError = false) {
+-      console.log(err);
+@@ -278,10 +227,0 @@ export function useApiErrorHandling(ignoreError = false) {
+-    if (err.code == 401 && err.message == "no valid authentication provided") {
+-      return login(currentPath);
+-    }
+-    if (err.code == 401 && err.message == "token expired") {
+-      return login(currentPath);
+-    }
+-    if (err.code == 401 && err.message == "token invalid") {
+-      setError(err);
+-    }
+-
 diff --git a/src/utils/config.ts b/src/utils/config.ts
-index b8e82e7..751d189 100644
+index b8e82e7..536c1d7 100644
 --- a/src/utils/config.ts
 +++ b/src/utils/config.ts
-@@ -58 +58,5 @@ const loadConfig = (): Config => {
+@@ -1,3 +0,0 @@
+-import { StringMap } from "@axa-fr/react-oidc";
+-import { validator } from "@utils/helpers";
+-
+@@ -5,5 +1,0 @@ interface Config {
+-  auth0Auth: boolean;
+-  authority: string;
+-  clientId: string;
+-  clientSecret: string;
+-  scopesSupported: string;
+@@ -12,5 +3,0 @@ interface Config {
+-  audience: string;
+-  redirectURI: string;
+-  silentRedirectURI: string;
+-  tokenSource: string;
+-  dragQueryParams: boolean;
+@@ -21 +7,0 @@ interface Config {
+-  wasmPath: string;
+@@ -44,3 +29,0 @@ interface Config {
+-/**
+- * Load the config from the config.json file
+- */
+@@ -48,29 +31,12 @@ const loadConfig = (): Config => {
+-  let configJson: any;
+-  let redirectURI = "/#callback";
+-  let silentRedirectURI = "/#silent-callback";
+-  let tokenSource = "accessToken";
+-
+-  if (process.env.APP_ENV === "test") {
+-    configJson = require("@/config/test");
+-  } else if (process.env.NODE_ENV === "development") {
+-    configJson = require("@/config/local");
+-  } else if (process.env.NODE_ENV === "production") {
 -    configJson = require("@/config/production");
-+    configJson =
-+      typeof window === "undefined"
-+        ? {}
-+        : (window as Window & { netbirdPublicConfig?: Record<string, unknown> })
-+            .netbirdPublicConfig;
-@@ -81 +85 @@ const loadConfig = (): Config => {
+-  }
+-
+-  configJson = configJson ?? {};
+-
+-  if (configJson.redirectURI) {
+-    redirectURI = configJson.redirectURI;
+-  }
+-
+-  if (configJson.silentRedirectURI) {
+-    silentRedirectURI = configJson.silentRedirectURI;
+-  }
+-
+-  if (configJson.tokenSource) {
+-    tokenSource = configJson.tokenSource;
+-  }
+-
+-  const authority = (configJson.authAuthority ?? "").replace(/\/+$/, "");
+-
++  const origin =
++    typeof window === "undefined"
++      ? ""
++      : (window as Window & { netbirdPublicConfig?: { apiOrigin: string } })
++          .netbirdPublicConfig?.apiOrigin;
++  if (
++    typeof window !== "undefined" &&
++    (!origin ||
++      window.location.origin !== origin ||
++      window.location.protocol !== "https:")
++  )
++    throw new Error("Untrusted Dashboard origin");
+@@ -78,58 +44,9 @@ const loadConfig = (): Config => {
+-    auth0Auth: configJson.auth0Auth == "true", // Due to substitution we can't use boolean in the config
+-    authority: validator.isValidUrl(authority) ? authority : "http://localhost",
+-    clientId: configJson.authClientId,
 -    clientSecret: configJson.authClientSecret,
-+    clientSecret: process.env.NODE_ENV === "production" ? "" : configJson.authClientSecret,
+-    scopesSupported: configJson.authScopesSupported,
+-    apiOrigin: configJson.apiOrigin,
+-    grpcApiOrigin: configJson.grpcApiOrigin,
+-    audience: configJson.authAudience,
+-    redirectURI: redirectURI,
+-    silentRedirectURI: silentRedirectURI,
+-    tokenSource: tokenSource,
+-    dragQueryParams: configJson.dragQueryParams == "true", // Drags all the query params to the auth layer specified in the URL when accessing dashboard.
+-    hotjarTrackID: configJson?.hotjarTrackID || undefined,
+-    googleAnalyticsID: configJson?.googleAnalyticsID || undefined,
+-    googleTagManagerID: configJson?.googleTagManagerID || undefined,
+-    authServiceUrl: configJson?.authServiceUrl ?? undefined,
+-    wasmPath:
+-      configJson?.wasmPath || "https://pkgs.netbird.io/wasm/client/v0.85.0",
+-    licensed: configJson?.licensed === "true",
+-    cloud: configJson?.cloud === "true",
+-    agentNetworkOnly: configJson?.agentNetworkOnly === "true",
+-    agentNetworkEnabled: configJson?.agentNetworkEnabled === "true",
+-    assistantApiOrigin: (configJson?.assistantApiOrigin || "").replace(
+-      /\/+$/,
+-      "",
+-    ),
+-    hubspotPortalId: configJson?.hubspotPortalId || undefined,
+-    hubspotSignupFormId: configJson?.hubspotSignupFormId || undefined,
+-    hubspotOnboardingFormId: configJson?.hubspotOnboardingFormId || undefined,
+-    hubspotSurveyFormId: configJson?.hubspotSurveyFormId || undefined,
+-    matomoUrl: configJson?.matomoUrl?.replace(/\/+$/, "") || undefined,
+-    matomoSiteId: configJson?.matomoSiteId || undefined,
+-    analyticsExcludedEmails: (configJson?.analyticsExcludedEmails || "")
+-      .split(",")
+-      .map((email: string) => email.trim())
+-      .filter(Boolean),
+-    announcement: configJson?.announcement || undefined,
+-  } as Config;
+-};
+-
+-/**
+- * Build the extras object that will be passed to the auth layer
+- */
+-export const buildExtras = () => {
+-  const extras: StringMap = {};
+-  const config = loadConfig();
+-
+-  if (config.dragQueryParams) {
+-    const searchParams = new URLSearchParams(window.location.search);
+-    searchParams.forEach((value, key) => {
+-      extras[key] = value;
+-    });
+-  }
+-
+-  if (config.audience) {
+-    extras.audience = config.audience;
+-  }
+-  return extras;
++    apiOrigin: origin || "",
++    grpcApiOrigin: origin || "",
++    cloud: false,
++    licensed: false,
++    agentNetworkOnly: false,
++    agentNetworkEnabled: false,
++    assistantApiOrigin: "",
++    analyticsExcludedEmails: [],
++  };
+diff --git a/src/utils/netbird.ts b/src/utils/netbird.ts
+index 8e7ec6d..79bf1fa 100644
+--- a/src/utils/netbird.ts
++++ b/src/utils/netbird.ts
+@@ -139 +139 @@ export const isAuth0 = () => {
+-  return config.auth0Auth;
++  return false;
+diff --git a/tsconfig.json b/tsconfig.json
+index 9e89d66..035a832 100644
+--- a/tsconfig.json
++++ b/tsconfig.json
+@@ -60 +60,3 @@
+-    "node_modules/@axa-fr/**/*"
++    "src/**/*.stories.tsx",
++    "src/**/*.test.*",
++    "src/storybook/*"

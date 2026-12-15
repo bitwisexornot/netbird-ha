@@ -1,3 +1,5 @@
+// peer.go|management/server/peer.go|rev 1.1.0
+
 package server
 
 import (
@@ -30,6 +32,7 @@ import (
 
 	"github.com/netbirdio/netbird/management/server/activity"
 	"github.com/netbirdio/netbird/management/server/affectedpeers"
+	"github.com/netbirdio/netbird/management/server/authority"
 	nbpeer "github.com/netbirdio/netbird/management/server/peer"
 	"github.com/netbirdio/netbird/management/server/telemetry"
 	"github.com/netbirdio/netbird/shared/management/status"
@@ -932,6 +935,9 @@ func (am *DefaultAccountManager) AddPeer(ctx context.Context, accountID, setupKe
 		}
 
 		insertErr = am.Store.ExecuteInTransaction(ctx, func(transaction store.Store) error {
+			if err := lockAdmission(ctx, transaction, newPeer.Key, "register"); err != nil {
+				return err
+			}
 			err = transaction.AddPeerToAccount(ctx, newPeer)
 			if err != nil {
 				return err
@@ -987,7 +993,7 @@ func (am *DefaultAccountManager) AddPeer(ctx context.Context, accountID, setupKe
 			}
 
 			log.WithContext(ctx).Debugf("Peer %s added to account %s", newPeer.ID, accountID)
-			return nil
+			return commitAdmission(ctx, transaction, newPeer)
 		})
 		if insertErr == nil {
 			break
@@ -1317,11 +1323,47 @@ func (am *DefaultAccountManager) handlePeerLoginNotFound(ctx context.Context, lo
 	return nil, nil, nil, false, status.Errorf(status.Internal, "failed while logging in peer")
 }
 
+// Keep the ownership lock, peer mutation, lease and receipt in one transaction.
+// Other enrollment paths (e.g. setup keys) do not consume user credentials.
+func lockAdmission(ctx context.Context, st store.Store, key, kind string) error {
+	claim := authority.FromContext(ctx)
+	if claim == nil {
+		return nil
+	}
+	tx, ok := st.(*store.SqlStore)
+	if !ok {
+		return authority.ErrUnavailable
+	}
+	return claim.LockPeer(ctx, tx.GetDB(), key, kind)
+}
+
+func commitAdmission(ctx context.Context, st store.Store, peer *nbpeer.Peer) error {
+	claim := authority.FromContext(ctx)
+	if claim == nil {
+		return nil
+	}
+	tx, ok := st.(*store.SqlStore)
+	if !ok {
+		return authority.ErrUnavailable
+	}
+	return claim.CommitPeer(ctx, tx.GetDB(), peer.ID, peer.Key)
+}
+
 // LoginPeer logs in or registers a peer.
 // If peer doesn't exist the function checks whether a setup key or a user is present and registers a new peer if so.
 func (am *DefaultAccountManager) LoginPeer(ctx context.Context, login types.PeerLogin) (*nbpeer.Peer, *types.Network, []*nmdata.PostureChecks, bool, error) {
+	claim, reconnect := authority.FromContext(ctx), authority.Reconnect(ctx)
+	if claim != nil || reconnect != nil {
+		if login.SetupKey != "" || login.AuthPubKey == "" || login.SSHKey == "" ||
+			(claim != nil) == (login.UserID == "") || claim != nil && reconnect != nil {
+			return nil, nil, nil, false, authority.ErrDenied
+		}
+	}
 	accountID, err := am.Store.GetAccountIDByPeerPubKey(ctx, login.WireGuardPubKey)
 	if err != nil {
+		if reconnect != nil || claim != nil && claim.Committed {
+			return nil, nil, nil, false, authority.ErrDenied
+		}
 		return am.handlePeerLoginNotFound(ctx, login, err)
 	}
 
@@ -1353,10 +1395,24 @@ func (am *DefaultAccountManager) LoginPeer(ctx context.Context, login types.Peer
 		return nil, nil, nil, false, err
 	}
 
-	if peerLoginChangesPeer(ctx, peer, login, settings) {
+	if reconnect != nil {
+		if _, err := reconnect.Lease(ctx, peer.Key); err != nil {
+			return nil, nil, nil, false, err
+		}
+	} else if claim != nil && claim.Committed {
+		if err := claim.Commit(ctx, peer.ID); err != nil {
+			return nil, nil, nil, false, err
+		}
+	} else if claim != nil || peerLoginChangesPeer(ctx, peer, login, settings) {
 		err = am.Store.ExecuteInTransaction(ctx, func(transaction store.Store) error {
+			if err := lockAdmission(ctx, transaction, login.WireGuardPubKey, "register"); err != nil {
+				return err
+			}
 			peer, shouldUpdatePeers, prevAuthPubKey, err = am.applyPeerLoginChanges(ctx, transaction, accountID, login, settings)
-			return err
+			if err != nil {
+				return err
+			}
+			return commitAdmission(ctx, transaction, peer)
 		})
 		if err != nil {
 			return nil, nil, nil, false, err
@@ -1446,6 +1502,12 @@ func (am *DefaultAccountManager) applyPeerLoginChanges(ctx context.Context, tran
 // checkPeerLogin rejects a login whose user does not own the peer, whose owner is
 // blocked, or that requests extra DNS labels the peer is not allowed to use.
 func (am *DefaultAccountManager) checkPeerLogin(ctx context.Context, st store.Store, peer *nbpeer.Peer, login types.PeerLogin) error {
+	// A new login, replay or reconnect is never an authorization to replace
+	// either long-lived key. Such replacement needs a separate reviewed flow.
+	if (authority.FromContext(ctx) != nil || authority.Reconnect(ctx) != nil) &&
+		(peer.AuthPubKey != login.AuthPubKey || peer.SSHKey != login.SSHKey) {
+		return authority.ErrDenied
+	}
 	if login.UserID != "" {
 		if peer.UserID != login.UserID {
 			log.Warnf("user mismatch when logging in peer %s: peer user %s, login user %s ", peer.ID, peer.UserID, login.UserID)
@@ -1523,6 +1585,9 @@ func (am *DefaultAccountManager) ExtendPeerSession(ctx context.Context, peerPubK
 
 	var refreshed *nbpeer.Peer
 	err = am.Store.ExecuteInTransaction(ctx, func(transaction store.Store) error {
+		if err := lockAdmission(ctx, transaction, peerPubKey, "extend"); err != nil {
+			return err
+		}
 		peer, err := transaction.GetPeerByPeerPubKey(ctx, store.LockingStrengthUpdate, peerPubKey)
 		if err != nil {
 			return err
@@ -1548,7 +1613,7 @@ func (am *DefaultAccountManager) ExtendPeerSession(ctx context.Context, peerPubK
 
 		am.StoreEvent(ctx, userID, peer.ID, accountID, activity.UserExtendedPeerSession, peer.EventMeta(am.networkMapController.GetDNSDomain(settings)))
 		refreshed = peer
-		return nil
+		return commitAdmission(ctx, transaction, peer)
 	})
 	if err != nil {
 		return time.Time{}, err

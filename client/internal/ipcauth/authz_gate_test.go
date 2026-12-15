@@ -1,3 +1,4 @@
+// authz_gate_test.go | client/internal/ipcauth/authz_gate_test.go | rev 1.0.0
 package ipcauth
 
 import (
@@ -176,9 +177,9 @@ func TestAuthorizeCarriesTheTargetForAPrivilegedCaller(t *testing.T) {
 	assert.Equal(t, "/profiles/abcd1111.json", got)
 }
 
-// With ownership off, somebody else's live session is not a reason to refuse.
-func TestAuthorizeIgnoresAHeldSessionWhenOwnershipDisabled(t *testing.T) {
-	t.Setenv(EnvDisableProfileOwnership, "true")
+// A legacy environment switch cannot disable profile ownership.
+func TestLegacyOwnershipSwitchCannotOverrideSession(t *testing.T) {
+	t.Setenv("NB_DISABLE_PROFILE_OWNERSHIP", "true")
 	g := gateFor(t, stubState{
 		target:  Target{Path: "/profiles/mine.json", Owned: true},
 		running: true,
@@ -186,7 +187,7 @@ func TestAuthorizeIgnoresAHeldSessionWhenOwnershipDisabled(t *testing.T) {
 	})
 
 	_, err := g.authorize(transportCtx(unprivUser, nil), servicePath+"Up", &proto.UpRequest{})
-	assert.NoError(t, err)
+	assert.Error(t, err)
 }
 
 func TestAuthorizeBlamesAHeldSession(t *testing.T) {

@@ -865,6 +865,12 @@ func restrictionsToProto(r AccessRestrictions) *proto.AccessRestrictions {
 	}
 }
 
+// RequiresInteractiveAuth also covers services persisted before the cutover.
+// The marker must reach old mappings intact so a receiver can withdraw the route.
+func (s *Service) RequiresInteractiveAuth() bool {
+	return s.Auth.BearerAuth != nil && s.Auth.BearerAuth.Enabled
+}
+
 func (s *Service) Validate() error {
 	if s.Name == "" {
 		return errors.New("service name is required")
@@ -891,6 +897,9 @@ func (s *Service) Validate() error {
 		return err
 	}
 
+	if s.RequiresInteractiveAuth() {
+		return errors.New("interactive reverse-proxy authentication is disabled")
+	}
 	switch s.Mode {
 	case ModeHTTP:
 		return s.validateHTTPMode()
@@ -1589,6 +1598,9 @@ func (r *ExposeServiceRequest) Validate() error {
 		}
 	}
 
+	if len(r.UserGroups) > 0 {
+		return errors.New("interactive proxy authentication is disabled")
+	}
 	if r.NamePrefix != "" && !validNamePrefix.MatchString(r.NamePrefix) {
 		return fmt.Errorf("invalid name prefix %q: must be lowercase alphanumeric with optional hyphens, 1-32 characters", r.NamePrefix)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -85,7 +86,7 @@ func buildTestAPI(t testing_tools.TB, sqlFile string, peersUpdateManager network
 	validatorMock := server.MockIntegratedValidator{}
 	userManager := users.NewManager(store)
 	permissionsManager := permissions.NewManager(store)
-	settingsManager := settings.NewManager(store, userManager, integrations.NewManager(&activity.InMemoryEventStore{}), permissionsManager, settings.IdpConfig{})
+	settingsManager := settings.NewManager(store, userManager, integrations.NewManager(&activity.InMemoryEventStore{}), permissionsManager)
 	peerLiveness := peerlivenesstest.NewStarted(t, store)
 	peersManager := peers.NewManager(store, permissionsManager, peerLiveness)
 
@@ -131,13 +132,13 @@ func buildTestAPI(t testing_tools.TB, sqlFile string, peersUpdateManager network
 
 	accessLogsManager := accesslogsmanager.NewManager(newAccessLogsRepository(t), store, permissionsManager, nil)
 	proxyTokenStore := nbgrpc.NewOneTimeTokenStore(ctx, cacheStore)
-	singleUseStore := nbgrpc.NewSingleUseStore(ctx, cacheStore)
+
 	noopMeter := noop.NewMeterProvider().Meter("")
 	proxyMgr, err := proxymanager.NewManager(store, noopMeter)
 	if err != nil {
 		t.Fatalf("Failed to create proxy manager: %v", err)
 	}
-	proxyServiceServer := nbgrpc.NewProxyServiceServer(accessLogsManager, proxyTokenStore, singleUseStore, nbgrpc.ProxyOIDCConfig{}, peersManager, userManager, nil, proxyMgr, nil)
+	proxyServiceServer := nbgrpc.NewProxyServiceServer(accessLogsManager, proxyTokenStore, peersManager, userManager, nil, proxyMgr, nil)
 	// NewProxyServiceServer starts cleanupStaleProxies on a context it derives
 	// from context.Background(), independent of the cancellable ctx above;
 	// Close() cancels it so the goroutine does not outlive the test.
@@ -151,13 +152,11 @@ func buildTestAPI(t testing_tools.TB, sqlFile string, peersUpdateManager network
 	proxyServiceServer.SetServiceManager(serviceManager)
 	am.SetServiceManager(serviceManager)
 
-	// @note this is required so that PAT's validate from store, but JWT's are mocked
-	authManager := serverauth.NewManager(store, "", "", "", "", []string{}, false, nil)
+	// This isolated HTTP fixture exercises handlers after admission. Only explicit
+	// fixture principals have a synthetic short-lived claim.
 	authManagerMock := &serverauth.MockManager{
 		ValidateAndParseTokenFunc:       mockValidateAndParseToken,
-		EnsureUserAccessByJWTGroupsFunc: authManager.EnsureUserAccessByJWTGroups,
-		MarkPATUsedFunc:                 authManager.MarkPATUsed,
-		GetPATInfoFunc:                  authManager.GetPATInfo,
+		EnsureUserAccessByJWTGroupsFunc: func(_ context.Context, u auth.UserAuth, _ *jwt.Token) (auth.UserAuth, error) { return u, nil },
 	}
 
 	groupsManager := groups.NewManager(store, permissionsManager, am)
@@ -170,7 +169,7 @@ func buildTestAPI(t testing_tools.TB, sqlFile string, peersUpdateManager network
 	register := func(apiRouter *mux.Router) http.Handler {
 		apiHandler, err := http2.NewAPIHandler(ctx, apiRouter, am, networksManager, resourcesManager, routersManager,
 			groupsManager, geoMock, permissionsManager, settingsManager, customZonesManager, zoneRecordsManager,
-			networkMapController, nil, serviceManager, nil, nil, nil, nil, nil, nil)
+			networkMapController, serviceManager, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatalf("Failed to create API handler: %v", err)
 		}
@@ -269,12 +268,22 @@ func newAccessLogsRepository(t testing_tools.TB) accesslogs.Repository {
 }
 
 func mockValidateAndParseToken(_ context.Context, token string) (auth.UserAuth, *jwt.Token, error) {
-	userAuth := auth.UserAuth{}
+	userAuth := auth.UserAuth{ExpiresAt: time.Now().Add(time.Minute)}
 
+	if !strings.HasPrefix(token, "fixture.") || !strings.HasSuffix(token, ".claim") {
+		return userAuth, nil, errors.New("invalid test credential")
+	}
+	token = strings.TrimSuffix(strings.TrimPrefix(token, "fixture."), ".claim")
 	switch token {
 	case "testUserId", "testAdminId", "testOwnerId", "testServiceUserId", "testServiceAdminId", "blockedUserId":
 		userAuth.UserId = token
 		userAuth.AccountId = "testAccountId"
+		userAuth.Domain = "test.com"
+		userAuth.DomainCategory = "private"
+	case "restOwner":
+		// The REST SDK fixture in management/server/testdata/store.sql.
+		userAuth.UserId = "a23efe53-63fb-11ec-90d6-0242ac120003"
+		userAuth.AccountId = "bf1c8084-ba50-4ce7-9439-34653001fc3b"
 		userAuth.Domain = "test.com"
 		userAuth.DomainCategory = "private"
 	case "otherUserId":
@@ -282,7 +291,7 @@ func mockValidateAndParseToken(_ context.Context, token string) (auth.UserAuth, 
 		userAuth.AccountId = "otherAccountId"
 		userAuth.Domain = "other.com"
 		userAuth.DomainCategory = "private"
-	case "invalidToken":
+	default:
 		return userAuth, nil, errors.New("invalid token")
 	}
 

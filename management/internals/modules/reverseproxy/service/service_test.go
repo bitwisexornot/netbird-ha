@@ -1723,3 +1723,14 @@ func TestValidate_Private_RejectsNonHTTPMode(t *testing.T) {
 	}}
 	assert.ErrorContains(t, rp.Validate(), "HTTP")
 }
+
+func TestInteractiveProxyConfigurationRefused(t *testing.T) {
+	s := validProxy()
+	s.Auth.BearerAuth = &BearerAuthConfig{Enabled: true}
+	require.ErrorContains(t, s.Validate(), "disabled")
+	// A persisted mapping must retain its marker until the proxy withdraws it.
+	mapping := s.ToProtoMapping(Create, "", proxy.OIDCValidationConfig{})
+	require.True(t, mapping.GetAuth().GetOidc())
+	r := &ExposeServiceRequest{Port: 443, Mode: ModeHTTP, UserGroups: []string{"ops"}}
+	require.ErrorContains(t, r.Validate(), "disabled")
+}

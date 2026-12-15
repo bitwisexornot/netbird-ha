@@ -1,331 +1,175 @@
+// extractor_test.go|shared/auth/jwt/extractor_test.go|rev 2.0.0
+
 package jwt
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
-	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
-func TestClaimsExtractor_ToUserAuth_ExtractsEmailAndName(t *testing.T) {
-	tests := []struct {
-		name           string
-		claims         jwt.MapClaims
-		userIDClaim    string
-		audience       string
-		expectedUserID string
-		expectedEmail  string
-		expectedName   string
-		expectError    bool
-	}{
-		{
-			name: "extracts email and name from standard claims",
-			claims: jwt.MapClaims{
-				"sub":   "user-123",
-				"email": "test@example.com",
-				"name":  "Test User",
-			},
-			userIDClaim:    "sub",
-			expectedUserID: "user-123",
-			expectedEmail:  "test@example.com",
-			expectedName:   "Test User",
-		},
-		{
-			name: "extracts Dex encoded user ID",
-			claims: jwt.MapClaims{
-				"sub":   "CiQ3YWFkOGMwNS0zMjg3LTQ3M2YtYjQyYS0zNjU1MDRiZjI1ZTcSBWxvY2Fs",
-				"email": "dex-user@example.com",
-				"name":  "Dex User",
-			},
-			userIDClaim:    "sub",
-			expectedUserID: "CiQ3YWFkOGMwNS0zMjg3LTQ3M2YtYjQyYS0zNjU1MDRiZjI1ZTcSBWxvY2Fs",
-			expectedEmail:  "dex-user@example.com",
-			expectedName:   "Dex User",
-		},
-		{
-			name: "handles missing email claim",
-			claims: jwt.MapClaims{
-				"sub":  "user-456",
-				"name": "User Without Email",
-			},
-			userIDClaim:    "sub",
-			expectedUserID: "user-456",
-			expectedEmail:  "",
-			expectedName:   "User Without Email",
-		},
-		{
-			name: "handles missing name claim",
-			claims: jwt.MapClaims{
-				"sub":   "user-789",
-				"email": "noname@example.com",
-			},
-			userIDClaim:    "sub",
-			expectedUserID: "user-789",
-			expectedEmail:  "noname@example.com",
-			expectedName:   "",
-		},
-		{
-			name: "handles missing both email and name",
-			claims: jwt.MapClaims{
-				"sub": "user-minimal",
-			},
-			userIDClaim:    "sub",
-			expectedUserID: "user-minimal",
-			expectedEmail:  "",
-			expectedName:   "",
-		},
-		{
-			name: "extracts preferred_username",
-			claims: jwt.MapClaims{
-				"sub":                "user-pref",
-				"email":              "pref@example.com",
-				"name":               "Preferred User",
-				"preferred_username": "prefuser",
-			},
-			userIDClaim:    "sub",
-			expectedUserID: "user-pref",
-			expectedEmail:  "pref@example.com",
-			expectedName:   "Preferred User",
-		},
-		{
-			name: "fails when user ID claim is empty",
-			claims: jwt.MapClaims{
-				"email": "test@example.com",
-				"name":  "Test User",
-			},
-			userIDClaim: "sub",
-			expectError: true,
-		},
-		{
-			name: "uses custom user ID claim",
-			claims: jwt.MapClaims{
-				"user_id": "custom-user-id",
-				"email":   "custom@example.com",
-				"name":    "Custom User",
-			},
-			userIDClaim:    "user_id",
-			expectedUserID: "custom-user-id",
-			expectedEmail:  "custom@example.com",
-			expectedName:   "Custom User",
-		},
-		{
-			name: "extracts account ID with audience prefix",
-			claims: jwt.MapClaims{
-				"sub":                                  "user-with-account",
-				"email":                                "account@example.com",
-				"name":                                 "Account User",
-				"https://api.netbird.io/wt_account_id": "account-123",
-				"https://api.netbird.io/wt_account_domain": "example.com",
-			},
-			userIDClaim:    "sub",
-			audience:       "https://api.netbird.io",
-			expectedUserID: "user-with-account",
-			expectedEmail:  "account@example.com",
-			expectedName:   "Account User",
-		},
+func (f *fixture) claims(audience string) jwt.MapClaims {
+	return jwt.MapClaims{
+		"iss": issuer, "aud": audience, "sub": "f5e6344b-5e31-4a25-91fe-738127caa3d2",
+		"iat": f.now.Unix(), "exp": f.now.Unix() + 900, "preferred_username": "tester",
+		"groups": []string{"engineering"}, "jti": "108f50d5-4f98-4132-946a-78ca526b9d6c",
 	}
+}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Create extractor with options
-			opts := []ClaimsExtractorOption{}
-			if tt.userIDClaim != "" {
-				opts = append(opts, WithUserIDClaim(tt.userIDClaim))
+func (f *fixture) header() map[string]any {
+	return map[string]any{"typ": "JWT", "alg": "ES256", "kid": f.key["kid"]}
+}
+
+func (f *fixture) token(t *testing.T, audience string) string {
+	t.Helper()
+	return f.signRaw(t, marshal(t, f.header()), marshal(t, f.claims(audience)))
+}
+
+func (f *fixture) signRaw(t *testing.T, header, body []byte) string {
+	t.Helper()
+	encode := base64.RawURLEncoding.EncodeToString
+	input := encode(header) + "." + encode(body)
+	sig, err := jwt.SigningMethodES256.Sign(input, f.sign)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return input + "." + encode(sig)
+}
+
+func TestVerifiedRoutesAndLifetimes(t *testing.T) {
+	f := setup(t, 0)
+	for _, audience := range []string{CLIAudience, DashboardAudience} {
+		for _, lifetime := range []int64{15, 900, 3600} {
+			c := f.claims(audience)
+			c["exp"] = f.now.Unix() + lifetime
+			c["name"] = "Ada"
+			c["email"] = "ada@example.org"
+			if lifetime == 15 {
+				c["groups"] = []string{}
 			}
-			if tt.audience != "" {
-				opts = append(opts, WithAudience(tt.audience))
+			raw := f.signRaw(t, marshal(t, f.header()), marshal(t, c))
+			user, token, err := f.v.Verify(t.Context(), raw, audience)
+			if err != nil {
+				t.Fatal(err)
 			}
-			extractor := NewClaimsExtractor(opts...)
-
-			// Create a mock token with the claims
-			token := &jwt.Token{
-				Claims: tt.claims,
+			if token == nil || !token.Valid || user.Subject != c["sub"] || user.Issuer != issuer || user.TokenID != c["jti"] ||
+				user.Audience != audience || user.PreferredName != "tester" || user.Name != "Ada" || user.Email != c["email"] ||
+				user.IssuedAt.Unix() != f.now.Unix() || user.ExpiresAt.Unix() != f.now.Unix()+lifetime ||
+				user.AccountId != "" || user.UserId != "" || user.Invited || user.IsPAT {
+				t.Fatal("verified external identity or local authority mismatch")
 			}
-
-			// Extract user auth
-			userAuth, err := extractor.ToUserAuth(token)
-
-			if tt.expectError {
-				assert.Error(t, err)
-				return
+			if lifetime == 15 && len(user.Groups) != 0 || lifetime != 15 && strings.Join(user.Groups, ",") != "engineering" {
+				t.Fatal("incorrect groups")
 			}
+			opposite := CLIAudience
+			if audience == CLIAudience {
+				opposite = DashboardAudience
+			}
+			f.verify(t, raw, opposite, ErrToken)
+			f.verify(t, raw, "subscriber", ErrToken)
+		}
+	}
+}
 
-			require.NoError(t, err)
-			assert.Equal(t, tt.expectedUserID, userAuth.UserId)
-			assert.Equal(t, tt.expectedEmail, userAuth.Email)
-			assert.Equal(t, tt.expectedName, userAuth.Name)
+func TestRejectClaims(t *testing.T) {
+	f := setup(t, 0)
+	h := marshal(t, f.header())
+	for field := range f.claims(CLIAudience) {
+		t.Run("missing "+field, func(t *testing.T) {
+			c := f.claims(CLIAudience)
+			delete(c, field)
+			f.verify(t, f.signRaw(t, h, marshal(t, c)), CLIAudience, ErrToken)
 		})
 	}
-}
-
-func TestClaimsExtractor_ToUserAuth_PreferredUsername(t *testing.T) {
-	extractor := NewClaimsExtractor(WithUserIDClaim("sub"))
-
-	claims := jwt.MapClaims{
-		"sub":                "user-123",
-		"email":              "test@example.com",
-		"name":               "Test User",
-		"preferred_username": "testuser",
-	}
-
-	token := &jwt.Token{Claims: claims}
-
-	userAuth, err := extractor.ToUserAuth(token)
-	require.NoError(t, err)
-
-	assert.Equal(t, "user-123", userAuth.UserId)
-	assert.Equal(t, "test@example.com", userAuth.Email)
-	assert.Equal(t, "Test User", userAuth.Name)
-	assert.Equal(t, "testuser", userAuth.PreferredName)
-}
-
-func TestClaimsExtractor_ToUserAuth_LastLogin(t *testing.T) {
-	extractor := NewClaimsExtractor(
-		WithUserIDClaim("sub"),
-		WithAudience("https://api.netbird.io"),
-	)
-
-	expectedTime := time.Date(2025, 1, 15, 10, 30, 0, 0, time.UTC)
-
-	claims := jwt.MapClaims{
-		"sub":                                  "user-123",
-		"email":                                "test@example.com",
-		"https://api.netbird.io/nb_last_login": expectedTime.Format(time.RFC3339),
-	}
-
-	token := &jwt.Token{Claims: claims}
-
-	userAuth, err := extractor.ToUserAuth(token)
-	require.NoError(t, err)
-
-	assert.Equal(t, expectedTime, userAuth.LastLogin)
-}
-
-func TestClaimsExtractor_ToUserAuth_Invited(t *testing.T) {
-	extractor := NewClaimsExtractor(
-		WithUserIDClaim("sub"),
-		WithAudience("https://api.netbird.io"),
-	)
-
-	claims := jwt.MapClaims{
-		"sub":                               "user-123",
-		"email":                             "invited@example.com",
-		"https://api.netbird.io/nb_invited": true,
-	}
-
-	token := &jwt.Token{Claims: claims}
-
-	userAuth, err := extractor.ToUserAuth(token)
-	require.NoError(t, err)
-
-	assert.True(t, userAuth.Invited)
-}
-
-func TestClaimsExtractor_ToGroups(t *testing.T) {
-	extractor := NewClaimsExtractor(WithUserIDClaim("sub"))
-
-	tests := []struct {
-		name           string
-		claims         jwt.MapClaims
-		groupClaimName string
-		expectedGroups []string
+	now := f.now.Unix()
+	for _, test := range []struct {
+		name, key string
+		value     any
 	}{
-		{
-			name: "extracts groups from claim",
-			claims: jwt.MapClaims{
-				"sub":    "user-123",
-				"groups": []interface{}{"admin", "users", "developers"},
-			},
-			groupClaimName: "groups",
-			expectedGroups: []string{"admin", "users", "developers"},
-		},
-		{
-			name: "returns empty slice when claim missing",
-			claims: jwt.MapClaims{
-				"sub": "user-123",
-			},
-			groupClaimName: "groups",
-			expectedGroups: []string{},
-		},
-		{
-			name: "extracts single group string from claim",
-			claims: jwt.MapClaims{
-				"sub":    "user-123",
-				"groups": "admin",
-			},
-			groupClaimName: "groups",
-			expectedGroups: []string{"admin"},
-		},
-		{
-			name: "handles custom claim name",
-			claims: jwt.MapClaims{
-				"sub":        "user-123",
-				"user_roles": []interface{}{"role1", "role2"},
-			},
-			groupClaimName: "user_roles",
-			expectedGroups: []string{"role1", "role2"},
-		},
-		{
-			name: "filters non-string values",
-			claims: jwt.MapClaims{
-				"sub":    "user-123",
-				"groups": []interface{}{"admin", 123, "users", true},
-			},
-			groupClaimName: "groups",
-			expectedGroups: []string{"admin", "users"},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			token := &jwt.Token{Claims: tt.claims}
-			groups := extractor.ToGroups(token, tt.groupClaimName)
-			assert.Equal(t, tt.expectedGroups, groups)
+		{"issuer", "iss", issuer + "/"},
+		{"case mismatch", "aud", strings.ToUpper(CLIAudience)},
+		{"array", "aud", []string{CLIAudience}},
+		{"empty subject", "sub", ""},
+		{"wrong subject", "sub", "tester"},
+		{"uppercase", "sub", "F5E6344B-5E31-4A25-91FE-738127CAA3D2"},
+		{"noncanonical ID", "jti", "108f50d54f984132946a78ca526b9d6c"},
+		{"nil ID", "jti", "00000000-0000-0000-0000-000000000000"},
+		{"integer ID", "jti", 1},
+		{"group scalar", "groups", "engineering"},
+		{"mixed group", "groups", []any{"valid", 1}},
+		{"null groups", "groups", nil},
+		{"empty group", "groups", []string{""}},
+		{"duplicate group", "groups", []string{"a", "a"}},
+		{"zero in group", "groups", []string{"a\x00"}},
+		{"empty username", "preferred_username", ""},
+		{"invalid username", "preferred_username", true},
+		{"invalid name", "name", []string{"name"}},
+		{"invalid email", "email", nil},
+		{"foreign role", "roles", []string{"admin"}},
+		{"local claim", "wt_account_id", "local"},
+		{"foreign session", "sid", "test"},
+		{"fractional", "exp", json.Number(fmt.Sprintf("%d.0", now+15))},
+		{"overflow", "exp", json.Number("9223372036854775808")},
+		{"exponent", "iat", json.Number("17e8")},
+		{"string date", "iat", fmt.Sprint(now)},
+		{"future", "iat", now + 1},
+		{"expired", "exp", now},
+		{"too short", "exp", now + 14},
+		{"too long", "exp", now + 3601},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			c := f.claims(CLIAudience)
+			c[test.key] = test.value
+			f.verify(t, f.signRaw(t, h, marshal(t, c)), CLIAudience, ErrToken)
 		})
 	}
+	var groups []string
+	for i := range 65 {
+		groups = append(groups, fmt.Sprint(i))
+	}
+	c := f.claims(CLIAudience)
+	c["groups"] = groups[:64]
+	f.verify(t, f.signRaw(t, h, marshal(t, c)), CLIAudience, nil)
+	c["groups"] = groups
+	f.verify(t, f.signRaw(t, h, marshal(t, c)), CLIAudience, ErrToken)
 }
 
-func TestClaimsExtractor_DefaultUserIDClaim(t *testing.T) {
-	// When no user ID claim is specified, it should default to "sub"
-	extractor := NewClaimsExtractor()
-
-	claims := jwt.MapClaims{
-		"sub":   "default-user-id",
-		"email": "default@example.com",
+func TestRejectBeforeKeyFetch(t *testing.T) {
+	f := setup(t, 0)
+	body := marshal(t, f.claims(CLIAudience))
+	for field, value := range map[string]any{
+		"typ": "jwt", "alg": "HS256", "kid": strings.Repeat("a", 129),
+		"crit": []string{}, "b64": true, "jwk": f.key, "jku": "https://invalid.example", "x5u": "https://invalid.example",
+	} {
+		t.Run(field, func(t *testing.T) {
+			h := f.header()
+			h[field] = value
+			f.verify(t, f.signRaw(t, marshal(t, h), body), CLIAudience, ErrToken)
+		})
 	}
-
-	token := &jwt.Token{Claims: claims}
-
-	userAuth, err := extractor.ToUserAuth(token)
-	require.NoError(t, err)
-
-	assert.Equal(t, "default-user-id", userAuth.UserId)
-}
-
-func TestClaimsExtractor_DexUserIDFormat(t *testing.T) {
-	// Test that the extractor correctly handles Dex's encoded user ID format
-	// Dex encodes user IDs as base64(protobuf{user_id, connector_id})
-	extractor := NewClaimsExtractor(WithUserIDClaim("sub"))
-
-	// This is an actual Dex-encoded user ID
-	dexEncodedID := "CiQ3YWFkOGMwNS0zMjg3LTQ3M2YtYjQyYS0zNjU1MDRiZjI1ZTcSBWxvY2Fs"
-
-	claims := jwt.MapClaims{
-		"sub":   dexEncodedID,
-		"email": "dex@example.com",
-		"name":  "Dex User",
+	h := marshal(t, f.header())
+	raw := f.token(t, CLIAudience)
+	for _, invalid := range []string{
+		f.signRaw(t, []byte(`{"typ":"JWT","alg":"ES256","kid":"a","k\u0069d":"a"}`), body),
+		f.signRaw(t, h, []byte(`{"aud":"other",`+string(body[1:]))),
+		f.signRaw(t, h, append(body, '{', '}')),
+		f.signRaw(t, h, []byte(`{"bad":"\ud800"}`)),
+		f.signRaw(t, h, []byte{0xff}),
+		raw + ".", raw + "=", raw + "\n", raw[:len(raw)-2], "Bearer " + raw, strings.Repeat("a", maxCompactBytes+1),
+	} {
+		f.verify(t, invalid, CLIAudience, ErrToken)
 	}
-
-	token := &jwt.Token{Claims: claims}
-
-	userAuth, err := extractor.ToUserAuth(token)
-	require.NoError(t, err)
-
-	// The extractor should pass through the encoded ID as-is
-	// Decoding is done elsewhere (e.g., in the Dex provider)
-	assert.Equal(t, dexEncodedID, userAuth.UserId)
-	assert.Equal(t, "dex@example.com", userAuth.Email)
-	assert.Equal(t, "Dex User", userAuth.Name)
+	if f.hits.Load() != 0 {
+		t.Fatal("invalid framing contacted JWKS")
+	}
+	other, _ := signer(t, "a")
+	f.sign = other
+	f.verify(t, f.token(t, CLIAudience), CLIAudience, ErrToken)
+	if f.hits.Load() != 1 {
+		t.Fatal("bad signature forced extra key fetch")
+	}
 }

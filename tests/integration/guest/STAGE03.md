@@ -2,6 +2,8 @@
 
 # Native installer acceptance in QEMU
 
+> **Historical test record.** These scenarios describe the pre-cutover branch. Local sign-in, enrollment and browser flows have been retired. For current checks, use the [revision fixtures](README.md#current-identity-and-installer-coverage).
+
 Run the [native QEMU harness](../README.md) with the locked Debian 13 amd64 image. Use a clean guest for each acceptance case. The prerequisite fixture provisions disposable PostgreSQL 17.11 and its scoped roles before invoking the installer. NetBird checks the existing server and activates only its own services. The database packages described by this fixture are test inputs. For production, follow the [PostgreSQL prerequisites](../../../docs/ha-parity/stage03-postgresql.md).
 
 ## Choose the PostgreSQL guest input
@@ -24,7 +26,7 @@ Use any trusted amd64 PostgreSQL server `.deb` providing version 17.11 or newer 
 | `bin/redis-server`, `bin/redis-cli`, `bin/turnserver`, `bin/traefik` | Native executables from the releases prescribed by the [GitHub source lock](../../../infrastructure_files/native/sources.lock.json). |
 | `sources/go-redis-9.24.1.zip` | Verified direct GitHub download for the offline source checks. |
 | `packages/` | PostgreSQL and Debian ICU fixture files listed in the [installer fixture manifest](stage03.example.json). |
-| `geo/` | The pinned geographic assets in the [combined smoke recipe](README.md#legacy-single-node-smoke). |
+| `geo/` | The pinned geographic assets in the [the original guest fixture](stage01.py). |
 | `installer.json` and `transport.json` | Copies of the [installer](stage03.example.json) and [transport](stage03_transport.example.json) manifests. |
 
 Compile the guest input binaries using the Go toolchain in `go.mod` and the host's system GCC. Keep eight or fewer shared build jobs. These are test artifact commands. Follow the [native build guide](../../../docs/BUILD_DEPLOY.md) for production flags.

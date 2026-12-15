@@ -1,3 +1,4 @@
+// client.go | client/ios/NetBirdSDK/client.go | rev 1.0.0
 //go:build ios
 
 package NetBirdSDK
@@ -513,76 +514,9 @@ func isLoginTransportError(err error) bool {
 	}
 }
 
-// loginForMobileAuthTimeout is the timeout for requesting auth info from the server
-const loginForMobileAuthTimeout = 30 * time.Second
-
 const stopRunWaitTimeout = 20 * time.Second
 
-func (c *Client) LoginForMobile() string {
-	//nolint
-	ctxWithValues := context.WithValue(context.Background(), system.DeviceNameCtxKey, c.deviceName)
-	//nolint
-	ctxWithValues = context.WithValue(ctxWithValues, system.OsNameCtxKey, c.osName)
-	//nolint
-	ctxWithValues = context.WithValue(ctxWithValues, system.OsVersionCtxKey, c.osVersion)
-	ctx, cancel := context.WithCancel(ctxWithValues)
-	loginDone := false
-	defer func() {
-		if !loginDone {
-			cancel()
-		}
-	}()
-
-	// Use DirectUpdateOrCreateConfig to avoid atomic file operations (temp file + rename)
-	// which are blocked by the tvOS sandbox in App Group containers
-	cfg, err := profilemanager.DirectUpdateOrCreateConfig(profilemanager.ConfigInput{
-		ConfigPath: c.cfgFile,
-	})
-	if err != nil {
-		log.Errorf("LoginForMobile: failed to load config: %v", err)
-		return fmt.Sprintf("failed to load config: %v", err)
-	}
-	c.applyMDMOverlay(cfg)
-
-	oAuthFlow, err := auth.NewOAuthFlow(ctx, cfg, false, false, "", false)
-	if err != nil {
-		return err.Error()
-	}
-
-	// Use a bounded timeout for the auth info request to prevent indefinite hangs
-	authInfoCtx, authInfoCancel := context.WithTimeout(ctx, loginForMobileAuthTimeout)
-	defer authInfoCancel()
-
-	flowInfo, err := oAuthFlow.RequestAuthInfo(authInfoCtx)
-	if err != nil {
-		return err.Error()
-	}
-
-	// This could cause a potential race condition with loading the extension which need to be handled on swift side
-	loginDone = true
-	go func() {
-		defer cancel()
-		tokenInfo, err := oAuthFlow.WaitToken(ctx, flowInfo)
-		if err != nil {
-			log.Errorf("LoginForMobile: WaitToken failed: %v", err)
-			return
-		}
-		jwtToken := tokenInfo.GetTokenToUse()
-		authClient, err := auth.NewAuth(ctx, cfg.PrivateKey, cfg.ManagementURL, cfg)
-		if err != nil {
-			log.Errorf("LoginForMobile: failed to create auth client: %v", err)
-			return
-		}
-		defer authClient.Close()
-		if err, _ := authClient.Login(ctx, "", jwtToken); err != nil {
-			log.Errorf("LoginForMobile: Login failed: %v", err)
-			return
-		}
-		c.loginComplete.Store(true)
-	}()
-
-	return flowInfo.VerificationURIComplete
-}
+func (c *Client) LoginForMobile() string { return "interactive iOS enrollment is unavailable" }
 
 func (c *Client) IsLoginComplete() bool {
 	return c.loginComplete.Load()

@@ -75,8 +75,7 @@ const (
 type DaemonServiceClient interface {
 	// Login uses setup key to prepare configuration for the daemon.
 	Login(ctx context.Context, in *LoginRequest, opts ...grpc.CallOption) (*LoginResponse, error)
-	// WaitSSOLogin uses the userCode to validate the TokenInfo and
-	// waits for the user to continue with the login on a browser
+	// WaitSSOLogin consumes the one-use, caller-bound native enrollment proof.
 	WaitSSOLogin(ctx context.Context, in *WaitSSOLoginRequest, opts ...grpc.CallOption) (*WaitSSOLoginResponse, error)
 	// Up starts engine work in the daemon.
 	Up(ctx context.Context, in *UpRequest, opts ...grpc.CallOption) (*UpResponse, error)
@@ -149,15 +148,9 @@ type DaemonServiceClient interface {
 	RequestJWTAuth(ctx context.Context, in *RequestJWTAuthRequest, opts ...grpc.CallOption) (*RequestJWTAuthResponse, error)
 	// WaitJWTToken waits for JWT authentication completion
 	WaitJWTToken(ctx context.Context, in *WaitJWTTokenRequest, opts ...grpc.CallOption) (*WaitJWTTokenResponse, error)
-	// RequestExtendAuthSession initiates an SSO session-extension flow.
-	// The daemon prepares a PKCE/device-code request against the IdP and
-	// returns the verification URI; the UI is expected to open it. The flow
-	// state is kept in the daemon until WaitExtendAuthSession completes it.
+	// Issue a one-use renewal operation handle for a foreground native login.
 	RequestExtendAuthSession(ctx context.Context, in *RequestExtendAuthSessionRequest, opts ...grpc.CallOption) (*RequestExtendAuthSessionResponse, error)
-	// WaitExtendAuthSession blocks until the user finishes the SSO step
-	// started by RequestExtendAuthSession, then forwards the resulting JWT
-	// to the management server's ExtendAuthSession RPC. Returns the new
-	// session expiry deadline. The tunnel stays up the entire time.
+	// Consume one renewal capability without storing a rotating token.
 	WaitExtendAuthSession(ctx context.Context, in *WaitExtendAuthSessionRequest, opts ...grpc.CallOption) (*WaitExtendAuthSessionResponse, error)
 	// DismissSessionWarning records that the user clicked "Dismiss" on the
 	// T-WarningLead interactive notification, suppressing the auto-opened
@@ -716,8 +709,7 @@ func (c *daemonServiceClient) WailsUIReady(ctx context.Context, in *WailsUIReady
 type DaemonServiceServer interface {
 	// Login uses setup key to prepare configuration for the daemon.
 	Login(context.Context, *LoginRequest) (*LoginResponse, error)
-	// WaitSSOLogin uses the userCode to validate the TokenInfo and
-	// waits for the user to continue with the login on a browser
+	// WaitSSOLogin consumes the one-use, caller-bound native enrollment proof.
 	WaitSSOLogin(context.Context, *WaitSSOLoginRequest) (*WaitSSOLoginResponse, error)
 	// Up starts engine work in the daemon.
 	Up(context.Context, *UpRequest) (*UpResponse, error)
@@ -790,15 +782,9 @@ type DaemonServiceServer interface {
 	RequestJWTAuth(context.Context, *RequestJWTAuthRequest) (*RequestJWTAuthResponse, error)
 	// WaitJWTToken waits for JWT authentication completion
 	WaitJWTToken(context.Context, *WaitJWTTokenRequest) (*WaitJWTTokenResponse, error)
-	// RequestExtendAuthSession initiates an SSO session-extension flow.
-	// The daemon prepares a PKCE/device-code request against the IdP and
-	// returns the verification URI; the UI is expected to open it. The flow
-	// state is kept in the daemon until WaitExtendAuthSession completes it.
+	// Issue a one-use renewal operation handle for a foreground native login.
 	RequestExtendAuthSession(context.Context, *RequestExtendAuthSessionRequest) (*RequestExtendAuthSessionResponse, error)
-	// WaitExtendAuthSession blocks until the user finishes the SSO step
-	// started by RequestExtendAuthSession, then forwards the resulting JWT
-	// to the management server's ExtendAuthSession RPC. Returns the new
-	// session expiry deadline. The tunnel stays up the entire time.
+	// Consume one renewal capability without storing a rotating token.
 	WaitExtendAuthSession(context.Context, *WaitExtendAuthSessionRequest) (*WaitExtendAuthSessionResponse, error)
 	// DismissSessionWarning records that the user clicked "Dismiss" on the
 	// T-WarningLead interactive notification, suppressing the auto-opened

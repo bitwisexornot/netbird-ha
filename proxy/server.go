@@ -1610,6 +1610,13 @@ func (s *Server) processMappings(ctx context.Context, mappings []*proto.ProxyMap
 				"mapping": string(raw),
 			}).Debug("Processing mapping update")
 		}
+		// Never silently discard an authentication requirement. Withdraw the old
+		// route first, including when an existing mapping is being modified.
+		if mapping.GetAuth().GetOidc() && mapping.GetType() != proto.ProxyMappingUpdateType_UPDATE_TYPE_REMOVED {
+			s.removeMapping(ctx, mapping)
+			s.notifyError(ctx, mapping, errors.New("interactive proxy authentication is disabled"))
+			continue
+		}
 		switch mapping.GetType() {
 		case proto.ProxyMappingUpdateType_UPDATE_TYPE_CREATED:
 			if err := s.addMapping(ctx, mapping); err != nil {
@@ -2109,6 +2116,9 @@ func (s *Server) addUDPRelay(ctx context.Context, mapping *proto.ProxyMapping, t
 }
 
 func (s *Server) updateMapping(ctx context.Context, mapping *proto.ProxyMapping) error {
+	if mapping.GetAuth().GetOidc() {
+		return errors.New("interactive proxy authentication is disabled")
+	}
 	accountID := types.AccountID(mapping.GetAccountId())
 	svcID := types.ServiceID(mapping.GetId())
 	m, err := s.protoToMapping(ctx, mapping)
@@ -2126,9 +2136,6 @@ func (s *Server) updateMapping(ctx context.Context, mapping *proto.ProxyMapping)
 	}
 	if mapping.GetAuth().GetPin() {
 		schemes = append(schemes, auth.NewPin(s.mgmtClient, svcID, accountID))
-	}
-	if mapping.GetAuth().GetOidc() {
-		schemes = append(schemes, auth.NewOIDC(s.mgmtClient, svcID, accountID, s.ForwardedProto))
 	}
 	schemes = append(schemes, headerAuthSchemes(mapping.GetAuth().GetHeaderAuths())...)
 

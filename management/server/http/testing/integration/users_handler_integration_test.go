@@ -515,128 +515,17 @@ func Test_PATs_GetById(t *testing.T) {
 	}
 }
 
-func Test_PATs_Create(t *testing.T) {
-	users := []struct {
-		name           string
-		userId         string
-		expectResponse bool
-	}{
-		{"Regular user", testing_tools.TestUserId, false},
-		{"Admin user", testing_tools.TestAdminId, true},
-		{"Owner user", testing_tools.TestOwnerId, true},
-		{"Regular service user", testing_tools.TestServiceUserId, false},
-		{"Admin service user", testing_tools.TestServiceAdminId, true},
-		{"Blocked user", testing_tools.BlockedUserId, false},
-		{"Other user", testing_tools.OtherUserId, false},
-		{"Invalid token", testing_tools.InvalidToken, false},
-	}
-
-	tt := []struct {
-		name           string
-		targetUserId   string
-		requestBody    *api.PersonalAccessTokenRequest
-		expectedStatus int
-		verifyResponse func(t *testing.T, pat *api.PersonalAccessTokenGenerated)
-	}{
-		{
-			name:         "Create PAT with 30 day expiry",
-			targetUserId: testing_tools.TestServiceUserId,
-			requestBody: &api.PersonalAccessTokenRequest{
-				Name:      "newPAT",
-				ExpiresIn: 30,
-			},
-			expectedStatus: http.StatusOK,
-			verifyResponse: func(t *testing.T, pat *api.PersonalAccessTokenGenerated) {
-				t.Helper()
-				assert.NotEmpty(t, pat.PlainToken)
-				assert.Equal(t, "newPAT", pat.PersonalAccessToken.Name)
-			},
-		},
-		{
-			name:         "Create PAT with 365 day expiry",
-			targetUserId: testing_tools.TestServiceUserId,
-			requestBody: &api.PersonalAccessTokenRequest{
-				Name:      "longPAT",
-				ExpiresIn: 365,
-			},
-			expectedStatus: http.StatusOK,
-			verifyResponse: func(t *testing.T, pat *api.PersonalAccessTokenGenerated) {
-				t.Helper()
-				assert.NotEmpty(t, pat.PlainToken)
-				assert.Equal(t, "longPAT", pat.PersonalAccessToken.Name)
-			},
-		},
-		{
-			name:         "Create PAT with empty name",
-			targetUserId: testing_tools.TestServiceUserId,
-			requestBody: &api.PersonalAccessTokenRequest{
-				Name:      "",
-				ExpiresIn: 30,
-			},
-			expectedStatus: http.StatusUnprocessableEntity,
-		},
-		{
-			name:         "Create PAT with 0 day expiry",
-			targetUserId: testing_tools.TestServiceUserId,
-			requestBody: &api.PersonalAccessTokenRequest{
-				Name:      "zeroPAT",
-				ExpiresIn: 0,
-			},
-			expectedStatus: http.StatusUnprocessableEntity,
-		},
-		{
-			name:         "Create PAT with expiry over 365 days",
-			targetUserId: testing_tools.TestServiceUserId,
-			requestBody: &api.PersonalAccessTokenRequest{
-				Name:      "tooLongPAT",
-				ExpiresIn: 400,
-			},
-			expectedStatus: http.StatusUnprocessableEntity,
-		},
-	}
-
-	for _, tc := range tt {
-		for _, user := range users {
-			t.Run(user.name+" - "+tc.name, func(t *testing.T) {
-				apiHandler, am, done := channel.BuildApiBlackBoxWithDBState(t, "../testdata/users_integration.sql", nil, true)
-
-				body, err := json.Marshal(tc.requestBody)
-				if err != nil {
-					t.Fatalf("Failed to marshal request body: %v", err)
-				}
-
-				req := testing_tools.BuildRequest(t, body, http.MethodPost, strings.Replace("/api/users/{userId}/tokens", "{userId}", tc.targetUserId, 1), user.userId)
-				recorder := httptest.NewRecorder()
-				apiHandler.ServeHTTP(recorder, req)
-
-				content, expectResponse := testing_tools.ReadResponse(t, recorder, tc.expectedStatus, user.expectResponse)
-				if !expectResponse {
-					return
-				}
-
-				if tc.verifyResponse != nil {
-					got := &api.PersonalAccessTokenGenerated{}
-					if err := json.Unmarshal(content, got); err != nil {
-						t.Fatalf("Sent content is not in correct json format; %v", err)
-					}
-					tc.verifyResponse(t, got)
-
-					// Verify PAT in DB
-					db := testing_tools.GetDB(t, am.GetStore())
-					dbPAT := testing_tools.VerifyPATInDB(t, db, got.PersonalAccessToken.Id)
-					assert.Equal(t, tc.requestBody.Name, dbPAT.Name)
-				}
-
-				select {
-				case <-done:
-				case <-time.After(time.Second):
-					t.Error("timeout waiting for peerShouldNotReceiveUpdate")
-				}
-			})
+func Test_PATs_CreateRefused(t *testing.T) {
+	for _, user := range []string{testing_tools.TestUserId, testing_tools.TestAdminId, testing_tools.TestOwnerId, testing_tools.TestServiceUserId} {
+		handler, _, _ := channel.BuildApiBlackBoxWithDBState(t, "../testdata/users_integration.sql", nil, true)
+		req := testing_tools.BuildRequest(t, []byte("{}"), http.MethodPost, "/api/users/"+user+"/tokens", user)
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, req)
+		if recorder.Code != http.StatusForbidden && recorder.Code != http.StatusUnauthorized {
+			t.Fatalf("credential creation status %d for fixture %s", recorder.Code, user)
 		}
 	}
 }
-
 func Test_PATs_Delete(t *testing.T) {
 	users := []struct {
 		name           string

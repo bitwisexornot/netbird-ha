@@ -1,214 +1,336 @@
+// validator_test.go|shared/auth/jwt/validator_test.go|rev 2.0.0
+
 package jwt
 
 import (
-	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
-// ecdsaJWK builds a JWK for pub using uncompressed-point encoding
-func ecdsaJWK(t *testing.T, kid string, pub *ecdsa.PublicKey, crv string, size int) JSONWebKey {
+const issuer = "https://issuer.example"
+
+type publicKey map[string]string
+
+func signer(t *testing.T, kid string) (*ecdsa.PrivateKey, publicKey) {
 	t.Helper()
-
-	point, err := pub.Bytes()
-	require.NoError(t, err)
-	require.Len(t, point, 1+2*size)
-	require.Equal(t, byte(4), point[0], "expected uncompressed point")
-
-	return JSONWebKey{
-		Kty: "EC",
-		Kid: kid,
-		Use: "sig",
-		Crv: crv,
-		X:   base64.RawURLEncoding.EncodeToString(point[1 : 1+size]),
-		Y:   base64.RawURLEncoding.EncodeToString(point[1+size:]),
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	point, err := key.PublicKey.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key, publicKey{
+		"alg": "ES256", "use": "sig", "kty": "EC", "crv": "P-256", "kid": kid,
+		"x": base64.RawURLEncoding.EncodeToString(point[1:33]),
+		"y": base64.RawURLEncoding.EncodeToString(point[33:]),
 	}
 }
 
-func TestGetPublicKeyFromECDSA_RoundTrip(t *testing.T) {
-	tests := []struct {
-		crv   string
-		curve elliptic.Curve
-		size  int
-	}{
-		{p256, elliptic.P256(), 32},
-		{p384, elliptic.P384(), 48},
-		{p521, elliptic.P521(), 66},
+func marshal(t *testing.T, value any) []byte {
+	t.Helper()
+	b, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	for _, tc := range tests {
-		t.Run(tc.crv, func(t *testing.T) {
-			priv, err := ecdsa.GenerateKey(tc.curve, rand.Reader)
-			require.NoError(t, err)
-
-			got, err := getPublicKeyFromECDSA(ecdsaJWK(t, "kid", &priv.PublicKey, tc.crv, tc.size))
-			require.NoError(t, err)
-			assert.True(t, priv.PublicKey.Equal(got), "parsed key differs from the original")
-		})
-	}
+	return b
 }
 
-// TestGetPublicKeyFromECDSA_ShortCoordinate covers IdPs that strip leading zero
-// bytes from a coordinate instead of padding to the curve's field size.
-func TestGetPublicKeyFromECDSA_ShortCoordinate(t *testing.T) {
-	var (
-		priv  *ecdsa.PrivateKey
-		point []byte
-	)
-	for i := 0; i < 10000; i++ {
-		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		require.NoError(t, err)
+func publication(t *testing.T, keys ...publicKey) []byte {
+	return append(marshal(t, map[string]any{"keys": keys}), '\n')
+}
 
-		p, err := key.PublicKey.Bytes()
-		require.NoError(t, err)
+func headers(body []byte, epoch int) http.Header {
+	h := make(http.Header)
+	h.Set("Content-Type", "application/json")
+	h.Set("Cache-Control", "public, max-age=300")
+	h.Set("X-WAVE-JWKS-Version", "1")
+	h.Set("X-WAVE-JWKS-Issuer", issuer)
+	h.Set("X-WAVE-JWKS-Purpose", "sig")
+	h.Set("X-WAVE-JWKS-Epoch", strconv.Itoa(epoch))
+	digest := sha256.Sum256(body)
+	h.Set("X-WAVE-JWKS-SHA256", hex.EncodeToString(digest[:]))
+	return h
+}
 
-		if p[1] == 0 || p[33] == 0 {
-			priv, point = key, p
-			break
+type fixture struct {
+	sign    *ecdsa.PrivateKey
+	key     publicKey
+	profile Profile
+	store   EpochStore
+	v       *Verifier
+	now     time.Time
+	hits    atomic.Int32
+	handler atomic.Pointer[http.HandlerFunc]
+}
+
+func (f *fixture) publish(body []byte, epoch int) {
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for k, val := range headers(body, epoch) {
+			w.Header()[k] = val
 		}
-	}
-	require.NotNil(t, priv, "no key with a leading zero coordinate byte was generated")
-
-	jwk := JSONWebKey{
-		Kty: "EC",
-		Kid: "kid",
-		Crv: p256,
-		X:   base64.RawURLEncoding.EncodeToString(bytes.TrimLeft(point[1:33], "\x00")),
-		Y:   base64.RawURLEncoding.EncodeToString(bytes.TrimLeft(point[33:], "\x00")),
-	}
-
-	got, err := getPublicKeyFromECDSA(jwk)
-	require.NoError(t, err)
-	assert.True(t, priv.PublicKey.Equal(got))
+		_, _ = w.Write(body)
+	})
+	f.handler.Store(&h)
 }
 
-func TestGetPublicKeyFromECDSA_Invalid(t *testing.T) {
-	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	require.NoError(t, err)
-	valid := ecdsaJWK(t, "kid", &priv.PublicKey, p256, 32)
+func (f *fixture) serve(h http.HandlerFunc) { f.handler.Store(&h) }
 
-	offCurve := valid
-	x, err := base64.RawURLEncoding.DecodeString(valid.X)
-	require.NoError(t, err)
-	x[31] ^= 0xff
-	offCurve.X = base64.RawURLEncoding.EncodeToString(x)
-
-	// 33 non-zero bytes is 264 bits, past P-256's 256-bit field.
-	oversized := valid
-	oversized.X = base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{0xff}, 33))
-
-	// P-521 coordinates occupy 66 bytes but only 521 bits, so a full 66-byte
-	// 0xff value (528 bits) is over the field size without being over the byte
-	// length. Only a bit-length bound catches this.
-	overP521 := JSONWebKey{
-		Kty: "EC",
-		Crv: p521,
-		X:   base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{0xff}, 66)),
-		Y:   base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{0xff}, 66)),
+func setup(t *testing.T, maxTLS uint16) *fixture {
+	t.Helper()
+	f := &fixture{now: time.Now()}
+	f.sign, f.key = signer(t, "a")
+	f.publish(publication(t, f.key), 1)
+	s := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.hits.Add(1)
+		if r.TLS.Version != tls.VersionTLS13 || len(r.TLS.PeerCertificates) > 0 ||
+			r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" ||
+			r.Header.Get("Accept-Encoding") != "identity" || r.Method != http.MethodGet ||
+			r.RequestURI != jwksPath {
+			t.Error("key request violated transport policy")
+			http.Error(w, "", 400)
+			return
+		}
+		(*f.handler.Load())(w, r)
+	}))
+	s.Config.ErrorLog = log.New(io.Discard, "", 0)
+	s.TLS = &tls.Config{MaxVersion: maxTLS}
+	s.StartTLS()
+	t.Cleanup(s.Close)
+	dir := t.TempDir()
+	// Match the real enrollment directory even when a guest account has
+	// a group-writable default umask.
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
 	}
-
-	zeroPoint := valid
-	zeroPoint.X = base64.RawURLEncoding.EncodeToString(make([]byte, 32))
-	zeroPoint.Y = base64.RawURLEncoding.EncodeToString(make([]byte, 32))
-
-	tests := []struct {
-		name        string
-		jwk         JSONWebKey
-		errContains string
-	}{
-		{name: "missing crv", jwk: JSONWebKey{Kty: "EC", X: valid.X, Y: valid.Y}},
-		{name: "missing x", jwk: JSONWebKey{Kty: "EC", Crv: p256, Y: valid.Y}},
-		{name: "unsupported curve", jwk: JSONWebKey{Kty: "EC", Crv: "P-224", X: valid.X, Y: valid.Y}, errContains: "unsupported elliptic curve"},
-		{name: "undecodable x", jwk: JSONWebKey{Kty: "EC", Crv: p256, X: "!!not base64!!!", Y: valid.Y}, errContains: "decode ecdsa x coordinate"},
-		{name: "coordinate over field size", jwk: oversized, errContains: "exceeds curve P-256 field size of 256 bits"},
-		{name: "p521 coordinate over field size", jwk: overP521, errContains: "exceeds curve P-521 field size of 521 bits"},
-		{name: "off-curve point", jwk: offCurve, errContains: "parse ecdsa public key"},
-		{name: "point at infinity", jwk: zeroPoint, errContains: "parse ecdsa public key"},
+	file := filepath.Join(dir, "ca.pem")
+	if err := os.WriteFile(file, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: s.Certificate().Raw}), 0600); err != nil {
+		t.Fatal(err)
 	}
+	f.profile = Profile{Version: 1, Issuer: issuer, JWKSURL: s.URL + jwksPath, CAFile: file,
+		DashboardOrigin: s.URL, ClientOrigin: "https://client.example", Tenant: "alpha",
+		RefreshSeconds: 240, MaxStaleSeconds: 300, PeerLeaseSeconds: 900}
+	f.store = NewFileEpochStore(filepath.Join(dir, "trusted.epoch"))
+	f.v = f.verifier(t)
+	return f
+}
 
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			key, err := getPublicKeyFromECDSA(tc.jwk)
-			require.Error(t, err)
-			assert.Nil(t, key)
-			if tc.errContains != "" {
-				assert.ErrorContains(t, err, tc.errContains)
+func (f *fixture) verifier(t *testing.T) *Verifier {
+	t.Helper()
+	v, err := NewVerifier(f.profile, f.store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.now = func() time.Time { return f.now }
+	v.anchor = f.now
+	return v
+}
+
+func (f *fixture) verify(t *testing.T, raw, audience string, want error) {
+	t.Helper()
+	u, token, err := f.v.Verify(t.Context(), raw, audience)
+	if err != want {
+		t.Fatalf("Verify error = %v, want %v", err, want)
+	}
+	if err != nil && (token != nil || u.Subject != "") {
+		t.Fatal("rejection leaked untrusted identity")
+	}
+}
+
+func TestVerifierRotationAndWithdrawal(t *testing.T) {
+	f := setup(t, 0)
+	first := f.token(t, DashboardAudience)
+	f.verify(t, first, DashboardAudience, nil)
+	a := f.key
+	f.sign, f.key = signer(t, "b")
+	second := f.token(t, DashboardAudience)
+	// A new publication must carry all keys still needed for old tokens.
+	f.publish(publication(t, a, f.key), 2)
+	f.verify(t, second, DashboardAudience, nil)
+	f.verify(t, first, DashboardAudience, nil)
+	if f.hits.Load() != 2 {
+		t.Fatal("unknown key did not trigger exactly one refresh")
+	}
+	f.publish(publication(t, f.key), 3)
+	if err := f.v.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.verify(t, first, DashboardAudience, ErrToken)
+	f.verify(t, second, DashboardAudience, nil)
+}
+
+func TestVerifierConcurrentRefresh(t *testing.T) {
+	f := setup(t, 0)
+	raw := f.token(t, CLIAudience)
+	f.verify(t, raw, CLIAudience, nil)
+	f.sign, f.key = signer(t, "unknown")
+	unknown := f.token(t, CLIAudience)
+	run := func(refresh bool) {
+		var wg sync.WaitGroup
+		for i := 0; i < 24; i++ {
+			wg.Go(func() {
+				if refresh && i%8 == 0 {
+					if err := f.v.Refresh(t.Context()); err != nil {
+						t.Errorf("refresh error %v", err)
+					}
+					return
+				}
+				value, want := raw, error(nil)
+				if i%2 == 0 {
+					value, want = unknown, ErrToken
+				}
+				if _, _, err := f.v.Verify(t.Context(), value, CLIAudience); err != want {
+					t.Errorf("verify error = %v, want %v", err, want)
+				}
+			})
+		}
+		wg.Wait()
+	}
+	run(false)
+	if got := f.hits.Load(); got != 2 {
+		t.Fatalf("concurrent key misses caused %d total requests", got)
+	}
+	run(true)
+}
+
+func TestVerifierHighWaterMark(t *testing.T) {
+	f := setup(t, 0)
+	raw := f.token(t, DashboardAudience)
+	f.verify(t, raw, DashboardAudience, nil)
+	old := f.v
+	body := publication(t, f.key)
+	f.publish(body, 2)
+	f.v = f.verifier(t)
+	f.verify(t, raw, DashboardAudience, nil)
+	if _, _, err := old.Verify(t.Context(), raw, DashboardAudience); err != ErrEpoch {
+		t.Fatalf("old HA reader accepted newer peer epoch: %v", err)
+	}
+	f.publish(body, 1)
+	f.v = f.verifier(t)
+	f.verify(t, raw, DashboardAudience, ErrEpoch)
+	f.publish(append([]byte(" "), body...), 2)
+	f.v = f.verifier(t)
+	f.verify(t, raw, DashboardAudience, ErrEpoch)
+	f.publish(body, 2)
+	f.v = f.verifier(t)
+	f.verify(t, raw, DashboardAudience, nil)
+}
+
+func TestVerifierFreshnessLimits(t *testing.T) {
+	f := setup(t, 0)
+	raw := f.token(t, CLIAudience)
+	f.verify(t, raw, CLIAudience, nil)
+	f.serve(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(503) })
+	f.now = f.now.Add(240 * time.Second)
+	f.verify(t, raw, CLIAudience, nil)
+	f.verify(t, raw, CLIAudience, nil)
+	if f.hits.Load() != 2 {
+		t.Fatal("missing failed-refresh cooldown")
+	}
+	f.now = f.now.Add(59 * time.Second)
+	f.verify(t, raw, CLIAudience, nil)
+	f.now = f.now.Add(time.Second)
+	f.verify(t, raw, CLIAudience, ErrUnavailable)
+	f.v = f.verifier(t)
+	f.verify(t, raw, CLIAudience, ErrUnavailable)
+}
+
+func TestVerifierBadPublicationSuspendsAdmissions(t *testing.T) {
+	f := setup(t, 0)
+	raw := f.token(t, CLIAudience)
+	f.verify(t, raw, CLIAudience, nil)
+	f.publish([]byte("{\"keys\":[]}\n"), 2)
+	if err := f.v.Refresh(t.Context()); err != ErrPublication {
+		t.Fatalf("refresh: %v", err)
+	}
+	f.verify(t, raw, CLIAudience, ErrPublication)
+	f.publish(publication(t, f.key), 3)
+	f.now = f.now.Add(failureCooldown)
+	f.verify(t, raw, CLIAudience, nil)
+	f.now = f.v.anchor.Add(-time.Second)
+	f.verify(t, raw, CLIAudience, ErrClock)
+	f.now = f.v.anchor
+	f.verify(t, raw, CLIAudience, ErrClock)
+}
+
+func TestVerifierTransport(t *testing.T) {
+	t.Run("older TLS", func(t *testing.T) {
+		f := setup(t, tls.VersionTLS12)
+		if err := f.v.Refresh(t.Context()); err == nil || f.hits.Load() != 0 {
+			t.Fatal("older TLS accepted")
+		}
+	})
+	t.Run("untrusted authority", func(t *testing.T) {
+		f := setup(t, 0)
+		if err := os.WriteFile(f.profile.CAFile, []byte("no CA"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewVerifier(f.profile, f.store); err != ErrProfile {
+			t.Fatal("invalid CA accepted")
+		}
+	})
+	t.Run("wrong origin", func(t *testing.T) {
+		f := setup(t, 0)
+		if _, err := f.v.client.Get("https://invalid.example" + jwksPath); err == nil {
+			t.Fatal("cross-origin request accepted")
+		}
+	})
+	t.Run("timeout", func(t *testing.T) {
+		f := setup(t, 0)
+		f.v.client.Timeout = 150 * time.Millisecond
+		f.serve(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
+		if err := f.v.Refresh(t.Context()); err != ErrUnavailable {
+			t.Fatalf("timeout: %v", err)
+		}
+	})
+	for name, handler := range map[string]http.HandlerFunc{
+		"redirect": func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, jwksPath, http.StatusFound) },
+		"oversized": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = fmt.Fprint(w, strings.Repeat(" ", maxPublicationBytes+1))
+		},
+		"encoded": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Content-Encoding", "gzip")
+		},
+		"html": func(w http.ResponseWriter, r *http.Request) { w.Header().Set("Content-Type", "text/html") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t, 0)
+			f.serve(handler)
+			if err := f.v.Refresh(t.Context()); err != ErrPublication || f.hits.Load() != 1 {
+				t.Fatalf("request error %v, hits %d", err, f.hits.Load())
 			}
 		})
 	}
-}
-
-// TestValidateAndParse_ECDSA verifies an ES256-signed token end to end, proving
-// the parsed key actually validates signatures.
-func TestValidateAndParse_ECDSA(t *testing.T) {
-	const (
-		kid      = "es256-kid"
-		issuer   = "https://issuer.example.com/"
-		audience = "netbird"
-	)
-
-	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	require.NoError(t, err)
-
-	jwks, err := json.Marshal(Jwks{Keys: []JSONWebKey{ecdsaJWK(t, kid, &priv.PublicKey, p256, 32)}})
-	require.NoError(t, err)
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(jwks)
-	}))
-	defer srv.Close()
-
-	token := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
-		"iss": issuer,
-		"aud": audience,
-		"sub": "user-1",
-		"iat": time.Now().Add(-time.Minute).Unix(),
-		"exp": time.Now().Add(time.Hour).Unix(),
+	t.Run("cancelled", func(t *testing.T) {
+		f := setup(t, 0)
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if err := f.v.Refresh(ctx); err == nil || f.hits.Load() != 0 {
+			t.Fatal("cancelled fetch accepted")
+		}
 	})
-	token.Header["kid"] = kid
-
-	signed, err := token.SignedString(priv)
-	require.NoError(t, err)
-
-	v := NewValidator(issuer, []string{audience}, srv.URL, false)
-
-	parsed, err := v.ValidateAndParse(context.Background(), signed)
-	require.NoError(t, err)
-	require.True(t, parsed.Valid)
-
-	claims, ok := parsed.Claims.(jwt.MapClaims)
-	require.True(t, ok)
-	assert.Equal(t, "user-1", claims["sub"])
-
-	// A token signed by a different key of the same curve must be rejected.
-	other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	require.NoError(t, err)
-
-	forged := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
-		"iss": issuer,
-		"aud": audience,
-		"sub": "user-1",
-		"iat": time.Now().Add(-time.Minute).Unix(),
-		"exp": time.Now().Add(time.Hour).Unix(),
-	})
-	forged.Header["kid"] = kid
-
-	forgedSigned, err := forged.SignedString(other)
-	require.NoError(t, err)
-
-	_, err = v.ValidateAndParse(context.Background(), forgedSigned)
-	require.Error(t, err)
 }

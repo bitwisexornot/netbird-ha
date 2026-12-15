@@ -1,3 +1,4 @@
+// SessionExpirationDialog.tsx | client/ui/frontend/src/modules/session/SessionExpirationDialog.tsx | rev 1.0.0
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
@@ -11,7 +12,7 @@ import { DialogHeading } from "@/components/dialog/DialogHeading";
 import { SquareIcon } from "@/components/SquareIcon";
 import { Connection, Profiles as ProfilesSvc, Session, WindowManager } from "@bindings/services";
 import { useAutoSizeWindow } from "@/hooks/useAutoSizeWindow";
-import { EVENT_BROWSER_LOGIN_CANCEL, EVENT_TRIGGER_LOGIN } from "@/lib/connection";
+import { EVENT_TRIGGER_LOGIN } from "@/lib/connection";
 import { errorDialogFor } from "@/lib/errors.ts";
 import { formatRemaining } from "@/lib/formatters";
 
@@ -106,59 +107,15 @@ export default function SessionExpirationDialog() {
         if (busy) return;
         setBusy(true);
 
-        let offCancel: (() => void) | undefined;
-
-        // Return the dialog to its interactive state and dismiss the browser popup
-        const resetDialog = () => {
-            offCancel?.();
-            WindowManager.CloseBrowserLogin().catch(console.error);
-            setBusy(false);
-        };
-
         try {
             const start = await Session.RequestExtend({ hint: "" });
-            const uri = start.verificationUriComplete || start.verificationUri;
-
-            // The popup opens the URL and (Go-side) hides this window, restoring it on close.
-            if (uri) {
-                try {
-                    await WindowManager.OpenBrowserLogin(uri);
-                } catch (e) {
-                    console.error(e);
-                }
-            }
-
-            const cancelPromise = new Promise<void>((resolve) => {
-                offCancel = Events.On(EVENT_BROWSER_LOGIN_CANCEL, () => {
-                    resolve();
-                });
-            });
-
-            const waitPromise = Session.WaitExtend({
+            await Session.WaitExtend({
                 deviceCode: start.deviceCode,
                 userCode: start.userCode,
             });
-
-            const outcome = await Promise.race([
-                waitPromise.then((r) => ({ kind: "done" as const, result: r })),
-                cancelPromise.then(() => ({ kind: "cancel" as const })),
-            ]);
-
-            if (outcome.kind === "cancel") {
-                waitPromise.cancel?.();
-                waitPromise.catch(() => {});
-                resetDialog();
-                return;
-            }
-
-            // Another surface owns this flow; keep the dialog open to retry.
-            if (outcome.result.preempted) {
-                resetDialog();
-                return;
-            }
             WindowManager.CloseRenewFlow().catch(console.error);
         } catch (e) {
-            resetDialog();
+            setBusy(false);
             await errorDialogFor(t("sessionExpiration.extendFailedTitle"), e);
         }
     }, [busy, t]);

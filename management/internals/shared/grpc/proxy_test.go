@@ -2,9 +2,6 @@ package grpc
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -129,11 +126,9 @@ func drainEmpty(ch chan *proto.GetMappingUpdateResponse) bool {
 func TestSendServiceUpdateToCluster_UniqueTokensPerProxy(t *testing.T) {
 	ctx := context.Background()
 	tokenStore := NewOneTimeTokenStore(ctx, testCacheStore(t))
-	singleUseStore := NewSingleUseStore(ctx, testCacheStore(t))
 
 	s := &ProxyServiceServer{
-		tokenStore:     tokenStore,
-		singleUseStore: singleUseStore,
+		tokenStore: tokenStore,
 	}
 	s.SetProxyController(newTestProxyController())
 
@@ -186,11 +181,9 @@ func TestSendServiceUpdateToCluster_UniqueTokensPerProxy(t *testing.T) {
 func TestSendServiceUpdateToCluster_DeleteNoToken(t *testing.T) {
 	ctx := context.Background()
 	tokenStore := NewOneTimeTokenStore(ctx, testCacheStore(t))
-	singleUseStore := NewSingleUseStore(ctx, testCacheStore(t))
 
 	s := &ProxyServiceServer{
-		tokenStore:     tokenStore,
-		singleUseStore: singleUseStore,
+		tokenStore: tokenStore,
 	}
 	s.SetProxyController(newTestProxyController())
 
@@ -220,11 +213,9 @@ func TestSendServiceUpdateToCluster_DeleteNoToken(t *testing.T) {
 func TestSendServiceUpdate_UniqueTokensPerProxy(t *testing.T) {
 	ctx := context.Background()
 	tokenStore := NewOneTimeTokenStore(ctx, testCacheStore(t))
-	singleUseStore := NewSingleUseStore(ctx, testCacheStore(t))
 
 	s := &ProxyServiceServer{
-		tokenStore:     tokenStore,
-		singleUseStore: singleUseStore,
+		tokenStore: tokenStore,
 	}
 	s.SetProxyController(newTestProxyController())
 
@@ -257,65 +248,6 @@ func TestSendServiceUpdate_UniqueTokensPerProxy(t *testing.T) {
 	// Both tokens should validate
 	assert.NoError(t, tokenStore.ValidateAndConsume(msg1.AuthToken, "account-1", "service-1"))
 	assert.NoError(t, tokenStore.ValidateAndConsume(msg2.AuthToken, "account-1", "service-1"))
-}
-
-// generateState creates a state using the same format as GetOIDCURL.
-func generateState(s *ProxyServiceServer, redirectURL string) string {
-	nonce := make([]byte, 16)
-	_, _ = rand.Read(nonce)
-	nonceB64 := base64.URLEncoding.EncodeToString(nonce)
-
-	payload := redirectURL + "|" + nonceB64
-	hmacSum := s.generateHMAC(payload)
-	return base64.URLEncoding.EncodeToString([]byte(redirectURL)) + "|" + nonceB64 + "|" + hmacSum
-}
-
-func TestOAuthState_NeverTheSame(t *testing.T) {
-	ctx := context.Background()
-	singleUseStore := NewSingleUseStore(ctx, testCacheStore(t))
-
-	s := &ProxyServiceServer{
-		oidcConfig: ProxyOIDCConfig{
-			HMACKey: []byte("test-hmac-key"),
-		},
-		singleUseStore: singleUseStore,
-	}
-
-	redirectURL := "https://app.example.com/callback"
-
-	// Generate 100 states for the same redirect URL
-	states := make(map[string]bool)
-	for i := 0; i < 100; i++ {
-		state := generateState(s, redirectURL)
-
-		// State must have 3 parts: base64(url)|nonce|hmac
-		parts := strings.Split(state, "|")
-		require.Equal(t, 3, len(parts), "state must have 3 parts")
-
-		// State must be unique
-		require.False(t, states[state], "state %d is a duplicate", i)
-		states[state] = true
-	}
-}
-
-func TestValidateState_RejectsOldTwoPartFormat(t *testing.T) {
-	ctx := context.Background()
-	singleUseStore := NewSingleUseStore(ctx, testCacheStore(t))
-
-	s := &ProxyServiceServer{
-		oidcConfig: ProxyOIDCConfig{
-			HMACKey: []byte("test-hmac-key"),
-		},
-		singleUseStore: singleUseStore,
-	}
-
-	// Old format had only 2 parts: base64(url)|hmac
-	err := s.singleUseStore.Store("base64url|hmac", "test", 10*time.Minute)
-	require.NoError(t, err)
-
-	_, _, _, err = s.ValidateState("base64url|hmac")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "invalid state format")
 }
 
 func scopedCtx(accountID string) context.Context {
@@ -368,50 +300,6 @@ func TestEnforceAccountScope_AllowsGlobalToken(t *testing.T) {
 func TestEnforceAccountScope_AllowsNoTokenInContext(t *testing.T) {
 	err := enforceAccountScope(context.Background(), "acc-1")
 	assert.NoError(t, err)
-}
-
-func TestValidateState_RejectsInvalidHMAC(t *testing.T) {
-	ctx := context.Background()
-	singleUseStore := NewSingleUseStore(ctx, testCacheStore(t))
-
-	s := &ProxyServiceServer{
-		oidcConfig: ProxyOIDCConfig{
-			HMACKey: []byte("test-hmac-key"),
-		},
-		singleUseStore: singleUseStore,
-	}
-
-	// Store with tampered HMAC
-	err := s.singleUseStore.Store("dGVzdA==|nonce|wrong-hmac", "test", 10*time.Minute)
-	require.NoError(t, err)
-
-	_, _, _, err = s.ValidateState("dGVzdA==|nonce|wrong-hmac")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "invalid state signature")
-}
-
-func TestSessionCodeCannotConsumeOIDCState(t *testing.T) {
-	const verifier = "pkce-verifier"
-
-	store := NewSingleUseStore(context.Background(), testCacheStore(t))
-	server := &ProxyServiceServer{
-		oidcConfig: ProxyOIDCConfig{
-			HMACKey: []byte("test-hmac-key"),
-		},
-		singleUseStore: store,
-	}
-	state := generateState(server, "https://service.example.com/callback")
-	require.NoError(t, store.Store(state, verifier, time.Minute))
-
-	response, err := server.ValidateSession(context.Background(), &proto.ValidateSessionRequest{
-		SessionCode: state,
-	})
-	require.NoError(t, err)
-	assert.False(t, response.GetValid())
-
-	gotVerifier, _, _, err := server.ValidateState(state)
-	require.NoError(t, err)
-	assert.Equal(t, verifier, gotVerifier)
 }
 
 func TestSendServiceUpdateToCluster_FiltersOnCapability(t *testing.T) {

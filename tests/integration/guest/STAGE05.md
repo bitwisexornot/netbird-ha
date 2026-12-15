@@ -1,6 +1,8 @@
 <!-- STAGE05.md|tests/integration/guest/STAGE05.md|rev 0.1.0 -->
 # Management high availability in QEMU
 
+> **Historical test record.** These scenarios describe the pre-cutover branch. Local sign-in, enrollment and browser flows have been retired. For current checks, use the [revision fixtures](README.md#current-identity-and-installer-coverage).
+
 Run the [native harness](../README.md) with the [Management pair topology](../qemu/stage05.example.json) and the locked Debian 13 amd64 image. The guests run independent Combined Management processes. They share the logical OIDC issuer, PostgreSQL authority, separate identity and activity databases, and private Redis with append-only persistence. The right guest uses the left guest's Signal endpoint. The guest driver runs two NetBird daemons in separate network namespaces and points them at different Management replicas.
 
 | Artifact path in the guest input tree | Content |
@@ -10,7 +12,7 @@ Run the [native harness](../README.md) with the [Management pair topology](../qe
 | `bin/redis-server` | Redis 8.12.2 built from its [pinned source](../../../infrastructure_files/native/sources.lock.json) |
 | `packages/` | PostgreSQL 17.11 and ICU fixture inputs identified by the [guest plan](stage05_management.example.json) |
 | `guest/` | `stage05_management.py`, `stage04_signal.py`, `mesh.py`, `stage01.py`, `stage03_lifecycle.py`, `stage03.py`, and `version_probe.py` |
-| `geo/` | Both digest-pinned geographic test assets from [the legacy smoke procedure](README.md#legacy-single-node-smoke) |
+| `geo/` | Both digest-pinned geographic test assets from [the original guest fixture](stage01.py) |
 | `management-ha-lab.json` | A local copy of [the fixture plan](stage05_management.example.json) |
 | `stage05-credentials/` | Disposable secrets created by `build-inputs` |
 

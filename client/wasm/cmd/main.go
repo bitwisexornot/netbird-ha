@@ -1,3 +1,4 @@
+// main.go | client/wasm/cmd/main.go | rev 1.0.0
 //go:build js
 
 package main
@@ -25,7 +26,6 @@ import (
 	"github.com/netbirdio/netbird/client/wasm/internal/ssh"
 	"github.com/netbirdio/netbird/client/wasm/internal/vnc"
 	nbwebsocket "github.com/netbirdio/netbird/client/wasm/internal/websocket"
-	"github.com/netbirdio/netbird/util"
 )
 
 const (
@@ -43,7 +43,6 @@ const (
 
 func main() {
 	js.Global().Set("NetBirdClient", js.FuncOf(netBirdClientConstructor))
-	js.Global().Set("netbirdGenerateVNCSessionKey", createGenerateVNCSessionKeyMethod())
 
 	select {}
 }
@@ -64,7 +63,7 @@ func parseClientOptions(jsOptions js.Value) (netbird.Options, error) {
 	}
 
 	if jwtToken := jsOptions.Get("jwtToken"); !jwtToken.IsNull() && !jwtToken.IsUndefined() {
-		options.JWTToken = jwtToken.String()
+		return options, fmt.Errorf("browser bearer enrollment unavailable")
 	}
 
 	if setupKey := jsOptions.Get("setupKey"); !setupKey.IsNull() && !setupKey.IsUndefined() {
@@ -952,41 +951,6 @@ func jsStringArray(v js.Value) ([]string, error) {
 }
 
 // netBirdClientConstructor acts as a JavaScript constructor function
-func netBirdClientConstructor(_ js.Value, args []js.Value) any {
-	return js.Global().Get("Promise").New(js.FuncOf(func(_ js.Value, promiseArgs []js.Value) any {
-		resolve := promiseArgs[0]
-		reject := promiseArgs[1]
-
-		if len(args) < 1 {
-			reject.Invoke(js.ValueOf("Options object required"))
-			return nil
-		}
-
-		go func() {
-			options, err := parseClientOptions(args[0])
-			if err != nil {
-				reject.Invoke(js.ValueOf(err.Error()))
-				return
-			}
-
-			if err := util.InitLog(options.LogLevel, util.LogConsole); err != nil {
-				log.Warnf("Failed to initialize logging: %v", err)
-			}
-
-			log.Infof("Creating NetBird client with options: deviceName=%s, hasJWT=%v, hasSetupKey=%v, mgmtURL=%s",
-				options.DeviceName, options.JWTToken != "", options.SetupKey != "", options.ManagementURL)
-
-			client, err := netbird.New(options)
-			if err != nil {
-				reject.Invoke(js.ValueOf(fmt.Sprintf("create client: %v", err)))
-				return
-			}
-
-			clientObj := createClientObject(client)
-			log.Info("NetBird client created successfully")
-			resolve.Invoke(clientObj)
-		}()
-
-		return nil
-	}))
+func netBirdClientConstructor(js.Value, []js.Value) any {
+	return js.Global().Get("Promise").Call("reject", js.ValueOf("Browser peers, SSH, VNC and RDP require separate approved grants and are unavailable"))
 }

@@ -10,7 +10,7 @@
         {"address": "::", "port": 19090, "protocol": "tcp"},
         {"address": "::", "port": 13478, "protocol": "udp"}
       ],
-      "readiness": {"kind": "http", "address": "127.0.0.1", "port": 18080, "path": "/api/instance"}
+      "readiness": {"kind": "http", "address": "127.0.0.1", "port": 18080, "path": "/api/health/management"}
     }
   ]
 }

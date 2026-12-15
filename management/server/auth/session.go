@@ -3,7 +3,7 @@ package auth
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
+
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -12,8 +12,7 @@ import (
 )
 
 const (
-	usedTokenKeyPrefix = "jwt-used:"
-	usedTokenMarker    = "1"
+	usedTokenKeyPrefix = "peer-receipt:v1:"
 )
 
 var (
@@ -34,42 +33,26 @@ func NewSessionStore(cacheStore TokenCache) *SessionStore {
 	return &SessionStore{cache: cacheStore}
 }
 
-// RegisterToken records a JWT until its exp time and rejects reuse.
-func (s *SessionStore) RegisterToken(ctx context.Context, token string, expiresAt time.Time) error {
+// RegisterReceipt publishes a replay hint after the PostgreSQL decision. A
+// cache hit cannot distinguish a committed retry from a conflicting intent.
+// Only the durable receipt can make that decision.
+func (s *SessionStore) RegisterReceipt(ctx context.Context, tokenDigest, intentDigest string, expiresAt time.Time) error {
 	ttl := time.Until(expiresAt)
 	if ttl <= 0 {
 		return ErrTokenExpired
 	}
-
-	key := usedTokenKeyPrefix + hashToken(token)
-	created, err := s.cache.SetNX(ctx, key, usedTokenMarker, ttl)
+	for _, digest := range []string{tokenDigest, intentDigest} {
+		d, err := hex.DecodeString(digest)
+		if err != nil || len(d) != sha256.Size || strings.ToLower(digest) != digest {
+			return errors.New("invalid receipt digest")
+		}
+	}
+	created, err := s.cache.SetNX(ctx, usedTokenKeyPrefix+tokenDigest, intentDigest, ttl)
 	if err != nil {
-		return fmt.Errorf("store used token entry: %w", err)
+		return fmt.Errorf("store receipt: %w", err)
 	}
 	if !created {
 		return ErrTokenAlreadyUsed
 	}
-
 	return nil
-}
-
-func hashToken(token string) string {
-	sum := sha256.Sum256([]byte(canonicalizeToken(token)))
-	return hex.EncodeToString(sum[:])
-}
-
-// canonicalizeToken re-encodes the JWT signature segment so noncanonical
-// spellings of the same signature map to one stable cache key.
-func canonicalizeToken(token string) string {
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
-		return token
-	}
-
-	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
-	if err != nil {
-		return token
-	}
-
-	return parts[0] + "." + parts[1] + "." + base64.RawURLEncoding.EncodeToString(sig)
 }

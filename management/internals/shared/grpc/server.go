@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/netbirdio/netbird/management/server/authority"
 	"io"
 	"net"
 	"net/netip"
@@ -14,7 +15,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	jwtv5 "github.com/golang-jwt/jwt/v5"
 	pb "github.com/golang/protobuf/proto" // nolint
 	"github.com/golang/protobuf/ptypes/timestamp"
 	"github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/realip"
@@ -24,13 +24,11 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/shared/management/client/common"
 	"github.com/netbirdio/netbird/shared/management/grpc"
 
 	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
 	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
 	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/management/server/idp"
 	"github.com/netbirdio/netbird/management/server/job"
 
 	"github.com/netbirdio/netbird/management/server/integrations/integrated_validator"
@@ -82,8 +80,6 @@ type Server struct {
 
 	networkMapController network_map.Controller
 
-	oAuthConfigProvider idp.OAuthConfigProvider
-
 	syncSem        atomic.Int32
 	syncLimEnabled bool
 	syncLim        int32
@@ -117,7 +113,6 @@ func NewServer(
 	authManager auth.Manager,
 	integratedPeerValidator integrated_validator.IntegratedValidator,
 	networkMapController network_map.Controller,
-	oAuthConfigProvider idp.OAuthConfigProvider,
 	sessionStore *auth.SessionStore,
 	options ...ServerOption,
 ) (*Server, error) {
@@ -167,7 +162,6 @@ func NewServer(
 		blockPeersWithSameConfig: blockPeersWithSameConfig,
 		integratedPeerValidator:  integratedPeerValidator,
 		networkMapController:     networkMapController,
-		oAuthConfigProvider:      oAuthConfigProvider,
 		sessionStore:             sessionStore,
 
 		loginFilter: newLoginFilter(),
@@ -195,7 +189,7 @@ func (s *Server) GetServerKey(ctx context.Context, req *proto.Empty) (*proto.Ser
 		s.appMetrics.GRPCMetrics().CountGetKeyRequest()
 	}
 	now := time.Now().Add(24 * time.Hour)
-	secs := int64(now.Second())
+	secs := now.Unix()
 	nanos := int32(now.Nanosecond())
 	expiresAt := &timestamp.Timestamp{Seconds: secs, Nanos: nanos}
 
@@ -244,6 +238,12 @@ func (s *Server) Job(srv proto.ManagementService_JobServer) error {
 		return status.Errorf(codes.Unauthenticated, "peer is not registered")
 	}
 
+	deadline, err := s.liveLease(ctx, peerKey.String())
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
 	s.startResponseReceiver(ctx, srv)
 
 	updates := s.jobManager.CreateJobChannel(ctx, accountID, peer.ID)
@@ -273,6 +273,10 @@ func (s *Server) Sync(req *proto.EncryptedMessage, srv proto.ManagementService_S
 	}
 	realIP := getRealIP(ctx)
 	sRealIP := realIP.String()
+	if _, err := s.liveLease(ctx, peerKey.String()); err != nil {
+		s.syncSem.Add(-1)
+		return err
+	}
 	peerMeta := extractPeerMeta(ctx, syncReq.GetMeta())
 	peerMeta.Certificates = s.verifiedCertificates(ctx, peerKey, syncReq.GetMeta().GetCertificateProofs())
 
@@ -359,7 +363,13 @@ func (s *Server) Sync(req *proto.EncryptedMessage, srv proto.ManagementService_S
 		return mapError(ctx, err)
 	}
 
-	ownerCheck := s.syncOwnerCheck(accountID, peer.ID, syncStart.UnixNano())
+	owner := s.syncOwnerCheck(accountID, peer.ID, syncStart.UnixNano())
+	ownerCheck := syncSessionCheck(func(ctx context.Context) error {
+		if _, err := s.liveLease(ctx, peerKey.String()); err != nil {
+			return err
+		}
+		return owner.verify(ctx)
+	})
 	if err := ownerCheck.verify(ctx); err != nil {
 		s.syncSem.Add(-1)
 		s.cancelPeerRoutinesWithoutLock(context.WithoutCancel(ctx), accountID, peer, syncStart, nil)
@@ -423,7 +433,7 @@ func (s *Server) Sync(req *proto.EncryptedMessage, srv proto.ManagementService_S
 	return PeerUpdateHandlerFactory(peerKey, updates, s.secretsManager, s.challenger,
 		trackChallenge,
 		srv, func() { s.cancelPeerRoutines(ctx, accountID, peer, syncStart, updates) }).
-		withSyncSessionCheck(ownerCheck).
+		withSyncSessionCheck(ownerCheck).withLease(s.liveLease).
 		WithMetrics(s.appMetrics).HandleUpdates(ctx)
 }
 
@@ -472,7 +482,15 @@ func (s *Server) sendJobsLoop(ctx context.Context, accountID string, peerKey wgt
 	defer s.jobManager.CloseChannel(ctx, accountID, peer.ID, updates)
 
 	for {
-		event, err := updates.Event(ctx)
+		if _, err := s.liveLease(ctx, peerKey.String()); err != nil {
+			return err
+		}
+		poll, stop := context.WithTimeout(ctx, syncSessionCheckInterval)
+		event, err := updates.Event(poll)
+		stop()
+		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+			continue
+		}
 		if err != nil {
 			if errors.Is(err, job.ErrJobChannelClosed) {
 				log.WithContext(ctx).Debugf("jobs channel for peer %s was closed", peerKey.String())
@@ -484,6 +502,9 @@ func (s *Server) sendJobsLoop(ctx context.Context, accountID string, peerKey wgt
 			return ctx.Err()
 		}
 
+		if _, err := s.liveLease(ctx, peerKey.String()); err != nil {
+			return err
+		}
 		if err := s.sendJob(ctx, peerKey, event, srv); err != nil {
 			log.WithContext(ctx).Warnf("send job failed: %v", err)
 			return nil
@@ -573,56 +594,6 @@ func (s *Server) StartDraining() {
 	s.draining.Store(true)
 }
 
-func (s *Server) validateToken(ctx context.Context, peerKey, jwtToken string) (string, error) {
-	if s.authManager == nil {
-		return "", status.Errorf(codes.Internal, "missing auth manager")
-	}
-
-	userAuth, token, err := s.authManager.ValidateAndParseToken(ctx, jwtToken)
-	// An IdP key refresh can make a subsequent validation succeed. Retry
-	// verification only: replaying the Redis claim could turn a lost reply
-	// after a successful claim into a false report that the JWT was reused.
-	for attempt := 1; err != nil && attempt < 3; attempt++ {
-		log.WithContext(ctx).Debugf("retrying JWT verification for peer %s after IdP validation failed", peerKey)
-		select {
-		case <-time.After(200 * time.Millisecond):
-		case <-ctx.Done():
-			return "", status.FromContextError(ctx.Err()).Err()
-		}
-		userAuth, token, err = s.authManager.ValidateAndParseToken(ctx, jwtToken)
-	}
-	if err != nil {
-		return "", status.Errorf(codes.InvalidArgument, "invalid jwt token, err: %v", err)
-	}
-
-	if err := s.claimLoginToken(ctx, peerKey, jwtToken, token); err != nil {
-		return "", err
-	}
-
-	// we need to call this method because if user is new, we will automatically add it to existing or create a new account
-	accountId, _, err := s.accountManager.GetAccountIDFromUserAuth(ctx, userAuth)
-	if err != nil {
-		return "", status.Errorf(codes.Internal, "unable to fetch account with claims, err: %v", err)
-	}
-
-	if userAuth.AccountId != accountId {
-		log.WithContext(ctx).Debugf("gRPC server sets accountId from ensure, before %s, now %s", userAuth.AccountId, accountId)
-		userAuth.AccountId = accountId
-	}
-
-	userAuth, err = s.authManager.EnsureUserAccessByJWTGroups(ctx, userAuth, token)
-	if err != nil {
-		return "", status.Error(codes.PermissionDenied, err.Error())
-	}
-
-	err = s.accountManager.SyncUserJWTGroups(ctx, userAuth)
-	if err != nil {
-		log.WithContext(ctx).Errorf("gRPC server failed to sync user JWT groups: %s", err)
-	}
-
-	return userAuth.UserId, nil
-}
-
 func (s *Server) acquirePeerLockByUID(ctx context.Context, uniqueID string) (unlock func()) {
 	log.WithContext(ctx).Tracef("acquiring peer lock for ID %s", uniqueID)
 
@@ -643,6 +614,9 @@ func (s *Server) acquirePeerLockByUID(ctx context.Context, uniqueID string) (unl
 
 // maps internal internalStatus.Error to gRPC status.Error
 func mapError(ctx context.Context, err error) error {
+	if errors.Is(err, authority.ErrDenied) || errors.Is(err, authority.ErrPending) {
+		return deniedPeer()
+	}
 	if e, ok := internalStatus.FromError(err); ok {
 		switch e.Type() {
 		case internalStatus.PermissionDenied:
@@ -775,10 +749,7 @@ func (s *Server) parseRequest(ctx context.Context, req *proto.EncryptedMessage, 
 	return peerKey, nil
 }
 
-// Login endpoint first checks whether peer is registered under any account
-// In case it is, the login is successful
-// In case it isn't, the endpoint checks whether setup key is provided within the request and tries to register a peer.
-// In case of the successful registration login is also successful
+// Login admits one protected operation or checks a key-preserving reconnect.
 func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto.EncryptedMessage, error) {
 	reqStart := time.Now()
 	realIP := getRealIP(ctx)
@@ -833,9 +804,30 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 		return nil, msg
 	}
 
-	userID, err := s.processJwtToken(ctx, loginReq, peerKey)
-	if err != nil {
-		return nil, err
+	if loginReq.IdentityProtocol != 1 {
+		return nil, status.Error(codes.FailedPrecondition, "identity protocol 1 required")
+	}
+	if loginReq.SetupKey != "" || string(loginReq.GetPeerKeys().GetWgPubKey()) != peerKey.String() {
+		return nil, deniedPeer()
+	}
+	var claim *authority.Claim
+	var userID string
+	if loginReq.JwtToken != "" {
+		token := loginReq.JwtToken
+		loginReq.JwtToken = ""
+		claim, userID, err = s.admit(ctx, peerKey.String(), token, loginReq.OperationId, "register", loginReq)
+		if err != nil {
+			return nil, err
+		}
+		ctx = claim.WithContext(ctx)
+	} else {
+		if loginReq.OperationId != "" || !accountKnown {
+			return nil, deniedPeer()
+		}
+		if _, err = s.liveLease(ctx, peerKey.String()); err != nil {
+			return nil, err
+		}
+		ctx = authority.WithReconnect(ctx, s.authManager.(auth.PeerManager).Authority())
 	}
 
 	var sshKey []byte
@@ -872,6 +864,9 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 		return nil, mapError(ctx, err)
 	}
 
+	if claim != nil && claim.Commit(ctx, peer.ID) != nil {
+		return nil, deniedPeer()
+	}
 	loginResp, err := s.prepareLoginResponse(ctx, peer, network, postureChecks, enableSSH, settings)
 	if err != nil {
 		log.WithContext(ctx).Warnf("failed preparing login response for peer %s: %s", peerKey, err)
@@ -885,6 +880,11 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 	}
 
 	// Renewal is tracked by the sync stream that follows, on whichever instance it lands.
+	deadline, err := s.liveLease(ctx, peerKey.String())
+	if err != nil {
+		return nil, err
+	}
+	loginResp.SessionExpiresAt = encodeSessionExpiresAt(deadline)
 	stampCertificateChallenges(loginResp.Checks, s.challenger, peerKey)
 	encryptedResp, err := encryption.EncryptMessage(peerKey, key, loginResp)
 	if err != nil {
@@ -921,28 +921,28 @@ func (s *Server) ExtendAuthSession(ctx context.Context, req *proto.EncryptedMess
 		ctx = context.WithValue(ctx, nbContext.AccountIDKey, accountID)
 	}
 
-	jwt := extendReq.GetJwtToken()
-	if jwt == "" {
-		return nil, status.Errorf(codes.InvalidArgument, "jwt token is required")
+	if extendReq.IdentityProtocol != 1 {
+		return nil, status.Error(codes.FailedPrecondition, "identity protocol 1 required")
 	}
-
-	userID, err := s.validateToken(ctx, peerKey.String(), jwt)
+	token := extendReq.JwtToken
+	extendReq.JwtToken = ""
+	claim, userID, err := s.admit(ctx, peerKey.String(), token, extendReq.OperationId, "extend", extendReq)
 	if err != nil {
 		return nil, err
 	}
-	if userID == "" {
-		return nil, status.Errorf(codes.Unauthenticated, "jwt token did not yield a user id")
+	peer, err := s.accountManager.GetStore().GetPeerByPeerPubKey(ctx, store.LockingStrengthNone, peerKey.String())
+	if err != nil || peer.UserID != userID {
+		return nil, deniedPeer()
 	}
-
-	deadline, err := s.accountManager.ExtendPeerSession(ctx, peerKey.String(), userID)
-	if err != nil {
-		log.WithContext(ctx).Warnf("failed extending session for peer %s: %v", peerKey.String(), err)
-		return nil, mapError(ctx, err)
+	if !claim.Committed {
+		if _, err := s.accountManager.ExtendPeerSession(claim.WithContext(ctx), peerKey.String(), userID); err != nil {
+			return nil, mapError(ctx, err)
+		}
 	}
-
-	// Success path normally returns a non-zero deadline. A defensive zero
-	// would still encode as the explicit "disabled" sentinel rather than nil,
-	// so the client clears any stale anchor instead of preserving it.
+	if claim.Commit(ctx, peer.ID) != nil {
+		return nil, deniedPeer()
+	}
+	deadline := claim.Deadline
 	resp := &proto.ExtendAuthSessionResponse{
 		SessionExpiresAt: encodeSessionExpiresAt(deadline),
 	}
@@ -990,47 +990,6 @@ func (s *Server) prepareLoginResponse(ctx context.Context, peer *nbpeer.Peer, ne
 	return loginResp, nil
 }
 
-func (s *Server) claimLoginToken(ctx context.Context, peerKey, jwtToken string, token *jwtv5.Token) error {
-	if s.sessionStore == nil || token == nil {
-		return nil
-	}
-
-	exp, err := token.Claims.GetExpirationTime()
-	if err != nil || exp == nil {
-		log.WithContext(ctx).Warnf("JWT has no usable exp claim for peer %s", peerKey)
-		return status.Error(codes.Unauthenticated, "jwt token has no expiration")
-	}
-
-	claimCtx, cancel := context.WithTimeout(ctx, authCacheTimeout)
-	defer cancel()
-	err = s.sessionStore.RegisterToken(claimCtx, jwtToken, exp.Time)
-	if err == nil {
-		return nil
-	}
-
-	if errors.Is(err, auth.ErrTokenAlreadyUsed) || errors.Is(err, auth.ErrTokenExpired) {
-		log.WithContext(ctx).Warnf("%v for peer %s", err, peerKey)
-		return status.Error(codes.Unauthenticated, err.Error())
-	}
-
-	log.WithContext(ctx).Warnf("failed to claim JWT for peer %s: %v", peerKey, err)
-	return status.Error(codes.Unavailable, "failed to claim jwt token")
-}
-
-// processJwtToken validates the existence of a JWT token in the login request, and returns the corresponding user ID if
-// the token is valid.
-//
-// The user ID can be empty if the token is not provided, which is acceptable if the peer is already
-// registered or if it uses a setup key to register.
-func (s *Server) processJwtToken(ctx context.Context, loginReq *proto.LoginRequest, peerKey wgtypes.Key) (string, error) {
-	token := loginReq.GetJwtToken()
-	if token == "" {
-		return "", nil
-	}
-	return s.validateToken(ctx, peerKey.String(), token)
-}
-
-// IsHealthy indicates whether the service is healthy
 func (s *Server) IsHealthy(ctx context.Context, req *proto.Empty) (*proto.Empty, error) {
 	return &proto.Empty{}, nil
 }
@@ -1092,6 +1051,11 @@ func (s *Server) sendInitialSync(ctx context.Context, peerKey wgtypes.Key, peer 
 		plainResp = ToSyncResponse(ctx, s.config, s.config.HttpConfig, s.config.DeviceAuthorizationFlow, types.TwinPeer(peer), turnToken, relayToken, networkMap, dnsName, postureChecks, nil, types.TwinAccountSettings(settings), settings.Extra, peerGroups, dnsFwdPort)
 	}
 
+	deadline, err := s.liveLease(ctx, peerKey.String())
+	if err != nil {
+		return nil, err
+	}
+	plainResp.SessionExpiresAt = encodeSessionExpiresAt(deadline)
 	setAuthToken(plainResp.NetbirdConfig, authToken)
 
 	key, err := s.secretsManager.GetWGKey()
@@ -1132,193 +1096,6 @@ func (s *Server) perAccountOrGlobalSyncMessageVersions(accountId string) grpc.Sy
 	return grpc.SyncMessageVersionFromConfig(s.config.HighestSupportedSyncMessageVersion)
 }
 
-// GetDeviceAuthorizationFlow returns a device authorization flow information
-// This is used for initiating an Oauth 2 device authorization grant flow
-// which will be used by our clients to Login
-func (s *Server) GetDeviceAuthorizationFlow(ctx context.Context, req *proto.EncryptedMessage) (*proto.EncryptedMessage, error) {
-	log.WithContext(ctx).Tracef("GetDeviceAuthorizationFlow request for pubKey: %s", req.WgPubKey)
-
-	peerKey, err := wgtypes.ParseKey(req.GetWgPubKey())
-	if err != nil {
-		errMSG := fmt.Sprintf("error while parsing peer's Wireguard public key %s on GetDeviceAuthorizationFlow request.", req.WgPubKey)
-		log.WithContext(ctx).Warn(errMSG)
-		return nil, status.Error(codes.InvalidArgument, errMSG)
-	}
-
-	key, err := s.secretsManager.GetWGKey()
-	if err != nil {
-		return nil, status.Errorf(codes.Internal, "failed to get server key")
-	}
-
-	err = encryption.DecryptMessage(peerKey, key, req.Body, &proto.DeviceAuthorizationFlowRequest{})
-	if err != nil {
-		errMSG := fmt.Sprintf("error while decrypting peer's message with Wireguard public key %s.", req.WgPubKey)
-		log.WithContext(ctx).Warn(errMSG)
-		return nil, status.Error(codes.InvalidArgument, errMSG)
-	}
-
-	var flowInfoResp *proto.DeviceAuthorizationFlow
-
-	// Use embedded IdP configuration if available
-	if s.oAuthConfigProvider != nil {
-		flowInfoResp = &proto.DeviceAuthorizationFlow{
-			Provider: proto.DeviceAuthorizationFlow_HOSTED,
-			ProviderConfig: &proto.ProviderConfig{
-				ClientID:           s.oAuthConfigProvider.GetCLIClientID(),
-				Audience:           s.oAuthConfigProvider.GetCLIClientID(),
-				DeviceAuthEndpoint: s.oAuthConfigProvider.GetDeviceAuthEndpoint(),
-				TokenEndpoint:      s.oAuthConfigProvider.GetTokenEndpoint(),
-				Scope:              s.oAuthConfigProvider.GetDefaultScopes(),
-			},
-		}
-	} else {
-		if s.config.DeviceAuthorizationFlow == nil || s.config.DeviceAuthorizationFlow.Provider == string(nbconfig.NONE) {
-			return nil, status.Error(codes.NotFound, "no device authorization flow information available")
-		}
-
-		provider, ok := proto.DeviceAuthorizationFlowProvider_value[strings.ToUpper(s.config.DeviceAuthorizationFlow.Provider)]
-		if !ok {
-			return nil, status.Errorf(codes.InvalidArgument, "no provider found in the protocol for %s", s.config.DeviceAuthorizationFlow.Provider)
-		}
-
-		flowInfoResp = &proto.DeviceAuthorizationFlow{
-			Provider: proto.DeviceAuthorizationFlowProvider(provider),
-			ProviderConfig: &proto.ProviderConfig{
-				ClientID:           s.config.DeviceAuthorizationFlow.ProviderConfig.ClientID,
-				ClientSecret:       s.config.DeviceAuthorizationFlow.ProviderConfig.ClientSecret, //nolint:staticcheck
-				Domain:             s.config.DeviceAuthorizationFlow.ProviderConfig.Domain,
-				Audience:           s.config.DeviceAuthorizationFlow.ProviderConfig.Audience,
-				DeviceAuthEndpoint: s.config.DeviceAuthorizationFlow.ProviderConfig.DeviceAuthEndpoint,
-				TokenEndpoint:      s.config.DeviceAuthorizationFlow.ProviderConfig.TokenEndpoint,
-				Scope:              s.config.DeviceAuthorizationFlow.ProviderConfig.Scope,
-				UseIDToken:         s.config.DeviceAuthorizationFlow.ProviderConfig.UseIDToken,
-			},
-		}
-	}
-
-	encryptedResp, err := encryption.EncryptMessage(peerKey, key, flowInfoResp)
-	if err != nil {
-		return nil, status.Error(codes.Internal, "failed to encrypt device authorization flow information")
-	}
-
-	return &proto.EncryptedMessage{
-		WgPubKey: key.PublicKey().String(),
-		Body:     encryptedResp,
-	}, nil
-}
-
-// GetPKCEAuthorizationFlow returns a pkce authorization flow information
-// This is used for initiating an Oauth 2 pkce authorization grant flow
-// which will be used by our clients to Login
-func (s *Server) GetPKCEAuthorizationFlow(ctx context.Context, req *proto.EncryptedMessage) (*proto.EncryptedMessage, error) {
-	log.WithContext(ctx).Tracef("GetPKCEAuthorizationFlow request for pubKey: %s", req.WgPubKey)
-
-	peerKey, err := wgtypes.ParseKey(req.GetWgPubKey())
-	if err != nil {
-		errMSG := fmt.Sprintf("error while parsing peer's Wireguard public key %s on GetPKCEAuthorizationFlow request.", req.WgPubKey)
-		log.WithContext(ctx).Warn(errMSG)
-		return nil, status.Error(codes.InvalidArgument, errMSG)
-	}
-
-	key, err := s.secretsManager.GetWGKey()
-	if err != nil {
-		return nil, status.Errorf(codes.Internal, "failed to get server key")
-	}
-
-	flowReq := &proto.PKCEAuthorizationFlowRequest{}
-	err = encryption.DecryptMessage(peerKey, key, req.Body, flowReq)
-	if err != nil {
-		errMSG := fmt.Sprintf("error while decrypting peer's message with Wireguard public key %s.", req.WgPubKey)
-		log.WithContext(ctx).Warn(errMSG)
-		return nil, status.Error(codes.InvalidArgument, errMSG)
-	}
-
-	var initInfoFlow *proto.PKCEAuthorizationFlow
-
-	// Use embedded IdP configuration if available
-	if s.oAuthConfigProvider != nil {
-		initInfoFlow = &proto.PKCEAuthorizationFlow{
-			ProviderConfig: &proto.ProviderConfig{
-				Audience:              s.oAuthConfigProvider.GetCLIClientID(),
-				ClientID:              s.oAuthConfigProvider.GetCLIClientID(),
-				TokenEndpoint:         s.oAuthConfigProvider.GetTokenEndpoint(),
-				AuthorizationEndpoint: s.oAuthConfigProvider.GetAuthorizationEndpoint(),
-				Scope:                 s.oAuthConfigProvider.GetDefaultScopes(),
-				RedirectURLs:          s.oAuthConfigProvider.GetCLIRedirectURLs(),
-				LoginFlag:             uint32(common.LoginFlagPromptLogin),
-			},
-		}
-	} else {
-		if s.config.PKCEAuthorizationFlow == nil {
-			return nil, status.Error(codes.NotFound, "no pkce authorization flow information available")
-		}
-
-		initInfoFlow = &proto.PKCEAuthorizationFlow{
-			ProviderConfig: &proto.ProviderConfig{
-				Audience:              s.config.PKCEAuthorizationFlow.ProviderConfig.Audience,
-				ClientID:              s.config.PKCEAuthorizationFlow.ProviderConfig.ClientID,
-				ClientSecret:          s.config.PKCEAuthorizationFlow.ProviderConfig.ClientSecret, //nolint:staticcheck
-				TokenEndpoint:         s.config.PKCEAuthorizationFlow.ProviderConfig.TokenEndpoint,
-				AuthorizationEndpoint: s.config.PKCEAuthorizationFlow.ProviderConfig.AuthorizationEndpoint,
-				Scope:                 s.config.PKCEAuthorizationFlow.ProviderConfig.Scope,
-				RedirectURLs:          s.config.PKCEAuthorizationFlow.ProviderConfig.RedirectURLs,
-				UseIDToken:            s.config.PKCEAuthorizationFlow.ProviderConfig.UseIDToken,
-				DisablePromptLogin:    s.config.PKCEAuthorizationFlow.ProviderConfig.DisablePromptLogin,
-				LoginFlag:             uint32(s.config.PKCEAuthorizationFlow.ProviderConfig.LoginFlag),
-			},
-		}
-	}
-
-	flowInfoResp := s.integratedPeerValidator.ValidateFlowResponse(ctx, peerKey.String(), initInfoFlow)
-	applySessionExtendFlowPolicy(flowInfoResp, flowReq.GetSessionExtend())
-
-	encryptedResp, err := encryption.EncryptMessage(peerKey, key, flowInfoResp)
-	if err != nil {
-		return nil, status.Error(codes.Internal, "failed to encrypt pkce authorization flow information")
-	}
-
-	return &proto.EncryptedMessage{
-		WgPubKey: key.PublicKey().String(),
-		Body:     encryptedResp,
-	}, nil
-}
-
-// applySessionExtendFlowPolicy forces a prompt=login flow for a session extend.
-//
-// An extend renews the session of one specific peer, so its token has to come
-// from the account that peer is registered under. A flow that does not prompt
-// leaves the choice to the IdP, which answers a silent authorization from any
-// session it already holds — not necessarily this peer's account when several
-// are signed in, and login_hint is a suggestion the IdP may ignore. The token
-// then fails the jwt.UserID == peer.UserID check in ExtendAuthSession, and the
-// user is given no opportunity to pick a different account.
-//
-// LoginFlagPromptLogin rather than max_age=0: both re-authenticate, but with
-// prompt=login the IdP honours login_hint and offers the peer's own account,
-// whereas max_age=0 leaves the user to find it among every account signed in.
-//
-// DisablePromptLogin is left alone. It is set for IdPs that break on
-// prompt=login — Authentik triggers a double authentication, and social logins
-// fail outright — so overriding it would trade a recoverable session extend for
-// a login that cannot complete at all. Those deployments keep the silent flow
-// and, with several accounts signed in, an extend answered from the wrong one
-// still fails the user match.
-//
-// Called after ValidateFlowResponse so that a per-peer override cannot reinstate
-// the silent flow for an extend.
-func applySessionExtendFlowPolicy(flow *proto.PKCEAuthorizationFlow, sessionExtend bool) {
-	if !sessionExtend {
-		return
-	}
-	cfg := flow.GetProviderConfig()
-	if cfg == nil || cfg.GetDisablePromptLogin() {
-		return
-	}
-	cfg.LoginFlag = uint32(common.LoginFlagPromptLogin)
-}
-
-// SyncMeta endpoint is used to synchronize peer's system metadata and notifies the connected,
-// peer's under the same account of any updates.
 func (s *Server) SyncMeta(ctx context.Context, req *proto.EncryptedMessage) (*proto.Empty, error) {
 	realIP := getRealIP(ctx)
 	log.WithContext(ctx).Debugf("Sync meta request from peer [%s] [%s]", req.WgPubKey, realIP.String())
@@ -1329,6 +1106,9 @@ func (s *Server) SyncMeta(ctx context.Context, req *proto.EncryptedMessage) (*pr
 		return nil, err
 	}
 
+	if _, err := s.liveLease(ctx, peerKey.String()); err != nil {
+		return nil, err
+	}
 	if syncMetaReq.GetMeta() == nil {
 		msg := status.Errorf(codes.FailedPrecondition,
 			"peer system meta has to be provided on sync. Peer %s, remote addr %s", peerKey.String(), realIP)
@@ -1348,7 +1128,6 @@ func (s *Server) SyncMeta(ctx context.Context, req *proto.EncryptedMessage) (*pr
 
 func (s *Server) Logout(ctx context.Context, req *proto.EncryptedMessage) (*proto.Empty, error) {
 	log.WithContext(ctx).Debugf("Logout request from peer [%s]", req.WgPubKey)
-	start := time.Now()
 
 	empty := &proto.Empty{}
 	peerKey, err := s.parseRequest(ctx, req, empty)
@@ -1368,18 +1147,11 @@ func (s *Server) Logout(ctx context.Context, req *proto.EncryptedMessage) (*prot
 	//nolint:staticcheck
 	ctx = context.WithValue(ctx, nbContext.AccountIDKey, peer.AccountID)
 
-	userID := peer.UserID
-	if userID == "" {
-		userID = activity.SystemInitiator
+	m, ok := s.authManager.(auth.PeerManager)
+	if !ok || m.Authority().Withdraw(ctx, peerKey.String()) != nil {
+		return nil, deniedPeer()
 	}
-
-	if err = s.accountManager.DeletePeer(ctx, peer.AccountID, peer.ID, userID); err != nil {
-		log.WithContext(ctx).Errorf("failed to logout peer %s: %v", peerKey.String(), err)
-		return nil, mapError(ctx, err)
-	}
-
-	log.WithContext(ctx).Debugf("peer %s logged out successfully after %s", peerKey.String(), time.Since(start))
-
+	// Preserve the binding and peer keys so that logout cannot release ownership.
 	return &proto.Empty{}, nil
 }
 

@@ -1,3 +1,4 @@
+// service.go | client/ui/authsession/service.go | rev 1.0.0
 //go:build !android && !ios && !freebsd && !js
 
 package authsession
@@ -6,16 +7,12 @@ import (
 	"context"
 	"time"
 
-	log "github.com/sirupsen/logrus"
-	"google.golang.org/grpc/codes"
-	gstatus "google.golang.org/grpc/status"
-
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
+	"github.com/netbirdio/netbird/client/internal/portal"
 	"github.com/netbirdio/netbird/client/proto"
 )
 
 type ExtendStartParams struct {
-	// Hint is the OIDC login_hint, typically the user's email.
+	// Unused legacy binding.
 	Hint string `json:"hint"`
 }
 
@@ -60,35 +57,12 @@ func (s *Session) RequestExtend(ctx context.Context, p ExtendStartParams) (Exten
 		return ExtendStartResult{}, err
 	}
 
-	// a request from the UI implies a graphical session, which the daemon cannot detect itself
-	req := &proto.RequestExtendAuthSessionRequest{HasGraphicalSession: true}
-	hint := p.Hint
-	if hint == "" {
-		pm := profilemanager.NewProfileManager()
-		if active, perr := pm.GetActiveProfile(); perr != nil {
-			log.Debugf("failed to get active profile for login hint: %v", perr)
-		} else if state, serr := pm.GetProfileState(active.ID); serr != nil {
-			log.Debugf("failed to get profile state for login hint: %v", serr)
-		} else {
-			hint = state.Email
-		}
-	}
-	if hint != "" {
-		req.Hint = &hint
-	}
-
-	resp, err := cli.RequestExtendAuthSession(ctx, req)
+	resp, err := cli.RequestExtendAuthSession(ctx, &proto.RequestExtendAuthSessionRequest{})
 	if err != nil {
 		return ExtendStartResult{}, err
 	}
-
-	return ExtendStartResult{
-		VerificationURI:         resp.GetVerificationURI(),
-		VerificationURIComplete: resp.GetVerificationURIComplete(),
-		UserCode:                resp.GetUserCode(),
-		DeviceCode:              resp.GetDeviceCode(),
-		ExpiresIn:               resp.GetExpiresIn(),
-	}, nil
+	// Preserve the desktop binding shape. Neither field authorizes a write.
+	return ExtendStartResult{DeviceCode: resp.GetOperation(), UserCode: resp.GetManagementOrigin(), ExpiresIn: resp.GetExpiresIn()}, nil
 }
 
 // WaitExtend blocks until the user completes the SSO flow started by RequestExtend.
@@ -98,17 +72,15 @@ func (s *Session) WaitExtend(ctx context.Context, p ExtendWaitParams) (ExtendRes
 		return ExtendResult{}, err
 	}
 
-	resp, err := cli.WaitExtendAuthSession(ctx, &proto.WaitExtendAuthSessionRequest{
-		DeviceCode: p.DeviceCode,
-		UserCode:   p.UserCode,
+	var resp *proto.WaitExtendAuthSessionResponse
+	err = portal.Interactive(ctx, p.UserCode, portal.Desktop, func(ctx context.Context, proof string) error {
+		var err error
+		resp, err = cli.WaitExtendAuthSession(ctx, &proto.WaitExtendAuthSessionRequest{Operation: p.DeviceCode, AccessToken: proof})
+		return err
 	})
 	if err != nil {
-		if st, ok := gstatus.FromError(err); ok && st.Code() == codes.Canceled {
-			return ExtendResult{Preempted: true}, nil
-		}
 		return ExtendResult{}, err
 	}
-
 	out := ExtendResult{}
 	if ts := resp.GetSessionExpiresAt(); ts.IsValid() && !ts.AsTime().IsZero() {
 		t := ts.AsTime().UTC()

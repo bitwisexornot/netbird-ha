@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "publicOrigin": "https://console.example",
+  "listen": "0.0.0.0:443",
+  "readiness": "127.0.0.1:18082",
+  "certificate": "/etc/netbird-ha/certs/fullchain.pem",
+  "portal": {
+    "address": "127.0.0.1:19443",
+    "serverName": "console.example",
+    "ca": "/etc/netbird-ha/certs/portal-ca.pem"
+  },
+  "traefik": {
+    "address": "127.0.0.1:18443",
+    "serverName": "console.example",
+    "ca": "/etc/netbird-ha/certs/edge-ca.pem"
+  }
+}

@@ -22,15 +22,13 @@ var managementClusterID = regexp.MustCompile("^[a-z0-9][a-z0-9._-]{0,63}$")
 // optional network-map read paths, and shared ephemeral Redis state. The DSNs
 // and Redis URL are referenced by protected files.
 type ManagementHA struct {
-	ClusterID                string   `yaml:"clusterID"`
-	PostgresDSNFile          string   `yaml:"postgresDSNFile"`
-	EventPostgresDSNFile     string   `yaml:"eventPostgresDSNFile"`
-	AccessLogPostgresDSNFile string   `yaml:"accessLogPostgresDSNFile"`
-	RedisURLFile             string   `yaml:"redisURLFile"`
-	NetworkMapPrimaryDSNFile string   `yaml:"networkMapPrimaryDSNFile"`
-	NetworkMapReplicaDSNFile string   `yaml:"networkMapReplicaDSNFile"`
-	MCPEnabled               bool     `yaml:"mcpEnabled"`
-	MCPTools                 []string `yaml:"mcpTools"`
+	ClusterID                string `yaml:"clusterID"`
+	PostgresDSNFile          string `yaml:"postgresDSNFile"`
+	EventPostgresDSNFile     string `yaml:"eventPostgresDSNFile"`
+	AccessLogPostgresDSNFile string `yaml:"accessLogPostgresDSNFile"`
+	RedisURLFile             string `yaml:"redisURLFile"`
+	NetworkMapPrimaryDSNFile string `yaml:"networkMapPrimaryDSNFile"`
+	NetworkMapReplicaDSNFile string `yaml:"networkMapReplicaDSNFile"`
 }
 
 // LoadManagementHA parses one strict YAML document without expanding variables.

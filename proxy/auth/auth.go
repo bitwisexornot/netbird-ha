@@ -16,7 +16,8 @@ type Method string
 const (
 	MethodPassword Method = "password"
 	MethodPIN      Method = "pin"
-	MethodOIDC     Method = "oidc"
+	MethodOIDC     Method = "oidc" // Read-only identifier for rejected legacy cookies.
+	MethodTunnel   Method = "tunnel"
 	MethodHeader   Method = "header"
 )
 
@@ -30,7 +31,7 @@ const (
 	SessionJWTIssuer     = "netbird-management"
 )
 
-// Query parameters management uses to hand the OIDC session to the proxy. The
+// Query parameters used by retired management clients. The
 // proxy strips them before forwarding, so they must not collide with names the
 // proxied service uses itself.
 const (

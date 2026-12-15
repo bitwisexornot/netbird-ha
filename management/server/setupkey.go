@@ -51,49 +51,10 @@ type SetupKeyUpdateOperation struct {
 	Values []string
 }
 
-// CreateSetupKey generates a new setup key with a given name, type, list of groups IDs to auto-assign to peers registered with this key,
-// and adds it to the specified account. A list of autoGroups IDs can be empty.
+// CreateSetupKey refuses issuance while the deployment requires interactive authorization.
 func (am *DefaultAccountManager) CreateSetupKey(ctx context.Context, accountID string, keyName string, keyType types.SetupKeyType,
 	expiresIn time.Duration, autoGroups []string, usageLimit int, userID string, ephemeral bool, allowExtraDNSLabels bool) (*types.SetupKey, error) {
-
-	allowed, ctx, err := am.permissionsManager.ValidateUserPermissions(ctx, accountID, userID, modules.SetupKeys, operations.Create)
-	if err != nil {
-		return nil, status.NewPermissionValidationError(err)
-	}
-	if !allowed {
-		return nil, status.NewPermissionDeniedError()
-	}
-
-	var setupKey *types.SetupKey
-	var plainKey string
-	var eventsToStore []func()
-
-	err = am.Store.ExecuteInTransaction(ctx, func(transaction store.Store) error {
-		if err = validateSetupKeyAutoGroups(ctx, transaction, accountID, autoGroups); err != nil {
-			return status.Errorf(status.InvalidArgument, "invalid auto groups: %v", err)
-		}
-
-		setupKey, plainKey = types.GenerateSetupKey(keyName, keyType, expiresIn, autoGroups, usageLimit, ephemeral, allowExtraDNSLabels)
-		setupKey.AccountID = accountID
-
-		events := am.prepareSetupKeyEvents(ctx, transaction, accountID, userID, autoGroups, nil, setupKey)
-		eventsToStore = append(eventsToStore, events...)
-
-		return transaction.SaveSetupKey(ctx, setupKey)
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	am.StoreEvent(ctx, userID, setupKey.Id, accountID, activity.SetupKeyCreated, setupKey.EventMeta())
-	for _, storeEvent := range eventsToStore {
-		storeEvent()
-	}
-
-	// for the creation return the plain key to the caller
-	setupKey.Key = plainKey
-
-	return setupKey, nil
+	return nil, status.Errorf(status.PermissionDenied, "setup key issuance is disabled")
 }
 
 // SaveSetupKey saves the provided SetupKey to the database overriding the existing one.

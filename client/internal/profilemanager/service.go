@@ -1,3 +1,4 @@
+// service.go | client/internal/profilemanager/service.go | rev 1.0.0
 package profilemanager
 
 import (
@@ -434,7 +435,7 @@ func (s *ServiceManager) AddProfile(displayName string, callerId *ipcauth.Identi
 		return nil, fmt.Errorf("failed to create new config: %w", err)
 	}
 
-	if err := util.WriteJsonWithRestrictedPermission(context.Background(), profPath, cfg); err != nil {
+	if err := WriteOutConfig(profPath, cfg); err != nil {
 		return nil, fmt.Errorf("failed to write profile config: %w", err)
 	}
 

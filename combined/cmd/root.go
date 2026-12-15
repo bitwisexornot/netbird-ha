@@ -317,19 +317,9 @@ func (s *serverInstances) createManagementServer(ctx context.Context, cfg *Combi
 		return fmt.Errorf("failed to create management config: %w", err)
 	}
 
-	host, mgmtPort, err := nbconfig.ParseListenAddress(cfg.Server.ListenAddress)
+	_, mgmtPort, err := nbconfig.ParseListenAddress(cfg.Server.ListenAddress)
 	if err != nil {
 		return fmt.Errorf("invalid server.listenAddress: %w", err)
-	}
-
-	if err := ApplyEmbeddedIdPConfig(ctx, mgmtConfig, mgmtPort, false); err != nil {
-		cleanupSTUNListeners(s.stunListeners)
-		return fmt.Errorf("failed to apply embedded IdP config: %w", err)
-	}
-	if tlsConfig != nil {
-		mgmtConfig.EmbeddedIdP.LocalAddress = ""
-	} else if host != "" && !net.ParseIP(host).IsUnspecified() {
-		mgmtConfig.EmbeddedIdP.LocalAddress = cfg.Server.ListenAddress
 	}
 
 	if err := EnsureEncryptionKey(ctx, mgmtConfig); err != nil {
@@ -440,7 +430,7 @@ func setupServerHooks(servers *serverInstances, cfg *CombinedConfig) {
 				}
 
 				peers := trustedproxy.FromPrefixes(s.Config.ReverseProxy.TrustedPeers)
-				handler := createCombinedHandler(grpcSrv, s.APIHandler(), s.IDPHandler(), servers.relaySrv, servers.metricsServer.Meter, cfg, peers)
+				handler := createCombinedHandler(grpcSrv, s.APIHandler(), servers.relaySrv, servers.metricsServer.Meter, cfg, peers)
 				if servers.signalSrv != nil {
 					handler = servers.signalSrv.WithHAReadiness(handler, cfg.Server.SignalHAConfigFile != "")
 				}
@@ -622,8 +612,6 @@ func createManagementServer(cfg *CombinedConfig, mgmtConfig *nbconfig.Config, mg
 			TLSConfig:               tlsConfig,
 			DisableMetrics:          mgmt.DisableAnonymousMetrics,
 			DisableGeoliteUpdate:    mgmt.DisableGeoliteUpdate,
-			// Always enable user deletion from IDP in combined server (embedded IdP is always enabled)
-			UserDeleteFromIDPEnabled: true,
 		},
 	)
 
@@ -631,7 +619,7 @@ func createManagementServer(cfg *CombinedConfig, mgmtConfig *nbconfig.Config, mg
 }
 
 // createCombinedHandler creates an HTTP handler that multiplexes Management, Signal (via wsproxy), and Relay WebSocket traffic
-func createCombinedHandler(grpcServer *grpc.Server, httpHandler, idpHandler http.Handler, relaySrv *relayServer.Server, meter metric.Meter, cfg *CombinedConfig, peers *trustedproxy.List) http.Handler {
+func createCombinedHandler(grpcServer *grpc.Server, httpHandler http.Handler, relaySrv *relayServer.Server, meter metric.Meter, cfg *CombinedConfig, peers *trustedproxy.List) http.Handler {
 	wsProxy := wsproxyserver.New(grpcServer, wsproxyserver.WithOTelMeter(meter))
 
 	var relayAcceptFn func(conn listener.Conn)
@@ -665,10 +653,6 @@ func createCombinedHandler(grpcServer *grpc.Server, httpHandler, idpHandler http
 			} else {
 				http.Error(w, "Relay service not enabled", http.StatusNotFound)
 			}
-
-		// Embedded IdP (Dex)
-		case idpHandler != nil && strings.HasPrefix(r.URL.Path, "/oauth2"):
-			idpHandler.ServeHTTP(w, r)
 
 		// Management HTTP API (default)
 		default:

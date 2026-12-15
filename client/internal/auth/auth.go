@@ -1,45 +1,24 @@
+// auth.go | client/internal/auth/auth.go | rev 1.0.0
 package auth
 
 import (
 	"context"
 	"net/url"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/cenkalti/backoff/v4"
-	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/netbirdio/netbird/client/internal/portal"
 	"github.com/netbirdio/netbird/client/internal/pqkem"
 	"github.com/netbirdio/netbird/client/internal/profilemanager"
 	"github.com/netbirdio/netbird/client/ssh"
 	"github.com/netbirdio/netbird/client/system"
 	mgm "github.com/netbirdio/netbird/shared/management/client"
-	"github.com/netbirdio/netbird/shared/management/client/common"
-	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
-)
-
-// peerLoginExpiredMsg is the exact phrase the management server returns
-// when a previously SSO-enrolled peer's login has expired. Sourced from
-// shared/management/status/error.go (NewPeerLoginExpiredError). Matched
-// by substring so a future server-side rewording that keeps the phrase
-// still triggers the friendly fallback in Login().
-const peerLoginExpiredMsg = "peer login has expired"
-
-// errSetupKeyOnSSOExpiredPeer replaces the raw management error when the
-// user runs `netbird login -k <setup-key>` against a peer that was
-// originally enrolled via SSO. Wrapped in a PermissionDenied gRPC status
-// so callers' existing isPermissionDenied / isAuthError checks still
-// classify it correctly (early-exit from retry backoff, StatusNeedsLogin
-// in the server state machine).
-var errSetupKeyOnSSOExpiredPeer = status.Error(
-	codes.PermissionDenied,
-	"this peer was originally enrolled via SSO and its session has expired. "+
-		"Setup keys can only enrol new peers — run `netbird up` (interactive SSO) to re-login.",
 )
 
 // Auth manages authentication operations with the management server
@@ -57,6 +36,9 @@ type Auth struct {
 // It establishes a connection to the management server that will be reused for all operations
 // The connection is automatically recreated with backoff if it becomes disconnected
 func NewAuth(ctx context.Context, privateKey string, mgmURL *url.URL, config *profilemanager.Config) (*Auth, error) {
+	if config == nil || mgmURL == nil || mgmURL.User != nil || mgmURL.Scheme != "https" || mgmURL.Hostname() == "" || mgmURL.RawQuery != "" || mgmURL.Fragment != "" {
+		return nil, status.Error(codes.InvalidArgument, "invalid local client profile")
+	}
 	// Validate WireGuard private key
 	myPrivateKey, err := wgtypes.ParseKey(privateKey)
 	if err != nil {
@@ -95,89 +77,13 @@ func (a *Auth) Close() error {
 	return a.client.Close()
 }
 
-// IsSSOSupported checks if the management server supports SSO by attempting to retrieve auth flow configurations.
-// Returns true if either PKCE or Device authorization flow is supported, false otherwise.
-// This function encapsulates the SSO detection logic to avoid exposing gRPC error codes to upper layers.
-// Automatically retries with backoff and reconnection on connection errors.
+// IsSSOSupported reports locally provisioned interactive enrollment only.
 func (a *Auth) IsSSOSupported(ctx context.Context) (bool, error) {
-	var supportsSSO bool
-
-	err := a.withRetry(ctx, func(client *mgm.GrpcClient) error {
-		// Try PKCE flow first
-		_, err := a.getPKCEFlow(client, false)
-		if err == nil {
-			supportsSSO = true
-			return nil
-		}
-
-		// Check if PKCE is not supported
-		if s, ok := status.FromError(err); ok && (s.Code() == codes.NotFound || s.Code() == codes.Unimplemented) {
-			// PKCE not supported, try Device flow
-			_, err = a.getDeviceFlow(client)
-			if err == nil {
-				supportsSSO = true
-				return nil
-			}
-
-			// Check if Device flow is also not supported
-			if s, ok := status.FromError(err); ok && (s.Code() == codes.NotFound || s.Code() == codes.Unimplemented) {
-				// Neither PKCE nor Device flow is supported
-				supportsSSO = false
-				return nil
-			}
-
-			// Device flow check returned an error other than NotFound/Unimplemented
-			return err
-		}
-
-		// PKCE flow check returned an error other than NotFound/Unimplemented
-		return err
-	})
-
-	return supportsSSO, err
-}
-
-// GetOAuthFlow returns an OAuth flow (PKCE or Device) using the existing management connection.
-// This avoids creating a new connection to the management server.
-//
-// sessionExtend marks the flow as renewing an existing peer's session rather than
-// logging one in; the server needs it to rule out a silent authorization that the
-// IdP could answer from another account. See PKCEAuthorizationFlowRequest.
-func (a *Auth) GetOAuthFlow(ctx context.Context, forceDeviceAuth bool, sessionExtend bool, hint string) (OAuthFlow, error) {
-	var flow OAuthFlow
-
-	err := a.withRetry(ctx, func(client *mgm.GrpcClient) error {
-		if forceDeviceAuth {
-			deviceFlow, err := a.getDeviceFlow(client)
-			if err != nil {
-				return err
-			}
-			deviceFlow.SetLoginHint(hint)
-			flow = deviceFlow
-			return nil
-		}
-
-		// Try PKCE flow first
-		pkceFlow, err := a.getPKCEFlow(client, sessionExtend)
-		if err != nil {
-			// If PKCE not supported, try Device flow
-			if s, ok := status.FromError(err); ok && (s.Code() == codes.NotFound || s.Code() == codes.Unimplemented) {
-				deviceFlow, err := a.getDeviceFlow(client)
-				if err != nil {
-					return err
-				}
-				deviceFlow.SetLoginHint(hint)
-				flow = deviceFlow
-				return nil
-			}
-			return err
-		}
-		pkceFlow.SetLoginHint(hint)
-		flow = pkceFlow
-		return nil
-	})
-
-	return flow, err
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	_, err := portal.Load(ctx, a.mgmURL.String())
+	return err == nil, err
 }
 
 // IsLoginRequired checks if login is required by attempting to authenticate with the server
@@ -188,6 +94,17 @@ func (a *Auth) IsLoginRequired(ctx context.Context) (bool, error) {
 		return false, err
 	}
 
+	if site, err := portal.Load(ctx, a.mgmURL.String()); err == nil {
+		a.mutex.RLock()
+		transport := a.client
+		a.mutex.RUnlock()
+		if transport == nil {
+			return false, status.Error(codes.Unavailable, "management connection closed")
+		}
+		if err := transport.ReconcileMutation(site.OperationContext(ctx, time.Time{})); err != nil {
+			return false, err
+		}
+	}
 	var needsLogin bool
 
 	err = a.withRetry(ctx, func(client *mgm.GrpcClient) error {
@@ -207,121 +124,40 @@ func (a *Auth) IsLoginRequired(ctx context.Context) (bool, error) {
 // Returns error and a boolean indicating if it's an authentication error (permission denied) that should stop retries.
 // Automatically retries with backoff and reconnection on connection errors.
 func (a *Auth) Login(ctx context.Context, setupKey string, jwtToken string) (error, bool) {
+	if setupKey != "" {
+		return status.Error(codes.PermissionDenied, "machine enrollment is unavailable in this user-only build"), true
+	}
 	pubSSHKey, err := ssh.GeneratePublicKey([]byte(a.config.SSHKey))
 	if err != nil {
 		return err, false
 	}
 
-	var isAuthError bool
-
-	err = a.withRetry(ctx, func(client *mgm.GrpcClient) error {
-		err := a.doMgmLogin(client, ctx, pubSSHKey)
-		if isRegistrationNeeded(err) {
-			log.Debugf("peer registration required")
-			_, err = a.registerPeer(client, ctx, setupKey, jwtToken, pubSSHKey)
-			if err != nil {
-				// The peer pub-key is already on file with the management
-				// server (originally enrolled via SSO) and the session has
-				// expired. The setup-key path can only enrol new peers, so
-				// retrying with -k will keep failing. Replace the raw mgm
-				// message with an actionable hint that tells the user to
-				// re-authenticate via SSO instead.
-				if setupKey != "" && jwtToken == "" && isPeerLoginExpired(err) {
-					err = errSetupKeyOnSSOExpiredPeer
-				}
-				isAuthError = isPermissionDenied(err)
-				return err
-			}
-		} else if err != nil {
-			isAuthError = isPermissionDenied(err)
-			return err
+	// Never replay a bearer write after an ambiguous result. A deliberate
+	// new sign-in creates a fresh generation and operation ID.
+	if jwtToken != "" {
+		site, err := portal.Load(ctx, a.mgmURL.String())
+		if err != nil {
+			return err, true
 		}
-
-		isAuthError = false
-		return nil
-	})
-
-	return err, isAuthError
-}
-
-// getPKCEFlow retrieves PKCE authorization flow configuration and creates a flow instance
-func (a *Auth) getPKCEFlow(client *mgm.GrpcClient, sessionExtend bool) (*PKCEAuthorizationFlow, error) {
-	protoFlow, err := client.GetPKCEAuthorizationFlow(sessionExtend)
-	if err != nil {
-		if s, ok := status.FromError(err); ok && s.Code() == codes.NotFound {
-			log.Warnf("server couldn't find pkce flow, contact admin: %v", err)
-			return nil, err
+		claims, err := site.Verify(ctx, jwtToken)
+		if err != nil {
+			return err, true
 		}
-		log.Errorf("failed to retrieve pkce flow: %v", err)
-		return nil, err
-	}
-
-	protoConfig := protoFlow.GetProviderConfig()
-	config := &PKCEAuthProviderConfig{
-		Audience:              protoConfig.GetAudience(),
-		ClientID:              protoConfig.GetClientID(),
-		ClientSecret:          protoConfig.GetClientSecret(), //nolint:staticcheck
-		TokenEndpoint:         protoConfig.GetTokenEndpoint(),
-		AuthorizationEndpoint: protoConfig.GetAuthorizationEndpoint(),
-		Scope:                 protoConfig.GetScope(),
-		RedirectURLs:          protoConfig.GetRedirectURLs(),
-		UseIDToken:            protoConfig.GetUseIDToken(),
-		ClientCertPair:        a.config.ClientCertKeyPair,
-		DisablePromptLogin:    protoConfig.GetDisablePromptLogin(),
-		LoginFlag:             common.LoginFlag(protoConfig.GetLoginFlag()),
-	}
-
-	if err := validatePKCEConfig(config); err != nil {
-		return nil, err
-	}
-
-	flow, err := NewPKCEAuthorizationFlow(*config)
-	if err != nil {
-		return nil, err
-	}
-
-	return flow, nil
-}
-
-// getDeviceFlow retrieves device authorization flow configuration and creates a flow instance
-func (a *Auth) getDeviceFlow(client *mgm.GrpcClient) (*DeviceAuthorizationFlow, error) {
-	protoFlow, err := client.GetDeviceAuthorizationFlow()
-	if err != nil {
-		if s, ok := status.FromError(err); ok && s.Code() == codes.NotFound {
-			log.Warnf("server couldn't find device flow, contact admin: %v", err)
-			return nil, err
+		a.mutex.RLock()
+		defer a.mutex.RUnlock()
+		if a.client == nil {
+			return status.Error(codes.Unavailable, "management client closed"), false
 		}
-		log.Errorf("failed to retrieve device flow: %v", err)
-		return nil, err
+		if err := ctx.Err(); err != nil {
+			return err, false
+		}
+		info := system.GetInfo(ctx)
+		a.setSystemInfoFlags(info)
+		_, err = a.client.RegisterContext(site.OperationContext(ctx, claims.ExpiresAt), "", jwtToken, info, pubSSHKey, a.config.DNSLabels)
+		return err, isAuthenticationError(err)
 	}
-
-	protoConfig := protoFlow.GetProviderConfig()
-	config := &DeviceAuthProviderConfig{
-		Audience:           protoConfig.GetAudience(),
-		ClientID:           protoConfig.GetClientID(),
-		ClientSecret:       protoConfig.GetClientSecret(), //nolint:staticcheck
-		Domain:             protoConfig.Domain,
-		TokenEndpoint:      protoConfig.GetTokenEndpoint(),
-		DeviceAuthEndpoint: protoConfig.GetDeviceAuthEndpoint(),
-		Scope:              protoConfig.GetScope(),
-		UseIDToken:         protoConfig.GetUseIDToken(),
-	}
-
-	// Keep compatibility with older management versions
-	if config.Scope == "" {
-		config.Scope = "openid"
-	}
-
-	if err := validateDeviceAuthConfig(config); err != nil {
-		return nil, err
-	}
-
-	flow, err := NewDeviceAuthorizationFlow(*config)
-	if err != nil {
-		return nil, err
-	}
-
-	return flow, nil
+	err = a.withRetry(ctx, func(client *mgm.GrpcClient) error { return a.doMgmLogin(client, ctx, pubSSHKey) })
+	return err, isAuthenticationError(err)
 }
 
 // doMgmLogin performs the actual login operation with the management service
@@ -330,28 +166,6 @@ func (a *Auth) doMgmLogin(client *mgm.GrpcClient, ctx context.Context, pubSSHKey
 	a.setSystemInfoFlags(sysInfo)
 	_, err := client.Login(sysInfo, pubSSHKey, a.config.DNSLabels)
 	return err
-}
-
-// registerPeer checks whether setupKey was provided via cmd line and if not then it prompts user to enter a key.
-// Otherwise tries to register with the provided setupKey via command line.
-func (a *Auth) registerPeer(client *mgm.GrpcClient, ctx context.Context, setupKey string, jwtToken string, pubSSHKey []byte) (*mgmProto.LoginResponse, error) {
-	validSetupKey, err := uuid.Parse(setupKey)
-	if err != nil && jwtToken == "" {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid setup-key or no sso information provided, err: %v", err)
-	}
-
-	log.Debugf("sending peer registration request to Management Service")
-	info := system.GetInfo(ctx)
-	a.setSystemInfoFlags(info)
-	loginResp, err := client.Register(validSetupKey.String(), jwtToken, info, pubSSHKey, a.config.DNSLabels)
-	if err != nil {
-		log.Errorf("failed registering peer %v", err)
-		return nil, err
-	}
-
-	log.Infof("peer has been successfully registered on Management Service")
-
-	return loginResp, nil
 }
 
 // setSystemInfoFlags sets all configuration flags on the provided system info
@@ -500,39 +314,11 @@ func isAuthenticationError(err error) bool {
 	if !ok {
 		return false
 	}
-	return s.Code() == codes.InvalidArgument || s.Code() == codes.PermissionDenied
+	return s.Code() == codes.InvalidArgument || isLoginNeeded(err)
 }
 
-// isPermissionDenied checks if the error is a PermissionDenied error.
-// This is used to determine if early exit from backoff is needed (e.g., when the server responded but denied access).
-func isPermissionDenied(err error) bool {
-	if err == nil {
-		return false
-	}
-	s, ok := status.FromError(err)
-	if !ok {
-		return false
-	}
-	return s.Code() == codes.PermissionDenied
-}
-
+// An unsupported protocol, transport failure or invalid request cannot be
+// resolved by collecting a password. Only a denied identity can be.
 func isLoginNeeded(err error) bool {
-	return isAuthenticationError(err)
-}
-
-func isRegistrationNeeded(err error) bool {
-	return isPermissionDenied(err)
-}
-
-// isPeerLoginExpired reports whether err is the management server's
-// "peer login has expired" PermissionDenied response. Used by Login to
-// detect the case where the caller passed a setup-key but the peer is
-// actually an SSO-enrolled record whose session needs refreshing — the
-// setup-key path cannot help there.
-func isPeerLoginExpired(err error) bool {
-	if !isPermissionDenied(err) {
-		return false
-	}
-	s, _ := status.FromError(err)
-	return strings.Contains(s.Message(), peerLoginExpiredMsg)
+	return status.Code(err) == codes.PermissionDenied || status.Code(err) == codes.Unauthenticated
 }

@@ -1,64 +1,113 @@
-<!-- infrastructure_files/native/dashboard/README.md | rev 1.0.0 -->
+<!-- README.md|infrastructure_files/native/dashboard/README.md|rev 2.0.0 -->
 
-# Native NetBird Dashboard
+# Dashboard and public TLS gateway
 
-This build uses Dashboard `v2.101.0`, commit `0c64760c60ceeea7320c824728519a5e1750dfcc`, and source tree `e6c18a1fe5246014b6298c667ebe45f4e8737be6`. The checked patch pins Next.js `16.5.1` in both npm manifests and retains the static Next export. The matching Next.js GitHub source archive is in the [native source lock](../sources.lock.json). The npm package resolves to the registry tarball and must match its own SHA-512 integrity. [Dashboard source](https://github.com/netbirdio/dashboard/tree/0c64760c60ceeea7320c824728519a5e1750dfcc) · [Next.js registry metadata](https://registry.npmjs.org/next/16.5.1)
+Use this fork's browser export and clients together. The stock Dashboard, the original HA callback setup and authentication settings from older releases are incompatible. Move to a dedicated HTTPS origin under operator control. Remove old site workers and clear previous site data before cutover. Sign-in refuses to run under a controlling worker.
 
-## Build the static export
+The browser talks only to the Dashboard origin. A dedicated third party vendor portal must already be enrolled for the site's tenant and the `netbird-dashboard` audience. The separate native-client portal uses its own origin, service identity and grant. This repository ships neither portal nor any private authority code.
 
-Acquire the pinned Dashboard tag from GitHub and use Linux Node `v24.24.0` with npm `11.21.3`. The build wrapper checks the donor commit and tree, applies `upstream.patch`, verifies the patched npm lock digest and installs its packages with `npm ci` and the checked integrity values. `postbuild.js` extracts inline scripts and places a same-origin public configuration script ahead of the generated application bundles.
+```mermaid
+flowchart TD
+  B["Browser"] --> G["Public TLS gateway"]
+  N["Native client"] --> G
+  G -->|"Exact session and key routes"| P["Dashboard portal"]
+  G -->|"Verified loopback TLS"| T["Traefik"]
+  T -->|"Static pages"| D["Dashboard export"]
+  T -->|"API and gRPC"| M["Management"]
+  T -->|"Signal streams"| S["Signal"]
+  T -->|"One relay URL"| R["Relay"]
+  N -->|"Interactive credentials"| C["Native portal"]
+```
+
+## Build on Debian or Ubuntu
+
+Start from a clean checkout of this fork. Use Go 1.26.10, Python 3.11 or later with tar extraction filters, Git, Linux Node 24.24.0 and npm 11.21.3. Use normal Go optimization and production `-O2` for any C or C++ dependencies. Budget at most eight total build jobs. The browser build uses at most two CPUs by default. Allow several GiB of free RAM and writable disk beside the output directory.
 
 ```sh
 git clone --branch v2.101.0 --depth 1 https://github.com/netbirdio/dashboard.git /srv/input/dashboard
-```
-
-Place `netbird.wasm` at the root of the asset directory from the pinned NetBird `v0.85.1` [browser-client distribution](https://pkgs.netbird.io/wasm/client/v0.85.1). The donor's `wasm_exec.js` has the exact Go 1.26.10 runtime SHA-256. Place the four [IronRDP v0.0.2 release assets](https://github.com/netbirdio/IronRDP/releases/tag/v0.0.2) under `ironrdp-pkg/` and the upstream `LICENSE-MIT` and `LICENSE-APACHE` texts under `ironrdp-notices/`. The IronRDP notices come from commit `2b9cff51ddfaf0415ce3a284aaf3bbf5e36b949e`. `build.py` checks every asset digest before copying and preserves Dashboard, npm, font, Go, NetBird, and IronRDP license notices in the export.
-
-```sh
+mkdir -p /srv/netbird-ha-build
 python3 infrastructure_files/native/dashboard/build.py \
   --source /srv/input/dashboard \
-  --assets /srv/input/dashboard-assets \
   --node-bin /srv/input/node-v24.24.0/bin \
-  --netbird-license /srv/input/netbird-ha/LICENSE \
-  --go-license /srv/input/go1.26.10/LICENSE \
-  --output /srv/netbird-ha-build/dashboard-out \
-  --jobs 2
+  --session-module /srv/netbird-ha-build/portal.mjs \
+  --output /srv/netbird-ha-build/dashboard-out --jobs 2
+go build -p 2 -trimpath -o /srv/netbird-ha-build/portalguard ./infrastructure_files/native/dashboard/portalguard
 ```
 
-## Deploy behind Traefik
+The [donor commit](https://github.com/netbirdio/dashboard/tree/0c64760c60ceeea7320c824728519a5e1750dfcc) is `0c64760c60ceeea7320c824728519a5e1750dfcc`. Its tree must equal `e6c18a1fe5246014b6298c667ebe45f4e8737be6`. The build exports that object, applies [upstream.patch](upstream.patch), removes disabled modules before compilation and verifies the patched package-lock SHA-256 `ba62a48404ec1c3853d8b46f8fb983913148345a7b18335525566e877f71ddb8`. The Next.js 16.5.1 [GitHub source pin](../sources.lock.json) and the npm registry tarball have different digests. The wrapper checks the npm tarball's SHA-512 separately and uses `npm ci` with lifecycle scripts disabled. The static export runs the explicit build and post-build commands. Inline application scripts become local files. Each HTML entry carries SHA-384 script integrity. The server adds the runtime configuration integrity hash.
 
-Install the reviewed export read-only at `/opt/netbird-ha/dashboard/out`, with files readable by the unprivileged service and directories traversable. Install `serve.py` at `/usr/libexec/netbird-ha/dashboard-serve.py`. Copy and edit `public.example.json` as a root-owned `/etc/netbird-ha/dashboard.json`. The service requires read access to that file. It contains only public browser configuration. Management and Signal use the Dashboard's HTTPS origin through Traefik. The `oidcAuthority` may specify a separate HTTPS issuer origin when its OIDC endpoints use that origin. Update the public file and restart the service to apply a new origin or public client.
+Keep the exported `licenses/` directory with each release. It records the donor tree, npm and Node versions, package lock, patch digest, Dashboard license, authors, font and package notices. The former NetBird 0.85.1 browser client, Go 1.26.10 runtime and IronRDP 0.0.2 hashes remain in `excludedAssetsSHA256` for provenance. Those binaries are absent. Browser peer enrollment, SSH, RDP and VNC require an independent grant and remain disabled. Reverse proxy application publishing is also disabled. The public gateway below only serves this deployment's fixed endpoints.
 
-Register `<publicOrigin>/nb-auth` and `<publicOrigin>/nb-silent-auth` with the OIDC public client. Use authorization code with PKCE. Keep secret-bearing settings in Management or the identity provider. The static server refuses unknown fields in the public file. Both callback paths explicitly serve the root HTML export. Extensionless routes resolve to exported HTML, and absent paths return 404. The server serves Go and IronRDP WASM as `application/wasm` and sends a no-store policy on the runtime configuration and nonhashed files.
+## Protected settings and service identities
 
-Install `netbird-dashboard.service` under `/etc/systemd/system/`, then run `systemctl daemon-reload` and `systemctl enable --now netbird-dashboard.service`. The included unit uses a non-login dynamic user and listens only on `127.0.0.1:19647`. Set the Traefik public service profile's `dashboard` endpoint to `127.0.0.1:19647`. Traefik checks `GET /` and routes Dashboard requests below Management API, gRPC, OIDC, and Relay routers. Verify local readiness at `http://127.0.0.1:19647/` before switching the public edge profile.
+The examples use `console.example`. Substitute the reviewed public hostname consistently. A non-default listener port belongs in both public origins. Use DNS names and trusted certificates with the corresponding subject alternative names. Set the Dashboard origin in Management to exactly the same string. Do not include a trailing slash, URL credentials, query or fragment. Never add a password, bearer, client secret or private authority address to the browser file.
 
-The native CSP permits scripts from this origin, allows WebAssembly compilation, and limits identity requests and frames to configured origins. It blocks inline JavaScript and service workers. The pinned Dashboard disables the OIDC worker in its provider. The native export removes the unused worker configuration templates and retains this login mode. The QEMU browser fixture checks same-origin HTTPS OAuth callback, authenticated account and peer views, denied inline JavaScript, absent worker registrations, static 404 and WASM initialization. A successful WASM initialization establishes adapter compatibility and does not establish an SSH session to a peer.
+| Path on the edge node | Owner and mode | Contents |
+| --- | --- | --- |
+| `/etc/netbird-ha/dashboard.json` | `root:root 0644` | Copy [public.example.json](public.example.json). Its sole field is the canonical HTTPS origin. |
+| `/etc/netbird-ha/portalguard.json` | `root:root 0644` | Copy [portalguard.example.json](portalguard.example.json). It pins the public listener, private readiness socket, certificate, upstream IP literals, CA files and exact TLS names. Never publish it under the document root. |
+| `/etc/netbird-ha/edge.json` | `root:root 0600` | Copy [edge.example.json](../edge.example.json). The Traefik endpoint must be loopback and match `traefik.address` in the guard profile. Adapt the combined or standalone service ports. |
+| `/etc/netbird-ha/certs/fullchain.pem` | `root:root 0644` | PEM public leaf and intermediates for the Dashboard hostname. |
+| `/etc/netbird-ha/certs/private.pem` | `root:root 0400` | Matching private key. The system manager exposes a private read-only copy only to the gateway using `LoadCredential`. The Traefik preparer writes its own protected bundle. |
+| `/etc/netbird-ha/certs/portal-ca.pem`, `edge-ca.pem` | `root:root 0644` | Trust anchors for the portal and Traefik respectively. Use only the designated CA for each hop. |
+| `/opt/netbird-ha/service-config/traefik.tls.pem` | `root:nbha-traefik 0640` | Generated key and certificate bundle. Preserve permissions on the generated route and server files. |
 
-## Prepare the browser fixture
+Keep public configuration and certificate ancestors root-owned and traversable by the isolated service accounts, typically `0755`. Place operator secrets in separate protected directories. The public key file and the private key file have different permissions. Never expose a parent directory through the static server. The gateway and Dashboard run as separate dynamic users. Their executables and the static export must be root-owned and read-only to the services.
 
-Pre-acquire [Chrome for Testing headless shell](https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.59/linux64/chrome-headless-shell-linux64.zip) and [ChromeDriver](https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.59/linux64/chromedriver-linux64.zip), both `159.0.8154.59` for `linux64`. The browser dependency lock records verified package SHA-256s and versions from Debian trixie `main/binary-amd64/Packages`, SHA-256 `2efd6103f013081f8118f4c9f228739bc97bff2e4e1de496f80458c7e72a24ac`, authenticated by the Debian archive’s signed `InRelease`. The fixture uses the reserved `.test` origin and locally generated test credentials. Production installation does not need a browser or these packages.
+## Deployment order
+
+1. Provision Management, Signal, Relay and the dedicated portal. The portal must accept the public Host and exact browser Origin even on its private verified TLS listener. Firewall its socket to the edge hosts. No browser route addresses the private authority. Configure separate issuer verification and key freshness limits in Management.
+2. Install the pinned Traefik executable using the [native installer](../INSTALLER.md). Prepare its checked configuration with `sudo python3 infrastructure_files/native/services.py --profile /etc/netbird-ha/edge.json prepare` or merge the edge object into the selected service profile. Include the [runtime entries](../edge.runtime.example.json) in the installation profile after the local services.
+3. Install the static export and units on the edge node. The example is for a fresh installation. On upgrades publish into a new directory, preserve the old tree and switch releases as a single change.
+4. Start the Dashboard, activate Traefik with the installer, then start the public gateway. Keep the public listener blocked until the gateway health probe and authenticated end-to-end tests pass.
 
 ```sh
-python3 infrastructure_files/native/dashboard/prepare-browser.py \
-  --chrome-zip /srv/input/chrome-headless-shell-linux64.zip \
-  --driver-zip /srv/input/chromedriver-linux64.zip \
-  --debs /srv/input/debian-dashboard-browser \
-  --output /srv/netbird-ha-build/dashboard-browser
+sudo install -d -m 0755 /usr/libexec/netbird-ha /opt/netbird-ha/dashboard
+sudo install -m 0755 /srv/netbird-ha-build/portalguard /usr/libexec/netbird-ha/portalguard
+sudo install -m 0755 infrastructure_files/native/dashboard/serve.py /usr/libexec/netbird-ha/dashboard-serve.py
+sudo cp -R /srv/netbird-ha-build/dashboard-out /opt/netbird-ha/dashboard/out
+sudo chown -R root:root /opt/netbird-ha/dashboard/out
+sudo chmod -R u=rwX,go=rX /opt/netbird-ha/dashboard/out
+sudo install -m 0644 infrastructure_files/native/dashboard/netbird-*.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now netbird-dashboard.service
+sudo python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install.json activate
+sudo systemctl enable --now netbird-portalguard.service
 ```
 
-The browser launcher runs these binaries only inside the disposable QEMU guest. It imports the guest CA into an ephemeral Chromium NSS database and uses an unprivileged account with the Chromium sandbox flag disabled inside the QEMU isolation boundary. The fixture reports only named results and version data.
+The public gateway owns TCP 443. Traefik listens on `127.0.0.1:18443` with TLS 1.3, its private ping uses `127.0.0.1:18081`, and the static server uses `127.0.0.1:19647`. For any non-loopback Management, Signal or Relay address, add an `edge.backend_tls` object as below. All three roles must then speak verified HTTPS including the readiness ports. Configure their listeners for TLS 1.3 and ALPN h2 for gRPC. Traefik verifies the CA and SNI. Enforce the minimum version on those backend services. Keep exactly one relay instance per advertised relay URL.
 
-Run the layered browser fixture with [the single-guest topology](../../../tests/integration/qemu/stage06-dashboard.example.json). Place the reviewed Combined and Traefik binaries at `bin/netbird-server` and `bin/traefik`. Under `dashboard/`, place `out/`, `browser/`, and `serve.py`. Place the native `edge.py` under `native/`, the digest-pinned GeoLite inputs under `geo/`, and the edge and Dashboard fixture scripts with their shared guest helpers under `guest/`. Use `python3 guest/stage06_edge.py build-inputs stage06-credentials` to prepare a disposable certificate and fixture input directory before the runner snapshots the input tree.
+```json
+{
+  "ca_file": "/etc/netbird-ha/certs/backend-ca.pem",
+  "management": "management.example",
+  "signal": "signal.example",
+  "relay": "relay.example"
+}
+```
+
+The gateway forwards only `POST /session`, `POST /session/token`, `POST /session/logout` and `GET /.well-known/jwks.json` to the portal. It pins both upstream TLS names and connects directly to the declared IP sockets. No redirects, login cookies, trusted incoming forwarding headers, credentials in URLs, discovery or automatic replay. The portal receives one TCP peer per gateway. The gateway allows five login submissions per client IP and 25 total per rolling minute per gateway. Assign separate portal capacity to each gateway or enforce a lower shared quota before adding replicas. The portal's own 30-attempt process quota remains authoritative.
+
+The private `GET /ready` on `127.0.0.1:18082` reports 204 after a successful TLS key-publication probe. It polls once per minute and never spends a login attempt. Verify the API and actual permissions separately. The static page, Management `GET /api/health/management` returning 204 and Traefik ping cannot establish a successful user login.
+
+## Session and failure handling
+
+Enter the username, password and optional numeric code only on the reviewed origin. Each submission clears the credential fields. Re-enter the complete form with a fresh code if challenged. The browser holds one generation in memory per tab. A page reload or restored page requires a new sign-in. Do not share tokens between tabs. The displayed clock is the conservative remaining access time. Renewal never extends the original one-hour wall. Signing out removes the local session even if remote revocation is unconfirmed. A previously issued token can remain acceptable to an offline verifier until its signed expiry.
+
+If a Management mutation has an unknown outcome, reconcile the request ID against the original service and read current state before attempting another write. There is no generic server-side result receipt for every existing Management mutation. The browser never automatically repeats those writes. Keep high-risk workflows that require exactly-once recovery gated until the target API has a durable receipt.
+
+## QEMU checks
+
+Run the following as an unprivileged user in a fresh Debian Trixie amd64 QEMU guest with Python 3, OpenSSL, Node 20.19 or newer, Chromium and a matching ChromeDriver. Supply a copy of this source tree, the compiled gateway, the complete export and the optional guest-only module emitted by the build command. Keep that module outside the production document root. Use an isolated test subnet with no external credentials. Keep ports 19441–19445 and 19647 free. Do not run a live Dashboard service on these ports during the fixture.
 
 ```sh
-python3 tests/integration/qemu/run.py \
-  --image /srv/input/debian-13-genericcloud-amd64.qcow2 \
-  --image-sha256 003af4aaabaa9d85652a235b56ee2a15c8cfc2eb8f2c933d4d4223358e7e0bf0 \
-  --topology tests/integration/qemu/stage06-dashboard.example.json \
-  --artifacts /srv/netbird-ha-build/dashboard-lab \
-  --output /srv/evidence/dashboard \
-  --accel tcg
+node infrastructure_files/native/dashboard/portal_test.mjs /srv/netbird-ha-build/portal.mjs
+python3 -I infrastructure_files/native/dashboard/portal_smoke.py \
+  --guard /srv/netbird-ha-build/portalguard --site /srv/netbird-ha-build/dashboard-out
+python3 -I infrastructure_files/native/dashboard/portal_smoke.py \
+  --guard /srv/netbird-ha-build/portalguard --site /srv/netbird-ha-build/dashboard-out --browser
 ```
 
-This lane qualifies the actual login and browser rendering behind Traefik with one Combined backend and embedded Dex. The two-replica peer lane qualifies Management and Signal load balancing, session failover and traffic paths independently.
+The Node suite uses synthetic replies and the actual compiled session module to check deadlines, concurrent requests, generation changes and unknown outcomes. The Python fixture starts the real gateway and static server, two local TLS doubles, and optionally Chromium with a disposable profile pinned to the generated test certificate. It uses synthetic credentials and unsigned test data. It exercises HTTP routing and user interaction independently from issuer signature checks. Repeat deployment qualification through the actual Traefik release, enrolled vendor portal and Management with real policy fixtures in an isolated lab. Verify stream continuity, HA failover, key rotation, expired grants, other browser engines, stale tabs, rollback and effective traffic cutoff before production admission. Keep only sanitized counts and evidence. Do not archive browser profiles or record credentials.
+
+Rollback requires a coordinated return to the previously qualified browser export, gateway, upstream configuration and compatible identity data. Drain active sessions, withdraw public access, stop the gateway, restore all matched files from protected backup and recheck readiness and identity policy before reopening traffic. Never enable legacy sign-in paths alongside this deployment.

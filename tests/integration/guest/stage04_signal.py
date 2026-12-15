@@ -128,30 +128,7 @@ def standalone(config, ha_file):
 
 
 def combined(config, ha_file):
-    data = WORK / "combined-data"
-    data.mkdir(mode=0o700, exist_ok=True)
-    for name, pin in GEO_FIXTURES.items():
-        source = config["root"] / "geo" / name
-        with source.open("rb") as stream:
-            if hashlib.file_digest(stream, "sha256").hexdigest() != pin:
-                raise LabError("combined geolocation fixture checksum mismatch")
-        shutil.copyfile(source, data / name)
-    addr = f"{config['right']}:{config['signal_port']}"
-    file = put(WORK / "combined.yml", json.dumps({"server": {
-        "listenAddress": addr, "exposedAddress": f"http://{addr}",
-        "healthcheckAddress": f"{config['right']}:{config['combined_health_port']}",
-        "metricsPort": config["metrics_port"], "stunPorts": [config["combined_stun_port"]],
-        "logFile": "console", "logLevel": "warn", "dataDir": str(data),
-        "disableAnonymousMetrics": True, "disableGeoliteUpdate": True,
-        "store": {"engine": "sqlite", "encryptionKey": base64.b64encode(secrets.token_bytes(32)).decode()},
-        "auth": {"issuer": f"http://{addr}/oauth2"},
-        "signalHAConfigFile": str(ha_file),
-        "peerAuth": {
-            "signingKeyFile": str(WORK / "issuer.pem"), "required": True,
-            "hostnames": [config["left"], config["right"]],
-        },
-    }}))
-    return [config["combined"], "--config", str(file)]
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def run_unit(unit, command):

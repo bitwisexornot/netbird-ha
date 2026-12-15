@@ -49,40 +49,11 @@ def private_input(work, file, value):
 
 
 def configure(work, source, postgres, redis):
-    main, auth, events = postgres
-    ha_file = work / "management-ha.yml"
-    store_private(ha_file, json.dumps({
-        "clusterID": "stage05-standalone",
-        "postgresDSNFile": private_input(work, "main-dsn", main),
-        "eventPostgresDSNFile": private_input(work, "events-dsn", events),
-        "redisURLFile": private_input(work, "redis-url", redis),
-    }))
-    data = work / "management-data"
-    data.mkdir(mode=0o700)
-    prepare_geo(source, data)
-    endpoint = f"http://127.0.0.1:{PORT}"
-    oidc = endpoint + "/oauth2"
-    redirect = endpoint + "/nb-auth"
-    config = work / "management.json"
-    store_private(config, json.dumps({
-        "Datadir": str(data),
-        "DataStoreEncryptionKey": base64.b64encode(secrets.token_bytes(32)).decode(),
-        "StoreConfig": {"Engine": "postgres"},
-        "ManagementHAConfigFile": str(ha_file),
-        "Signal": {"Proto": "http", "URI": f"127.0.0.1:{SIGNAL_PORT}"},
-        "EmbeddedIdP": {
-            "Enabled": True, "Issuer": oidc, "DashboardRedirectURIs": [redirect],
-            "Storage": {"Type": "postgres", "Config": {"DSN": auth}},
-        },
-    }))
-    return config, endpoint, redirect
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def discovery(http):
-    data = http.json("/oauth2/.well-known/openid-configuration", "standalone OIDC discovery")
-    if data.get("issuer") != http.base + "/oauth2":
-        raise LabError("standalone OIDC discovery returned the wrong issuer")
-    return data
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def wait_standalone(process, log, base):
@@ -146,4 +117,4 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit("This pre-cutover identity suite is retired. Use the revision acceptance fixtures.")

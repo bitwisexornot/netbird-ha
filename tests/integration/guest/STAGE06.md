@@ -2,6 +2,8 @@
 
 # Native edge qualification in QEMU
 
+> **Historical test record.** These scenarios describe the pre-cutover branch. Local sign-in, enrollment and browser flows have been retired. For current checks, use the [revision fixtures](README.md#current-identity-and-installer-coverage).
+
 Use the locked Debian 13 amd64 cloud image and the fork's [QEMU harness](../README.md). Verify the pinned native inputs and current host-built NetBird binaries. Build Redis, Traefik and coturn as selected by the topology from the [locked native sources](../../../infrastructure_files/native/sources.lock.json). PostgreSQL and ICU are independent fixture inputs. Host builds use the ordinary Go optimizer, native `-O1`, and at most eight concurrent compile jobs across workstreams.
 
 | QEMU topology | Runtime coverage |

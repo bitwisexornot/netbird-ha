@@ -1,3 +1,4 @@
+// connect.go | client/internal/connect.go | rev 1.0.0
 package internal
 
 import (
@@ -411,6 +412,12 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 			}
 			return wrapErr(err)
 		}
+		lease := newPeerLease()
+		if !lease.update(loginResp.GetSessionExpiresAt(), true, time.Now()) {
+			state.Set(StatusNeedsLogin)
+			return backoff.Permanent(gstatus.Error(codes.PermissionDenied, "missing or invalid peer lease"))
+		}
+		go lease.watch(engineCtx, cancel)
 		c.clientMetrics.RecordLoginDuration(engineCtx, time.Since(loginStarted), true)
 		c.statusRecorder.MarkManagementConnected()
 
@@ -513,6 +520,7 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 			MetricsCtx:     c.ctx,
 			NetMgr:         c.netMgr,
 		}, mobileDependency)
+		engine.lease = lease
 		engine.SetSyncResponsePersistence(c.persistSyncResponse)
 		c.engine = engine
 		c.engineMutex.Unlock()
@@ -554,6 +562,10 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 
 		log.Info("stopped NetBird client")
 
+		if lease.remaining(time.Now()) == 0 {
+			state.Set(StatusNeedsLogin)
+			return backoff.Permanent(gstatus.Error(codes.PermissionDenied, "peer lease expired"))
+		}
 		if _, err := state.Status(); errors.Is(err, ErrResetConnection) {
 			return err
 		}

@@ -121,7 +121,6 @@ get:
            - desc
   security:
     - BearerAuth: [ ]
-    - TokenAuth: [ ]
   responses:
     '200':
       description: A JSON Array of Peers

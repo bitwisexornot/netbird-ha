@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-version"
-	"github.com/netbirdio/netbird/idp/dex"
 	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
 	log "github.com/sirupsen/logrus"
 
@@ -31,7 +30,6 @@ const (
 	defaultPushInterval = 12 * time.Hour
 	// requestTimeout http request timeout
 	requestTimeout = 45 * time.Second
-	EmbeddedType   = "embedded"
 )
 
 type getTokenResponse struct {
@@ -63,14 +61,6 @@ type ConnManager interface {
 	GetAllConnectedPeers() map[string]struct{}
 }
 
-// MCPMetrics is the state of the MCP endpoint and its use over the last day.
-type MCPMetrics struct {
-	Enabled          bool
-	OAuthEnabled     bool
-	ToolCallsLastDay int
-	UsersLastDay     int
-}
-
 // Worker metrics collector and pusher
 type Worker struct {
 	ctx         context.Context
@@ -78,13 +68,12 @@ type Worker struct {
 	idpManager  string
 	dataSource  DataSource
 	connManager ConnManager
-	mcp         func() MCPMetrics
 	startupTime time.Time
 	lastRun     time.Time
 }
 
-// NewWorker returns a metrics worker. mcp reports the MCP endpoint; nil reports it off.
-func NewWorker(ctx context.Context, id string, dataSource DataSource, connManager ConnManager, idpManager string, mcp func() MCPMetrics) *Worker {
+// NewWorker returns a metrics worker.
+func NewWorker(ctx context.Context, id string, dataSource DataSource, connManager ConnManager, idpManager string) *Worker {
 	currentTime := time.Now()
 	return &Worker{
 		ctx:         ctx,
@@ -92,7 +81,6 @@ func NewWorker(ctx context.Context, id string, dataSource DataSource, connManage
 		idpManager:  idpManager,
 		dataSource:  dataSource,
 		connManager: connManager,
-		mcp:         mcp,
 		startupTime: currentTime,
 		lastRun:     currentTime,
 	}
@@ -223,9 +211,6 @@ func (w *Worker) generateProperties(ctx context.Context) properties {
 		peerActiveVersions        []string
 		osUIClients               map[string]int
 		rosenpassEnabled          int
-		localUsers                int
-		idpUsers                  int
-		embeddedIdpTypes          map[string]int
 		services                  int
 		servicesEnabled           int
 		servicesTargets           int
@@ -250,7 +235,6 @@ func (w *Worker) generateProperties(ctx context.Context) properties {
 	rulesProtocol = make(map[string]int)
 	rulesDirection = make(map[string]int)
 	activeUsersLastDay = make(map[string]struct{})
-	embeddedIdpTypes = make(map[string]int)
 	servicesTargetType = make(map[rpservice.TargetType]int)
 	uptime = time.Since(w.startupTime).Seconds()
 	connections := w.connManager.GetAllConnectedPeers()
@@ -306,18 +290,6 @@ func (w *Worker) generateProperties(ctx context.Context) properties {
 				serviceUsers++
 			} else {
 				users++
-				if w.idpManager == EmbeddedType {
-					_, idpID, err := dex.DecodeDexUserID(user.Id)
-					if err == nil {
-						if idpID == "local" {
-							localUsers++
-						} else {
-							idpUsers++
-						}
-						idpType := extractIdpType(idpID)
-						embeddedIdpTypes[idpType]++
-					}
-				}
 			}
 			pats += len(user.PATs)
 		}
@@ -465,9 +437,6 @@ func (w *Worker) generateProperties(ctx context.Context) properties {
 	metricsProperties["idp_manager"] = w.idpManager
 	metricsProperties["store_engine"] = w.dataSource.GetStoreEngine()
 	metricsProperties["rosenpass_enabled"] = rosenpassEnabled
-	metricsProperties["local_users_count"] = localUsers
-	metricsProperties["idp_users_count"] = idpUsers
-	metricsProperties["embedded_idp_count"] = len(embeddedIdpTypes)
 
 	metricsProperties["services"] = services
 	metricsProperties["services_enabled"] = servicesEnabled
@@ -498,21 +467,8 @@ func (w *Worker) generateProperties(ctx context.Context) properties {
 	metricsProperties["agent_network_output_tokens"] = agentNetworkMetrics.OutputTokens
 	metricsProperties["agent_network_cost_usd"] = agentNetworkMetrics.CostUSD
 
-	var mcp MCPMetrics
-	if w.mcp != nil {
-		mcp = w.mcp()
-	}
-	metricsProperties["mcp_enabled"] = mcp.Enabled
-	metricsProperties["mcp_oauth_enabled"] = mcp.OAuthEnabled
-	metricsProperties["mcp_tool_calls_last_day"] = mcp.ToolCallsLastDay
-	metricsProperties["mcp_active_users_last_day"] = mcp.UsersLastDay
-
 	for targetType, count := range servicesTargetType {
 		metricsProperties["services_target_type_"+string(targetType)] = count
-	}
-
-	for idpType, count := range embeddedIdpTypes {
-		metricsProperties["embedded_idp_users_"+idpType] = count
 	}
 
 	for protocol, count := range rulesProtocol {
@@ -599,20 +555,6 @@ func createPostRequest(ctx context.Context, endpoint string, payloadStr string) 
 	req.Header.Add("content-type", "application/json")
 
 	return req, cancel, nil
-}
-
-// extractIdpType extracts the IdP type from a Dex connector ID.
-// Connector IDs are formatted as "<type>-<xid>" (e.g., "okta-abc123", "zitadel-xyz").
-// Returns the type prefix, or "oidc" if no known prefix is found.
-func extractIdpType(connectorID string) string {
-	if connectorID == "local" {
-		return "local"
-	}
-	idx := strings.LastIndex(connectorID, "-")
-	if idx <= 0 {
-		return "oidc"
-	}
-	return strings.ToLower(connectorID[:idx])
 }
 
 func getMinMaxVersion(inputList []string) (string, string) {

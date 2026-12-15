@@ -1,16 +1,16 @@
+// login.go | client/android/login.go | rev 1.0.0
 package android
 
 import (
 	"context"
 	"fmt"
 
-	log "github.com/sirupsen/logrus"
+	"github.com/netbirdio/netbird/client/internal/portal"
+	"time"
 
 	"github.com/netbirdio/netbird/client/internal/auth"
 	"github.com/netbirdio/netbird/client/internal/profilemanager"
 	"github.com/netbirdio/netbird/client/mdm"
-	"github.com/netbirdio/netbird/client/mobile"
-	"github.com/netbirdio/netbird/client/system"
 )
 
 // SSOListener is async listener for mobile framework
@@ -74,8 +74,7 @@ func NewAuth(cfgPath string, mgmURL string, fetcher PolicyFetcher) (*Auth, error
 }
 
 // NewAuthWithConfig instantiate Auth based on existing config. cfgPath is the
-// file the config was loaded from; it identifies the profile whose account email
-// backs the login_hint.
+// file the config was loaded from.
 func NewAuthWithConfig(ctx context.Context, config *profilemanager.Config, cfgPath string) *Auth {
 	return &Auth{
 		ctx:     ctx,
@@ -84,196 +83,102 @@ func NewAuthWithConfig(ctx context.Context, config *profilemanager.Config, cfgPa
 	}
 }
 
-// SaveConfigIfSSOSupported reports whether the management server supports SSO; the config is already persisted by NewAuth.
+// PortalInput is implemented by the foreground Activity. The VPN service
+// forwards the callback, never a password, factor or remote authorization URL.
+type PortalInput interface {
+	NoBackupDir() string
+	ReadField(origin, subject, field string) ([]byte, error)
+	Active() bool
+}
+
 func (a *Auth) SaveConfigIfSSOSupported(listener SSOListener) {
+	// A previous binding cannot prove that the new portal is provisioned.
+	listener.OnError(fmt.Errorf("use native enrollment with the managed portal profile"))
+}
+func (a *Auth) LoginWithSetupKeyAndSaveConfig(listener ErrListener, setupKey, deviceName string) {
+	listener.OnError(fmt.Errorf("machine enrollment unavailable in this build"))
+}
+func (a *Auth) Login(listener ErrListener, input PortalInput, tv bool) {
 	go func() {
-		sso, err := a.saveConfigIfSSOSupported()
-		if err != nil {
+		if err := a.login(input, tv); err != nil {
 			listener.OnError(err)
-		} else {
-			listener.OnSuccess(sso)
+			return
 		}
+		if input == nil || !input.Active() {
+			listener.OnError(portal.ErrStale)
+			return
+		}
+		listener.OnSuccess()
 	}()
 }
-
-func (a *Auth) saveConfigIfSSOSupported() (bool, error) {
-	authClient, err := auth.NewAuth(a.ctx, a.config.PrivateKey, a.config.ManagementURL, a.config)
+func (a *Auth) login(input PortalInput, tv bool) error {
+	client, err := auth.NewAuth(a.ctx, a.config.PrivateKey, a.config.ManagementURL, a.config)
 	if err != nil {
-		return false, fmt.Errorf("failed to create auth client: %v", err)
+		return err
 	}
-	defer authClient.Close()
-
-	supportsSSO, err := authClient.IsSSOSupported(a.ctx)
-	if err != nil {
-		return false, fmt.Errorf("failed to check SSO support: %v", err)
+	defer client.Close()
+	ctx := a.ctx
+	if input != nil && input.Active() {
+		ctx = portal.WithMobileRoot(ctx, input.NoBackupDir())
 	}
-
-	return supportsSSO, nil
+	required, err := client.IsLoginRequired(ctx)
+	if err != nil || !required {
+		return err
+	}
+	return foreground(a.ctx, input, tv, a.config.ManagementURL.String(), func(ctx context.Context, proof string) error {
+		err, _ := client.Login(ctx, "", proof)
+		return err
+	})
 }
 
-// LoginWithSetupKeyAndSaveConfig registers the peer with the setup key; the config is already persisted by NewAuth.
-func (a *Auth) LoginWithSetupKeyAndSaveConfig(resultListener ErrListener, setupKey string, deviceName string) {
+func foreground(ctx context.Context, input PortalInput, tv bool, management string, submit func(context.Context, string) error) error {
+	if tv || input == nil || !input.Active() {
+		return fmt.Errorf("foreground enrollment is unavailable on locked, background or TV clients")
+	}
+	ctx, cancel := context.WithCancel(portal.WithMobileRoot(ctx, input.NoBackupDir()))
+	defer cancel()
 	go func() {
-		err := a.loginWithSetupKeyAndSaveConfig(setupKey, deviceName)
-		if err != nil {
-			resultListener.OnError(err)
-		} else {
-			resultListener.OnSuccess()
+		ticker := time.NewTicker(250 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if !input.Active() {
+					cancel()
+					return
+				}
+			}
 		}
 	}()
-}
-
-func (a *Auth) loginWithSetupKeyAndSaveConfig(setupKey string, deviceName string) error {
-	authClient, err := auth.NewAuth(a.ctx, a.config.PrivateKey, a.config.ManagementURL, a.config)
-	if err != nil {
-		return fmt.Errorf("failed to create auth client: %v", err)
+	prompt := func(ctx context.Context, origin, subject string) (portal.Credentials, error) {
+		var c portal.Credentials
+		for i, v := range []*string{&c.Username, &c.Password, &c.TOTP} {
+			if ctx.Err() != nil || !input.Active() {
+				return portal.Credentials{}, portal.ErrStale
+			}
+			b, err := input.ReadField(origin, subject, []string{"username", "password", "totp"}[i])
+			if err != nil {
+				clear(b)
+				return portal.Credentials{}, portal.ErrStale
+			}
+			*v = string(b)
+			clear(b)
+		}
+		return c, nil
 	}
-	defer authClient.Close()
-
-	//nolint
-	ctxWithValues := context.WithValue(a.ctx, system.DeviceNameCtxKey, deviceName)
-	err, _ = authClient.Login(ctxWithValues, setupKey, "")
+	err := portal.Interactive(ctx, management, prompt, func(ctx context.Context, proof string) error {
+		if !input.Active() || ctx.Err() != nil {
+			return portal.ErrStale
+		}
+		return submit(ctx, proof)
+	})
 	if err != nil {
-		return fmt.Errorf("login failed: %v", err)
+		return err
+	}
+	if !input.Active() || ctx.Err() != nil {
+		return portal.ErrStale
 	}
 	return nil
-}
-
-// Login try register the client on the server
-func (a *Auth) Login(resultListener ErrListener, urlOpener URLOpener, isAndroidTV bool) {
-	go func() {
-		err := a.login(urlOpener, isAndroidTV)
-		if err != nil {
-			resultListener.OnError(err)
-		} else {
-			resultListener.OnSuccess()
-		}
-	}()
-}
-
-func (a *Auth) login(urlOpener URLOpener, isAndroidTV bool) error {
-	authClient, err := auth.NewAuth(a.ctx, a.config.PrivateKey, a.config.ManagementURL, a.config)
-	if err != nil {
-		return fmt.Errorf("failed to create auth client: %v", err)
-	}
-	defer authClient.Close()
-
-	// check if we need to generate JWT token
-	needsLogin, err := authClient.IsLoginRequired(a.ctx)
-	if err != nil {
-		return fmt.Errorf("failed to check login requirement: %v", err)
-	}
-
-	jwtToken := ""
-	email := ""
-	if needsLogin {
-		tokenInfo, err := a.foregroundGetTokenInfo(authClient, urlOpener, isAndroidTV)
-		if err != nil {
-			return fmt.Errorf("interactive sso login failed: %v", err)
-		}
-		jwtToken = tokenInfo.GetTokenToUse()
-		email = tokenInfo.Email
-	}
-
-	err, _ = authClient.Login(a.ctx, "", jwtToken)
-	if err != nil {
-		return fmt.Errorf("login failed: %v", err)
-	}
-
-	// Stored after Login, not before: a rejected token must not leave a hint
-	// pointing at an account that cannot be used.
-	if email != "" && a.cfgPath != "" {
-		if err := mobile.WriteProfileEmail(a.cfgPath, email); err != nil {
-			log.Warnf("failed to store profile account email: %v", err)
-		}
-	}
-
-	go urlOpener.OnLoginSuccess()
-
-	return nil
-}
-
-func (a *Auth) foregroundGetTokenInfo(authClient *auth.Auth, urlOpener URLOpener, isAndroidTV bool) (*auth.TokenInfo, error) {
-	return a.foregroundGetTokenInfoFlow(authClient, urlOpener, isAndroidTV, false)
-}
-
-// foregroundGetTokenInfoFlow runs the interactive flow. sessionExtend tells the
-// server the token will renew this peer's session rather than log a peer in, so
-// it can rule out a silent authorization the IdP could answer from an unrelated
-// account. See PKCEAuthorizationFlowRequest.
-func (a *Auth) foregroundGetTokenInfoFlow(authClient *auth.Auth, urlOpener URLOpener, isAndroidTV bool, sessionExtend bool) (*auth.TokenInfo, error) {
-	hint := profileLoginHint(a.cfgPath)
-
-	oAuthFlow, err := authClient.GetOAuthFlow(a.ctx, isAndroidTV, sessionExtend, hint)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get OAuth flow: %v", err)
-	}
-
-	tokenInfo, err := runOAuthFlow(a.ctx, oAuthFlow, urlOpener, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	if tokenInfo.MatchesAccount(hint) {
-		return tokenInfo, nil
-	}
-
-	// The IdP answered from a session belonging to another account. Retrying is
-	// what makes this recoverable: on a peer already registered the server would
-	// reject the token, and on a fresh one it would silently register the peer
-	// under the wrong account and bind the profile to it.
-	log.Infof("login returned an account other than the one this profile is bound to, retrying with an account prompt")
-	retryFlow := auth.RetryFlowForAccount(oAuthFlow)
-	if retryFlow == nil {
-		return tokenInfo, nil
-	}
-
-	retryToken, err := runOAuthFlow(a.ctx, retryFlow, urlOpener, nil)
-	if err != nil {
-		return nil, err
-	}
-	if !retryToken.MatchesAccount(hint) {
-		log.Warnf("login still returned a different account after the prompt, continuing with it")
-	}
-
-	return retryToken, nil
-}
-
-// profileLoginHint returns the stored account email for the profile at cfgPath.
-// An empty hint is deliberate, not a fallback: a fresh profile leaves the
-// choice to the IdP. Switching accounts is done by switching or removing
-// profiles, not by logging out — logout keeps the email.
-func profileLoginHint(cfgPath string) string {
-	if cfgPath == "" {
-		return ""
-	}
-	return mobile.ReadProfileEmail(cfgPath)
-}
-
-// runOAuthFlow drives an already acquired OAuth flow to a token: requests the
-// flow info, presents the verification URL through the opener and waits for
-// the browser round-trip. Open is called synchronously — it is what marks the
-// surface as opened on the client side, and a fast token's OnLoginSuccess is
-// a no-op until it has, so the dismissal would be dropped rather than
-// delayed. Openers must therefore not block: they post their UI work and
-// return. onWaiting, when set, runs after the URL is shown, right before the
-// blocking wait.
-func runOAuthFlow(ctx context.Context, flow auth.OAuthFlow, urlOpener URLOpener, onWaiting func()) (*auth.TokenInfo, error) {
-	flowInfo, err := flow.RequestAuthInfo(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("request auth info: %w", err)
-	}
-
-	urlOpener.Open(flowInfo.VerificationURIComplete, flowInfo.UserCode)
-
-	if onWaiting != nil {
-		onWaiting()
-	}
-
-	tokenInfo, err := flow.WaitToken(ctx, flowInfo)
-	if err != nil {
-		return nil, fmt.Errorf("wait for token: %w", err)
-	}
-
-	return &tokenInfo, nil
 }

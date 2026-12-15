@@ -79,7 +79,6 @@ type MockAccountManager struct {
 	SaveOrAddUsersFunc                    func(ctx context.Context, accountID, initiatorUserID string, update []*types.User, addIfNotExists bool) ([]*types.UserInfo, error)
 	DeleteUserFunc                        func(ctx context.Context, accountID string, initiatorUserID string, targetUserID string) error
 	DeleteRegularUsersFunc                func(ctx context.Context, accountID, initiatorUserID string, targetUserIDs []string, userInfos map[string]*types.UserInfo) error
-	UpdateUserPasswordFunc                func(ctx context.Context, accountID, currentUserID, targetUserID string, oldPassword, newPassword string) error
 	CreatePATFunc                         func(ctx context.Context, accountID string, initiatorUserID string, targetUserId string, tokenName string, expiresIn int) (*types.PersonalAccessTokenGenerated, error)
 	DeletePATFunc                         func(ctx context.Context, accountID string, initiatorUserID string, targetUserId string, tokenID string) error
 	GetPATFunc                            func(ctx context.Context, accountID string, initiatorUserID string, targetUserId string, tokenID string) (*types.PersonalAccessToken, error)
@@ -102,7 +101,6 @@ type MockAccountManager struct {
 	LoginPeerFunc                         func(ctx context.Context, login types.PeerLogin) (*nbpeer.Peer, *types.Network, []*nmdata.PostureChecks, bool, error)
 	ExtendPeerSessionFunc                 func(ctx context.Context, peerPubKey, userID string) (time.Time, error)
 	SyncPeerFunc                          func(ctx context.Context, sync types.PeerSync, accountID string) (*nbpeer.Peer, *types.NetworkMap, []*nmdata.PostureChecks, int64, error)
-	InviteUserFunc                        func(ctx context.Context, accountID string, initiatorUserID string, targetUserEmail string) error
 	ApproveUserFunc                       func(ctx context.Context, accountID, initiatorUserID, targetUserID string) (*types.UserInfo, error)
 	RejectUserFunc                        func(ctx context.Context, accountID, initiatorUserID, targetUserID string) error
 	GetAllConnectedPeersFunc              func() (map[string]struct{}, error)
@@ -139,20 +137,9 @@ type MockAccountManager struct {
 	BufferUpdateAccountPeersFunc   func(ctx context.Context, accountID string, reason types.UpdateReason)
 	RecalculateNetworkMapCacheFunc func(ctx context.Context, accountId string) error
 
-	GetIdentityProviderFunc    func(ctx context.Context, accountID, idpID, userID string) (*types.IdentityProvider, error)
-	GetIdentityProvidersFunc   func(ctx context.Context, accountID, userID string) ([]*types.IdentityProvider, error)
-	CreateIdentityProviderFunc func(ctx context.Context, accountID, userID string, idp *types.IdentityProvider) (*types.IdentityProvider, error)
-	UpdateIdentityProviderFunc func(ctx context.Context, accountID, idpID, userID string, idp *types.IdentityProvider) (*types.IdentityProvider, error)
-	DeleteIdentityProviderFunc func(ctx context.Context, accountID, idpID, userID string) error
-	CreatePeerJobFunc          func(ctx context.Context, accountID, peerID, userID string, job *types.Job) error
-	GetAllPeerJobsFunc         func(ctx context.Context, accountID, userID, peerID string) ([]*types.Job, error)
-	GetPeerJobByIDFunc         func(ctx context.Context, accountID, userID, peerID, jobID string) (*types.Job, error)
-	CreateUserInviteFunc       func(ctx context.Context, accountID, initiatorUserID string, invite *types.UserInfo, expiresIn int) (*types.UserInvite, error)
-	AcceptUserInviteFunc       func(ctx context.Context, token, password string) error
-	RegenerateUserInviteFunc   func(ctx context.Context, accountID, initiatorUserID, inviteID string, expiresIn int) (*types.UserInvite, error)
-	GetUserInviteInfoFunc      func(ctx context.Context, token string) (*types.UserInviteInfo, error)
-	ListUserInvitesFunc        func(ctx context.Context, accountID, initiatorUserID string) ([]*types.UserInvite, error)
-	DeleteUserInviteFunc       func(ctx context.Context, accountID, initiatorUserID, inviteID string) error
+	CreatePeerJobFunc  func(ctx context.Context, accountID, peerID, userID string, job *types.Job) error
+	GetAllPeerJobsFunc func(ctx context.Context, accountID, userID, peerID string) ([]*types.Job, error)
+	GetPeerJobByIDFunc func(ctx context.Context, accountID, userID, peerID, jobID string) (*types.Job, error)
 }
 
 func (am *MockAccountManager) SetServiceManager(serviceManager service.Manager) {
@@ -690,21 +677,6 @@ func (am *MockAccountManager) DeleteRegularUsers(ctx context.Context, accountID,
 	return status.Errorf(codes.Unimplemented, "method DeleteRegularUsers is not implemented")
 }
 
-// UpdateUserPassword mocks UpdateUserPassword of the AccountManager interface
-func (am *MockAccountManager) UpdateUserPassword(ctx context.Context, accountID, currentUserID, targetUserID string, oldPassword, newPassword string) error {
-	if am.UpdateUserPasswordFunc != nil {
-		return am.UpdateUserPasswordFunc(ctx, accountID, currentUserID, targetUserID, oldPassword, newPassword)
-	}
-	return status.Errorf(codes.Unimplemented, "method UpdateUserPassword is not implemented")
-}
-
-func (am *MockAccountManager) InviteUser(ctx context.Context, accountID string, initiatorUserID string, targetUserID string) error {
-	if am.InviteUserFunc != nil {
-		return am.InviteUserFunc(ctx, accountID, initiatorUserID, targetUserID)
-	}
-	return status.Errorf(codes.Unimplemented, "method InviteUser is not implemented")
-}
-
 func (am *MockAccountManager) ApproveUser(ctx context.Context, accountID, initiatorUserID, targetUserID string) (*types.UserInfo, error) {
 	if am.ApproveUserFunc != nil {
 		return am.ApproveUserFunc(ctx, accountID, initiatorUserID, targetUserID)
@@ -765,48 +737,6 @@ func (am *MockAccountManager) CreateUser(ctx context.Context, accountID, userID 
 		return am.CreateUserFunc(ctx, accountID, userID, invite)
 	}
 	return nil, status.Errorf(codes.Unimplemented, "method CreateUser is not implemented")
-}
-
-func (am *MockAccountManager) CreateUserInvite(ctx context.Context, accountID, initiatorUserID string, invite *types.UserInfo, expiresIn int) (*types.UserInvite, error) {
-	if am.CreateUserInviteFunc != nil {
-		return am.CreateUserInviteFunc(ctx, accountID, initiatorUserID, invite, expiresIn)
-	}
-	return nil, status.Errorf(codes.Unimplemented, "method CreateUserInvite is not implemented")
-}
-
-func (am *MockAccountManager) AcceptUserInvite(ctx context.Context, token, password string) error {
-	if am.AcceptUserInviteFunc != nil {
-		return am.AcceptUserInviteFunc(ctx, token, password)
-	}
-	return status.Errorf(codes.Unimplemented, "method AcceptUserInvite is not implemented")
-}
-
-func (am *MockAccountManager) RegenerateUserInvite(ctx context.Context, accountID, initiatorUserID, inviteID string, expiresIn int) (*types.UserInvite, error) {
-	if am.RegenerateUserInviteFunc != nil {
-		return am.RegenerateUserInviteFunc(ctx, accountID, initiatorUserID, inviteID, expiresIn)
-	}
-	return nil, status.Errorf(codes.Unimplemented, "method RegenerateUserInvite is not implemented")
-}
-
-func (am *MockAccountManager) GetUserInviteInfo(ctx context.Context, token string) (*types.UserInviteInfo, error) {
-	if am.GetUserInviteInfoFunc != nil {
-		return am.GetUserInviteInfoFunc(ctx, token)
-	}
-	return nil, status.Errorf(codes.Unimplemented, "method GetUserInviteInfo is not implemented")
-}
-
-func (am *MockAccountManager) ListUserInvites(ctx context.Context, accountID, initiatorUserID string) ([]*types.UserInvite, error) {
-	if am.ListUserInvitesFunc != nil {
-		return am.ListUserInvitesFunc(ctx, accountID, initiatorUserID)
-	}
-	return nil, status.Errorf(codes.Unimplemented, "method ListUserInvites is not implemented")
-}
-
-func (am *MockAccountManager) DeleteUserInvite(ctx context.Context, accountID, initiatorUserID, inviteID string) error {
-	if am.DeleteUserInviteFunc != nil {
-		return am.DeleteUserInviteFunc(ctx, accountID, initiatorUserID, inviteID)
-	}
-	return status.Errorf(codes.Unimplemented, "method DeleteUserInvite is not implemented")
 }
 
 func (am *MockAccountManager) GetAccountIDFromUserAuth(ctx context.Context, userAuth auth.UserAuth) (string, string, error) {
@@ -1135,44 +1065,4 @@ func (am *MockAccountManager) RecalculateNetworkMapCache(ctx context.Context, ac
 
 func (am *MockAccountManager) GetUserIDByPeerKey(ctx context.Context, peerKey string) (string, error) {
 	return "something", nil
-}
-
-// GetIdentityProvider mocks GetIdentityProvider of the AccountManager interface
-func (am *MockAccountManager) GetIdentityProvider(ctx context.Context, accountID, idpID, userID string) (*types.IdentityProvider, error) {
-	if am.GetIdentityProviderFunc != nil {
-		return am.GetIdentityProviderFunc(ctx, accountID, idpID, userID)
-	}
-	return nil, status.Errorf(codes.Unimplemented, "method GetIdentityProvider is not implemented")
-}
-
-// GetIdentityProviders mocks GetIdentityProviders of the AccountManager interface
-func (am *MockAccountManager) GetIdentityProviders(ctx context.Context, accountID, userID string) ([]*types.IdentityProvider, error) {
-	if am.GetIdentityProvidersFunc != nil {
-		return am.GetIdentityProvidersFunc(ctx, accountID, userID)
-	}
-	return nil, status.Errorf(codes.Unimplemented, "method GetIdentityProviders is not implemented")
-}
-
-// CreateIdentityProvider mocks CreateIdentityProvider of the AccountManager interface
-func (am *MockAccountManager) CreateIdentityProvider(ctx context.Context, accountID, userID string, idp *types.IdentityProvider) (*types.IdentityProvider, error) {
-	if am.CreateIdentityProviderFunc != nil {
-		return am.CreateIdentityProviderFunc(ctx, accountID, userID, idp)
-	}
-	return nil, status.Errorf(codes.Unimplemented, "method CreateIdentityProvider is not implemented")
-}
-
-// UpdateIdentityProvider mocks UpdateIdentityProvider of the AccountManager interface
-func (am *MockAccountManager) UpdateIdentityProvider(ctx context.Context, accountID, idpID, userID string, idp *types.IdentityProvider) (*types.IdentityProvider, error) {
-	if am.UpdateIdentityProviderFunc != nil {
-		return am.UpdateIdentityProviderFunc(ctx, accountID, idpID, userID, idp)
-	}
-	return nil, status.Errorf(codes.Unimplemented, "method UpdateIdentityProvider is not implemented")
-}
-
-// DeleteIdentityProvider mocks DeleteIdentityProvider of the AccountManager interface
-func (am *MockAccountManager) DeleteIdentityProvider(ctx context.Context, accountID, idpID, userID string) error {
-	if am.DeleteIdentityProviderFunc != nil {
-		return am.DeleteIdentityProviderFunc(ctx, accountID, idpID, userID)
-	}
-	return status.Errorf(codes.Unimplemented, "method DeleteIdentityProvider is not implemented")
 }

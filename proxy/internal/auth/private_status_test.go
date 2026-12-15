@@ -36,12 +36,12 @@ func TestPrivateRefusalStatus(t *testing.T) {
 	}{
 		{
 			name:       "caller outside the overlay",
-			resp:       &proto.ValidateTunnelPeerResponse{Valid: true, SessionToken: "tok"},
+			resp:       &proto.ValidateTunnelPeerResponse{Valid: true},
 			wantStatus: http.StatusNotFound,
 		},
 		{
 			name:       "another account's peer",
-			resp:       &proto.ValidateTunnelPeerResponse{Valid: true, SessionToken: "tok"},
+			resp:       &proto.ValidateTunnelPeerResponse{Valid: true},
 			overlay:    true,
 			callerAcct: "acct-other",
 			wantStatus: http.StatusNotFound,
@@ -85,14 +85,14 @@ func TestPrivateRefusalStatus(t *testing.T) {
 		},
 		{
 			name:       "account peer refused by an IP restriction",
-			resp:       &proto.ValidateTunnelPeerResponse{Valid: true, SessionToken: "tok"},
+			resp:       &proto.ValidateTunnelPeerResponse{Valid: true},
 			overlay:    true,
 			filter:     restrict.ParseFilter(restrict.FilterConfig{AllowedCIDRs: []string{"10.0.0.0/8"}}),
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "allowed peer",
-			resp:       &proto.ValidateTunnelPeerResponse{Valid: true, SessionToken: "tok"},
+			resp:       &proto.ValidateTunnelPeerResponse{Valid: true},
 			overlay:    true,
 			wantStatus: http.StatusOK,
 		},

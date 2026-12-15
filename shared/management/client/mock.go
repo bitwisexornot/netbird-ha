@@ -1,3 +1,4 @@
+// mock.go | shared/management/client/mock.go | rev 1.0.0
 package client
 
 import (
@@ -10,21 +11,19 @@ import (
 
 // MockClient is a mock implementation of the Client interface for testing.
 type MockClient struct {
-	CloseFunc                      func() error
-	SyncFunc                       func(ctx context.Context, getInfo func(ctx context.Context) *system.Info, msgHandler func(msg *proto.SyncResponse) error) error
-	RegisterFunc                   func(setupKey string, jwtToken string, info *system.Info, sshKey []byte, dnsLabels domain.List) (*proto.LoginResponse, error)
-	LoginFunc                      func(info *system.Info, sshKey []byte, dnsLabels domain.List) (*proto.LoginResponse, error)
-	ExtendAuthSessionFunc          func(info *system.Info, jwtToken string) (*proto.ExtendAuthSessionResponse, error)
-	GetDeviceAuthorizationFlowFunc func() (*proto.DeviceAuthorizationFlow, error)
-	GetPKCEAuthorizationFlowFunc   func(sessionExtend bool) (*proto.PKCEAuthorizationFlow, error)
-	GetServerURLFunc               func() string
-	HealthCheckFunc                func() error
-	SyncMetaFunc                   func(sysInfo *system.Info) error
-	LogoutFunc                     func() error
-	JobFunc                        func(ctx context.Context, msgHandler func(msg *proto.JobRequest) *proto.JobResponse) error
-	CreateExposeFunc               func(ctx context.Context, req ExposeRequest) (*ExposeResponse, error)
-	RenewExposeFunc                func(ctx context.Context, domain string) error
-	StopExposeFunc                 func(ctx context.Context, domain string) error
+	CloseFunc             func() error
+	SyncFunc              func(ctx context.Context, getInfo func(ctx context.Context) *system.Info, msgHandler func(msg *proto.SyncResponse) error) error
+	RegisterFunc          func(setupKey string, jwtToken string, info *system.Info, sshKey []byte, dnsLabels domain.List) (*proto.LoginResponse, error)
+	LoginFunc             func(info *system.Info, sshKey []byte, dnsLabels domain.List) (*proto.LoginResponse, error)
+	ExtendAuthSessionFunc func(info *system.Info, jwtToken string) (*proto.ExtendAuthSessionResponse, error)
+	GetServerURLFunc      func() string
+	HealthCheckFunc       func() error
+	SyncMetaFunc          func(sysInfo *system.Info) error
+	LogoutFunc            func() error
+	JobFunc               func(ctx context.Context, msgHandler func(msg *proto.JobRequest) *proto.JobResponse) error
+	CreateExposeFunc      func(ctx context.Context, req ExposeRequest) (*ExposeResponse, error)
+	RenewExposeFunc       func(ctx context.Context, domain string) error
+	StopExposeFunc        func(ctx context.Context, domain string) error
 }
 
 func (m *MockClient) IsHealthy() bool {
@@ -71,21 +70,6 @@ func (m *MockClient) ExtendAuthSession(info *system.Info, jwtToken string) (*pro
 		return nil, nil
 	}
 	return m.ExtendAuthSessionFunc(info, jwtToken)
-}
-
-func (m *MockClient) GetDeviceAuthorizationFlow() (*proto.DeviceAuthorizationFlow, error) {
-	if m.GetDeviceAuthorizationFlowFunc == nil {
-		return nil, nil
-	}
-	return m.GetDeviceAuthorizationFlowFunc()
-}
-
-// GetPKCEAuthorizationFlow returns the PKCE authorization flow information.
-func (m *MockClient) GetPKCEAuthorizationFlow(sessionExtend bool) (*proto.PKCEAuthorizationFlow, error) {
-	if m.GetPKCEAuthorizationFlowFunc == nil {
-		return nil, nil
-	}
-	return m.GetPKCEAuthorizationFlowFunc(sessionExtend)
 }
 
 func (m *MockClient) HealthCheck() error {

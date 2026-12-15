@@ -29,7 +29,6 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
 	nbdns "github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/idp/dex"
 	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
 	"github.com/netbirdio/netbird/management/internals/controllers/network_map/controller"
 	"github.com/netbirdio/netbird/management/internals/controllers/network_map/update_channel"
@@ -53,7 +52,6 @@ import (
 	"github.com/netbirdio/netbird/management/server/cache"
 	"github.com/netbirdio/netbird/management/server/http/testing/testing_tools"
 	"github.com/netbirdio/netbird/management/server/idp"
-	"github.com/netbirdio/netbird/management/server/instance"
 	"github.com/netbirdio/netbird/management/server/job"
 	resourceTypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
 	routerTypes "github.com/netbirdio/netbird/management/server/networks/routers/types"
@@ -728,28 +726,6 @@ func TestDefaultAccountManager_SyncUserJWTGroups(t *testing.T) {
 		require.Equal(t, g2.Name, "group2", "group2 name should match")
 		require.Equal(t, g2.Issued, types.GroupIssuedJWT, "group2 issued should match")
 	})
-	t.Run("local embedded-Dex user is skipped", func(t *testing.T) {
-		initAccount.Settings.JWTGroupsEnabled = true
-		initAccount.Settings.JWTGroupsClaimName = "idp-groups"
-		err := manager.Store.SaveAccount(context.Background(), initAccount)
-		require.NoError(t, err, "save account failed")
-
-		localClaims := auth.UserAuth{
-			AccountId: accountID,
-			Domain:    domain,
-			UserId:    dex.EncodeDexUserID("local-owner", "local"),
-			Groups:    []string{"group3", "group4"},
-		}
-		err = manager.SyncUserJWTGroups(context.Background(), localClaims)
-		require.NoError(t, err, "sync should be a no-op for local users")
-
-		account, err := manager.Store.GetAccount(context.Background(), accountID)
-		require.NoError(t, err, "get account failed")
-		for _, g := range account.Groups {
-			require.NotEqual(t, "group3", g.Name, "local user JWT groups must not be synced")
-			require.NotEqual(t, "group4", g.Name, "local user JWT groups must not be synced")
-		}
-	})
 }
 
 func TestAccountManager_PrivateAccount(t *testing.T) {
@@ -829,48 +805,6 @@ func TestAccountManager_GetAccountByUserID(t *testing.T) {
 	if err == nil {
 		t.Errorf("expected an error when user ID is empty")
 	}
-}
-
-type setupOwnerInstanceManager struct {
-	instance.Manager
-	user *idp.UserData
-}
-
-func (m setupOwnerInstanceManager) CreateOwnerUser(context.Context, string, string, string) (*idp.UserData, error) {
-	return m.user, nil
-}
-
-// The /api/setup owner account must get the single account mode domain, so later
-// users join that account instead of forking a new one.
-func TestSetupOwner_SingleAccountMode_LaterUsersJoinSetupAccount(t *testing.T) {
-	t.Setenv(instance.SetupPATEnabledEnvKey, "true")
-
-	manager, _ := createManagerWithNetworkMapStore(t)
-	manager.singleAccountMode = true
-	manager.singleAccountModeDomain = "netbird.selfhosted"
-
-	ctx := context.Background()
-	owner := &idp.UserData{ID: "owner", Email: "owner@example.com", Name: "Owner"}
-	setup := instance.NewSetupService(setupOwnerInstanceManager{user: owner}, manager)
-	_, err := setup.SetupOwner(ctx, owner.Email, "password", owner.Name, instance.SetupOptions{CreatePAT: true})
-	require.NoError(t, err)
-
-	ownerAccountID, err := manager.Store.GetAccountIDByUserID(ctx, store.LockingStrengthNone, owner.ID)
-	require.NoError(t, err)
-	acc, err := manager.Store.GetAccount(ctx, ownerAccountID)
-	require.NoError(t, err)
-	assert.Equal(t, "netbird.selfhosted", acc.Domain)
-	assert.Equal(t, types.PrivateCategory, acc.DomainCategory)
-	assert.True(t, acc.IsDomainPrimaryAccount)
-
-	jitAccountID, _, err := manager.GetAccountIDFromUserAuth(ctx, auth.UserAuth{
-		UserId:         "jit-user",
-		Email:          "jit@gmail.com",
-		Domain:         "gmail.com",
-		DomainCategory: types.PublicCategory,
-	})
-	require.NoError(t, err)
-	assert.Equal(t, ownerAccountID, jitAccountID)
 }
 
 func createAccount(am *DefaultAccountManager, accountID, userID, domain string) (*types.Account, error) {
@@ -1182,7 +1116,7 @@ func TestAccountManager_AddPeer(t *testing.T) {
 
 	serial := account.Network.CurrentSerial() // should be 0
 
-	setupKey, err := manager.CreateSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
+	setupKey, err := manager.seedSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
 	if err != nil {
 		t.Fatal("error creating setup key")
 		return
@@ -1602,7 +1536,7 @@ func TestAccountManager_DeletePeer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	setupKey, err := manager.CreateSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
+	setupKey, err := manager.seedSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
 	if err != nil {
 		t.Fatal("error creating setup key")
 		return
@@ -1679,7 +1613,7 @@ func TestAccountManager_DeletePeer_ForgetsPeerConnection(t *testing.T) {
 
 	account, err := createAccount(manager, "test_account", userID, "netbird.cloud")
 	require.NoError(t, err)
-	setupKey, err := manager.CreateSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
+	setupKey, err := manager.seedSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
 	require.NoError(t, err)
 	key, err := wgtypes.GenerateKey()
 	require.NoError(t, err)
@@ -1703,7 +1637,7 @@ func TestDeletePeers_ForgetsPeerConnectionOnlyAfterCommit(t *testing.T) {
 
 	account, err := createAccount(manager, "test_account", userID, "netbird.cloud")
 	require.NoError(t, err)
-	setupKey, err := manager.CreateSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
+	setupKey, err := manager.seedSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
 	require.NoError(t, err)
 	key, err := wgtypes.GenerateKey()
 	require.NoError(t, err)
@@ -3927,7 +3861,7 @@ func TestNetworkMapStore_LoginExpiredFlagPeerIsOffline(t *testing.T) {
 	account.Settings.PeerLoginExpirationEnabled = false
 	require.NoError(t, manager.Store.SaveAccountSettings(ctx, account.Id, account.Settings))
 
-	setupKey, err := manager.CreateSetupKey(ctx, account.Id, "expired-flag-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
+	setupKey, err := manager.seedSetupKey(ctx, account.Id, "expired-flag-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
 	require.NoError(t, err)
 	peer1 := addPeerToAccount(t, manager, account.Id, setupKey.Key)
 	peer2 := addPeerToAccount(t, manager, account.Id, setupKey.Key)
@@ -4020,7 +3954,7 @@ func buildTestManager(t testing.TB, store store.Store, nmdataStore *networkmapdb
 	cacheManager := manager.cacheManager
 	t.Cleanup(func() { assert.NoError(t, cacheManager.Close()) })
 
-	proxyGrpcServer := nbgrpc.NewProxyServiceServer(nil, nil, nil, nbgrpc.ProxyOIDCConfig{}, peersManager, nil, nil, proxyManager, nil)
+	proxyGrpcServer := nbgrpc.NewProxyServiceServer(nil, nil, peersManager, nil, nil, proxyManager, nil)
 	t.Cleanup(proxyGrpcServer.Close)
 	proxyController, err := proxymanager.NewGRPCController(proxyGrpcServer, noop.Meter{})
 	if err != nil {
@@ -4078,7 +4012,7 @@ func setupNetworkMapTest(t *testing.T) (*DefaultAccountManager, *update_channel.
 		t.Fatal(err)
 	}
 
-	setupKey, err := manager.CreateSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
+	setupKey, err := manager.seedSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
 	if err != nil {
 		t.Fatal("error creating setup key")
 	}

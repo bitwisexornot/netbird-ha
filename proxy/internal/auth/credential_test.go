@@ -58,7 +58,7 @@ func credentialHandler(t *testing.T, field string) (*Middleware, http.Handler) {
 	}
 	require.NoError(t, svc.Auth.HashSecrets())
 	require.NoError(t, s.CreateService(ctx, svc))
-	server := nbgrpc.NewProxyServiceServer(nil, nil, nil, nbgrpc.ProxyOIDCConfig{}, nil, nil, nil, nil, nil)
+	server := nbgrpc.NewProxyServiceServer(nil, nil, nil, nil, nil, nil, nil)
 	t.Cleanup(server.Close)
 	server.SetServiceManager(servicemanager.NewManager(s, nil, nil, nil, nil, nil))
 	client := localCredentialClient{server: server}

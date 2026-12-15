@@ -12,18 +12,6 @@
   "actions": [
     {
       "node": "e2e-full",
-      "timeout_seconds": 200,
-      "command": [
-        "sudo",
-        "-n",
-        "bin/e2e-mcp.test",
-        "-test.v",
-        "-test.timeout=180s",
-        "-test.run=^Test(OAuthThroughEmbeddedIdP|OAuthReadOnlyConsent|PATReadAndWriteTools)$"
-      ]
-    },
-    {
-      "node": "e2e-full",
       "timeout_seconds": 250,
       "command": [
         "sudo",

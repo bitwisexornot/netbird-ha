@@ -4,6 +4,5 @@
   {"name":"stage05-postgres-session-and-cleanup","binary":"management/server/store/stage05-store.test","run":"^TestSqlStore_(EphemeralCleanup|ConnectPeer|DisconnectPeerFencing|.*PrivateDomain)","timeout":150},
   {"name":"stage05-ephemeral-worker","binary":"bin/stage05-ephemeral.test","run":"^Test","timeout":75},
   {"name":"stage05-peer-delete-errors","binary":"bin/stage05-peers.test","run":"^TestManager_DeletePeers","timeout":75},
-  {"name":"stage05-network-map-projection","binary":"bin/stage05-projection.test","run":"^TestManagementHA","timeout":75},
-  {"name":"stage05-mcp-grants","binary":"bin/stage05-mcp.test","run":"^Test(ManagementHASharedMCPGrants|GrantStores)","timeout":75}
+  {"name":"stage05-network-map-projection","binary":"bin/stage05-projection.test","run":"^TestManagementHA","timeout":75}
 ]

@@ -14,21 +14,16 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
+	"bytes"
 	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/management/server/idp"
 	"github.com/netbirdio/netbird/management/server/types"
+	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
 	"github.com/netbirdio/netbird/shared/legacyha"
 	"github.com/netbirdio/netbird/shared/peerauth"
 	"github.com/netbirdio/netbird/util"
-	configloader "github.com/netbirdio/netbird/util/config"
 	"github.com/netbirdio/netbird/util/crypt"
-)
-
-const (
-	// envRelayAuthSecret is the standalone relay --auth-secret env name so split
-	// and combined deployments share it.
-	envRelayAuthSecret    = "NB_AUTH_SECRET" //nolint:gosec // env var name, not a credential
-	envStoreEncryptionKey = "NB_STORE_ENCRYPTION_KEY"
+	"gopkg.in/yaml.v3"
+	"io"
 )
 
 // CombinedConfig is the root configuration for the combined server.
@@ -83,13 +78,12 @@ type ServerConfig struct {
 	// Management settings (simplified mode)
 	DisableAnonymousMetrics bool               `yaml:"disableAnonymousMetrics"`
 	DisableGeoliteUpdate    bool               `yaml:"disableGeoliteUpdate"`
-	Auth                    AuthConfig         `yaml:"auth"`
+	Identity                nbjwt.Profile      `yaml:"identity"`
 	Store                   StoreConfig        `yaml:"store"`
 	CacheRedisURLFile       string             `yaml:"cacheRedisURLFile"`
 	ManagementHAConfigFile  string             `yaml:"managementHAConfigFile" env:"-"`
 	ActivityStore           StoreConfig        `yaml:"activityStore"`
 	AccessLogStore          StoreConfig        `yaml:"accessLogStore"`
-	AuthStore               StoreConfig        `yaml:"authStore"`
 	ReverseProxy            ReverseProxyConfig `yaml:"reverseProxy"`
 
 	SupportedSyncMessageVersions           *int           `yaml:"supportedSyncMessageVersions,omitempty"`
@@ -167,41 +161,11 @@ type ManagementConfig struct {
 	DisableAnonymousMetrics bool               `yaml:"disableAnonymousMetrics"`
 	DisableGeoliteUpdate    bool               `yaml:"disableGeoliteUpdate"`
 	DisableDefaultPolicy    bool               `yaml:"disableDefaultPolicy"`
-	Auth                    AuthConfig         `yaml:"auth"`
 	Stuns                   []HostConfig       `yaml:"stuns"`
 	Relays                  RelaysConfig       `yaml:"relays"`
 	SignalURI               string             `yaml:"signalUri"`
 	Store                   StoreConfig        `yaml:"store"`
 	ReverseProxy            ReverseProxyConfig `yaml:"reverseProxy"`
-}
-
-// AuthConfig contains authentication/identity provider settings
-type AuthConfig struct {
-	Issuer                          string            `yaml:"issuer"`
-	LocalAuthDisabled               bool              `yaml:"localAuthDisabled"`
-	SignKeyRefreshEnabled           bool              `yaml:"signKeyRefreshEnabled"`
-	MfaSessionMaxLifetime           string            `yaml:"mfaSessionMaxLifetime"`
-	MfaSessionIdleTimeout           string            `yaml:"mfaSessionIdleTimeout"`
-	MfaSessionRememberMe            bool              `yaml:"mfaSessionRememberMe"`
-	SessionCookieEncryptionKey      string            `yaml:"sessionCookieEncryptionKey"`
-	Storage                         AuthStorageConfig `yaml:"storage"`
-	DashboardRedirectURIs           []string          `yaml:"dashboardRedirectURIs"`
-	CLIRedirectURIs                 []string          `yaml:"cliRedirectURIs"`
-	Owner                           *AuthOwnerConfig  `yaml:"owner,omitempty"`
-	DashboardPostLogoutRedirectURIs []string          `yaml:"dashboardPostLogoutRedirectURIs"`
-	GrantTypes                      []string          `yaml:"grantTypes"`
-}
-
-// AuthStorageConfig contains auth storage settings
-type AuthStorageConfig struct {
-	Type string `yaml:"type"`
-	File string `yaml:"file"`
-}
-
-// AuthOwnerConfig contains initial admin user settings
-type AuthOwnerConfig struct {
-	Email    string `yaml:"email"`
-	Password string `yaml:"password"`
 }
 
 // HostConfig represents a STUN/TURN/Signal host
@@ -247,11 +211,6 @@ func DefaultConfig() *CombinedConfig {
 			LogFile:            "console",
 			StunPorts:          []int{3478},
 			DataDir:            "/var/lib/netbird/",
-			Auth: AuthConfig{
-				Storage: AuthStorageConfig{
-					Type: "sqlite3",
-				},
-			},
 			Store: StoreConfig{
 				Engine: "sqlite",
 			},
@@ -269,11 +228,6 @@ func DefaultConfig() *CombinedConfig {
 		},
 		Management: ManagementConfig{
 			DataDir: "/var/lib/netbird/",
-			Auth: AuthConfig{
-				Storage: AuthStorageConfig{
-					Type: "sqlite3",
-				},
-			},
 			Relays: RelaysConfig{
 				CredentialsTTL: "12h",
 			},
@@ -408,11 +362,6 @@ func (c *CombinedConfig) applyManagementDefaults(exposedHost string) {
 	c.Management.DnsDomain = exposedHost
 	c.Management.DisableAnonymousMetrics = c.Server.DisableAnonymousMetrics
 	c.Management.DisableGeoliteUpdate = c.Server.DisableGeoliteUpdate
-	// Copy auth config from server if management auth issuer is not set
-	if c.Management.Auth.Issuer == "" && c.Server.Auth.Issuer != "" {
-		c.Management.Auth = c.Server.Auth
-	}
-
 	// Copy store config from server if not set
 	if c.Management.Store.Engine == "" || c.Management.Store.Engine == "sqlite" {
 		if c.Server.Store.Engine != "" {
@@ -477,45 +426,32 @@ func (c *CombinedConfig) autoConfigureClientSettings(exposedProto, exposedHost, 
 
 // LoadConfig loads the combined server configuration.
 func LoadConfig(configPath string) (*CombinedConfig, error) {
-	cfg, err := configloader.Load(configPath, DefaultConfig(), configloader.Options{
-		TagName:           "yaml",
-		AllowMissing:      configPath == "",
-		DecodeErrorPrefix: "failed to parse config file",
-		Transform:         legacyha.CheckCombinedYAML,
-	})
-	if err != nil {
-		if errors.Is(err, legacyha.ErrUnavailable) {
-			return nil, legacyha.ErrUnavailable
-		}
-		var pathErr *os.PathError
-		if errors.As(err, &pathErr) {
-			return nil, fmt.Errorf("read Combined configuration file: %w", pathErr.Err)
-		}
-		// The YAML and environment decoders can quote their input in errors.
-		return nil, errors.New("failed to parse config file: invalid Combined YAML or field value")
+	cfg := DefaultConfig()
+	if configPath == "" {
+		return cfg, nil
 	}
-
-	applyServerSecretEnv(cfg)
-
+	raw, err := os.ReadFile(configPath)
+	if err != nil {
+		return nil, errors.New("read Combined configuration file failed")
+	}
+	raw, err = legacyha.CheckCombinedYAML(raw)
+	if err != nil {
+		return nil, err
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if dec.Decode(cfg) != nil || dec.Decode(&yaml.Node{}) != io.EOF {
+		return nil, errors.New("invalid Combined YAML or unsupported configuration key")
+	}
 	cfg.ApplySimplifiedDefaults()
 	return cfg, nil
 }
 
-// applyServerSecretEnv copies non-empty environment overrides onto the parsed
-// YAML values before defaults and validation run.
-func applyServerSecretEnv(cfg *CombinedConfig) {
-	if secret := os.Getenv(envRelayAuthSecret); secret != "" {
-		cfg.Server.AuthSecret = secret
-		log.Infof("server.authSecret taken from %s", envRelayAuthSecret)
-	}
-	if key := os.Getenv(envStoreEncryptionKey); key != "" && cfg.Server.ManagementHAConfigFile == "" {
-		cfg.Server.Store.EncryptionKey = key
-		log.Infof("server.store.encryptionKey taken from %s", envStoreEncryptionKey)
-	}
-}
-
 // Validate validates the configuration
 func (c *CombinedConfig) Validate() error {
+	if err := c.Server.Identity.Validate(); err != nil {
+		return err
+	}
 	if _, _, err := nbconfig.ParseListenAddress(c.Server.ListenAddress); err != nil {
 		return fmt.Errorf("invalid server.listenAddress: %w", err)
 	}
@@ -660,64 +596,7 @@ func buildRelayConfig(relays RelaysConfig) (*nbconfig.Relay, error) {
 	}, nil
 }
 
-// buildEmbeddedIdPConfig builds the embedded IdP configuration.
-// authStore overrides auth.storage when set.
-func (c *CombinedConfig) buildEmbeddedIdPConfig(mgmt ManagementConfig) (*idp.EmbeddedIdPConfig, error) {
-	authStorageType := mgmt.Auth.Storage.Type
-	authStorageDSN := c.Server.AuthStore.DSN
-	if c.Server.AuthStore.Engine != "" {
-		authStorageType = c.Server.AuthStore.Engine
-	}
-	if authStorageType == "" {
-		authStorageType = "sqlite3"
-	}
-	authStorageFile := ""
-	if authStorageType == "postgres" {
-		if authStorageDSN == "" {
-			return nil, fmt.Errorf("authStore.dsn is required when authStore.engine is postgres")
-		}
-	} else {
-		authStorageFile = filePath.Join(mgmt.DataDir, "idp.db")
-		if c.Server.AuthStore.File != "" {
-			authStorageFile = c.Server.AuthStore.File
-			if !filePath.IsAbs(authStorageFile) {
-				authStorageFile = filePath.Join(mgmt.DataDir, authStorageFile)
-			}
-		}
-	}
-
-	cfg := &idp.EmbeddedIdPConfig{
-		Enabled:                    true,
-		Issuer:                     mgmt.Auth.Issuer,
-		LocalAuthDisabled:          mgmt.Auth.LocalAuthDisabled,
-		SignKeyRefreshEnabled:      mgmt.Auth.SignKeyRefreshEnabled,
-		MfaSessionMaxLifetime:      mgmt.Auth.MfaSessionMaxLifetime,
-		MfaSessionIdleTimeout:      mgmt.Auth.MfaSessionIdleTimeout,
-		MfaSessionRememberMe:       mgmt.Auth.MfaSessionRememberMe,
-		SessionCookieEncryptionKey: mgmt.Auth.SessionCookieEncryptionKey,
-		Storage: idp.EmbeddedStorageConfig{
-			Type: authStorageType,
-			Config: idp.EmbeddedStorageTypeConfig{
-				File: authStorageFile,
-				DSN:  authStorageDSN,
-			},
-		},
-		DashboardRedirectURIs:           mgmt.Auth.DashboardRedirectURIs,
-		CLIRedirectURIs:                 mgmt.Auth.CLIRedirectURIs,
-		DashboardPostLogoutRedirectURIs: mgmt.Auth.DashboardPostLogoutRedirectURIs,
-		GrantTypes:                      mgmt.Auth.GrantTypes,
-	}
-
-	if mgmt.Auth.Owner != nil && mgmt.Auth.Owner.Email != "" {
-		cfg.Owner = &idp.OwnerConfig{
-			Email: mgmt.Auth.Owner.Email,
-			Hash:  mgmt.Auth.Owner.Password,
-		}
-	}
-
-	return cfg, nil
-}
-
+// managementConfig validates forwarding trust before service startup.
 func (rp ReverseProxyConfig) managementConfig() (nbconfig.ReverseProxy, error) {
 	proxies, err := nbconfig.ParseTrustedProxyPrefixes("trustedHTTPProxies", rp.TrustedHTTPProxies)
 	if err != nil {
@@ -784,24 +663,6 @@ func (c *CombinedConfig) ToManagementConfig() (*nbconfig.Config, error) {
 	// Build HTTP config (required, even if empty)
 	httpConfig := &nbconfig.HttpServerConfig{}
 
-	// Build embedded IDP config (always enabled in combined server)
-	embeddedIdP, err := c.buildEmbeddedIdPConfig(mgmt)
-	if err != nil {
-		return nil, err
-	}
-
-	// Set HTTP config fields for embedded IDP
-	httpConfig.AuthIssuer = mgmt.Auth.Issuer
-	httpConfig.AuthAudience = "netbird-dashboard"
-	httpConfig.AuthClientID = httpConfig.AuthAudience
-	httpConfig.CLIAuthAudience = "netbird-cli"
-	httpConfig.AuthUserIDClaim = "sub"
-	httpConfig.AuthKeysLocation = mgmt.Auth.Issuer + "/keys"
-	httpConfig.OIDCConfigEndpoint = mgmt.Auth.Issuer + "/.well-known/openid-configuration"
-	httpConfig.IdpSignKeyRefreshEnabled = mgmt.Auth.SignKeyRefreshEnabled
-	callbackURL := strings.TrimSuffix(httpConfig.AuthIssuer, "/oauth2")
-	httpConfig.AuthCallbackURL = callbackURL + types.ProxyCallbackEndpointFull
-
 	return &nbconfig.Config{
 		Stuns:                              stuns,
 		Relay:                              relayConfig,
@@ -815,7 +676,7 @@ func (c *CombinedConfig) ToManagementConfig() (*nbconfig.Config, error) {
 		TURNConfigFile:                     c.Server.TURNConfigFile,
 		ReverseProxy:                       reverseProxy,
 		DisableDefaultPolicy:               mgmt.DisableDefaultPolicy,
-		EmbeddedIdP:                        embeddedIdP,
+		Identity:                           c.Server.Identity,
 		HighestSupportedSyncMessageVersion: c.Server.SupportedSyncMessageVersions,
 		PerAccountHighestSupportedSyncMessageVersion: c.Server.PerAccountSupportedSyncMessageVersions,
 		AgentNetwork: nbconfig.AgentNetwork{
@@ -825,48 +686,6 @@ func (c *CombinedConfig) ToManagementConfig() (*nbconfig.Config, error) {
 			SigningKeyFile: c.Server.PeerAuth.SigningKeyFile,
 		},
 	}, nil
-}
-
-// ApplyEmbeddedIdPConfig applies embedded IdP configuration to the management config.
-// This mirrors the logic in management/cmd/management.go ApplyEmbeddedIdPConfig.
-func ApplyEmbeddedIdPConfig(ctx context.Context, cfg *nbconfig.Config, mgmtPort int, disableSingleAccMode bool) error {
-	if cfg.EmbeddedIdP == nil || !cfg.EmbeddedIdP.Enabled {
-		return nil
-	}
-
-	// Embedded IdP requires single account mode
-	if disableSingleAccMode {
-		return fmt.Errorf("embedded IdP requires single account mode; multiple account mode is not supported with embedded IdP")
-	}
-
-	// Set LocalAddress for embedded IdP, used for internal JWT validation
-	cfg.EmbeddedIdP.LocalAddress = fmt.Sprintf("localhost:%d", mgmtPort)
-
-	// Set storage defaults based on Datadir
-	if cfg.EmbeddedIdP.Storage.Type == "" {
-		cfg.EmbeddedIdP.Storage.Type = "sqlite3"
-	}
-	if cfg.EmbeddedIdP.Storage.Config.File == "" && cfg.Datadir != "" {
-		cfg.EmbeddedIdP.Storage.Config.File = filePath.Join(cfg.Datadir, "idp.db")
-	}
-
-	issuer := cfg.EmbeddedIdP.Issuer
-
-	// Ensure HttpConfig exists
-	if cfg.HttpConfig == nil {
-		cfg.HttpConfig = &nbconfig.HttpServerConfig{}
-	}
-
-	// Set HttpConfig values from EmbeddedIdP
-	cfg.HttpConfig.AuthIssuer = issuer
-	cfg.HttpConfig.AuthAudience = "netbird-dashboard"
-	cfg.HttpConfig.CLIAuthAudience = "netbird-cli"
-	cfg.HttpConfig.AuthUserIDClaim = "sub"
-	cfg.HttpConfig.AuthKeysLocation = issuer + "/keys"
-	cfg.HttpConfig.OIDCConfigEndpoint = issuer + "/.well-known/openid-configuration"
-	cfg.HttpConfig.IdpSignKeyRefreshEnabled = true
-
-	return nil
 }
 
 // EnsureEncryptionKey generates an encryption key if not set.
@@ -920,9 +739,6 @@ func EnsurePeerAuthSigningKey(ctx context.Context, cfg *CombinedConfig) error {
 
 // LogConfigInfo logs informational messages about the loaded configuration
 func LogConfigInfo(cfg *nbconfig.Config) {
-	if cfg.EmbeddedIdP != nil && cfg.EmbeddedIdP.Enabled {
-		log.Info("embedded IdP configured")
-	}
 	if cfg.Relay != nil {
 		log.WithField("count", len(cfg.Relay.Addresses)).Info("Relay endpoints configured")
 	}

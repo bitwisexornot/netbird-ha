@@ -246,16 +246,6 @@ func toUserResponse(user *types.UserInfo, currenUserID string) *apiv1alpha1.User
 
 	isCurrent := user.ID == currenUserID
 
-	var password *string
-	if user.Password != "" {
-		password = &user.Password
-	}
-
-	var idpID *string
-	if user.IdPID != "" {
-		idpID = &user.IdPID
-	}
-
 	return &apiv1alpha1.User{
 		Id:              user.ID,
 		Name:            user.Name,
@@ -269,7 +259,5 @@ func toUserResponse(user *types.UserInfo, currenUserID string) *apiv1alpha1.User
 		LastLogin:       &user.LastLogin,
 		Issued:          &user.Issued,
 		PendingApproval: user.PendingApproval,
-		Password:        password,
-		IdpId:           idpID,
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/netbirdio/netbird/shared/management/http/api"
 )
@@ -41,26 +42,6 @@ func (a *SetupKeysAPI) Get(ctx context.Context, setupKeyID string) (*api.SetupKe
 	return &ret, err
 }
 
-// Create generate new Setup Key
-// See more: https://docs.netbird.io/api/resources/setup-keys#create-a-setup-key
-func (a *SetupKeysAPI) Create(ctx context.Context, request api.PostApiSetupKeysJSONRequestBody) (*api.SetupKeyClear, error) {
-	path := "/api/setup-keys"
-
-	requestBytes, err := json.Marshal(request)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := a.c.NewRequest(ctx, "POST", path, bytes.NewReader(requestBytes), nil)
-	if err != nil {
-		return nil, err
-	}
-	if resp.Body != nil {
-		defer resp.Body.Close()
-	}
-	ret, err := parseResponse[api.SetupKeyClear](resp)
-	return &ret, err
-}
-
 // Update generate new Setup Key
 // See more: https://docs.netbird.io/api/resources/setup-keys#update-a-setup-key
 func (a *SetupKeysAPI) Update(ctx context.Context, setupKeyID string, request api.PutApiSetupKeysKeyIdJSONRequestBody) (*api.SetupKey, error) {
@@ -91,4 +72,9 @@ func (a *SetupKeysAPI) Delete(ctx context.Context, setupKeyID string) error {
 	}
 
 	return nil
+}
+
+// Create fails locally. This fork never issues setup keys.
+func (*SetupKeysAPI) Create(context.Context, api.PostApiSetupKeysJSONRequestBody) (*api.SetupKey, error) {
+	return nil, errors.New("setup key issuance is disabled")
 }

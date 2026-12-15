@@ -1,7 +1,6 @@
 package users
 
 import (
-	"encoding/json"
 	"net/http"
 
 	"github.com/gorilla/mux"
@@ -95,36 +94,9 @@ func (h *patHandler) getToken(w http.ResponseWriter, r *http.Request) {
 	util.WriteJSONObject(r.Context(), w, toPATResponse(pat))
 }
 
-// createToken is HTTP POST handler that creates a personal access token for the given user
-func (h *patHandler) createToken(w http.ResponseWriter, r *http.Request) {
-	userAuth, err := nbcontext.GetUserAuthFromContext(r.Context())
-	if err != nil {
-		util.WriteError(r.Context(), err, w)
-		return
-	}
-
-	accountID, userID := userAuth.AccountId, userAuth.UserId
-	vars := mux.Vars(r)
-	targetUserID := vars["userId"]
-	if len(targetUserID) == 0 {
-		util.WriteError(r.Context(), status.Errorf(status.InvalidArgument, "invalid user ID"), w)
-		return
-	}
-
-	var req api.PostApiUsersUserIdTokensJSONRequestBody
-	err = json.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
-		util.WriteErrorResponse("couldn't parse JSON request", http.StatusBadRequest, w)
-		return
-	}
-
-	pat, err := h.accountManager.CreatePAT(r.Context(), accountID, userID, targetUserID, req.Name, req.ExpiresIn)
-	if err != nil {
-		util.WriteError(r.Context(), err, w)
-		return
-	}
-
-	util.WriteJSONObject(r.Context(), w, toPATGeneratedResponse(pat))
+// createToken denies issuance even for privileged interactive users.
+func (*patHandler) createToken(w http.ResponseWriter, _ *http.Request) {
+	util.WriteErrorResponse("personal token issuance is disabled", http.StatusForbidden, w)
 }
 
 // deleteToken is HTTP DELETE handler that deletes a personal access token for the given user
@@ -166,12 +138,5 @@ func toPATResponse(pat *types.PersonalAccessToken) *api.PersonalAccessToken {
 		ExpirationDate: pat.GetExpirationDate(),
 		Id:             pat.ID,
 		LastUsed:       pat.LastUsed,
-	}
-}
-
-func toPATGeneratedResponse(pat *types.PersonalAccessTokenGenerated) *api.PersonalAccessTokenGenerated {
-	return &api.PersonalAccessTokenGenerated{
-		PlainToken:          pat.PlainToken,
-		PersonalAccessToken: *toPATResponse(&pat.PersonalAccessToken),
 	}
 }

@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	nbcontext "github.com/netbirdio/netbird/management/server/context"
 	"github.com/netbirdio/netbird/shared/auth"
@@ -15,8 +14,6 @@ import (
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/idp/dex"
-	"github.com/netbirdio/netbird/management/server/account"
 	"github.com/netbirdio/netbird/management/server/activity"
 	"github.com/netbirdio/netbird/management/server/affectedpeers"
 	"github.com/netbirdio/netbird/management/server/geolocation"
@@ -70,157 +67,12 @@ func (am *DefaultAccountManager) createServiceUser(ctx context.Context, accountI
 	}, nil
 }
 
-// CreateUser creates a new user under the given account. Effectively this is a user invite.
+// CreateUser creates a service user. Human identities are provisioned by the site administrator.
 func (am *DefaultAccountManager) CreateUser(ctx context.Context, accountID, userID string, user *types.UserInfo) (*types.UserInfo, error) {
 	if user.IsServiceUser {
 		return am.createServiceUser(ctx, accountID, userID, types.StrRoleToUserRole(user.Role), user.Name, user.NonDeletable, user.AutoGroups)
 	}
-	return am.inviteNewUser(ctx, accountID, userID, user)
-}
-
-// inviteNewUser Invites a USer to a given account and creates reference in datastore
-func (am *DefaultAccountManager) inviteNewUser(ctx context.Context, accountID, userID string, invite *types.UserInfo) (*types.UserInfo, error) {
-	if am.idpManager == nil {
-		return nil, status.Errorf(status.PreconditionFailed, "IdP manager must be enabled to send user invites")
-	}
-
-	if err := validateUserInvite(invite); err != nil {
-		return nil, err
-	}
-
-	allowed, ctx, err := am.permissionsManager.ValidateUserPermissions(ctx, accountID, userID, modules.Users, operations.Create)
-	if err != nil {
-		return nil, status.NewPermissionValidationError(err)
-	}
-	if !allowed {
-		return nil, status.NewPermissionDeniedError()
-	}
-
-	initiatorUser, err := am.Store.GetUserByUserID(ctx, store.LockingStrengthNone, userID)
-	if err != nil {
-		return nil, err
-	}
-
-	inviterID := userID
-	if initiatorUser.IsServiceUser {
-		owner, err := am.Store.GetAccountOwner(ctx, store.LockingStrengthNone, accountID)
-		if err != nil {
-			return nil, err
-		}
-		inviterID = owner.Id
-	}
-
-	var idpUser *idp.UserData
-	if IsEmbeddedIdp(am.idpManager) {
-		idpUser, err = am.createEmbeddedIdpUser(ctx, accountID, inviterID, invite)
-	} else {
-		idpUser, err = am.createNewIdpUser(ctx, accountID, inviterID, invite)
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	newUser := &types.User{
-		Id:                   idpUser.ID,
-		AccountID:            accountID,
-		Role:                 types.StrRoleToUserRole(invite.Role),
-		AutoGroups:           invite.AutoGroups,
-		Issued:               invite.Issued,
-		IntegrationReference: invite.IntegrationReference,
-		CreatedAt:            time.Now().UTC(),
-		Email:                invite.Email,
-		Name:                 invite.Name,
-	}
-
-	if err = am.Store.SaveUser(ctx, newUser); err != nil {
-		return nil, err
-	}
-
-	if !IsEmbeddedIdp(am.idpManager) {
-		_, err = am.refreshCache(ctx, accountID)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	eventType := activity.UserInvited
-	if IsEmbeddedIdp(am.idpManager) {
-		eventType = activity.UserCreated
-	}
-	am.StoreEvent(ctx, userID, newUser.Id, accountID, eventType, nil)
-
-	return newUser.ToUserInfo(idpUser)
-}
-
-// createNewIdpUser validates the invite and creates a new user in the IdP
-func (am *DefaultAccountManager) createNewIdpUser(ctx context.Context, accountID string, inviterID string, invite *types.UserInfo) (*idp.UserData, error) {
-	inviter, err := am.GetUserByID(ctx, inviterID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get inviter user: %w", err)
-	}
-
-	// inviterUser is the one who is inviting the new user
-	inviterUser, err := am.lookupUserInCache(ctx, inviterID, inviter.AccountID)
-	if err != nil {
-		return nil, status.Errorf(status.NotFound, "inviter user with ID %s doesn't exist in IdP", inviterID)
-	}
-
-	if inviterUser == nil {
-		return nil, status.Errorf(status.NotFound, "inviter user with ID %s is empty", inviterID)
-	}
-
-	// check if the user is already registered with this email => reject
-	user, err := am.lookupUserInCacheByEmail(ctx, invite.Email, accountID)
-	if err != nil {
-		return nil, err
-	}
-
-	if user != nil {
-		return nil, status.Errorf(status.UserAlreadyExists, "can't invite a user with an existing NetBird account")
-	}
-
-	users, err := am.idpManager.GetUserByEmail(ctx, invite.Email)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(users) > 0 {
-		return nil, status.Errorf(status.UserAlreadyExists, "can't invite a user with an existing NetBird account")
-	}
-
-	return am.idpManager.CreateUser(ctx, invite.Email, invite.Name, accountID, inviterUser.Email)
-}
-
-// createEmbeddedIdpUser validates the invite and creates a new user in the embedded IdP.
-// Unlike createNewIdpUser, this method fetches user data directly from the database
-// since the embedded IdP usage ensures the username and email are stored locally in the User table.
-func (am *DefaultAccountManager) createEmbeddedIdpUser(ctx context.Context, accountID string, inviterID string, invite *types.UserInfo) (*idp.UserData, error) {
-	if IsLocalAuthDisabled(ctx, am.idpManager) {
-		return nil, status.Errorf(status.PreconditionFailed, "local user creation is disabled - use an external identity provider")
-	}
-
-	inviter, err := am.Store.GetUserByUserID(ctx, store.LockingStrengthNone, inviterID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get inviter user: %w", err)
-	}
-
-	if inviter == nil {
-		return nil, status.Errorf(status.NotFound, "inviter user with ID %s doesn't exist", inviterID)
-	}
-
-	// check if the user is already registered with this email => reject
-	existingUsers, err := am.Store.GetAccountUsers(ctx, store.LockingStrengthNone, accountID)
-	if err != nil {
-		return nil, err
-	}
-
-	for _, user := range existingUsers {
-		if strings.EqualFold(user.Email, invite.Email) {
-			return nil, status.Errorf(status.UserAlreadyExists, "can't invite a user with an existing NetBird account")
-		}
-	}
-
-	return am.idpManager.CreateUser(ctx, invite.Email, invite.Name, accountID, inviter.Email)
+	return nil, status.Errorf(status.PreconditionFailed, "manage human access through your site identity administrator")
 }
 
 func (am *DefaultAccountManager) GetUserByID(ctx context.Context, id string) (*types.User, error) {
@@ -292,37 +144,6 @@ func (am *DefaultAccountManager) ListUsers(ctx context.Context, accountID string
 	return am.Store.GetAccountUsers(ctx, store.LockingStrengthNone, accountID)
 }
 
-// UpdateUserPassword updates the password for a user in the embedded IdP.
-// This is only available when the embedded IdP is enabled.
-// Users can only change their own password.
-func (am *DefaultAccountManager) UpdateUserPassword(ctx context.Context, accountID, currentUserID, targetUserID string, oldPassword, newPassword string) error {
-	if !IsEmbeddedIdp(am.idpManager) {
-		return status.Errorf(status.PreconditionFailed, "password change is only available with embedded identity provider")
-	}
-
-	if oldPassword == "" {
-		return status.Errorf(status.InvalidArgument, "old password is required")
-	}
-
-	if newPassword == "" {
-		return status.Errorf(status.InvalidArgument, "new password is required")
-	}
-
-	embeddedIdp, ok := am.idpManager.(*idp.EmbeddedIdPManager)
-	if !ok {
-		return status.Errorf(status.Internal, "failed to get embedded IdP manager")
-	}
-
-	err := embeddedIdp.UpdateUserPassword(ctx, currentUserID, targetUserID, oldPassword, newPassword)
-	if err != nil {
-		return status.Errorf(status.InvalidArgument, "failed to update password: %v", err)
-	}
-
-	am.StoreEvent(ctx, currentUserID, targetUserID, accountID, activity.UserPasswordChanged, nil)
-
-	return nil
-}
-
 func (am *DefaultAccountManager) deleteServiceUser(ctx context.Context, accountID string, initiatorUserID string, targetUser *types.User) error {
 	if err := am.Store.DeleteUser(ctx, accountID, targetUser.Id); err != nil {
 		return err
@@ -391,96 +212,9 @@ func (am *DefaultAccountManager) DeleteUser(ctx context.Context, accountID, init
 	return nil
 }
 
-// InviteUser resend invitations to users who haven't activated their accounts prior to the expiration period.
-func (am *DefaultAccountManager) InviteUser(ctx context.Context, accountID string, initiatorUserID string, targetUserID string) error {
-	if am.idpManager == nil {
-		return status.Errorf(status.PreconditionFailed, "IdP manager must be enabled to send user invites")
-	}
-
-	allowed, ctx, err := am.permissionsManager.ValidateUserPermissions(ctx, accountID, initiatorUserID, modules.Users, operations.Create)
-	if err != nil {
-		return status.NewPermissionValidationError(err)
-	}
-	if !allowed {
-		return status.NewPermissionDeniedError()
-	}
-
-	// check if the user is already registered with this ID
-	user, err := am.lookupUserInCache(ctx, targetUserID, accountID)
-	if err != nil {
-		return err
-	}
-
-	if user == nil {
-		return status.Errorf(status.NotFound, "user account %s doesn't exist", targetUserID)
-	}
-
-	// check if user account is already invited and account is not activated
-	pendingInvite := user.AppMetadata.WTPendingInvite
-	if pendingInvite == nil || !*pendingInvite {
-		return status.Errorf(status.PreconditionFailed, "can't invite a user with an activated NetBird account")
-	}
-
-	err = am.idpManager.InviteUserByID(ctx, user.ID)
-	if err != nil {
-		return err
-	}
-
-	am.StoreEvent(ctx, initiatorUserID, user.ID, accountID, activity.UserInvited, nil)
-
-	return nil
-}
-
-// CreatePAT creates a new PAT for the given user
+// CreatePAT refuses issuance while the deployment requires interactive authorization.
 func (am *DefaultAccountManager) CreatePAT(ctx context.Context, accountID string, initiatorUserID string, targetUserID string, tokenName string, expiresIn int) (*types.PersonalAccessTokenGenerated, error) {
-	if tokenName == "" {
-		return nil, status.Errorf(status.InvalidArgument, "token name can't be empty")
-	}
-
-	if expiresIn < account.PATMinExpireDays || expiresIn > account.PATMaxExpireDays {
-		return nil, status.Errorf(status.InvalidArgument, "expiration has to be between %d and %d", account.PATMinExpireDays, account.PATMaxExpireDays)
-	}
-
-	allowed, ctx, err := am.permissionsManager.ValidateUserPermissions(ctx, accountID, initiatorUserID, modules.Pats, operations.Create)
-	if err != nil {
-		return nil, status.NewPermissionValidationError(err)
-	}
-	if !allowed {
-		return nil, status.NewPermissionDeniedError()
-	}
-
-	initiatorUser, err := am.Store.GetUserByUserID(ctx, store.LockingStrengthNone, initiatorUserID)
-	if err != nil {
-		return nil, err
-	}
-
-	targetUser, err := am.Store.GetUserByUserID(ctx, store.LockingStrengthNone, targetUserID)
-	if err != nil {
-		return nil, err
-	}
-
-	if targetUser.AccountID != accountID {
-		return nil, status.NewPermissionDeniedError()
-	}
-
-	// @note this is essential to prevent non admin users with Pats create permission frpm creating one for a service user
-	if initiatorUserID != targetUserID && !(initiatorUser.HasAdminPower() && targetUser.IsServiceUser) {
-		return nil, status.NewAdminPermissionError()
-	}
-
-	pat, err := types.CreateNewPAT(tokenName, expiresIn, targetUserID, initiatorUser.Id)
-	if err != nil {
-		return nil, status.Errorf(status.Internal, "failed to create PAT: %v", err)
-	}
-
-	if err = am.Store.SavePAT(ctx, &pat.PersonalAccessToken); err != nil {
-		return nil, err
-	}
-
-	meta := map[string]any{"name": pat.Name, "is_service_user": targetUser.IsServiceUser, "user_name": targetUser.ServiceUserName}
-	am.StoreEvent(ctx, initiatorUserID, targetUserID, accountID, activity.PersonalAccessTokenCreated, meta)
-
-	return pat, nil
+	return nil, status.Errorf(status.PermissionDenied, "personal token issuance is disabled")
 }
 
 // DeletePAT deletes a specific PAT from a user
@@ -967,7 +701,7 @@ func handleOwnerRoleTransfer(ctx context.Context, transaction store.Store, initi
 // If the AccountManager has a non-nil idpManager and the User is not a service user,
 // it will attempt to look up the UserData from the cache.
 func (am *DefaultAccountManager) getUserInfo(ctx context.Context, user *types.User, accountID string) (*types.UserInfo, error) {
-	if !isNil(am.idpManager) && !user.IsServiceUser && !IsEmbeddedIdp(am.idpManager) {
+	if !isNil(am.idpManager) && !user.IsServiceUser {
 		userData, err := am.lookupUserInCache(ctx, user.Id, accountID)
 		if err != nil {
 			return nil, err
@@ -978,13 +712,6 @@ func (am *DefaultAccountManager) getUserInfo(ctx context.Context, user *types.Us
 	userInfo, err := user.ToUserInfo(nil)
 	if err != nil {
 		return nil, err
-	}
-
-	// For embedded IDP users, extract the IdPID (connector ID) from the encoded user ID
-	if IsEmbeddedIdp(am.idpManager) && !user.IsServiceUser {
-		if _, connectorID, decodeErr := dex.DecodeDexUserID(user.Id); decodeErr == nil && connectorID != "" {
-			userInfo.IdPID = connectorID
-		}
 	}
 
 	return userInfo, nil
@@ -1115,8 +842,7 @@ func (am *DefaultAccountManager) BuildUserInfosForAccount(ctx context.Context, a
 	var queriedUsers []*idp.UserData
 	var err error
 
-	// embedded IdP ensures that we have user data (email and name) stored in the database.
-	if !isNil(am.idpManager) && !IsEmbeddedIdp(am.idpManager) {
+	if !isNil(am.idpManager) {
 		users := make(map[string]userLoggedInOnce, len(accountUsers))
 		usersFromIntegration := make([]*idp.UserData, 0)
 		filtered := make(map[string]*idp.UserData, len(accountUsers))
@@ -1170,10 +896,6 @@ func (am *DefaultAccountManager) BuildUserInfosForAccount(ctx context.Context, a
 			if err != nil {
 				return nil, err
 			}
-			// Try to decode Dex user ID to extract the IdP ID (connector ID)
-			if _, connectorID, decodeErr := dex.DecodeDexUserID(accountUser.Id); decodeErr == nil && connectorID != "" {
-				info.IdPID = connectorID
-			}
 			userInfosMap[accountUser.Id] = info
 		}
 
@@ -1203,10 +925,6 @@ func (am *DefaultAccountManager) BuildUserInfosForAccount(ctx context.Context, a
 				IsServiceUser: localUser.IsServiceUser,
 				NonDeletable:  localUser.NonDeletable,
 			}
-		}
-		// Try to decode Dex user ID to extract the IdP ID (connector ID)
-		if _, connectorID, decodeErr := dex.DecodeDexUserID(localUser.Id); decodeErr == nil && connectorID != "" {
-			info.IdPID = connectorID
 		}
 		userInfosMap[info.ID] = info
 	}
@@ -1585,26 +1303,6 @@ func findUserInIDPUserdata(userID string, userData []*idp.UserData) (*idp.UserDa
 	return nil, false
 }
 
-func validateUserInvite(invite *types.UserInfo) error {
-	if invite == nil {
-		return fmt.Errorf("provided user update is nil")
-	}
-
-	invitedRole := types.StrRoleToUserRole(invite.Role)
-
-	switch {
-	case invite.Name == "":
-		return status.Errorf(status.InvalidArgument, "name can't be empty")
-	case invite.Email == "":
-		return status.Errorf(status.InvalidArgument, "email can't be empty")
-	case invitedRole == types.UserRoleOwner:
-		return status.Errorf(status.InvalidArgument, "can't invite a user with owner role")
-	default:
-	}
-
-	return nil
-}
-
 // GetCurrentUserInfo retrieves the account's current user info and permissions
 func (am *DefaultAccountManager) GetCurrentUserInfo(ctx context.Context, userAuth auth.UserAuth) (*users.UserInfoWithPermissions, error) {
 	accountID, userID := userAuth.AccountId, userAuth.UserId
@@ -1728,384 +1426,6 @@ func (am *DefaultAccountManager) RejectUser(ctx context.Context, accountID, init
 	}
 
 	am.StoreEvent(ctx, initiatorUserID, targetUserID, accountID, activity.UserRejected, nil)
-
-	return nil
-}
-
-// CreateUserInvite creates an invite link for a new user in the embedded IdP.
-// The user is NOT created until the invite is accepted.
-func (am *DefaultAccountManager) CreateUserInvite(ctx context.Context, accountID, initiatorUserID string, invite *types.UserInfo, expiresIn int) (*types.UserInvite, error) {
-	if !IsEmbeddedIdp(am.idpManager) {
-		return nil, status.Errorf(status.PreconditionFailed, "invite links are only available with embedded identity provider")
-	}
-
-	if IsLocalAuthDisabled(ctx, am.idpManager) {
-		return nil, status.Errorf(status.PreconditionFailed, "local user creation is disabled - use an external identity provider")
-	}
-
-	if err := validateUserInvite(invite); err != nil {
-		return nil, err
-	}
-
-	allowed, ctx, err := am.permissionsManager.ValidateUserPermissions(ctx, accountID, initiatorUserID, modules.Users, operations.Create)
-	if err != nil {
-		return nil, status.NewPermissionValidationError(err)
-	}
-	if !allowed {
-		return nil, status.NewPermissionDeniedError()
-	}
-
-	// Check if user already exists in NetBird DB
-	existingUsers, err := am.Store.GetAccountUsers(ctx, store.LockingStrengthNone, accountID)
-	if err != nil {
-		return nil, err
-	}
-	for _, user := range existingUsers {
-		if strings.EqualFold(user.Email, invite.Email) {
-			return nil, status.Errorf(status.UserAlreadyExists, "user with this email already exists")
-		}
-	}
-
-	// Check if invite already exists for this email
-	existingInvite, err := am.Store.GetUserInviteByEmail(ctx, store.LockingStrengthNone, accountID, invite.Email)
-	if err != nil {
-		if sErr, ok := status.FromError(err); !ok || sErr.Type() != status.NotFound {
-			return nil, fmt.Errorf("failed to check existing invites: %w", err)
-		}
-	}
-	if existingInvite != nil {
-		return nil, status.Errorf(status.AlreadyExists, "invite already exists for this email")
-	}
-
-	// Calculate expiration time
-	if expiresIn <= 0 {
-		expiresIn = types.DefaultInviteExpirationSeconds
-	}
-
-	if expiresIn < types.MinInviteExpirationSeconds {
-		return nil, status.Errorf(status.InvalidArgument, "invite expiration must be at least 1 hour")
-	}
-	expiresAt := time.Now().UTC().Add(time.Duration(expiresIn) * time.Second)
-
-	// Generate invite token
-	inviteID := types.NewInviteID()
-	hashedToken, plainToken, err := types.GenerateInviteToken()
-	if err != nil {
-		return nil, fmt.Errorf("failed to generate invite token: %w", err)
-	}
-
-	// Create the invite record (no user created yet)
-	userInvite := &types.UserInviteRecord{
-		ID:          inviteID,
-		AccountID:   accountID,
-		Email:       invite.Email,
-		Name:        invite.Name,
-		Role:        invite.Role,
-		AutoGroups:  invite.AutoGroups,
-		HashedToken: hashedToken,
-		ExpiresAt:   expiresAt,
-		CreatedAt:   time.Now().UTC(),
-		CreatedBy:   initiatorUserID,
-	}
-
-	if err := am.Store.SaveUserInvite(ctx, userInvite); err != nil {
-		return nil, err
-	}
-
-	am.StoreEvent(ctx, initiatorUserID, inviteID, accountID, activity.UserInviteLinkCreated, map[string]any{"email": invite.Email})
-
-	return &types.UserInvite{
-		UserInfo: &types.UserInfo{
-			ID:         inviteID,
-			Email:      invite.Email,
-			Name:       invite.Name,
-			Role:       invite.Role,
-			AutoGroups: invite.AutoGroups,
-			Status:     string(types.UserStatusInvited),
-			Issued:     types.UserIssuedAPI,
-		},
-		InviteToken:     plainToken,
-		InviteExpiresAt: expiresAt,
-	}, nil
-}
-
-// GetUserInviteInfo retrieves invite information from a token (public endpoint).
-func (am *DefaultAccountManager) GetUserInviteInfo(ctx context.Context, token string) (*types.UserInviteInfo, error) {
-	if err := types.ValidateInviteToken(token); err != nil {
-		return nil, status.Errorf(status.InvalidArgument, "invalid invite token: %v", err)
-	}
-
-	hashedToken := types.HashInviteToken(token)
-	invite, err := am.Store.GetUserInviteByHashedToken(ctx, store.LockingStrengthNone, hashedToken)
-	if err != nil {
-		return nil, err
-	}
-
-	// Get the inviter's name
-	invitedBy := ""
-	if invite.CreatedBy != "" {
-		inviter, err := am.Store.GetUserByUserID(ctx, store.LockingStrengthNone, invite.CreatedBy)
-		if err == nil && inviter != nil {
-			invitedBy = inviter.Name
-		}
-	}
-
-	return &types.UserInviteInfo{
-		Email:     invite.Email,
-		Name:      invite.Name,
-		ExpiresAt: invite.ExpiresAt,
-		Valid:     !invite.IsExpired(),
-		InvitedBy: invitedBy,
-	}, nil
-}
-
-// ListUserInvites returns all invites for an account.
-func (am *DefaultAccountManager) ListUserInvites(ctx context.Context, accountID, initiatorUserID string) ([]*types.UserInvite, error) {
-	if !IsEmbeddedIdp(am.idpManager) {
-		return nil, status.Errorf(status.PreconditionFailed, "invite links are only available with embedded identity provider")
-	}
-
-	allowed, ctx, err := am.permissionsManager.ValidateUserPermissions(ctx, accountID, initiatorUserID, modules.Users, operations.Read)
-	if err != nil {
-		return nil, status.NewPermissionValidationError(err)
-	}
-	if !allowed {
-		return nil, status.NewPermissionDeniedError()
-	}
-
-	records, err := am.Store.GetAccountUserInvites(ctx, store.LockingStrengthNone, accountID)
-	if err != nil {
-		return nil, err
-	}
-
-	invites := make([]*types.UserInvite, 0, len(records))
-	for _, record := range records {
-		invites = append(invites, &types.UserInvite{
-			UserInfo: &types.UserInfo{
-				ID:         record.ID,
-				Email:      record.Email,
-				Name:       record.Name,
-				Role:       record.Role,
-				AutoGroups: record.AutoGroups,
-			},
-			InviteExpiresAt: record.ExpiresAt,
-			InviteCreatedAt: record.CreatedAt,
-		})
-	}
-
-	return invites, nil
-}
-
-// AcceptUserInvite accepts an invite and creates the user in both IdP and NetBird DB.
-func (am *DefaultAccountManager) AcceptUserInvite(ctx context.Context, token, password string) error {
-	if !IsEmbeddedIdp(am.idpManager) {
-		return status.Errorf(status.PreconditionFailed, "invite links are only available with embedded identity provider")
-	}
-
-	if IsLocalAuthDisabled(ctx, am.idpManager) {
-		return status.Errorf(status.PreconditionFailed, "local user creation is disabled - use an external identity provider")
-	}
-
-	if password == "" {
-		return status.Errorf(status.InvalidArgument, "password is required")
-	}
-
-	if err := validatePassword(password); err != nil {
-		return status.Errorf(status.InvalidArgument, "invalid password: %v", err)
-	}
-
-	if err := types.ValidateInviteToken(token); err != nil {
-		return status.Errorf(status.InvalidArgument, "invalid invite token: %v", err)
-	}
-
-	hashedToken := types.HashInviteToken(token)
-	invite, err := am.Store.GetUserInviteByHashedToken(ctx, store.LockingStrengthUpdate, hashedToken)
-	if err != nil {
-		return err
-	}
-
-	if invite.IsExpired() {
-		return status.Errorf(status.InvalidArgument, "invite has expired")
-	}
-
-	// Create user in Dex with the provided password
-	embeddedIdp, ok := am.idpManager.(*idp.EmbeddedIdPManager)
-	if !ok {
-		return status.Errorf(status.Internal, "failed to get embedded IdP manager")
-	}
-
-	idpUser, err := embeddedIdp.CreateUserWithPassword(ctx, invite.Email, password, invite.Name)
-	if err != nil {
-		return fmt.Errorf("failed to create user in IdP: %w", err)
-	}
-
-	// Create user in NetBird DB
-	newUser := &types.User{
-		Id:         idpUser.ID,
-		AccountID:  invite.AccountID,
-		Role:       types.StrRoleToUserRole(invite.Role),
-		AutoGroups: invite.AutoGroups,
-		Issued:     types.UserIssuedAPI,
-		CreatedAt:  time.Now().UTC(),
-		Email:      invite.Email,
-		Name:       invite.Name,
-	}
-
-	err = am.Store.ExecuteInTransaction(ctx, func(transaction store.Store) error {
-		if err := transaction.SaveUser(ctx, newUser); err != nil {
-			return fmt.Errorf("failed to save user: %w", err)
-		}
-		if err := transaction.DeleteUserInvite(ctx, invite.ID); err != nil {
-			return fmt.Errorf("failed to delete invite: %w", err)
-		}
-		return nil
-	})
-	if err != nil {
-		// Best-effort rollback: delete the IdP user to avoid orphaned records
-		if deleteErr := embeddedIdp.DeleteUser(ctx, idpUser.ID); deleteErr != nil {
-			log.WithContext(ctx).WithError(deleteErr).Errorf("failed to rollback IdP user %s after transaction failure", idpUser.ID)
-		}
-		return err
-	}
-
-	am.StoreEvent(ctx, newUser.Id, newUser.Id, invite.AccountID, activity.UserInviteLinkAccepted, map[string]any{"email": invite.Email})
-
-	return nil
-}
-
-// RegenerateUserInvite creates a new invite token for an existing invite, invalidating the previous one.
-func (am *DefaultAccountManager) RegenerateUserInvite(ctx context.Context, accountID, initiatorUserID, inviteID string, expiresIn int) (*types.UserInvite, error) {
-	if !IsEmbeddedIdp(am.idpManager) {
-		return nil, status.Errorf(status.PreconditionFailed, "invite links are only available with embedded identity provider")
-	}
-
-	allowed, ctx, err := am.permissionsManager.ValidateUserPermissions(ctx, accountID, initiatorUserID, modules.Users, operations.Update)
-	if err != nil {
-		return nil, status.NewPermissionValidationError(err)
-	}
-	if !allowed {
-		return nil, status.NewPermissionDeniedError()
-	}
-
-	// Get existing invite
-	existingInvite, err := am.Store.GetUserInviteByID(ctx, store.LockingStrengthUpdate, accountID, inviteID)
-	if err != nil {
-		return nil, err
-	}
-
-	// Calculate expiration time
-	if expiresIn <= 0 {
-		expiresIn = types.DefaultInviteExpirationSeconds
-	}
-	if expiresIn < types.MinInviteExpirationSeconds {
-		return nil, status.Errorf(status.InvalidArgument, "invite expiration must be at least 1 hour")
-	}
-	expiresAt := time.Now().UTC().Add(time.Duration(expiresIn) * time.Second)
-
-	// Generate new invite token
-	hashedToken, plainToken, err := types.GenerateInviteToken()
-	if err != nil {
-		return nil, fmt.Errorf("failed to generate invite token: %w", err)
-	}
-
-	// Update existing invite with new token and expiration
-	existingInvite.HashedToken = hashedToken
-	existingInvite.ExpiresAt = expiresAt
-	existingInvite.CreatedBy = initiatorUserID
-
-	err = am.Store.SaveUserInvite(ctx, existingInvite)
-	if err != nil {
-		return nil, err
-	}
-
-	am.StoreEvent(ctx, initiatorUserID, existingInvite.ID, accountID, activity.UserInviteLinkRegenerated, map[string]any{"email": existingInvite.Email})
-
-	return &types.UserInvite{
-		UserInfo: &types.UserInfo{
-			ID:         existingInvite.ID,
-			Email:      existingInvite.Email,
-			Name:       existingInvite.Name,
-			Role:       existingInvite.Role,
-			AutoGroups: existingInvite.AutoGroups,
-			Status:     string(types.UserStatusInvited),
-			Issued:     types.UserIssuedAPI,
-		},
-		InviteToken:     plainToken,
-		InviteExpiresAt: expiresAt,
-	}, nil
-}
-
-// DeleteUserInvite deletes an existing invite by ID.
-func (am *DefaultAccountManager) DeleteUserInvite(ctx context.Context, accountID, initiatorUserID, inviteID string) error {
-	if !IsEmbeddedIdp(am.idpManager) {
-		return status.Errorf(status.PreconditionFailed, "invite links are only available with embedded identity provider")
-	}
-
-	allowed, ctx, err := am.permissionsManager.ValidateUserPermissions(ctx, accountID, initiatorUserID, modules.Users, operations.Delete)
-	if err != nil {
-		return status.NewPermissionValidationError(err)
-	}
-	if !allowed {
-		return status.NewPermissionDeniedError()
-	}
-
-	invite, err := am.Store.GetUserInviteByID(ctx, store.LockingStrengthUpdate, accountID, inviteID)
-	if err != nil {
-		return err
-	}
-
-	if err := am.Store.DeleteUserInvite(ctx, inviteID); err != nil {
-		return err
-	}
-
-	am.StoreEvent(ctx, initiatorUserID, inviteID, accountID, activity.UserInviteLinkDeleted, map[string]any{"email": invite.Email})
-
-	return nil
-}
-
-const minPasswordLength = 8
-
-// validatePassword checks password strength requirements.
-func validatePassword(password string) error {
-	return ValidatePassword(password)
-}
-
-// ValidatePassword checks password strength requirements:
-// - Minimum 8 characters
-// - At least 1 digit
-// - At least 1 uppercase letter
-// - At least 1 special character
-func ValidatePassword(password string) error {
-	if len(password) < minPasswordLength {
-		return errors.New("password must be at least 8 characters long")
-	}
-
-	var hasDigit, hasUpper, hasSpecial bool
-	for _, c := range password {
-		switch {
-		case unicode.IsDigit(c):
-			hasDigit = true
-		case unicode.IsUpper(c):
-			hasUpper = true
-		case !unicode.IsLetter(c) && !unicode.IsDigit(c):
-			hasSpecial = true
-		}
-	}
-
-	var missing []string
-	if !hasDigit {
-		missing = append(missing, "one digit")
-	}
-	if !hasUpper {
-		missing = append(missing, "one uppercase letter")
-	}
-	if !hasSpecial {
-		missing = append(missing, "one special character")
-	}
-
-	if len(missing) > 0 {
-		return errors.New("password must contain at least " + strings.Join(missing, ", "))
-	}
 
 	return nil
 }

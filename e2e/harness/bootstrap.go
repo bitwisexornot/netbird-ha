@@ -1,47 +1,73 @@
+// bootstrap.go | e2e/harness | rev 1.0.0
+
 //go:build e2e && linux
 
 package harness
 
 import (
 	"context"
-	"fmt"
+	"crypto/tls"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"syscall"
+	"time"
 
 	"github.com/netbirdio/netbird/shared/management/client/rest"
-	"github.com/netbirdio/netbird/shared/management/http/api"
 )
 
-// Bootstrap creates the initial admin owner through the unauthenticated
-// /api/setup endpoint and returns the plaintext admin PAT. It also wires an
-// authenticated REST client on the Combined (see API). create_pat requires the
-// server to run with NB_SETUP_PAT_ENABLED=true, which the harness sets. A
-// second call returns an error (the server reports setup already completed).
-func (c *Combined) Bootstrap(ctx context.Context) (string, error) {
-	// The setup endpoint is unauthenticated; use a tokenless client.
-	setupClient := rest.NewWithOptions(rest.WithManagementURL(c.BaseURL))
-
-	createPAT := true
-	expireDays := 1
-	resp, err := setupClient.Instance.Setup(ctx, api.PostApiSetupJSONRequestBody{ //nolint:gosec // static throwaway test credentials
-		Email:       AdminEmail,
-		Password:    AdminPassword,
-		Name:        "E2E Admin",
-		CreatePat:   &createPAT,
-		PatExpireIn: &expireDays,
-	})
+func protectedFixture(name string, limit int64) (string, error) {
+	const directory = "/run/netbird-ha-e2e"
+	dir, err := os.Lstat(directory)
+	if err != nil || !dir.IsDir() || dir.Mode().Perm() != 0700 || dir.Sys().(*syscall.Stat_t).Uid != 0 {
+		return "", errors.New("expected protected root-owned QEMU fixture directory")
+	}
+	f, err := os.OpenFile(directory+"/"+name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return "", fmt.Errorf("instance setup: %w", err)
+		return "", err
 	}
-	if resp.PersonalAccessToken == nil || *resp.PersonalAccessToken == "" {
-		return "", fmt.Errorf("setup succeeded but no PAT returned (is NB_SETUP_PAT_ENABLED set?)")
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || info.Sys().(*syscall.Stat_t).Uid != 0 || info.Sys().(*syscall.Stat_t).Nlink != 1 {
+		return "", errors.New("invalid ownership or permissions on protected QEMU fixture")
 	}
-
-	c.PAT = *resp.PersonalAccessToken
-	c.api = rest.New(c.BaseURL, c.PAT)
-	return c.PAT, nil
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil || len(data) == 0 || int64(len(data)) > limit {
+		return "", errors.New("invalid protected QEMU fixture")
+	}
+	return string(data), nil
 }
 
-// API returns the PAT-authenticated management REST client. It is nil until
-// Bootstrap runs.
-func (c *Combined) API() *rest.Client {
-	return c.api
+func fixtureClient() *http.Client {
+	return &http.Client{Timeout: 5 * time.Second,
+		Transport:     &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, ServerName: combinedAlias}},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 }
+
+// Bootstrap checks an externally provisioned administrator. It never creates an account.
+func (c *Combined) Bootstrap(ctx context.Context) error {
+	if !strings.HasPrefix(c.BaseURL, "https://") {
+		return errors.New("QEMU management fixture requires TLS")
+	}
+	raw, err := protectedFixture("dashboard.jwt", 32<<10)
+	if err != nil {
+		return err
+	}
+	token := strings.TrimSpace(raw)
+	if strings.Count(token, ".") != 2 || strings.ContainsAny(token, " \r\n\t") {
+		return errors.New("expected compact Dashboard bearer")
+	}
+	client := rest.NewWithOptions(rest.WithManagementURL(c.BaseURL), rest.WithBearerToken(token), rest.WithHttpClient(fixtureClient()))
+	current, err := client.Users.Current(ctx)
+	if err != nil || current == nil || (current.Role != "admin" && current.Role != "owner") {
+		return errors.New("QEMU Dashboard administrator admission failed")
+	}
+	c.api = client
+	return nil
+}
+
+// API returns the authenticated client after a successful Bootstrap.
+func (c *Combined) API() *rest.Client { return c.api }

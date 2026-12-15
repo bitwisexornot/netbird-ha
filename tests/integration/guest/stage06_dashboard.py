@@ -1,6 +1,6 @@
 # tests/integration/guest/stage06_dashboard.py | rev 1.0.0
 
-"""Run the real Dashboard, Traefik, Combined Management and Dex in one QEMU guest."""
+"""Retired pre-cutover Dashboard sign-in fixture."""
 
 import base64
 import json
@@ -38,32 +38,7 @@ def settings():
 
 
 def start_combined(cfg):
-    data = edge.WORK / "combined-data"
-    data.mkdir(mode=0o700)
-    for filename, expected in GEO_FIXTURES.items():
-        source = edge.artifact(cfg, "geolocation data", f"geo/{filename}")
-        management.digest(source, expected)
-        shutil.copyfile(source, data / filename)
-    config = put(edge.WORK / "combined.yaml", json.dumps({"server": {
-        "listenAddress": f"{HOST}:{cfg['management_port']}",
-        "exposedAddress": cfg["origin"],
-        "healthcheckAddress": f"{HOST}:{cfg['health_port']}",
-        "metricsPort": cfg["metrics_port"],
-        "stunPorts": [cfg["stun_port"]],
-        "authSecret": secrets.token_urlsafe(32),
-        "dataDir": str(data),
-        "logFile": "console",
-        "logLevel": "warn",
-        "disableAnonymousMetrics": True,
-        "disableGeoliteUpdate": True,
-        "store": {"engine": "sqlite", "encryptionKey": base64.b64encode(secrets.token_bytes(32)).decode()},
-        "auth": {
-            "issuer": cfg["origin"] + "/oauth2",
-            "dashboardRedirectURIs": [cfg["origin"] + part for part in ("/nb-auth", "/nb-silent-auth")],
-        },
-        "reverseProxy": {"trustedHTTPProxies": ["127.0.0.1/32"], "trustedPeers": ["127.0.0.1/32"]},
-    }}))
-    management.unit(management.MANAGEMENT, [cfg["combined"], "--config", config])
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def single_edge_profile(cfg):
@@ -100,25 +75,7 @@ def wait_for_management(http):
 
 
 def run():
-    cfg = settings()
-    try:
-        edge.configure_ca(cfg)
-        identity = edge.setup_proxy_identity()
-        start_combined(cfg)
-        edge.start_dashboard(cfg)
-        edge.start_edge(cfg, identity, profile=single_edge_profile(cfg))
-        http = edge.TLSHTTP(cfg["origin"])
-        wait_for_management(http)
-        discovery = http.json("/oauth2/.well-known/openid-configuration", "native Dashboard Dex discovery")
-        if discovery.get("issuer") != cfg["origin"] + "/oauth2" or not edge.tls_alpn(cfg):
-            raise LabError("the Dashboard edge did not provide the planned HTTPS OIDC origin and HTTP/2")
-        callback = cfg["origin"] + "/nb-auth"
-        email, password, owner, _ = bootstrap_owner(http, discovery, callback, "stage06-browser")
-        emit("stage06_dashboard_native_traefik_and_dex", "PASS", tls=True, http2=True, management="combined")
-        edge.browser(cfg, email, password, owner)
-    finally:
-        for service in (edge.EDGESVC, edge.DASHSVC, management.MANAGEMENT):
-            stop_unit(service)
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def main():
@@ -133,4 +90,4 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit("This pre-cutover identity suite is retired. Use the revision acceptance fixtures.")

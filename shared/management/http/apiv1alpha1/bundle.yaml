@@ -34,8 +34,6 @@ tags:
   - name: Ingress Ports
     description: Interact with and view information about the ingress peers and ports.
     x-cloud-only: true
-  - name: Identity Providers
-    description: Interact with and view information about identity providers.
   - name: Services
     description: Interact with and view information about reverse proxy services.
   - name: Instance
@@ -455,10 +453,6 @@ components:
           description: User's email address
           type: string
           example: demo@netbird.io
-        password:
-          description: User's password. Only present when user is created (create user endpoint is called) and only when IdP supports user creation with password.
-          type: string
-          example: super_secure_password
         name:
           description: User's name from idp provider
           type: string
@@ -508,10 +502,6 @@ components:
           description: How user was issued by API or Integration
           type: string
           example: api
-        idp_id:
-          description: Identity provider ID (connector ID) that the user authenticated with. Only populated for users with Dex-encoded user IDs.
-          type: string
-          example: okta-abc123
         permissions:
           $ref: '#/components/schemas/UserPermissions'
       required:
@@ -527,7 +517,7 @@ components:
       type: object
       properties:
         email:
-          description: User's Email to send invite to
+          description: Optional service user email
           type: string
           example: demo@netbird.io
         name:
@@ -678,12 +668,6 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-    TokenAuth:
-      type: apiKey
-      in: header
-      name: Authorization
-      description: >-
-        Enter the token with the `Token` prefix, e.g. "Token nbp_F3f0d.....".
   pathItems:
     peers:
       get:
@@ -810,7 +794,6 @@ components:
                   - desc
         security:
           - BearerAuth: []
-          - TokenAuth: []
         responses:
           '200':
             description: A JSON Array of Peers
@@ -836,7 +819,6 @@ components:
           - Peers
         security:
           - BearerAuth: []
-          - TokenAuth: []
         parameters:
           - in: path
             name: peerId
@@ -866,7 +848,6 @@ components:
           - Peers
         security:
           - BearerAuth: []
-          - TokenAuth: []
         parameters:
           - in: path
             name: peerId
@@ -905,7 +886,6 @@ components:
           - Peers
         security:
           - BearerAuth: []
-          - TokenAuth: []
         parameters:
           - in: path
             name: peerId
@@ -933,7 +913,6 @@ components:
           - Users
         security:
           - BearerAuth: []
-          - TokenAuth: []
         parameters:
           - in: query
             name: service_user
@@ -966,7 +945,6 @@ components:
           - Users
         security:
           - BearerAuth: []
-          - TokenAuth: []
         requestBody:
           description: User invite information
           required: true
@@ -999,7 +977,6 @@ components:
           - Users
         security:
           - BearerAuth: []
-          - TokenAuth: []
         parameters:
           - in: path
             name: userId
@@ -1038,7 +1015,6 @@ components:
           - Users
         security:
           - BearerAuth: []
-          - TokenAuth: []
         parameters:
           - in: path
             name: userId

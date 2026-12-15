@@ -1,12 +1,15 @@
+// config.go | client/internal/profilemanager/config.go | rev 1.0.0
 package profilemanager
 
 import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -124,6 +127,9 @@ type Config struct {
 	// It is independent of the profile's on-disk filename (which is the ID).
 	Name string
 
+	// IdentityPin is a non-secret receipt of the original key set. A missing
+	// key in an existing profile must not silently enroll another identity.
+	IdentityPin string `json:"IdentityPin,omitempty"`
 	// Wireguard private key of local peer
 	PrivateKey                    string
 	PreSharedKey                  string
@@ -483,46 +489,93 @@ func createProvisionedConfig(input ConfigInput) (*Config, error) {
 	return config, nil
 }
 
-// EnsureIdentity generates the keys that identify this peer if the config does
-// not carry them yet, reporting whether it had to generate any.
-//
-// It is deliberately not part of apply(). Everything apply() fills in is a
-// default it can recompute on the next read, but a generated key is not: it
-// has to be persisted, or the peer comes back with a different WireGuard
-// identity and re-registers. Having apply() generate keys is what forced every
-// read of a config to write it back — so identity provisioning is its own step
-// now, and the callers that perform it write the result out explicitly.
+var ErrIdentityQuarantined = errors.New("peer identity quarantined, restore the original protected profile and identity receipt or obtain explicit recovery approval")
+
+func (config *Config) identityPin() (string, error) {
+	wg, err := wgtypes.ParseKey(config.PrivateKey)
+	if err != nil || wg == (wgtypes.Key{}) {
+		return "", ErrIdentityQuarantined
+	}
+	signing, err := config.AuthSigningKey()
+	if err != nil {
+		return "", ErrIdentityQuarantined
+	}
+	sshPublic, err := ssh.GeneratePublicKey([]byte(config.SSHKey))
+	if err != nil {
+		return "", ErrIdentityQuarantined
+	}
+	digest := sha256.New()
+	wgPublic := wg.PublicKey()
+	digest.Write(wgPublic[:])
+	digest.Write(signing.Public().(ed25519.PublicKey))
+	digest.Write(sshPublic)
+	return base64.RawStdEncoding.EncodeToString(digest.Sum(nil)), nil
+}
+
+// EnsureIdentity provisions a new profile once. A pre-signing-key profile
+// may add a signing key on upgrade if its original peer and SSH keys validate.
 func (config *Config) EnsureIdentity() (bool, error) {
-	generated := false
-
-	if config.PrivateKey == "" {
-		log.Infof("generated new Wireguard key")
-		config.PrivateKey = generateKey()
-		config.AuthKey = ""
-		generated = true
-	}
-
-	if _, err := config.AuthSigningKey(); err != nil {
-		log.Infof("generated new peer auth key")
-		key, err := generateAuthKey()
-		if err != nil {
-			return generated, err
+	candidate := *config
+	if candidate.PrivateKey == "" {
+		if candidate.IdentityPin != "" || candidate.AuthKey != "" || candidate.SSHKey != "" {
+			return false, ErrIdentityQuarantined
 		}
-		config.AuthKey = key
-		generated = true
-	}
-
-	if config.SSHKey == "" {
-		log.Infof("generated new SSH key")
+		candidate.PrivateKey = generateKey()
 		pem, err := ssh.GeneratePrivateKey(ssh.ED25519)
 		if err != nil {
-			return generated, err
+			return false, err
 		}
-		config.SSHKey = string(pem)
-		generated = true
+		candidate.SSHKey = string(pem)
 	}
+	if candidate.AuthKey == "" && candidate.IdentityPin == "" {
+		key, err := generateAuthKey()
+		if err != nil {
+			return false, err
+		}
+		candidate.AuthKey = key
+	}
+	pin, err := candidate.identityPin()
+	if err != nil || candidate.IdentityPin != "" && candidate.IdentityPin != pin {
+		return false, ErrIdentityQuarantined
+	}
+	if candidate.IdentityPin != "" {
+		return false, nil
+	}
+	candidate.IdentityPin = pin
+	*config = candidate
+	return true, nil
+}
 
-	return generated, nil
+func receipt(path string) (string, error) {
+	name := path + ".identity"
+	st, err := os.Lstat(name)
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	if err != nil || !st.Mode().IsRegular() || st.Size() != 43 {
+		return "", ErrIdentityQuarantined
+	}
+	b, err := os.ReadFile(name)
+	if err != nil {
+		return "", ErrIdentityQuarantined
+	}
+	return string(b), nil
+}
+func checkReceipt(path string, cfg *Config) error {
+	pin, err := receipt(path)
+	if err != nil {
+		return err
+	}
+	if pin != "" && (cfg == nil || cfg.IdentityPin != pin) {
+		return ErrIdentityQuarantined
+	}
+	if cfg != nil && cfg.IdentityPin != "" {
+		expected, err := cfg.identityPin()
+		if err != nil || cfg.IdentityPin != expected {
+			return ErrIdentityQuarantined
+		}
+	}
+	return nil
 }
 
 // AuthSigningKey returns the key the peer signs its Signal and Relay proofs with.
@@ -1404,12 +1457,15 @@ func UpdateOrCreateConfig(input ConfigInput) (*Config, error) {
 		return nil, fmt.Errorf("failed to check if config file exists: %w", err)
 	}
 	if !configExists {
+		if err := checkReceipt(input.ConfigPath, nil); err != nil {
+			return nil, err
+		}
 		log.Infof("generating new config %s", input.ConfigPath)
 		cfg, err := createProvisionedConfig(input)
 		if err != nil {
 			return nil, err
 		}
-		err = util.WriteJsonWithRestrictedPermission(context.Background(), input.ConfigPath, cfg)
+		err = WriteOutConfig(input.ConfigPath, cfg)
 		return cfg, err
 	}
 
@@ -1418,7 +1474,7 @@ func UpdateOrCreateConfig(input ConfigInput) (*Config, error) {
 	}
 	err = util.EnforcePermission(input.ConfigPath)
 	if err != nil {
-		log.Errorf("failed to enforce permission on config dir: %v", err)
+		return nil, fmt.Errorf("protect client profile: %w", err)
 	}
 	return update(input)
 }
@@ -1430,6 +1486,9 @@ func update(input ConfigInput) (*Config, error) {
 		return nil, err
 	}
 
+	if err := checkReceipt(input.ConfigPath, config); err != nil {
+		return nil, err
+	}
 	// apply runs first so the defaults it resolves see the identity that is
 	// stored, not one minted a moment ago.
 	updated, err := config.apply(input)
@@ -1437,16 +1496,13 @@ func update(input ConfigInput) (*Config, error) {
 		return nil, err
 	}
 
-	// A write path is a provisioning point: a stored profile can legitimately
-	// carry no identity (a mobile logout clears the keys in place), and the
-	// next config write is what has to mint a new one. Reads leave that alone.
 	identityGenerated, err := config.EnsureIdentity()
 	if err != nil {
 		return nil, err
 	}
 
 	if updated || identityGenerated {
-		if err := util.WriteJson(context.Background(), input.ConfigPath, config); err != nil {
+		if err := WriteOutConfig(input.ConfigPath, config); err != nil {
 			return nil, err
 		}
 	}
@@ -1568,11 +1624,14 @@ func readConfig(configPath string, createIfMissing bool) (*Config, error) {
 	if configExists {
 		err := util.EnforcePermission(configPath)
 		if err != nil {
-			log.Errorf("failed to enforce permission on config dir: %v", err)
+			return nil, fmt.Errorf("protect client profile: %w", err)
 		}
 
 		config := &Config{}
 		if _, err := util.ReadJson(configPath, config); err != nil {
+			return nil, err
+		}
+		if err := checkReceipt(configPath, config); err != nil {
 			return nil, err
 		}
 		// initialize through apply() without changes
@@ -1585,12 +1644,23 @@ func readConfig(configPath string, createIfMissing bool) (*Config, error) {
 		return nil, fmt.Errorf("config file %s does not exist", configPath)
 	}
 
+	if err := checkReceipt(configPath, nil); err != nil {
+		return nil, err
+	}
 	return createNewConfig(ConfigInput{ConfigPath: configPath})
 }
 
 // WriteOutConfig write put the prepared config to the given path
 func WriteOutConfig(path string, config *Config) error {
-	return util.WriteJson(context.Background(), path, config)
+	if err := checkReceipt(path, config); err != nil {
+		return err
+	}
+	if config.IdentityPin != "" {
+		if err := util.WriteBytesWithRestrictedPermission(context.Background(), path+".identity", []byte(config.IdentityPin)); err != nil {
+			return err
+		}
+	}
+	return util.WriteJsonWithRestrictedPermission(context.Background(), path, config)
 }
 
 // DirectWriteOutConfig writes config directly without atomic temp file operations.

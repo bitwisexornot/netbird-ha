@@ -1,8 +1,10 @@
+// windowmanager.go | client/ui/services/windowmanager.go | rev 1.0.0
 //go:build !android && !ios && !freebsd && !js
 
 package services
 
 import (
+	"errors"
 	"net/url"
 	"strconv"
 	"strings"
@@ -37,7 +39,7 @@ type hideableWindow interface {
 	Name() string
 }
 
-// EventTriggerLogin asks the frontend's startLogin() to begin an SSO flow.
+// EventTriggerLogin asks the frontend's startLogin() to begin native enrollment.
 const EventTriggerLogin = "trigger-login"
 
 // EventBrowserLoginCancel signals the user dismissed the BrowserLogin popup.
@@ -375,71 +377,9 @@ func (s *WindowManager) OpenSettings(tab string) {
 	})
 }
 
-// OpenBrowserLogin shows the SSO popup, creating it on first use.
-func (s *WindowManager) OpenBrowserLogin(uri string) {
-	startURL := "/#/dialog/browser-login"
-	if uri != "" {
-		startURL = "/#/dialog/browser-login?uri=" + url.QueryEscape(uri)
-	}
-	s.withWindow(windowBrowserLogin, &s.browserLogin, func() *application.WebviewWindow {
-		return s.newBrowserLoginWindow(s.stampGeneration(windowBrowserLogin, startURL))
-	}, func(w *application.WebviewWindow, created bool) {
-		if !created && uri != "" {
-			w.SetURL(s.stampGeneration(windowBrowserLogin, startURL))
-		}
-		s.centerOnCursorScreen(w)
-		s.showThenOpenBrowser(w, uri)
-	})
-}
-
-func (s *WindowManager) showThenOpenBrowser(w *application.WebviewWindow, uri string) {
-	if uri != "" {
-		s.mu.Lock()
-		s.afterShow[w.ID()] = func() { s.openBrowser(uri) }
-		s.mu.Unlock()
-	}
-	s.showWhenReady(w)
-}
-
-func (s *WindowManager) openBrowser(uri string) {
-	if uri == "" {
-		return
-	}
-	go func() {
-		if err := openURL(uri); err != nil {
-			log.Errorf("open browser for SSO login: %v", err)
-			s.OpenError(s.title("browserLogin.openFailedTitle"), err.Error(), "")
-		}
-	}()
-}
-
-func (s *WindowManager) newBrowserLoginWindow(startURL string) *application.WebviewWindow {
-	s.hideOtherWindows(windowBrowserLogin)
-	opts := DialogWindowOptions(windowBrowserLogin, s.title("window.title.signIn"), startURL, s.linuxIcon)
-	// Not always-on-top: it would obscure the browser tab the user logs in through.
-	opts.AlwaysOnTop = false
-	opts.InitialPosition = application.WindowCentered
-	// Open on the active (where users cursor is) display, like the session-expiration dialog.
-	opts.Screen = s.getScreenBasedOnCursorPosition()
-	w := s.app.Window.NewWithOptions(opts)
-	w.OnWindowEvent(events.Common.WindowClosing, func(_ *application.WindowEvent) {
-		s.mu.Lock()
-		// Only a live user red-X still has this registered; programmatic closers
-		// nil s.browserLogin first and clean up themselves. Guarding here stops a
-		// stale close event from wiping a replacement popup's state.
-		userClosed := s.browserLogin == w
-		if userClosed {
-			s.browserLogin = nil
-		}
-		s.forgetWindowLocked(w)
-		s.mu.Unlock()
-		if userClosed {
-			s.restoreHiddenWindows(windowBrowserLogin)
-			s.app.Event.Emit(EventBrowserLoginCancel)
-		}
-	})
-	s.armReady(w)
-	return w
+// OpenBrowserLogin rejects obsolete webview requests before opening any URL.
+func (s *WindowManager) OpenBrowserLogin(string) error {
+	return errors.New("browser enrollment is unavailable")
 }
 
 // BrowserLoginWindow returns the live SSO popup, or nil. While non-nil it is the

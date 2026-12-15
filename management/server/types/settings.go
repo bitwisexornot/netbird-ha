@@ -97,16 +97,8 @@ type Settings struct {
 	// a schema change.
 	DashboardFeatures *DashboardFeatures `gorm:"serializer:json"`
 
-	// EmbeddedIdpEnabled indicates if the embedded identity provider is enabled.
-	// This is a runtime-only field, not stored in the database.
-	EmbeddedIdpEnabled bool `gorm:"-"`
-
-	// LocalAuthDisabled indicates if local (email/password) authentication is disabled.
-	// This is a runtime-only field, not stored in the database.
-	LocalAuthDisabled bool `gorm:"-"`
-
 	// LocalMfaEnabled indicates if TOTP MFA is enabled for local users.
-	// Only applicable when the embedded IDP is enabled.
+	// Retained as an offline historical field. Identity factors are external.
 	LocalMfaEnabled bool
 }
 
@@ -138,8 +130,6 @@ func (s *Settings) Copy() *Settings {
 		PeerHostnameCollisionRejected:   s.PeerHostnameCollisionRejected,
 		AgentNetworkOnly:                s.AgentNetworkOnly,
 		PQMLKEMMode:                     s.PQMLKEMMode,
-		EmbeddedIdpEnabled:              s.EmbeddedIdpEnabled,
-		LocalAuthDisabled:               s.LocalAuthDisabled,
 		LocalMfaEnabled:                 s.LocalMfaEnabled,
 	}
 	if s.Extra != nil {

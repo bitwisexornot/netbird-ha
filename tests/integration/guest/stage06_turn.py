@@ -128,64 +128,7 @@ def key():
 
 
 def prepare_units(work, source, secrets_pair, relay_secret):
-    root = work / "install"
-    binaries = root / "current/bin"
-    binaries.mkdir(mode=0o755, parents=True)
-    for directory in (root, binaries.parent, binaries):
-        directory.chmod(0o755)
-    for filename in ("turnserver", "netbird-server", "netbird-management"):
-        program = local_file(source, f"bin/{filename}")
-        if filename == "turnserver":
-            check_digest(program, TURN_DIGEST)
-        destination = binaries / filename
-        try:
-            os.link(program, destination)
-        except OSError as exc:
-            if exc.errno != errno.EXDEV:
-                raise
-            shutil.copyfile(program, destination)
-        os.chown(destination, 0, 0)
-        destination.chmod(0o755)
-    result = subprocess.run(["runuser", "-u", "nobody", "--", str(binaries / "turnserver"), "--version"],
-                            timeout=10, check=False, capture_output=True)
-    if result.returncode or b"4.19.2" not in result.stdout + result.stderr:
-        raise LabError("the installed coturn executable did not report the pinned version")
-
-    config = work / "combined.yaml"
-    state = root / "service-state/netbird"
-    origin = f"http://{LOOPBACK}:{MANAGEMENT_PORT}"
-    turn_settings = work / "combined-turn.json"
-    store_private(config, json.dumps({"server": {
-        "listenAddress": f"{LOOPBACK}:{MANAGEMENT_PORT}", "exposedAddress": origin,
-        "healthcheckAddress": f"{LOOPBACK}:19150", "metricsPort": 19151,
-        "stuns": [{"uri": f"stun:{TURN_IP}:{TURN_PORT}", "proto": "udp"}],
-        "turnConfigFile": str(turn_settings), "logFile": "console", "logLevel": "warn",
-        "authSecret": relay_secret, "dataDir": str(state), "disableAnonymousMetrics": True, "disableGeoliteUpdate": True,
-        "store": {"engine": "sqlite", "encryptionKey": key()},
-        "auth": {"issuer": f"{origin}/oauth2", "dashboardRedirectURIs": [f"{origin}/nb-auth"]},
-    }}))
-    coturn = work / "coturn.conf"
-    coturn_state = root / "service-state/coturn"
-    minimum, maximum = RELAY_PORTS
-    store_private(coturn, "\n".join((
-        f"listening-ip={TURN_IP}", f"relay-ip={TURN_IP}", f"listening-port={TURN_PORT}",
-        f"min-port={minimum}", f"max-port={maximum}", "realm=turn.stage06.test", "use-auth-secret",
-        *(f"static-auth-secret={secret}" for secret in secrets_pair),
-        "fingerprint", "no-cli", "no-tls", "no-dtls", "no-tcp-relay", "no-multicast-peers",
-        "no-software-attribute", "log-file=stdout", "simple-log", "relay-threads=1",
-        f"pidfile={coturn_state}/turnserver.pid", f"userdb={coturn_state}/turn.sqlite", "",
-    )))
-    profile = work / "services.json"
-    store_private(profile, json.dumps({"schema": 1, "install_root": str(root),
-                                     "services": {"netbird": str(config), "coturn": str(coturn)}}))
-    tool = local_file(source, "native/services.py")
-    checked_command([sys.executable, str(tool), "--profile", str(profile), "prepare"],
-                    "prepare installed coturn and Combined systemd units", timeout=60)
-    identity = pwd.getpwnam("nbha-server")
-    prepare_geo(source, state)
-    owned_turn_settings(work, turn_settings, "combined", secrets_pair[0], identity)
-    assert_private_install(root)
-    return root, identity
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def owned_file(path, content, identity):
@@ -210,19 +153,13 @@ def assert_private_install(root):
 
 
 def wait_management(unit, port):
-    origin = f"http://{LOOPBACK}:{port}"
-    http = GuestHTTP(origin)
-    discovery = wait_service(unit, "Management OIDC", lambda: http.json(
-        "/oauth2/.well-known/openid-configuration", "discover Management OIDC"))
-    if discovery.get("issuer") != origin + "/oauth2":
-        raise LabError("the disposable Management issuer does not match its endpoint")
-    return http, discovery
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def run_probe(work, source, unit, port, mode):
     http, discovery = wait_management(unit, port)
     assert_unit_user(unit, "nbha-server")
-    _, _, _, token = bootstrap_owner(http, discovery, http.base + "/nb-auth", f"stage06-turn-{mode}")
+    _, _, _, token = bootstrap_owner(http, discovery, None, f"stage06-turn-{mode}")
     setup = work / f"{mode}-setup-key"
     store_private(setup, create_setup_key(http, token, f"stage06-turn-{mode}"))
     fixture = work / f"{mode}-turn-probe.json"
@@ -246,31 +183,7 @@ def run_probe(work, source, unit, port, mode):
 
 @contextlib.contextmanager
 def standalone_management(work, root, source, secret, identity):
-    config = work / "standalone.json"
-    turn_config = work / "standalone-turn.json"
-    data = work / "standalone-data"
-    data.mkdir(mode=0o700)
-    os.chown(data, identity.pw_uid, identity.pw_gid)
-    prepare_geo(source, data)
-    origin = f"http://{LOOPBACK}:{STANDALONE_PORT}"
-    owned_turn_settings(work, turn_config, "standalone", secret, identity)
-    owned_file(config, json.dumps({
-        "Datadir": str(data), "DataStoreEncryptionKey": key(), "StoreConfig": {"Engine": "sqlite"},
-        "TURNConfigFile": str(turn_config), "Signal": {"Proto": "http", "URI": f"{LOOPBACK}:10000"},
-        "EmbeddedIdP": {"Enabled": True, "Issuer": f"{origin}/oauth2", "DashboardRedirectURIs": [f"{origin}/nb-auth"],
-                       "Storage": {"Type": "sqlite3", "Config": {"File": str(data / "idp.db")}}},
-    }), identity)
-    program = root / "current/bin/netbird-management"
-    checked_command(["systemd-run", "--quiet", f"--unit={STANDALONE_UNIT}", "--uid=nbha-server", "--gid=nbha-server",
-                     "--property=Type=exec", "--property=NoNewPrivileges=yes", "--property=PrivateTmp=yes", "--",
-                     str(program), "management", "--config", str(config), "--datadir", str(data), "--port",
-                     str(STANDALONE_PORT), "--metrics-port", "19152", "--disable-legacy-port", "--disable-anonymous-metrics",
-                     "--disable-geolite-update=true", "--single-account-mode-domain", "netbird.selfhosted", "--log-file", "console"],
-                    "start standalone Management TURN fixture", timeout=15)
-    try:
-        yield
-    finally:
-        checked_command(["systemctl", "stop", STANDALONE_UNIT], "stop standalone Management TURN fixture", timeout=35)
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def check_journal(secrets_to_hide):

@@ -19,7 +19,7 @@ func withMockClient(callback func(*rest.Client, *http.ServeMux)) {
 	mux := &http.ServeMux{}
 	server := httptest.NewServer(mux)
 	defer server.Close()
-	c := rest.New(server.URL, "ABC")
+	c := rest.NewWithBearerToken(server.URL, "ABC")
 	callback(c, mux)
 }
 
@@ -32,7 +32,7 @@ func withBlackBoxServer(t *testing.T, callback func(*rest.Client)) {
 	handler, _, _ := channel.BuildApiBlackBoxWithDBState(t, "../../../../management/server/testdata/store.sql", nil, false)
 	server := httptest.NewServer(handler)
 	defer server.Close()
-	c := rest.New(server.URL, "nbp_apTmlmUXHSC4PKmHwtIZNaGr8eqcVI2gMURp")
+	c := rest.NewWithBearerToken(server.URL, "fixture.restOwner.claim")
 	callback(c)
 }
 
@@ -51,7 +51,7 @@ func TestClient_UserAgent_Set(t *testing.T) {
 
 	c := rest.NewWithOptions(
 		rest.WithManagementURL(server.URL),
-		rest.WithPAT("test-token"),
+		rest.WithBearerToken("test-token"),
 		rest.WithUserAgent(expectedUserAgent),
 	)
 
@@ -76,7 +76,7 @@ func TestClient_UserAgent_NotSet(t *testing.T) {
 
 	c := rest.NewWithOptions(
 		rest.WithManagementURL(server.URL),
-		rest.WithPAT("test-token"),
+		rest.WithBearerToken("test-token"),
 	)
 
 	_, err := c.Accounts.List(context.Background())

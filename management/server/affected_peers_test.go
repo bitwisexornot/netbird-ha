@@ -67,7 +67,7 @@ func setupAffectedPeersTest(t *testing.T) (*DefaultAccountManager, store.Store, 
 		require.NoError(t, err)
 	}
 
-	setupKey, err := manager.CreateSetupKey(ctx, accountID, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
+	setupKey, err := manager.seedSetupKey(ctx, accountID, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
 	require.NoError(t, err)
 
 	peerIDs := make([]string, 5)
@@ -1376,7 +1376,7 @@ func TestAffectedPeers_NetworkRouterUnlinkedPeerNoUpdate(t *testing.T) {
 			require.NoError(t, err)
 		}
 
-		setupKey, err := manager.CreateSetupKey(ctx, accountID, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
+		setupKey, err := manager.seedSetupKey(ctx, accountID, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
 		require.NoError(t, err)
 
 		peer1 := addPeerToAccount(t, manager, accountID, setupKey.Key)

@@ -1,3 +1,4 @@
+// creds_windows.go | client/internal/ipcauth/creds_windows.go | rev 1.0.0
 //go:build windows
 
 package ipcauth
@@ -90,7 +91,17 @@ func ConnIdentity(conn net.Conn) (Identity, error) {
 	if !ok {
 		return Identity{}, fmt.Errorf("connection %T does not expose a pipe handle", conn)
 	}
-	return pipeClientIdentity(windows.Handle(fdConn.Fd()))
+	handle := windows.Handle(fdConn.Fd())
+	id, err := pipeClientIdentity(handle)
+	if err != nil {
+		return Identity{}, err
+	}
+	var pid uint32
+	if err := windows.GetNamedPipeClientProcessId(handle, &pid); err != nil || pid == 0 {
+		return Identity{}, fmt.Errorf("cannot verify pipe client process")
+	}
+	id.PID = int32(pid)
+	return id, nil
 }
 
 type winpipeCreds struct{}

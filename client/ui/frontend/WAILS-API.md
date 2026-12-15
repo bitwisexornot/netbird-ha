@@ -1,3 +1,4 @@
+<!-- WAILS-API.md | client/ui/frontend/WAILS-API.md | rev 1.0.0 -->
 # Wails Go API reference (frontend)
 
 Reference for every binding method and model shape exposed to the frontend. Generated from `client/ui/services/*.go` via `wails3 generate bindings -clean=true -ts` — regenerate after any Go-side change. Authoritative source is always `bindings/github.com/netbirdio/netbird/client/ui/services/*.ts`.
@@ -41,8 +42,7 @@ Subscribe with `Events.On(name, handler)` from `@wailsio/runtime`. Handlers rece
 | `netbird:update:available` | `UpdateAvailable` | Daemon detected a new version (fan-out of the `new_version_available` metadata key). |
 | `netbird:preferences:changed` | `{ language: string }` | Fires after every successful `Preferences.SetLanguage` (including the caller's own window). `src/lib/i18n.ts` subscribes and calls `i18next.changeLanguage`. |
 | `netbird:update:progress` | `UpdateProgress` | Daemon enforced-update install progress (`action: "show"` etc.). |
-| `browser-login:cancel` | (none) | Either the user closed the `BrowserLogin` window (Go-emitted) or the page's Cancel button (frontend-emitted). |
-| `trigger-login` | (none) | Reserved by the tray for asking the frontend to start an SSO flow. `layouts/ConnectionStatusSwitch.tsx` subscribes and runs `startLogin()`; no Go-side emitter today. |
+| `trigger-login` | (none) | Tray request to start native enrollment. The main status switch calls `startConnection()`. |
 
 The two stream loops behind `netbird:status` and `netbird:event` start automatically — `main.go` calls `peers.Watch(context.Background())` at boot. `Peers.Watch` is still exported but the frontend doesn't need to invoke it.
 
@@ -50,16 +50,13 @@ The two stream loops behind `netbird:status` and `netbird:event` start automatic
 
 ```ts
 Connection.Login(p: LoginParams): Promise<LoginResult>
-Connection.WaitSSOLogin(p: WaitSSOParams): Promise<string>   // returns email
 Connection.Up(p: UpParams): Promise<void>                    // async on the daemon
 Connection.Down(): Promise<void>
 Connection.Logout(p: LogoutParams): Promise<void>
 Connection.OpenURL(url: string): Promise<void>               // honors $BROWSER
 ```
 
-`Login` Down-resets the daemon first to dislodge a stale `WaitSSOLogin` (so a previously abandoned SSO flow doesn't fail the next attempt). `Up` always uses async mode — status flows back through `netbird:status`. **Do not call `Up` on an `Idle` / `NeedsLogin` daemon** — the daemon's internal 50s `waitForUp` will block and return `DeadlineExceeded`.
-
-Full SSO sequence: `Login` → if `result.needsSsoLogin`, open `result.verificationUriComplete` via `OpenURL` + `WindowManager.OpenBrowserLogin(uri)` → `WaitSSOLogin({ userCode })` → `Up({})`. The canonical implementation is `startLogin()` in `layouts/ConnectionStatusSwitch.tsx`.
+`Login` uses the foreground Go process to display a native sign-in dialog when the daemon returns a pending operation. Credentials never enter the webview. After successful login, call `Up` in async mode. Status flows back through `netbird:status`. A legacy result requesting a browser login must abort the connection. See `src/lib/connection.ts` and [native enrollment](../../PORTAL.md).
 
 ## `Peers`
 
@@ -155,7 +152,7 @@ Typical enforced-update flow on the `/update` route: call `Trigger` once, then p
 
 ```ts
 WindowManager.OpenSettings(): Promise<void>
-WindowManager.OpenBrowserLogin(uri: string): Promise<void>   // uri appended as ?uri=…
+WindowManager.OpenBrowserLogin(uri: string): Promise<void>   // rejects obsolete requests
 WindowManager.CloseBrowserLogin(): Promise<void>
 WindowManager.OpenError(title: string, message: string): Promise<void>  // custom branded error window; both query-escaped as ?title=…&message=…
 WindowManager.CloseError(): Promise<void>
@@ -163,7 +160,7 @@ WindowManager.CloseError(): Promise<void>
 
 Prefer `errorDialog({Title, Message})` from `lib/dialogs.ts` over calling `OpenError` directly — it's the app's single error surface (the old native MessageBox wrapper now routes here). Both strings must be pre-localised.
 
-Both auxiliary windows are created on first open and destroyed on close (mutex-guarded singleton). The BrowserLogin window's red-X close fires the `browser-login:cancel` event so `startLogin()` can tear down the pending daemon `WaitSSOLogin`.
+Enrollment has no webview window. The legacy window methods exist for binding compatibility only.
 
 ## `I18n`
 
@@ -192,9 +189,9 @@ Mirror `internal.Status*` in `client/internal/state.go` plus the synthetic UI la
 | `"Idle"` | Tunnel down (Up never invoked or Down completed) |
 | `"Connecting"` | Up in progress |
 | `"Connected"` | Tunnel up |
-| `"NeedsLogin"` | Fresh install or token cleared; needs Login → SSO → Up |
+| `"NeedsLogin"` | Fresh install or lease ended, needs Login → Up |
 | `"LoginFailed"` | Previous Login attempt errored |
-| `"SessionExpired"` | SSO token expired; needs re-Login |
+| `"SessionExpired"` | Lease expired, requires renewed approval |
 | `"DaemonUnavailable"` | **Synthetic** — UI side, emitted when the daemon gRPC socket is unreachable. Not a real daemon enum. |
 
 The tray also reads a tray-only synthetic `"Error"` for icon purposes; the frontend doesn't see that.
@@ -264,7 +261,7 @@ The tray also reads a tray-only synthetic `"Error"` for icon purposes; the front
 
 `LoginResult`: `{ needsSsoLogin: boolean; userCode, verificationUri, verificationUriComplete: string }`.
 
-`WaitSSOParams`: `{ userCode, hostname: string }`. Resolves to the user's email.
+`WaitSSOParams`: `{ userCode, hostname: string }`. Obsolete binding. Browser enrollment requests are refused.
 
 `UpParams` / `LogoutParams` / `ProfileRef` / `ConfigParams` / `ActiveProfile`: all `{ profileName, username: string }` (different names but same shape — kept distinct by Wails for clarity).
 

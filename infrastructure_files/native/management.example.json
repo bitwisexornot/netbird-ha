@@ -1,0 +1,39 @@
+{
+  "Datadir": "/var/lib/netbird-management",
+  "ListenAddress": "127.0.0.1:18080",
+  "DataStoreEncryptionKey": "REPLACE_WITH_BASE64_OF_32_RANDOM_BYTES",
+  "HttpConfig": {},
+  "Identity": {
+    "version": 1,
+    "issuer": "https://auth.example",
+    "jwksURL": "https://console.example/.well-known/jwks.json",
+    "caFile": "/etc/netbird-ha/trust/issuer.pem",
+    "dashboardOrigin": "https://console.example",
+    "clientOrigin": "https://login.example",
+    "tenant": "site-one",
+    "refreshSeconds": 240,
+    "maxStaleSeconds": 300,
+    "peerLeaseSeconds": 900
+  },
+  "StoreConfig": {
+    "Engine": "postgres"
+  },
+  "ManagementHAConfigFile": "/etc/netbird-ha/secrets/management-ha.yaml",
+  "Signal": {
+    "Proto": "https",
+    "URI": "signal.example:443"
+  },
+  "Stuns": [
+    {
+      "Proto": "udp",
+      "URI": "stun:stun.example:3478"
+    }
+  ],
+  "Relay": {
+    "Addresses": [
+      "rels://relay.example:443"
+    ],
+    "Secret": "REPLACE_WITH_PRIVATE_RELAY_SECRET",
+    "CredentialsTTL": "1h"
+  }
+}

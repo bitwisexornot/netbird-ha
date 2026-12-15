@@ -102,7 +102,7 @@ func TestAccountDelete_RemovesAgentNetworkState(t *testing.T) {
 
 	// A new account can claim the deleted account's gateway domain: its
 	// settings row no longer holds the global unique index.
-	_, err = fresh.Bootstrap(ctx)
+	err = fresh.Bootstrap(ctx)
 	require.NoError(t, err, "bootstrap a second account once the first is gone")
 	claimed, err := fresh.CreateSettings(ctx, api.AgentNetworkSettingsCreateRequest{Endpoint: &settings.Endpoint})
 	require.NoError(t, err, "a new account should be able to claim the deleted account's gateway domain")

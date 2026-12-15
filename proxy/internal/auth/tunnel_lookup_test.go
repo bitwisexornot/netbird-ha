@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
@@ -21,17 +22,21 @@ import (
 // stubSessionValidator records ValidateTunnelPeer calls and returns the
 // pre-canned response. Counts let tests assert RPC traffic.
 type stubSessionValidator struct {
-	respFn      func(req *proto.ValidateTunnelPeerRequest) *proto.ValidateTunnelPeerResponse
-	respErr     error
-	tunnelCalls atomic.Int32
+	respFn       func(req *proto.ValidateTunnelPeerRequest) *proto.ValidateTunnelPeerResponse
+	checkContext func(context.Context)
+	respErr      error
+	tunnelCalls  atomic.Int32
 }
 
 func (s *stubSessionValidator) ValidateSession(_ context.Context, _ *proto.ValidateSessionRequest, _ ...grpc.CallOption) (*proto.ValidateSessionResponse, error) {
 	return &proto.ValidateSessionResponse{Valid: false}, nil
 }
 
-func (s *stubSessionValidator) ValidateTunnelPeer(_ context.Context, in *proto.ValidateTunnelPeerRequest, _ ...grpc.CallOption) (*proto.ValidateTunnelPeerResponse, error) {
+func (s *stubSessionValidator) ValidateTunnelPeer(ctx context.Context, in *proto.ValidateTunnelPeerRequest, _ ...grpc.CallOption) (*proto.ValidateTunnelPeerResponse, error) {
 	s.tunnelCalls.Add(1)
+	if s.checkContext != nil {
+		s.checkContext(ctx)
+	}
 	if s.respErr != nil {
 		return nil, s.respErr
 	}
@@ -44,7 +49,7 @@ func (s *stubSessionValidator) ValidateTunnelPeer(_ context.Context, in *proto.V
 func newTunnelMiddleware(t *testing.T, validator SessionValidator) *Middleware {
 	t.Helper()
 	mw := NewMiddleware(log.New(), validator, nil)
-	require.NoError(t, mw.AddDomain("svc.example", nil, "", 0, "acct-1", "svc-1", nil, false, nil))
+	require.NoError(t, mw.AddDomain("svc.example", nil, "", 0, "acct-1", "svc-1", nil, true, nil))
 	return mw
 }
 
@@ -74,7 +79,7 @@ func TestForwardWithTunnelPeer_LocalLookupUnknownIPDeniesFast(t *testing.T) {
 	next := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true })
 
 	config, _ := mw.getDomainConfig("svc.example")
-	handled := mw.forwardWithTunnelPeer(w, r, "svc.example", config, next)
+	handled, _ := mw.tryTunnelPeer(w, r, "svc.example", config, next)
 
 	assert.False(t, handled, "unknown peer must fall through, not forward")
 	assert.False(t, called, "next handler must not run for unknown peer")
@@ -90,8 +95,8 @@ func TestForwardWithTunnelPeer_GroupsPropagateToCapturedData(t *testing.T) {
 	validator := &stubSessionValidator{
 		respFn: func(_ *proto.ValidateTunnelPeerRequest) *proto.ValidateTunnelPeerResponse {
 			return &proto.ValidateTunnelPeerResponse{
-				Valid:        true,
-				SessionToken: "tok",
+				Valid: true,
+
 				UserId:       "user-1",
 				PeerGroupIds: groups,
 			}
@@ -110,7 +115,7 @@ func TestForwardWithTunnelPeer_GroupsPropagateToCapturedData(t *testing.T) {
 	next := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true })
 
 	config, _ := mw.getDomainConfig("svc.example")
-	handled := mw.forwardWithTunnelPeer(w, r, "svc.example", config, next)
+	handled, _ := mw.tryTunnelPeer(w, r, "svc.example", config, next)
 
 	require.True(t, handled, "valid tunnel-peer response must forward")
 	require.True(t, called, "next handler must run")
@@ -124,7 +129,7 @@ func TestForwardWithTunnelPeer_GroupsPropagateToCapturedData(t *testing.T) {
 func TestForwardWithTunnelPeer_LocalLookupKnownPeerStillRPCs(t *testing.T) {
 	validator := &stubSessionValidator{
 		respFn: func(_ *proto.ValidateTunnelPeerRequest) *proto.ValidateTunnelPeerResponse {
-			return &proto.ValidateTunnelPeerResponse{Valid: true, SessionToken: "tok", UserId: "user-1"}
+			return &proto.ValidateTunnelPeerResponse{Valid: true, UserId: "user-1"}
 		},
 	}
 	mw := newTunnelMiddleware(t, validator)
@@ -144,7 +149,7 @@ func TestForwardWithTunnelPeer_LocalLookupKnownPeerStillRPCs(t *testing.T) {
 	next := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true })
 
 	config, _ := mw.getDomainConfig("svc.example")
-	handled := mw.forwardWithTunnelPeer(w, r, "svc.example", config, next)
+	handled, _ := mw.tryTunnelPeer(w, r, "svc.example", config, next)
 
 	assert.True(t, handled, "known peer with valid RPC response must forward")
 	assert.True(t, called, "next handler must run on success")
@@ -160,7 +165,7 @@ func TestForwardWithTunnelPeer_LocalLookupKnownPeerStillRPCs(t *testing.T) {
 func TestForwardWithTunnelPeer_NoLookupRefusesFastPath(t *testing.T) {
 	validator := &stubSessionValidator{
 		respFn: func(_ *proto.ValidateTunnelPeerRequest) *proto.ValidateTunnelPeerResponse {
-			return &proto.ValidateTunnelPeerResponse{Valid: true, SessionToken: "tok", UserId: "user-1"}
+			return &proto.ValidateTunnelPeerResponse{Valid: true, UserId: "user-1"}
 		},
 	}
 	mw := newTunnelMiddleware(t, validator)
@@ -170,16 +175,14 @@ func TestForwardWithTunnelPeer_NoLookupRefusesFastPath(t *testing.T) {
 	next := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true })
 
 	config, _ := mw.getDomainConfig("svc.example")
-	handled := mw.forwardWithTunnelPeer(w, r, "svc.example", config, next)
+	handled, _ := mw.tryTunnelPeer(w, r, "svc.example", config, next)
 
 	assert.False(t, handled, "fast-path must refuse without the inbound marker")
 	assert.False(t, called, "next handler must not run")
 	assert.Equal(t, int32(0), validator.tunnelCalls.Load(), "ValidateTunnelPeer must not be invoked without the inbound marker")
 }
 
-// TestForwardWithTunnelPeer_RPCErrorFallsThrough validates that an RPC
-// failure still falls through to the next scheme (no false positive).
-func TestForwardWithTunnelPeer_RPCErrorFallsThrough(t *testing.T) {
+func TestForwardWithTunnelPeer_RPCFailureDenies(t *testing.T) {
 	validator := &stubSessionValidator{respErr: errors.New("management down")}
 	mw := newTunnelMiddleware(t, validator)
 
@@ -192,57 +195,69 @@ func TestForwardWithTunnelPeer_RPCErrorFallsThrough(t *testing.T) {
 	r = r.WithContext(WithTunnelLookup(r.Context(), lookup))
 
 	config, _ := mw.getDomainConfig("svc.example")
-	handled := mw.forwardWithTunnelPeer(w, r, "svc.example", config, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	handled, status := mw.tryTunnelPeer(w, r, "svc.example", config, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 
-	assert.False(t, handled, "RPC error must let the caller try other schemes")
+	assert.False(t, handled)
+	assert.Equal(t, http.StatusServiceUnavailable, status)
 	assert.Equal(t, int32(1), validator.tunnelCalls.Load(), "RPC was attempted exactly once")
 }
 
-// TestForwardWithTunnelPeer_CacheReusesPositiveResponse confirms the
-// (account, IP, domain) cache prevents repeated RPCs for the same peer.
-func TestForwardWithTunnelPeer_CacheReusesPositiveResponse(t *testing.T) {
+func TestPrivateService_RechecksPolicyEveryRequest(t *testing.T) {
+	allowed := true
 	validator := &stubSessionValidator{
-		respFn: func(_ *proto.ValidateTunnelPeerRequest) *proto.ValidateTunnelPeerResponse {
-			return &proto.ValidateTunnelPeerResponse{Valid: true, SessionToken: "tok", UserId: "user-1"}
+		checkContext: func(ctx context.Context) {
+			deadline, ok := ctx.Deadline()
+			require.True(t, ok)
+			require.LessOrEqual(t, time.Until(deadline), tunnelValidationTimeout)
+		},
+		respFn: func(req *proto.ValidateTunnelPeerRequest) *proto.ValidateTunnelPeerResponse {
+			require.Equal(t, "svc.example", req.GetDomain())
+			require.Equal(t, "100.64.0.10", req.GetTunnelIp())
+			if !allowed {
+				return &proto.ValidateTunnelPeerResponse{DeniedReason: "user_blocked"}
+			}
+			// Even an older Management response carrying a token must never be reused.
+			return &proto.ValidateTunnelPeerResponse{Valid: true, UserId: "user-1", SessionToken: "obsolete"}
 		},
 	}
 	mw := newTunnelMiddleware(t, validator)
-
-	lookup := TunnelLookupFunc(func(_ netip.Addr) (PeerIdentity, bool) {
-		return PeerIdentity{}, true
-	})
-
-	for i := 0; i < 4; i++ {
+	forwarded := 0
+	handler := mw.Protect(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		forwarded++
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	request := func(want int) {
+		t.Helper()
 		w, r := newTunnelRequest("100.64.0.10:55555")
-		r = r.WithContext(WithTunnelLookup(r.Context(), lookup))
-		next := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
-		config, _ := mw.getDomainConfig("svc.example")
-		handled := mw.forwardWithTunnelPeer(w, r, "svc.example", config, next)
-		require.True(t, handled, "iteration %d should forward", i)
+		r = r.WithContext(WithTunnelLookup(r.Context(), func(ip netip.Addr) (PeerIdentity, bool) {
+			return PeerIdentity{TunnelIP: ip}, true
+		}))
+		handler.ServeHTTP(w, r)
+		require.Equal(t, want, w.Code)
+		require.Empty(t, w.Header().Values("Set-Cookie"))
+		require.Empty(t, w.Header().Get("Location"))
 	}
-
-	assert.Equal(t, int32(1), validator.tunnelCalls.Load(), "subsequent forwards must hit the cache, not management")
+	request(http.StatusNoContent)
+	allowed = false
+	request(http.StatusNotFound)
+	validator.respErr = errors.New("management unavailable")
+	request(http.StatusServiceUnavailable)
+	require.Equal(t, 1, forwarded)
+	require.Equal(t, int32(3), validator.tunnelCalls.Load())
 }
 
-// TestForwardWithTunnelPeer_RoutesAccountIDIntoCacheKey ensures cache keys
-// honour account scoping — same tunnel IP on different accounts must not
-// collide.
-func TestForwardWithTunnelPeer_RoutesAccountIDIntoCacheKey(t *testing.T) {
+func TestForwardWithTunnelPeer_SameAddressDifferentAccounts(t *testing.T) {
 	validator := &stubSessionValidator{
 		respFn: func(req *proto.ValidateTunnelPeerRequest) *proto.ValidateTunnelPeerResponse {
-			return &proto.ValidateTunnelPeerResponse{Valid: true, SessionToken: "tok", UserId: "user"}
+			return &proto.ValidateTunnelPeerResponse{Valid: true, UserId: "user"}
 		},
 	}
 	mw := NewMiddleware(log.New(), validator, nil)
 
-	require.NoError(t, mw.AddDomain("svc-a.example", nil, "", 0, "acct-a", "svc-a", nil, false, nil))
-	require.NoError(t, mw.AddDomain("svc-b.example", nil, "", 0, "acct-b", "svc-b", nil, false, nil))
+	require.NoError(t, mw.AddDomain("svc-a.example", nil, "", 0, "acct-a", "svc-a", nil, true, nil))
+	require.NoError(t, mw.AddDomain("svc-b.example", nil, "", 0, "acct-b", "svc-b", nil, true, nil))
 
-	// The fast-path requires the inbound-listener marker on the context.
-	// The peerstore lookup itself is account-agnostic at this level
-	// (one TunnelLookupFunc per account is attached by inbound.go); a
-	// trivial "always hit" lookup is enough to exercise the cache-key
-	// branch this test covers.
+	// The same address can be present in two independent account rosters.
 	lookup := TunnelLookupFunc(func(_ netip.Addr) (PeerIdentity, bool) {
 		return PeerIdentity{}, true
 	})
@@ -254,21 +269,17 @@ func TestForwardWithTunnelPeer_RoutesAccountIDIntoCacheKey(t *testing.T) {
 		r.RemoteAddr = "100.64.0.10:55555"
 		r = r.WithContext(WithTunnelLookup(r.Context(), lookup))
 		config, _ := mw.getDomainConfig(host)
-		handled := mw.forwardWithTunnelPeer(w, r, host, config, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+		handled, _ := mw.tryTunnelPeer(w, r, host, config, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 		require.True(t, handled, "host %s should forward", host)
 	}
 
-	assert.Equal(t, int32(2), validator.tunnelCalls.Load(), "cache must not collide across accounts even when tunnel IPs match")
+	assert.Equal(t, int32(2), validator.tunnelCalls.Load(), "each account must query its own route")
 }
 
-// TestForwardWithTunnelPeer_LocalLookupShortCircuitDoesNotPopulateCache
-// guarantees that the deny-fast path leaves the cache untouched, so a
-// subsequent request from the same IP after the peerstore catches up
-// goes through the normal RPC flow.
-func TestForwardWithTunnelPeer_LocalLookupShortCircuitDoesNotPopulateCache(t *testing.T) {
+func TestForwardWithTunnelPeer_RosterAdditionTriggersValidation(t *testing.T) {
 	validator := &stubSessionValidator{
 		respFn: func(_ *proto.ValidateTunnelPeerRequest) *proto.ValidateTunnelPeerResponse {
-			return &proto.ValidateTunnelPeerResponse{Valid: true, SessionToken: "tok"}
+			return &proto.ValidateTunnelPeerResponse{Valid: true}
 		},
 	}
 	mw := newTunnelMiddleware(t, validator)
@@ -286,11 +297,12 @@ func TestForwardWithTunnelPeer_LocalLookupShortCircuitDoesNotPopulateCache(t *te
 		w, r := newTunnelRequest(knownIP.String() + ":55555")
 		r = r.WithContext(WithTunnelLookup(r.Context(), lookup))
 		config, _ := mw.getDomainConfig("svc.example")
-		return mw.forwardWithTunnelPeer(w, r, "svc.example", config, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+		handled, _ := mw.tryTunnelPeer(w, r, "svc.example", config, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+		return handled
 	}
 
 	require.False(t, doRequest(), "first request must short-circuit")
-	require.Equal(t, int32(0), validator.tunnelCalls.Load(), "short-circuit must not populate the cache")
+	require.Equal(t, int32(0), validator.tunnelCalls.Load(), "an unknown address cannot reach Management")
 
 	known = true
 	require.True(t, doRequest(), "second request with peer in roster must forward via RPC")
@@ -321,9 +333,9 @@ func TestPrivateService_ForwardsOnTunnelPeerSuccess(t *testing.T) {
 	validator := &stubSessionValidator{
 		respFn: func(_ *proto.ValidateTunnelPeerRequest) *proto.ValidateTunnelPeerResponse {
 			return &proto.ValidateTunnelPeerResponse{
-				Valid:        true,
-				SessionToken: "tok",
-				UserId:       "user-1",
+				Valid: true,
+
+				UserId: "user-1",
 			}
 		},
 	}
@@ -337,7 +349,7 @@ func TestPrivateService_ForwardsOnTunnelPeerSuccess(t *testing.T) {
 	}))
 
 	// Per-account inbound listener attaches WithTunnelLookup; without it
-	// forwardWithTunnelPeer refuses to take the fast-path. Mirror the
+	// tryTunnelPeer refuses to take the fast-path. Mirror the
 	// real flow so this test exercises the post-gating success branch.
 	lookup := TunnelLookupFunc(func(_ netip.Addr) (PeerIdentity, bool) {
 		return PeerIdentity{}, true

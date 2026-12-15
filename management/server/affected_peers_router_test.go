@@ -77,7 +77,7 @@ func buildRouterScenario(t *testing.T, manager *DefaultAccountManager, updateMan
 		require.NoError(t, manager.Store.DeletePolicy(ctx, accountID, p.ID))
 	}
 
-	setupKey, err := manager.CreateSetupKey(ctx, accountID, "rs-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
+	setupKey, err := manager.seedSetupKey(ctx, accountID, "rs-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
 	require.NoError(t, err)
 
 	sourcePeer := addPeerToAccount(t, manager, accountID, setupKey.Key)
@@ -526,7 +526,7 @@ func (s *routerScenario) addSecondTopology(t *testing.T, suffix string) secondTo
 	ctx := context.Background()
 	resourcesManager, routersManager, networksManager := s.managers()
 
-	setupKey, err := s.manager.CreateSetupKey(ctx, s.accountID, "rs-key-"+suffix, types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
+	setupKey, err := s.manager.seedSetupKey(ctx, s.accountID, "rs-key-"+suffix, types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
 	require.NoError(t, err)
 	routerPeer := addPeerToAccount(t, s.manager, s.accountID, setupKey.Key)
 
@@ -616,7 +616,7 @@ func TestAffectedPeers_E2E_UpdatePolicy_AddSource(t *testing.T) {
 		ctx := context.Background()
 
 		const secondSourceGroupID = "rs-source-grp-2"
-		setupKey, err := s.manager.CreateSetupKey(ctx, s.accountID, "rs-key-2", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
+		setupKey, err := s.manager.seedSetupKey(ctx, s.accountID, "rs-key-2", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
 		require.NoError(t, err)
 		secondSourcePeer := addPeerToAccount(t, s.manager, s.accountID, setupKey.Key)
 		require.NoError(t, s.manager.CreateGroup(ctx, s.accountID, userID, &types.Group{
@@ -691,7 +691,7 @@ func TestAffectedPeers_AllRoutingPeers_Network(t *testing.T) {
 	ctx := context.Background()
 
 	_, routersManager, _ := s.managers()
-	setupKey, err := s.manager.CreateSetupKey(ctx, s.accountID, "rs-key-r2", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
+	setupKey, err := s.manager.seedSetupKey(ctx, s.accountID, "rs-key-r2", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
 	require.NoError(t, err)
 	secondRouterPeer := addPeerToAccount(t, s.manager, s.accountID, setupKey.Key)
 	_, err = routersManager.CreateRouter(ctx, userID, &routerTypes.NetworkRouter{

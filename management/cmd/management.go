@@ -2,33 +2,29 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"io/fs"
 	"net"
-	"net/http"
-	"net/url"
+
 	"os"
 	"os/signal"
 	"path"
 	"path/filepath"
 	"strconv"
-	"strings"
+
 	"syscall"
-	"time"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
-
-	"github.com/netbirdio/netbird/management/server/types"
 
 	"github.com/netbirdio/netbird/formatter/hook"
 	agentnetworkpricing "github.com/netbirdio/netbird/management/internals/modules/agentnetwork/pricing"
 	"github.com/netbirdio/netbird/management/internals/server"
 	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
+	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
 	"github.com/netbirdio/netbird/shared/legacyha"
 	nbdomain "github.com/netbirdio/netbird/shared/management/domain"
 	"github.com/netbirdio/netbird/shared/management/grpc"
@@ -67,10 +63,6 @@ var (
 			config, err = LoadMgmtConfig(ctx, nbconfig.MgmtConfigPath)
 			if err != nil {
 				return fmt.Errorf("failed reading provided config file: %s: %v", nbconfig.MgmtConfigPath, err)
-			}
-
-			if cmd.Flag(idpSignKeyRefreshEnabledFlagName).Changed {
-				config.HttpConfig.IdpSignKeyRefreshEnabled = idpSignKeyRefreshEnabled
 			}
 
 			tlsEnabled := config.HttpConfig != nil && (config.HttpConfig.LetsEncryptDomain != "" ||
@@ -144,7 +136,6 @@ var (
 				LetsEncryptListenAddress:    mgmtLetsencryptListen,
 				DisableMetrics:              disableMetrics,
 				DisableGeoliteUpdate:        disableGeoliteUpdate,
-				UserDeleteFromIDPEnabled:    userDeleteFromIDPEnabled,
 			})
 			stopCtx, stopSignal := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 			defer stopSignal()
@@ -182,20 +173,6 @@ func applyManagementListener(cfg *nbconfig.Config, flagPort int, portSet, tlsEna
 	}
 	portText := strconv.Itoa(port)
 	cfg.ListenAddress = net.JoinHostPort(host, portText)
-	if cfg.EmbeddedIdP != nil && cfg.EmbeddedIdP.Enabled {
-		// Direct TLS uses the configured issuer's HTTPS address so normal
-		// certificate and hostname validation applies to JWKS retrieval.
-		cfg.EmbeddedIdP.LocalAddress = ""
-		if !tlsEnabled {
-			switch host {
-			case "", "0.0.0.0":
-				host = "127.0.0.1"
-			case "::":
-				host = "::1"
-			}
-			cfg.EmbeddedIdP.LocalAddress = net.JoinHostPort(host, portText)
-		}
-	}
 	return port, nil
 }
 
@@ -204,43 +181,38 @@ func LoadMgmtConfig(ctx context.Context, mgmtConfigPath string) (*nbconfig.Confi
 		nbconfig.Config
 		HA legacyha.Selection
 	}{}
-	if _, err := util.ReadJsonWithEnvSub(mgmtConfigPath, &loaded); err != nil {
-		var pathErr *os.PathError
-		if errors.As(err, &pathErr) {
-			return nil, fmt.Errorf("read Management configuration file: %w", pathErr.Err)
-		}
-		return nil, errors.New("invalid Management JSON or field value; check reverse proxy CIDRs and configuration syntax")
+	file, err := os.Open(mgmtConfigPath)
+	if err != nil {
+		return nil, errors.New("cannot read Management JSON file")
+	}
+	defer file.Close()
+	if err := nbjwt.DecodeConfigJSON(file, &loaded); err != nil {
+		return nil, errors.New("invalid Management JSON or field value, check reverse proxy CIDRs and configuration syntax")
 	}
 	if err := legacyha.RequireDisabled(loaded.HA.Enabled); err != nil {
 		return nil, err
 	}
 
 	loadedConfig := &loaded.Config
+	ensureHttpConfig(loadedConfig)
 	if err := loadedConfig.ReverseProxy.ValidateForwardingTrust(); err != nil {
 		return nil, fmt.Errorf("invalid Management reverse proxy settings: %w", err)
 	}
+	if err := loadedConfig.Identity.Validate(); err != nil {
+		return nil, err
+	}
 	ApplyCommandLineOverrides(loadedConfig)
 
-	err := grpc.ValidateSyncMessageVersion(loadedConfig.HighestSupportedSyncMessageVersion)
+	err = grpc.ValidateSyncMessageVersion(loadedConfig.HighestSupportedSyncMessageVersion)
 	if err != nil {
 		return nil, err
 	}
 
 	for account, version := range loadedConfig.PerAccountHighestSupportedSyncMessageVersion {
-		err := grpc.ValidateSyncMessageVersion(&version)
+		err = grpc.ValidateSyncMessageVersion(&version)
 		if err != nil {
 			return nil, fmt.Errorf("unrecognized sync message version for account %s, %w", account, err)
 		}
-	}
-
-	// Apply EmbeddedIdP config to HttpConfig if embedded IdP is enabled
-	err = ApplyEmbeddedIdPConfig(ctx, loadedConfig)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := ApplyOIDCConfig(ctx, loadedConfig); err != nil {
-		return nil, err
 	}
 
 	LogConfigInfo(loadedConfig)
@@ -276,127 +248,7 @@ func ensureHttpConfig(cfg *nbconfig.Config) *nbconfig.HttpServerConfig {
 	return cfg.HttpConfig
 }
 
-// ApplyEmbeddedIdPConfig populates HttpConfig and EmbeddedIdP storage from config when embedded IdP is enabled.
-// This allows users to only specify EmbeddedIdP config without duplicating values in HttpConfig.
-func ApplyEmbeddedIdPConfig(ctx context.Context, cfg *nbconfig.Config) error {
-	if cfg.EmbeddedIdP == nil || !cfg.EmbeddedIdP.Enabled {
-		return nil
-	}
-
-	// apply some defaults based on the EmbeddedIdP config
-	if disableSingleAccMode {
-		// Embedded IdP requires single account mode - multiple account mode is not supported
-		return fmt.Errorf("embedded IdP requires single account mode; multiple account mode is not supported with embedded IdP. Please remove --disable-single-account-mode flag")
-	}
-	if mgmtSingleAccModeDomain == "" {
-		return fmt.Errorf("embedded IdP requires single account mode; --single-account-mode-domain must not be empty")
-	}
-	// Enable user deletion from IDP by default if EmbeddedIdP is enabled
-	userDeleteFromIDPEnabled = true
-
-	// Set LocalAddress for embedded IdP if enabled, used for internal JWT validation
-	cfg.EmbeddedIdP.LocalAddress = fmt.Sprintf("localhost:%d", mgmtPort)
-
-	// Set storage defaults based on Datadir
-	if cfg.EmbeddedIdP.Storage.Type == "" {
-		cfg.EmbeddedIdP.Storage.Type = "sqlite3"
-	}
-	if cfg.EmbeddedIdP.Storage.Config.File == "" && cfg.Datadir != "" {
-		cfg.EmbeddedIdP.Storage.Config.File = filepath.Join(cfg.Datadir, "idp.db")
-	}
-
-	issuer := cfg.EmbeddedIdP.Issuer
-
-	if cfg.HttpConfig != nil {
-		log.WithContext(ctx).Warnf("overriding HttpConfig with EmbeddedIdP config. " +
-			"HttpConfig is ignored when EmbeddedIdP is enabled. Please remove HttpConfig section from the config file")
-	} else {
-		// Ensure HttpConfig exists. We need it for backwards compatibility with the old config format.
-		cfg.HttpConfig = &nbconfig.HttpServerConfig{}
-	}
-
-	// Set HttpConfig values from EmbeddedIdP
-	cfg.HttpConfig.AuthIssuer = issuer
-	cfg.HttpConfig.AuthAudience = "netbird-dashboard"
-	cfg.HttpConfig.AuthClientID = cfg.HttpConfig.AuthAudience
-	cfg.HttpConfig.CLIAuthAudience = "netbird-cli"
-	cfg.HttpConfig.AuthUserIDClaim = "sub"
-	cfg.HttpConfig.AuthKeysLocation = issuer + "/keys"
-	cfg.HttpConfig.OIDCConfigEndpoint = issuer + "/.well-known/openid-configuration"
-	cfg.HttpConfig.IdpSignKeyRefreshEnabled = true
-	callbackURL := strings.TrimSuffix(cfg.HttpConfig.AuthIssuer, "/oauth2")
-	cfg.HttpConfig.AuthCallbackURL = callbackURL + types.ProxyCallbackEndpointFull
-
-	return nil
-}
-
-// ApplyOIDCConfig fetches and applies OIDC configuration if endpoint is specified
-func ApplyOIDCConfig(ctx context.Context, cfg *nbconfig.Config) error {
-	oidcEndpoint := ensureHttpConfig(cfg).OIDCConfigEndpoint
-	if oidcEndpoint == "" {
-		return nil
-	}
-
-	if cfg.EmbeddedIdP != nil && cfg.EmbeddedIdP.Enabled {
-		// skip OIDC config fetching if EmbeddedIdP is enabled as it is unnecessary given it is embedded
-		return nil
-	}
-
-	log.WithContext(ctx).Info("loading OIDC discovery configuration")
-	oidcConfig, err := fetchOIDCConfig(ctx, oidcEndpoint)
-	if err != nil {
-		return err
-	}
-	log.WithContext(ctx).Info("loaded OIDC discovery configuration")
-
-	cfg.HttpConfig.AuthIssuer = oidcConfig.Issuer
-	cfg.HttpConfig.AuthKeysLocation = oidcConfig.JwksURI
-
-	if err := ApplyDeviceAuthFlowConfig(ctx, cfg, &oidcConfig, oidcEndpoint); err != nil {
-		return err
-	}
-	ApplyPKCEFlowConfig(ctx, cfg, &oidcConfig)
-
-	return nil
-}
-
-// ApplyDeviceAuthFlowConfig applies OIDC config to DeviceAuthorizationFlow if enabled
-func ApplyDeviceAuthFlowConfig(ctx context.Context, cfg *nbconfig.Config, oidcConfig *OIDCConfigResponse, oidcEndpoint string) error {
-	if cfg.DeviceAuthorizationFlow == nil || strings.ToLower(cfg.DeviceAuthorizationFlow.Provider) == string(nbconfig.NONE) {
-		return nil
-	}
-
-	cfg.DeviceAuthorizationFlow.ProviderConfig.TokenEndpoint = oidcConfig.TokenEndpoint
-	cfg.DeviceAuthorizationFlow.ProviderConfig.DeviceAuthEndpoint = oidcConfig.DeviceAuthEndpoint
-
-	u, err := url.Parse(oidcEndpoint)
-	if err != nil {
-		return errors.New("invalid OIDC discovery endpoint")
-	}
-	log.WithContext(ctx).Info("device authorization endpoints updated from OIDC discovery")
-	cfg.DeviceAuthorizationFlow.ProviderConfig.Domain = u.Host
-
-	if cfg.DeviceAuthorizationFlow.ProviderConfig.Scope == "" {
-		cfg.DeviceAuthorizationFlow.ProviderConfig.Scope = nbconfig.DefaultDeviceAuthFlowScope
-	}
-	return nil
-}
-
-// ApplyPKCEFlowConfig applies OIDC config to PKCEAuthorizationFlow if configured
-func ApplyPKCEFlowConfig(ctx context.Context, cfg *nbconfig.Config, oidcConfig *OIDCConfigResponse) {
-	if cfg.PKCEAuthorizationFlow == nil {
-		return
-	}
-	cfg.PKCEAuthorizationFlow.ProviderConfig.TokenEndpoint = oidcConfig.TokenEndpoint
-	cfg.PKCEAuthorizationFlow.ProviderConfig.AuthorizationEndpoint = oidcConfig.AuthorizationEndpoint
-	log.WithContext(ctx).Info("PKCE endpoints updated from OIDC discovery")
-}
-
-// LogConfigInfo logs informational messages about the loaded configuration
 func LogConfigInfo(cfg *nbconfig.Config) {
-	if cfg.EmbeddedIdP != nil && cfg.EmbeddedIdP.Enabled {
-		log.Info("embedded IdP configured")
-	}
 	if cfg.Relay != nil {
 		log.WithField("count", len(cfg.Relay.Addresses)).Info("Relay endpoints configured")
 	}
@@ -426,44 +278,6 @@ func EnsureEncryptionKey(ctx context.Context, configPath string, cfg *nbconfig.C
 	}
 	log.WithContext(ctx).Infof("DataStoreEncryptionKey generated and saved to config")
 	return nil
-}
-
-// OIDCConfigResponse used for parsing OIDC config response
-type OIDCConfigResponse struct {
-	Issuer                string `json:"issuer"`
-	TokenEndpoint         string `json:"token_endpoint"`
-	DeviceAuthEndpoint    string `json:"device_authorization_endpoint"`
-	JwksURI               string `json:"jwks_uri"`
-	AuthorizationEndpoint string `json:"authorization_endpoint"`
-}
-
-// fetchOIDCConfig fetches OIDC configuration from the IDP
-func fetchOIDCConfig(ctx context.Context, oidcEndpoint string) (OIDCConfigResponse, error) {
-	const maxDiscoveryBytes = 1 << 20
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, oidcEndpoint, nil)
-	if err != nil {
-		return OIDCConfigResponse{}, errors.New("invalid OIDC discovery endpoint")
-	}
-	client := &http.Client{Timeout: 15 * time.Second}
-	res, err := client.Do(request)
-	if err != nil {
-		return OIDCConfigResponse{}, errors.New("failed to reach OIDC discovery endpoint")
-	}
-	defer res.Body.Close()
-
-	if res.StatusCode != http.StatusOK {
-		return OIDCConfigResponse{}, fmt.Errorf("OIDC discovery endpoint returned HTTP %d", res.StatusCode)
-	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, maxDiscoveryBytes+1))
-	if err != nil || len(body) > maxDiscoveryBytes {
-		return OIDCConfigResponse{}, errors.New("cannot read bounded OIDC discovery document")
-	}
-
-	var config OIDCConfigResponse
-	if err := json.Unmarshal(body, &config); err != nil {
-		return OIDCConfigResponse{}, errors.New("invalid OIDC discovery document")
-	}
-	return config, nil
 }
 
 func handleRebrand(cmd *cobra.Command) error {

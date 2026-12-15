@@ -1,6 +1,8 @@
 <!-- STAGE04.md|tests/integration/guest/STAGE04.md|rev 1.0.0 -->
 # Signal High Availability in QEMU
 
+> **Historical test record.** These scenarios describe the pre-cutover branch. Local sign-in, enrollment and browser flows have been retired. For current checks, use the [revision fixtures](README.md#current-identity-and-installer-coverage).
+
 The [two-guest topology](../qemu/stage04.example.json) runs two Linux kernels and two independent Signal processes on a private QEMU link. Both replicas initially run the standalone binary and expose their fixed compatibility listener on port 10000. The right guest then runs the combined production server against the same Redis and exchanges encrypted peer messages with the remaining standalone replica. The left guest hosts the pinned native Redis instance and the authenticated Go client probe.
 
 The harness forwards only its existing per-guest host SSH ports. The disposable first guest receives a separate SSH key for six fixed Signal lifecycle actions on the right guest. The right guest pins the caller's private source address and disables SSH forwarding and interactive sessions on that key. These controls apply only to the supervised lab fixture.
@@ -11,7 +13,7 @@ The harness forwards only its existing per-guest host SSH ports. The disposable 
 | `bin/stage04-signal.test` | Host-compiled integration probe |
 | `bin/redis-server` | Redis 8.12.2 built from its [pinned source](../../../infrastructure_files/native/sources.lock.json) |
 | `guest/stage01.py` and `guest/stage04_signal.py` | Guest guard, evidence helpers, and fixture |
-| `geo/` | Both pinned geographic fixture files in the [legacy smoke procedure](README.md#legacy-single-node-smoke) |
+| `geo/` | Both pinned geographic fixture files in the [the original guest fixture](stage01.py) |
 | `signal-ha-lab.json` | A copy of [the fixture plan](stage04_signal.example.json) |
 | `stage04-credentials/` | Fresh fixture secrets from the `build-inputs` step below |
 

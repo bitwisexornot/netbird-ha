@@ -14,28 +14,16 @@ import (
 	"github.com/netbirdio/netbird/shared/management/http/api"
 )
 
-// TestGuardrailGroupSwitchTakesEffectAfterTTL proves that moving a peer between
-// groups flips its model-allowlist decision once the proxy's tunnel-peer cache
-// expires. The peer's groups reach the guardrail via ValidateTunnelPeer, which
-// the proxy caches; the switch is invisible until that cache expires. The proxy
-// runs with a short NB_PROXY_TUNNEL_CACHE_TTL so the flip happens in seconds
-// instead of the 5-minute default.
-//
-// Setup: one catch-all provider declaring modelA + modelB; polA (grpA -> allow
-// modelA) and polB (grpB -> allow modelB). The client starts in grpA. modelA is
-// served and modelB denied; after switching the client grpA -> grpB, modelB is
-// served and modelA denied. The cross-group deny comes from management's
-// per-policy/group CheckLLMPolicyLimits (the proxy backstop carries the union).
-func TestGuardrailGroupSwitchTakesEffectAfterTTL(t *testing.T) {
+// TestGuardrailGroupSwitchRevalidatesPeer changes the peer's allowed model
+// by moving it to another group. The private proxy asks Management for
+// current membership on every request.
+func TestGuardrailGroupSwitchRevalidatesPeer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
 
 	const (
 		modelA = "e2e-model-a"
 		modelB = "e2e-model-b"
-		// Short tunnel-cache TTL so a group switch propagates in seconds.
-		// Exercises the NB_PROXY_TUNNEL_CACHE_TTL override.
-		cacheTTL = 3 * time.Second
 	)
 
 	vllm, err := harness.StartVLLM(ctx, srv)
@@ -117,9 +105,7 @@ func TestGuardrailGroupSwitchTakesEffectAfterTTL(t *testing.T) {
 
 	proxyToken, err := srv.CreateProxyTokenCLI(ctx, "e2e-gswitch-proxy")
 	require.NoError(t, err, "mint proxy token")
-	px, err := harness.StartProxy(ctx, srv, proxyToken, map[string]string{
-		"NB_PROXY_TUNNEL_CACHE_TTL": cacheTTL.String(),
-	})
+	px, err := harness.StartProxy(ctx, srv, proxyToken)
 	require.NoError(t, err, "start proxy")
 	t.Cleanup(func() { _ = px.Terminate(context.Background()) })
 
@@ -153,7 +139,7 @@ func TestGuardrailGroupSwitchTakesEffectAfterTTL(t *testing.T) {
 		return code, body
 	}
 
-	// Phase 1 — client is in group A: modelA served, modelB denied.
+	// Membership in group A permits only model A.
 	code, body := sendUntil(modelA, 200, 90*time.Second)
 	assert.Equal(t, 200, code,
 		"group-A model must be served while the client is in group A; body: %s\n=== proxy logs ===\n%s", body, px.Logs(context.Background()))
@@ -175,15 +161,12 @@ func TestGuardrailGroupSwitchTakesEffectAfterTTL(t *testing.T) {
 	})
 	require.NoError(t, err, "remove peer from group A")
 
-	// Phase 2 — after the short TTL expires the proxy re-validates the peer,
-	// sees group B, and the decision flips. Poll to absorb TTL + re-validation.
-	code, body = sendUntil(modelB, 200, 60*time.Second)
-	assert.Equal(t, 200, code,
-		"after the group switch + TTL, the group-B model must be served; body: %s\n=== proxy logs ===\n%s", body, px.Logs(context.Background()))
+	// Check withdrawal immediately after Management acknowledges both updates.
 	code, body = send(modelA)
-	assert.Equal(t, 403, code,
-		"after the switch, the old group-A model must be denied; body: %s", body)
+	assert.Equal(t, 403, code, "former group-A access survived the change, response %s", body)
 	assert.Contains(t, body, "llm_policy.model_blocked")
+	code, body = send(modelB)
+	assert.Equal(t, 200, code, "group-B access failed, response %s", body)
 }
 
 // clientPeerInGroup returns the id of the single peer that is a member of the

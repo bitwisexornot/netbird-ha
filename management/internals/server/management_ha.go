@@ -10,7 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"slices"
+	"os"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -48,8 +48,6 @@ type managementHAState struct {
 	networkMapDSN  string
 	networkMapPool *pgxpool.Pool
 	transportKey   wgtypes.Key
-	mcpEnabled     bool
-	mcpTools       []string
 	stopUpdates    func()
 }
 
@@ -114,7 +112,7 @@ func readManagementHAInputs(cfg nbconfig.ManagementHA) (managementHAInputs, erro
 // share a PostgreSQL advisory lock on a dedicated session.
 func (s *BaseServer) prepareManagementHA(parent context.Context) (_ func(), resultErr error) {
 	if s.Config.ManagementHAConfigFile == "" {
-		return func() {}, nil
+		return nil, errors.New("file-backed PostgreSQL and Redis settings are required")
 	}
 
 	cfg, err := nbconfig.LoadManagementHA(s.Config.ManagementHAConfigFile)
@@ -138,7 +136,6 @@ func (s *BaseServer) prepareManagementHA(parent context.Context) (_ func(), resu
 	defer cancel()
 	h := &managementHAState{
 		cluster: cfg.ClusterID, networkMapDSN: inputs.mapDSN,
-		mcpEnabled: cfg.MCPEnabled, mcpTools: cfg.MCPTools,
 	}
 	defer func() {
 		if resultErr != nil {
@@ -175,9 +172,6 @@ func (s *BaseServer) prepareManagementHA(parent context.Context) (_ func(), resu
 	}
 	if !probeWritableDatabase(ctx, inputs.activityDSN) {
 		return nil, errors.New("Management HA activity store must be a reachable writable PostgreSQL database")
-	}
-	if idp := s.Config.EmbeddedIdP; idp != nil && idp.Enabled && !probeWritableDatabase(ctx, idp.Storage.Config.DSN) {
-		return nil, errors.New("Management HA embedded identity store must be a reachable writable PostgreSQL database")
 	}
 
 	marker := h.keyPrefix("deployment") + "authority"
@@ -271,9 +265,6 @@ func managementHAFingerprint(cfg *nbconfig.Config, ha nbconfig.ManagementHA, inp
 	if err != nil || len(rawKey) != 32 {
 		return "", errors.New("Management HA requires an explicitly configured 32-byte base64 datastore encryption key")
 	}
-	if cfg.HttpConfig == nil || cfg.HttpConfig.AuthIssuer == "" {
-		return "", errors.New("Management HA requires a shared authentication issuer")
-	}
 	primary, err := postgresEndpoint(inputs.primaryDSN)
 	if err != nil {
 		return "", errors.New("Management HA primary PostgreSQL DSN is invalid")
@@ -292,33 +283,6 @@ func managementHAFingerprint(cfg *nbconfig.Config, ha nbconfig.ManagementHA, inp
 			return "", errors.New("Management HA access log PostgreSQL DSN is invalid")
 		}
 	}
-	auth := "external"
-	var embeddedPolicy string
-	if embedded := cfg.EmbeddedIdP; embedded != nil && embedded.Enabled {
-		if embedded.Storage.Type != "postgres" || embedded.Storage.Config.DSN == "" {
-			return "", errors.New("Management HA requires a shared PostgreSQL store for the embedded identity provider")
-		}
-		auth, err = postgresEndpoint(embedded.Storage.Config.DSN)
-		if err != nil {
-			return "", errors.New("Management HA embedded identity PostgreSQL DSN is invalid")
-		}
-		if auth == primary || auth == activity {
-			return "", errors.New("Management HA embedded identity, primary and activity stores must be separate PostgreSQL databases")
-		}
-		if strings.TrimSpace(embedded.SessionCookieEncryptionKey) == "" {
-			key, err := hkdf.Key(sha256.New, rawKey, nil, "netbird-management-ha-dex-cookie-v1", 32)
-			if err != nil {
-				return "", errors.New("Management HA could not derive the shared IdP cookie key")
-			}
-			embedded.SessionCookieEncryptionKey = base64.StdEncoding.EncodeToString(key)
-		}
-		embeddedPolicy = digest(
-			embedded.Issuer, embedded.SessionCookieEncryptionKey, strconv.FormatBool(embedded.LocalAuthDisabled),
-			strconv.FormatBool(embedded.SignKeyRefreshEnabled), embedded.MfaSessionMaxLifetime, embedded.MfaSessionIdleTimeout,
-			strconv.FormatBool(embedded.MfaSessionRememberMe), digestSet(embedded.DashboardRedirectURIs),
-			digestSet(embedded.CLIRedirectURIs), digestSet(embedded.DashboardPostLogoutRedirectURIs), digestSet(embedded.GrantTypes),
-		)
-	}
 	peerKey := ""
 	if file := cfg.PeerAuth.SigningKeyFile; file != "" {
 		key, err := peerauth.LoadSigningKeyFile(file)
@@ -327,30 +291,18 @@ func managementHAFingerprint(cfg *nbconfig.Config, ha nbconfig.ManagementHA, inp
 		}
 		peerKey = fmt.Sprint(key.Public())
 	}
-	httpCfg := cfg.HttpConfig
-	var deviceAudience, pkceAudience string
-	if cfg.DeviceAuthorizationFlow != nil {
-		deviceAudience = cfg.DeviceAuthorizationFlow.ProviderConfig.Audience
+	profile := cfg.Identity
+	if err := profile.Validate(); err != nil {
+		return "", err
 	}
-	if cfg.PKCEAuthorizationFlow != nil {
-		pkceAudience = cfg.PKCEAuthorizationFlow.ProviderConfig.Audience
+	roots, err := os.ReadFile(profile.CAFile)
+	if err != nil || len(roots) == 0 {
+		return "", errors.New("Management HA cannot read identity CA bundle")
 	}
-	values := []string{
-		"management-ha-v1", cfg.DataStoreEncryptionKey, httpCfg.AuthIssuer, httpCfg.AuthKeysLocation, httpCfg.AuthUserIDClaim,
-		httpCfg.AuthAudience, httpCfg.CLIAuthAudience, httpCfg.ExtraAuthAudience, httpCfg.AuthClientID, httpCfg.AuthCallbackURL,
-		strconv.FormatBool(httpCfg.IdpSignKeyRefreshEnabled), deviceAudience, pkceAudience,
-		activity, accessLogs, auth, embeddedPolicy, peerKey, strconv.FormatBool(ha.MCPEnabled),
-	}
-	if ha.MCPEnabled {
-		values = append(values, digestSet(ha.MCPTools))
-	}
-	return digest(values...), nil
-}
-
-func digestSet(fields []string) string {
-	values := slices.Clone(fields)
-	slices.Sort(values)
-	return digest(slices.Compact(values)...)
+	return digest("management-ha-v2", cfg.DataStoreEncryptionKey, primary, activity, accessLogs, peerKey,
+		"principal-v1", "user-only", "netbird-dashboard", "netbird-cli", strconv.Itoa(profile.Version),
+		profile.Issuer, profile.Tenant, profile.JWKSURL, digest(string(roots)), profile.DashboardOrigin, profile.ClientOrigin,
+		strconv.Itoa(profile.RefreshSeconds), strconv.Itoa(profile.MaxStaleSeconds), strconv.Itoa(profile.PeerLeaseSeconds)), nil
 }
 
 func postgresEndpoint(dsn string) (string, error) {

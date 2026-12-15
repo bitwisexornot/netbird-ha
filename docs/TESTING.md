@@ -1,6 +1,9 @@
 <!-- TESTING.md|docs/TESTING.md|rev 1.1.0 -->
 # Testing in QEMU
 
+For the current identity protocol use the [Debian guest procedure](../tests/integration/guest/revision.md) and [qualified test set](QUALIFICATION-261215.md). Historical fixtures that provisioned a local identity provider or used setup credentials cannot establish compatibility with this release.
+
+
 Use the [native integration harness](../tests/integration/README.md) for runtime checks. Keep guest image and artifact checksums, scope, versions, build inputs, and nonsecret evidence with each test result.
 
 The legacy fork contained seven Signal and seven management integration scenarios. The [historical source](https://github.com/bitwisexornot/netbird-ha/tree/f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442/tests/integration) preserves the original assertion names. The [phase audit](ha-parity/feature-contracts.md) maps all 14 to replacement runtime assertions. Direct database/cache writes and infrastructure startup alone cannot demonstrate client-visible policy propagation or failover.

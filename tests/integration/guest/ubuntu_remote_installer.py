@@ -149,20 +149,6 @@ def check_remote_preflight(fixture):
     emit("ubuntu_remote_postgres_plaintext_refused", "PASS", server_hba=True)
 
 
-def run_dex_regression(fixture):
-    test = local_file(fixture.source, "bin/dex-tls.test")
-    test.chmod(0o755)
-    dsn = fixture.work / "dex-setup-fixture.dsn"
-    store_private(dsn, fixture.postgres.dsn("identity"))
-    try:
-        invoke([str(test), "-test.run", "^TestPostgresTLSDSN$", "-test.count=1", "-test.v",
-                "-dex-postgres-setup-dsn-file", str(dsn)],
-               "embedded Dex TLS DSN regression", timeout=45)
-    finally:
-        dsn.unlink(missing_ok=True)
-    emit("ubuntu_embedded_dex_tls_dsn", "PASS", storage=True, owner_registration_tls=True)
-
-
 def require_writes(fixture, key_id, owner_id, owner_email):
     if not SAFE_ID.fullmatch(key_id) or not SAFE_ID.fullmatch(owner_id):
         raise LabError("unexpected identifier format in PostgreSQL application data")
@@ -227,69 +213,7 @@ def qualify_release_recovery(fixture, readiness, verify_persistence):
 
 
 def run_remote_app(fixture):
-    postgres = fixture.postgres
-    passfile_digest = hashlib.sha256(postgres.passfile.read_bytes()).digest()
-    pg_start = postgres.sql("management", "SELECT pg_postmaster_start_time();")
-    profile, base = product_profiles(fixture)
-    units = managed_units(fixture)
-    if units != (APP,):
-        raise LabError("remote PostgreSQL installer lane expects the Combined payload only")
-    readiness = fixture.work / "remote-ready.json"
-    runtime_profile(readiness, readiness_timeout=50)
-    config = fixture.config("remote-app-install", runtime=readiness)
-    service_control(fixture, profile, "prepare")
-    seed_geo(fixture)
-    refuse_occupied_port(fixture, config)
-    fixture.run(config, "activate", timeout=110)
-    require_root(fixture, FIRST, "the native Ubuntu application did not activate")
-    require_healthy(units)
-    assert_unprivileged(units)
-
-    http = GuestHTTP(base)
-    callback = base + "/nb-auth"
-    discovery = http.json("/oauth2/.well-known/openid-configuration", "remote PostgreSQL OAuth discovery")
-    email, password, owner_id, token = bootstrap_owner(http, discovery, callback, "ubuntu-tls")
-    if email != "ubuntu-tls-owner@example.test":
-        raise LabError("the Ubuntu fixture returned an unexpected owner email")
-    key = http.json("/api/setup-keys", "remote PostgreSQL setup-key API", {
-        "name": KEY_NAME, "type": "one-off", "expires_in": 900, "usage_limit": 1, "auto_groups": [],
-    }, token=token)
-    key_id, enrollment_key = key.get("id"), key.get("key")
-    if not isinstance(key_id, str) or not isinstance(enrollment_key, str) or not enrollment_key:
-        raise LabError("the remote PostgreSQL setup-key API did not return a new key")
-    require_writes(fixture, key_id, owner_id, email)
-    emit("ubuntu_remote_postgres_combined_app", "PASS", management=True, identity=True, audit=True,
-         oauth_owner=True, sqlite_fallback=False)
-
-    def verify_persistence():
-        current = GuestHTTP(base)
-        discovery = current.json("/oauth2/.well-known/openid-configuration", "restarted PostgreSQL OAuth discovery")
-        new_token = authenticate(current, discovery, callback, email, password)
-        if current.json("/api/users/current", "restarted remote PostgreSQL owner", token=new_token).get("id") != owner_id:
-            raise LabError("the bootstrapped owner's API identity changed after activation or recovery")
-        require_writes(fixture, key_id, owner_id, email)
-        if (postgres.sql("management", "SELECT pg_postmaster_start_time();") != pg_start
-                or hashlib.sha256(postgres.passfile.read_bytes()).digest() != passfile_digest):
-            raise LabError("the external PostgreSQL instance or passfile changed during application recovery")
-
-    refuse_active_upgrade(fixture, profile, verify_persistence)
-    selected = qualify_release_recovery(fixture, readiness, verify_persistence)
-    before = unit_stat(APP, "InvocationID")
-    if control("stop", APP, timeout=50).returncode:
-        raise LabError("systemd could not stop Combined for the persistence check")
-    fixture.run(selected, "activate", timeout=110)
-    require_healthy(units)
-    require_root(fixture, SECOND, "the recovered Ubuntu release did not reactivate")
-    if not before or unit_stat(APP, "InvocationID") == before:
-        raise LabError("Combined did not start a new service invocation")
-    verify_persistence()
-
-    journal = checked_command(["journalctl", "-b", "-u", APP, "--no-pager", "-o", "cat", "-n", "2000"],
-                              "read bounded Ubuntu application logs", timeout=12)
-    if any(value.encode() in journal for value in (password, enrollment_key, *postgres.passwords.values())):
-        raise LabError("the application journal exposed a fixture credential")
-    emit("ubuntu_remote_postgres_persistence", "PASS", service_active=True, postgres_preserved=True,
-         oauth_owner=True, audit=True, credentials_absent_from_logs=True)
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def main():
@@ -316,7 +240,6 @@ def main():
         postgres = RemotePostgres(work, source)
         fixture = InstallerFixture(work, args.config, postgres)
         check_remote_preflight(fixture)
-        run_dex_regression(fixture)
         fixture.preflight()
         run_remote_app(fixture)
     except LabError as exc:
@@ -329,4 +252,4 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit("This pre-cutover identity suite is retired. Use the revision acceptance fixtures.")

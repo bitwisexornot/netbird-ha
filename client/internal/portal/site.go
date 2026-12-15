@@ -1,0 +1,109 @@
+// site.go | client/internal/portal/site.go | rev 1.0.0
+// Package portal implements foreground-only native user enrollment.
+package portal
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/netbirdio/netbird/shared/auth"
+	"github.com/netbirdio/netbird/shared/auth/jwt"
+	mgm "github.com/netbirdio/netbird/shared/management/client"
+)
+
+var ErrSite = errors.New("a protected native portal profile matching this management origin and account is required")
+
+type profile struct {
+	ManagementOrigin string      `json:"managementOrigin"`
+	Subject          string      `json:"subject"`
+	Identity         jwt.Profile `json:"identity"`
+}
+
+// Site is never created from Management-provided discovery data.
+type Site struct {
+	config     profile
+	verifier   *jwt.Verifier
+	journalDir string
+}
+
+type mobileRoot struct{}
+
+// WithMobileRoot selects the sandboxed no-backup directory for this app instance.
+// Desktop clients ignore a mobile root.
+func WithMobileRoot(ctx context.Context, dir string) context.Context {
+	return context.WithValue(ctx, mobileRoot{}, dir)
+}
+
+func Load(ctx context.Context, management string) (*Site, error) {
+	file, cache, err := paths(ctx)
+	if err != nil || !protected(file) {
+		return nil, ErrSite
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, ErrSite
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 16385))
+	if err != nil || len(b) > 16384 {
+		return nil, ErrSite
+	}
+	fields, err := decodeObject(b)
+	if err != nil || len(fields) != 3 || fields["identity"] == nil || fields["subject"] == nil || fields["managementOrigin"] == nil {
+		return nil, ErrSite
+	}
+	var p profile
+	if jwt.DecodeConfigJSON(bytes.NewReader(b), &p) != nil || p.Identity.Validate() != nil || !protected(p.Identity.CAFile) {
+		return nil, ErrSite
+	}
+	subject, err := uuid.Parse(p.Subject)
+	if err != nil || subject == uuid.Nil || subject.String() != p.Subject {
+		return nil, ErrSite
+	}
+	u, err := url.Parse(p.ManagementOrigin)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || p.ManagementOrigin != "https://"+u.Host || !matchesOrigin(p.ManagementOrigin, management) {
+		return nil, ErrSite
+	}
+	if err = os.MkdirAll(cache, 0700); err != nil || !privateDirectory(cache) {
+		return nil, ErrSite
+	}
+	name := fmt.Sprintf("%x.epoch", sha256.Sum256([]byte(p.Identity.Issuer)))
+	v, err := jwt.NewVerifier(p.Identity, jwt.NewFileEpochStore(filepath.Join(cache, name)))
+	if err != nil {
+		return nil, ErrSite
+	}
+	return &Site{config: p, verifier: v, journalDir: cache}, nil
+}
+
+// Only the HTTPS default port and the root slash have equivalent spellings.
+func matchesOrigin(trusted, requested string) bool {
+	normalize := func(s string) string { return strings.TrimSuffix(strings.TrimSuffix(s, "/"), ":443") }
+	return normalize(trusted) == normalize(requested)
+}
+
+func (s *Site) Origin() string  { return s.config.Identity.ClientOrigin }
+func (s *Site) Subject() string { return s.config.Subject }
+
+func (s *Site) Verify(ctx context.Context, raw string) (auth.UserAuth, error) {
+	claims, _, err := s.verifier.Verify(ctx, raw, jwt.CLIAudience)
+	if err != nil || claims.Subject != s.Subject() || claims.Issuer != s.config.Identity.Issuer || claims.Audience != jwt.CLIAudience {
+		return auth.UserAuth{}, ErrIdentity
+	}
+	return claims, nil
+}
+
+// OperationContext transfers only public binding metadata to the local
+// Management transport. A zero deadline permits read-only recovery.
+func (s *Site) OperationContext(ctx context.Context, deadline time.Time) context.Context {
+	return mgm.WithMutationJournal(ctx, s.journalDir, s.config.ManagementOrigin, s.config.Identity.Issuer, s.Subject(), deadline)
+}

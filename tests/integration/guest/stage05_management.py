@@ -227,36 +227,7 @@ def stage_geo(cfg):
 
 
 def management_cmd(cfg, role, mode):
-    db_refs = {key: str(put(WORK / f"{key}.dsn", dsn(cfg, key) + "\n")) for key in DBS}
-    redis = f"redis://stage05:{cfg['secrets']['redis']}@{cfg['left']}:{cfg['redis_port']}/0"
-    redis_ref = put(WORK / "redis.url", redis + "\n")
-    settings = {
-        "clusterID": "stage05-other-cluster" if mode == "bad" else "stage05-management",
-        "postgresDSNFile": db_refs["main"], "eventPostgresDSNFile": db_refs["events"],
-        "redisURLFile": str(redis_ref),
-    }
-    ha = put(WORK / "ha.yml", json.dumps(settings))
-    issuer = base(cfg, "left")
-    config = {"server": {
-        "listenAddress": f":{cfg['management_port']}", "exposedAddress": issuer,
-        "healthcheckAddress": f"{cfg[role]}:{cfg['health_port']}", "metricsPort": cfg["metrics_port"],
-        "stunPorts": [cfg["stun_port"]], "logFile": "console", "logLevel": "warn",
-        "dataDir": str(stage_geo(cfg)), "authSecret": cfg["secrets"]["relay"],
-        "disableAnonymousMetrics": True, "disableGeoliteUpdate": True,
-        "store": {"engine": "postgres", "encryptionKey": cfg["secrets"]["store_key"]},
-        "authStore": {"engine": "postgres", "dsn": dsn(cfg, "auth")},
-        "activityStore": {"engine": "postgres"},
-        "auth": {"issuer": issuer + "/oauth2", "dashboardRedirectURIs": [issuer + "/nb-auth"],
-                 "sessionCookieEncryptionKey": cfg["secrets"]["cookie_key"]},
-        "managementHAConfigFile": str(ha),
-    }}
-    if mode == "preflight":
-        config["server"].pop("managementHAConfigFile")
-        config["server"]["store"]["dsn"] = dsn(cfg, "main")
-        config["server"]["activityStore"]["dsn"] = dsn(cfg, "events")
-    if role == "right":
-        config["server"]["signalUri"] = issuer
-    return [str(cfg["combined"]), "--config", str(put(WORK / "combined.yml", json.dumps(config)))]
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def start_management(cfg, role, mode="normal"):
@@ -438,48 +409,7 @@ def run_probe(cfg, token):
 
 
 def qualify(cfg, preflight=False):
-    assert_role(cfg, "left")
-    try:
-        prepare_pg(cfg)
-        start_redis(cfg)
-        emit("management_pinned_native_datastores", "PASS", postgresql="17.11", redis="8.12.2")
-        start_management(cfg, "left", "preflight" if preflight else "normal")
-        http = GuestHTTP(base(cfg, "left"))
-        callback = http.base + "/nb-auth"
-        discovery = http.json("/oauth2/.well-known/openid-configuration", "shared OIDC discovery")
-        email, password, owner, token = bootstrap_owner(http, discovery, callback, OWNER_STAGE)
-        if not preflight:
-            peer_control(cfg, "bad")
-            emit("management_startup_cluster_mismatch_rejected", "PASS")
-        peer_control(cfg, "preflight" if preflight else "start")
-        if GuestHTTP(base(cfg, "right")).json("/api/users/current", "second replica owner", token=token).get("id") != owner:
-            raise LabError("owner identity did not travel across replicas")
-        if sql(cfg, "SELECT to_regclass('public.password') IS NOT NULL AND to_regclass('public.peers') IS NULL;",
-               DBS["auth"]) != "t" or sql(
-                   cfg, "SELECT to_regclass('public.events') IS NOT NULL AND to_regclass('public.peers') IS NULL;",
-                   DBS["events"]) != "t":
-            raise LabError("Management authentication and event database stores are not isolated")
-        emit("management_shared_auth_and_store_isolation", "PASS")
-        dataplane(cfg, token)
-        if not preflight:
-            run_probe(cfg, token)
-        new_token = authenticate(http, discovery, callback, email, password)
-        if GuestHTTP(base(cfg, "right")).json("/api/users/current", "owner after dependency recovery",
-                                            token=new_token).get("id") != owner:
-            raise LabError("recovery did not retain the native PostgreSQL owner")
-        emit("management_fresh_oidc_after_recovery", "PASS")
-    finally:
-        try:
-            peer_control(cfg, "stop")
-        finally:
-            try:
-                stop_unit(MANAGEMENT)
-            finally:
-                try:
-                    stop_unit(REDIS_SERVICE)
-                finally:
-                    stop_unit(PG_SERVICE)
-    emit("management_two_guest_cleanup", "PASS")
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def main():
@@ -515,4 +445,4 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit("This pre-cutover identity suite is retired. Use the revision acceptance fixtures.")

@@ -1,14 +1,12 @@
 package cmd
 
 import (
-	"context"
 	"os"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	accesslogsmanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/accesslogs/manager"
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
 )
 
 func TestApplyAdminDefaultsCopiesServerStoreWithoutExposedAddress(t *testing.T) {
@@ -27,11 +25,12 @@ func TestApplyAdminDefaultsCopiesServerStoreWithoutExposedAddress(t *testing.T) 
 	require.Equal(t, cfg.Server.Store.DSN, cfg.Management.Store.DSN)
 }
 
-func TestOpenAdminEventStoreMissingEncryptionKeyReturnsNilInterface(t *testing.T) {
-	eventStore, err := openAdminEventStore(context.Background(), &CombinedConfig{}, &nbconfig.Config{})
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "encryption key")
-	require.Nil(t, eventStore)
+func TestCombinedAdminCommandsExcludeHumanCredentials(t *testing.T) {
+	root := newAdminCommands()
+	for _, name := range []string{"user", "mfa", "change-password", "reset-password"} {
+		_, _, err := root.Find([]string{name})
+		require.Error(t, err)
+	}
 }
 
 func TestApplyServerStoreEnv(t *testing.T) {

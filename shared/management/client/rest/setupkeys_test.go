@@ -24,14 +24,6 @@ var (
 		AutoGroups: []string{"meow"},
 		Ephemeral:  true,
 	}
-
-	testSteupKeyGenerated = api.SetupKeyClear{
-		Id:         "Test",
-		Name:       "wow",
-		AutoGroups: []string{"meow"},
-		Ephemeral:  true,
-		Key:        "shhh",
-	}
 )
 
 func TestSetupKeys_List_200(t *testing.T) {
@@ -88,45 +80,6 @@ func TestSetupKeys_Get_Err(t *testing.T) {
 		assert.Error(t, err)
 		assert.Equal(t, "No", err.Error())
 		assert.Empty(t, ret)
-	})
-}
-
-func TestSetupKeys_Create_200(t *testing.T) {
-	withMockClient(func(c *rest.Client, mux *http.ServeMux) {
-		mux.HandleFunc("/api/setup-keys", func(w http.ResponseWriter, r *http.Request) {
-			assert.Equal(t, "POST", r.Method)
-			reqBytes, err := io.ReadAll(r.Body)
-			require.NoError(t, err)
-			var req api.PostApiSetupKeysJSONRequestBody
-			err = json.Unmarshal(reqBytes, &req)
-			require.NoError(t, err)
-			assert.Equal(t, 5, req.ExpiresIn)
-			retBytes, _ := json.Marshal(testSteupKeyGenerated)
-			_, err = w.Write(retBytes)
-			require.NoError(t, err)
-		})
-		ret, err := c.SetupKeys.Create(context.Background(), api.PostApiSetupKeysJSONRequestBody{
-			ExpiresIn: 5,
-		})
-		require.NoError(t, err)
-		assert.Equal(t, testSteupKeyGenerated, *ret)
-	})
-}
-
-func TestSetupKeys_Create_Err(t *testing.T) {
-	withMockClient(func(c *rest.Client, mux *http.ServeMux) {
-		mux.HandleFunc("/api/setup-keys", func(w http.ResponseWriter, r *http.Request) {
-			retBytes, _ := json.Marshal(util.ErrorResponse{Message: "No", Code: 400})
-			w.WriteHeader(400)
-			_, err := w.Write(retBytes)
-			require.NoError(t, err)
-		})
-		ret, err := c.SetupKeys.Create(context.Background(), api.PostApiSetupKeysJSONRequestBody{
-			ExpiresIn: 5,
-		})
-		assert.Error(t, err)
-		assert.Equal(t, "No", err.Error())
-		assert.Nil(t, ret)
 	})
 }
 
@@ -194,38 +147,9 @@ func TestSetupKeys_Delete_Err(t *testing.T) {
 	})
 }
 
-func TestSetupKeys_Integration(t *testing.T) {
-	withBlackBoxServer(t, func(c *rest.Client) {
-		group, err := c.Groups.Create(context.Background(), api.GroupRequest{
-			Name: "Test",
-		})
-		require.NoError(t, err)
-
-		skClear, err := c.SetupKeys.Create(context.Background(), api.CreateSetupKeyRequest{
-			AutoGroups: []string{group.Id},
-			Ephemeral:  ptr(false),
-			Name:       "test",
-			Type:       "reusable",
-		})
-
-		require.NoError(t, err)
-		assert.Equal(t, true, skClear.Valid)
-
-		keys, err := c.SetupKeys.List(context.Background())
-		require.NoError(t, err)
-		assert.Len(t, keys, 2)
-
-		sk, err := c.SetupKeys.Update(context.Background(), skClear.Id, api.SetupKeyRequest{
-			Revoked:    true,
-			AutoGroups: []string{group.Id},
-		})
-		require.NoError(t, err)
-
-		sk, err = c.SetupKeys.Get(context.Background(), sk.Id)
-		require.NoError(t, err)
-		assert.Equal(t, false, sk.Valid)
-
-		err = c.SetupKeys.Delete(context.Background(), sk.Id)
-		require.NoError(t, err)
-	})
+func TestSetupKeys_CreateDisabled(t *testing.T) {
+	var client rest.SetupKeysAPI
+	result, err := client.Create(context.Background(), api.PostApiSetupKeysJSONRequestBody{})
+	require.Nil(t, result)
+	require.ErrorContains(t, err, "issuance is disabled")
 }

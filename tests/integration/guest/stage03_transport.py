@@ -108,40 +108,7 @@ def redis_server(work, settings):
 
 @contextmanager
 def combined_server(work, root, settings, redis_url):
-    data = work / "server-data"
-    data.mkdir(mode=0o700)
-    prepare_geo(root, data)
-    signing_key = work / "peer-signing.pem"
-    checked_command(["openssl", "genpkey", "-algorithm", "ed25519", "-out", str(signing_key)],
-                    "generate private peer credentials", timeout=8)
-    address = f"{LOOPBACK}:{settings['management_port']}"
-    base = f"http://{address}"
-    callback = base + "/nb-auth"
-    config = work / "server.yml"
-    store_private(config, json.dumps({"server": {
-        "listenAddress": address, "exposedAddress": base,
-        "healthcheckAddress": f"{LOOPBACK}:{settings['health_port']}",
-        "metricsPort": settings["metrics_port"], "stunPorts": [settings["stun_port"]],
-        "logFile": "console", "logLevel": "warn", "authSecret": secrets.token_urlsafe(32),
-        "dataDir": str(data), "disableAnonymousMetrics": True, "disableGeoliteUpdate": True,
-        "cacheRedisURLFile": str(redis_url),
-        "peerAuth": {"signingKeyFile": str(signing_key), "hostnames": [LOOPBACK], "checkTime": True},
-        "store": {"engine": "sqlite", "encryptionKey": base64.b64encode(secrets.token_bytes(32)).decode()},
-        "auth": {"issuer": base + "/oauth2", "dashboardRedirectURIs": [callback]},
-    }}))
-    log = work / "server.log"
-    with running([settings["server"], "--config", str(config)], log) as server:
-        http = GuestHTTP(base)
-        ready("Stage 03 Combined API", 45,
-              lambda: http.json("/api/instance", "instance status").get("setup_required") is True,
-              server, log)
-        discovery = http.json("/oauth2/.well-known/openid-configuration", "OIDC discovery")
-        if discovery.get("issuer") != base + "/oauth2":
-            raise LabError("Combined reported a different OIDC issuer")
-        emit("stage03_combined_and_oidc_ready", "PASS")
-        yield address, http, discovery, callback
-    if server.returncode is None:
-        raise LabError("Combined did not stop during fixture cleanup")
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def probe_transports(work, settings, address, setup_key, redis_password, certificate):
@@ -223,4 +190,4 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit("This pre-cutover identity suite is retired. Use the revision acceptance fixtures.")

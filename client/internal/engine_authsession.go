@@ -1,3 +1,4 @@
+// engine_authsession.go | client/internal/engine_authsession.go | rev 1.0.0
 package internal
 
 import (
@@ -12,6 +13,8 @@ import (
 	"github.com/netbirdio/netbird/client/internal/auth/sessionwatch"
 	cProto "github.com/netbirdio/netbird/client/proto"
 	"github.com/netbirdio/netbird/client/system"
+	mgmtClient "github.com/netbirdio/netbird/shared/management/client"
+	mgmtProto "github.com/netbirdio/netbird/shared/management/proto"
 )
 
 // ApplySessionDeadline propagates the absolute SSO session deadline carried on
@@ -94,11 +97,26 @@ func (e *Engine) ExtendAuthSession(ctx context.Context, jwtToken string) (time.T
 		info = system.GetInfo(ctx)
 	}
 
-	resp, err := e.mgmClient.ExtendAuthSession(info, jwtToken)
+	if ctx.Err() != nil {
+		return time.Time{}, ctx.Err()
+	}
+	var resp *mgmtProto.ExtendAuthSessionResponse
+	if client, ok := e.mgmClient.(*mgmtClient.GrpcClient); ok {
+		resp, err = client.ExtendAuthSessionContext(ctx, info, jwtToken)
+	} else {
+		resp, err = e.mgmClient.ExtendAuthSession(info, jwtToken)
+	}
 	if err != nil {
 		return time.Time{}, fmt.Errorf("extend auth session on management: %w", err)
 	}
 
+	if ctx.Err() != nil {
+		return time.Time{}, errors.New("renewal outcome unknown")
+	}
+	if e.lease != nil && !e.lease.update(resp.GetSessionExpiresAt(), true, time.Now()) {
+		e.clientCancel()
+		return time.Time{}, errors.New("invalid or expired renewal")
+	}
 	e.ApplySessionDeadline(resp.GetSessionExpiresAt())
 
 	if resp.GetSessionExpiresAt().IsValid() {

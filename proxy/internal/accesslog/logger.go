@@ -292,8 +292,8 @@ func (l *Logger) log(entry logEntry) {
 		defer func() { <-l.logSem }()
 		logCtx, cancel := context.WithTimeout(context.Background(), logSendTimeout)
 		defer cancel()
-		// Only OIDC sessions have a meaningful user identity.
-		if entry.AuthMechanism != auth.MethodOIDC.String() {
+		// Only verified tunnel peers supply a user identity.
+		if entry.AuthMechanism != auth.MethodTunnel.String() {
 			entry.UserID = ""
 		}
 

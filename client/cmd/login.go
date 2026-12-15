@@ -1,17 +1,16 @@
+// login.go | client/cmd/login.go | rev 1.0.0
 package cmd
 
 import (
 	"context"
 	"fmt"
-	"os"
-	"strings"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
-	"golang.org/x/term"
 
 	"github.com/netbirdio/netbird/client/internal"
 	"github.com/netbirdio/netbird/client/internal/auth"
+	"github.com/netbirdio/netbird/client/internal/portal"
 	"github.com/netbirdio/netbird/client/internal/profilemanager"
 	"github.com/netbirdio/netbird/client/mdm"
 	nbnet "github.com/netbirdio/netbird/client/net"
@@ -24,13 +23,11 @@ import (
 // extendSessionFlag drives the `netbird login --extend` flow: refresh the
 // SSO session expiry on the management server without tearing down the
 // tunnel. Mutually exclusive with setup-key login (a setup-key cannot
-// refresh an SSO-tracked peer — see auth.errSetupKeyOnSSOExpiredPeer).
+// refresh a human peer lease).
 var extendSessionFlag bool
 
 func init() {
 	addLoginFlags(loginCmd)
-	loginCmd.PersistentFlags().BoolVar(&noBrowser, noBrowserFlag, false, noBrowserDesc)
-	loginCmd.PersistentFlags().BoolVar(&showQR, showQRFlag, false, showQRDesc)
 	loginCmd.PersistentFlags().StringVar(&profileName, profileNameFlag, "", profileNameDesc)
 	loginCmd.PersistentFlags().BoolVar(&extendSessionFlag, "extend", false,
 		"refresh the SSO session expiry without tearing down the tunnel (requires an active connection). Cannot be used with --setup-key or --setup-key-file.")
@@ -132,13 +129,6 @@ func doDaemonLogin(ctx context.Context, cmd *cobra.Command, providedSetupKey str
 		Username:            &username,
 	}
 
-	profileState, err := pm.GetProfileState(activeProf.ID)
-	if err != nil {
-		log.Debugf("failed to get profile state for login hint: %v", err)
-	} else if profileState.Email != "" {
-		loginRequest.Hint = &profileState.Email
-	}
-
 	if cmd.Flags().Changed(preSharedKeyFlag) {
 		loginRequest.OptionalPreSharedKey = &preSharedKey
 	}
@@ -173,11 +163,7 @@ func doDaemonLogin(ctx context.Context, cmd *cobra.Command, providedSetupKey str
 	return nil
 }
 
-// doExtendSession drives the daemon's RequestExtendAuthSession /
-// WaitExtendAuthSession pair. The user is sent through a regular SSO flow
-// (browser + verification URL) and the resulting JWT is forwarded to the
-// management server's ExtendAuthSession RPC. The tunnel stays up
-// throughout — no Down/Up, no network-map resync.
+// Renew the peer lease using a fresh native sign-in.
 func doExtendSession(ctx context.Context, cmd *cobra.Command, activeProf *profilemanager.Profile) error {
 	conn, err := DialClientGRPCServer(ctx, daemonAddr)
 	if err != nil {
@@ -187,35 +173,19 @@ func doExtendSession(ctx context.Context, cmd *cobra.Command, activeProf *profil
 
 	client := proto.NewDaemonServiceClient(conn)
 
-	// the CLI runs in the user's session, the daemon does not: tell it what we can see
-	req := &proto.RequestExtendAuthSessionRequest{HasGraphicalSession: util.HasGraphicalSession()}
-	// Pre-fill the IdP login hint from the resolved profile so the user
-	// doesn't have to retype their email. Best-effort: we still proceed
-	// without a hint if the lookup fails.
-	pm := profilemanager.NewProfileManager()
-	if profState, perr := pm.GetProfileState(activeProf.ID); perr == nil && profState.Email != "" {
-		req.Hint = &profState.Email
-	}
-
-	startResp, err := client.RequestExtendAuthSession(ctx, req)
+	startResp, err := client.RequestExtendAuthSession(ctx, &proto.RequestExtendAuthSessionRequest{})
 	if err != nil {
-		return fmt.Errorf("start extend session: %v", err)
+		return err
 	}
-
-	uri := startResp.GetVerificationURIComplete()
-	if uri == "" {
-		uri = startResp.GetVerificationURI()
-	}
-	openURL(cmd, uri, startResp.GetUserCode(), noBrowser, showQR)
-
-	waitResp, err := client.WaitExtendAuthSession(ctx, &proto.WaitExtendAuthSessionRequest{
-		DeviceCode: startResp.GetDeviceCode(),
-		UserCode:   startResp.GetUserCode(),
+	var waitResp *proto.WaitExtendAuthSessionResponse
+	err = daemonEnrollment(ctx, startResp.GetManagementOrigin(), func(ctx context.Context, proof string) error {
+		var err error
+		waitResp, err = client.WaitExtendAuthSession(ctx, &proto.WaitExtendAuthSessionRequest{Operation: startResp.GetOperation(), AccessToken: proof})
+		return err
 	})
 	if err != nil {
-		return fmt.Errorf("wait for extend session: %v", err)
+		return err
 	}
-
 	if ts := waitResp.GetSessionExpiresAt(); ts.IsValid() && !ts.AsTime().IsZero() {
 		deadline := ts.AsTime().Local()
 		cmd.Printf("Session extended. New expiry: %s\n", deadline.Format("2006-01-02 15:04:05 MST"))
@@ -368,23 +338,10 @@ func doForegroundLogin(ctx context.Context, cmd *cobra.Command, setupKey string,
 }
 
 func handleSSOLogin(ctx context.Context, cmd *cobra.Command, loginResp *proto.LoginResponse, client proto.DaemonServiceClient, pm *profilemanager.ProfileManager) error {
-	openURL(cmd, loginResp.VerificationURIComplete, loginResp.UserCode, noBrowser, showQR)
-
-	resp, err := client.WaitSSOLogin(ctx, &proto.WaitSSOLoginRequest{UserCode: loginResp.UserCode, Hostname: hostName})
-	if err != nil {
-		return fmt.Errorf("waiting sso login failed with: %v", err)
-	}
-
-	if resp.Email != "" {
-		err = pm.SetActiveProfileState(&profilemanager.ProfileState{
-			Email: resp.Email,
-		})
-		if err != nil {
-			log.Warnf("failed to set active profile email: %v", err)
-		}
-	}
-
-	return nil
+	return daemonEnrollment(ctx, loginResp.GetManagementOrigin(), func(ctx context.Context, proof string) error {
+		_, err := client.WaitSSOLogin(ctx, &proto.WaitSSOLoginRequest{UserCode: loginResp.UserCode, Hostname: hostName, AccessToken: proof})
+		return err
+	})
 }
 
 func foregroundLogin(ctx context.Context, cmd *cobra.Command, config *profilemanager.Config, setupKey string, profileID profilemanager.ID) error {
@@ -399,114 +356,14 @@ func foregroundLogin(ctx context.Context, cmd *cobra.Command, config *profileman
 		return fmt.Errorf("check login required: %v", err)
 	}
 
-	jwtToken := ""
 	if setupKey == "" && needsLogin {
-		tokenInfo, err := foregroundGetTokenInfo(ctx, cmd, config, profileID)
-		if err != nil {
-			return fmt.Errorf("interactive sso login failed: %v", err)
-		}
-		jwtToken = tokenInfo.GetTokenToUse()
+		return portal.Interactive(ctx, config.ManagementURL.String(), terminalPrompt, func(ctx context.Context, proof string) error {
+			err, _ := authClient.Login(ctx, "", proof)
+			return err
+		})
 	}
-
-	err, _ = authClient.Login(ctx, setupKey, jwtToken)
-	if err != nil {
-		return fmt.Errorf("login failed: %v", err)
-	}
-
-	return nil
-}
-
-func foregroundGetTokenInfo(ctx context.Context, cmd *cobra.Command, config *profilemanager.Config, profileID profilemanager.ID) (*auth.TokenInfo, error) {
-	hint := ""
-	pm := profilemanager.NewProfileManager()
-	profileState, err := pm.GetProfileState(profileID)
-	if err != nil {
-		log.Debugf("failed to get profile state for login hint: %v", err)
-	} else if profileState.Email != "" {
-		hint = profileState.Email
-	}
-
-	oAuthFlow, err := auth.NewOAuthFlow(ctx, config, util.HasGraphicalSession(), false, hint, false)
-	if err != nil {
-		return nil, err
-	}
-
-	tokenInfo, err := runInteractiveFlow(cmd, oAuthFlow)
-	if err != nil {
-		return nil, err
-	}
-
-	if tokenInfo.MatchesAccount(hint) {
-		return tokenInfo, nil
-	}
-
-	// The IdP answered from a session belonging to another account. Retrying is
-	// what makes this recoverable: on a peer already registered the server would
-	// reject the token, and on a fresh one it would silently register the peer
-	// under the wrong account and bind the profile to it.
-	cmd.Println("The login returned a different account than this profile uses. Asking to sign in again.")
-	retryFlow := auth.RetryFlowForAccount(oAuthFlow)
-	if retryFlow == nil {
-		return tokenInfo, nil
-	}
-
-	retryToken, err := runInteractiveFlow(cmd, retryFlow)
-	if err != nil {
-		return nil, err
-	}
-	if !retryToken.MatchesAccount(hint) {
-		log.Warnf("login still returned a different account after the prompt, continuing with it")
-	}
-
-	return retryToken, nil
-}
-
-// runInteractiveFlow requests the authorization info, shows the URL to the user
-// and blocks until the token comes back.
-func runInteractiveFlow(cmd *cobra.Command, oAuthFlow auth.OAuthFlow) (*auth.TokenInfo, error) {
-	flowInfo, err := oAuthFlow.RequestAuthInfo(context.TODO())
-	if err != nil {
-		return nil, fmt.Errorf("getting a request OAuth flow info failed: %v", err)
-	}
-
-	openURL(cmd, flowInfo.VerificationURIComplete, flowInfo.UserCode, noBrowser, showQR)
-
-	tokenInfo, err := oAuthFlow.WaitToken(context.TODO(), flowInfo)
-	if err != nil {
-		return nil, fmt.Errorf("waiting for browser login failed: %v", err)
-	}
-
-	return &tokenInfo, nil
-}
-
-func openURL(cmd *cobra.Command, verificationURIComplete, userCode string, noBrowser, showQR bool) {
-	var codeMsg string
-	if userCode != "" && !strings.Contains(verificationURIComplete, userCode) {
-		codeMsg = fmt.Sprintf("and enter the code %s to authenticate.", userCode)
-	}
-
-	if noBrowser {
-		cmd.Println("Use this URL to log in:\n\n" + verificationURIComplete + " " + codeMsg)
-	} else {
-		cmd.Println("Please do the SSO login in your browser. \n" +
-			"If your browser didn't open automatically, use this URL to log in:\n\n" +
-			verificationURIComplete + " " + codeMsg)
-	}
-
-	if showQR {
-		if f, ok := cmd.OutOrStdout().(*os.File); ok && term.IsTerminal(int(f.Fd())) {
-			printQRCode(f, verificationURIComplete)
-		}
-	}
-
-	cmd.Println("")
-
-	if !noBrowser {
-		if err := util.OpenBrowser(verificationURIComplete); err != nil {
-			cmd.Println("\nAlternatively, you may want to use a setup key, see:\n\n" +
-				"https://docs.netbird.io/how-to/register-machines-using-setup-keys")
-		}
-	}
+	err, _ = authClient.Login(ctx, setupKey, "")
+	return err
 }
 
 func setEnvAndFlags(cmd *cobra.Command) error {

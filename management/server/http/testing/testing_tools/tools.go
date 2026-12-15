@@ -89,7 +89,7 @@ func BuildRequest(t TB, requestBody []byte, requestType, requestPath, user strin
 	t.Helper()
 
 	req := httptest.NewRequest(requestType, requestPath, bytes.NewBuffer(requestBody))
-	req.Header.Set("Authorization", "Bearer "+user)
+	req.Header.Set("Authorization", "Bearer fixture."+user+".claim")
 
 	return req
 }

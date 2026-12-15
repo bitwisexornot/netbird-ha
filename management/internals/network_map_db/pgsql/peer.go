@@ -1,3 +1,5 @@
+// peer.go|management/internals/network_map_db/pgsql/peer.go|rev 1.1.0
+
 package networkmap_pgsql
 
 import (
@@ -18,6 +20,11 @@ const (
 	left join peer_connections pc on pc.peer_id = peers.id
 	left join management_instances mi on mi.id = pc.instance_id
 	where peers.account_id = $1
+      and (
+        (peers.proxy_meta_embedded and peers.user_id='' and peers.auth_pub_key<>'')
+        or exists (select from authority_live_peers l
+                   where l.peer_id=peers.id and l.account_id=peers.account_id and l.peer_key=peers.key)
+      )
 	`
 )
 

@@ -204,11 +204,6 @@ func NewManager(ctx context.Context, config Config, appMetrics telemetry.AppMetr
 			APIToken:           config.ExtraConfig["ApiToken"],
 			ManagementEndpoint: config.ExtraConfig["ManagementEndpoint"],
 		}, appMetrics)
-	case "dex":
-		return NewDexManager(DexClientConfig{
-			GRPCAddr: config.ExtraConfig["GRPCAddr"],
-			Issuer:   config.ClientConfig.Issuer,
-		}, appMetrics)
 	default:
 		return nil, fmt.Errorf("invalid manager type: %s", config.ManagerType)
 	}

@@ -1,8 +1,8 @@
-<!-- ALTERATIONS.md|ALTERATIONS.md|rev 1.1.0 -->
+<!-- ALTERATIONS.md|ALTERATIONS.md|rev 2.0.0 -->
 
 # NetBird HA alterations
 
-This inventory records every tracked path changed in this NetBird HA revision relative to the upstream NetBird `v0.85.1` Git tree. It includes product code, regression tests, build and deployment inputs, licensing and supporting documentation. For inherited fork paths, see the [56-path reconciliation](docs/ha-parity/fork-path-disposition.md). For design, upgrade and review evidence, see the [Stage 07 review](docs/ha-parity/stage07-review.md) and [defect ledger](docs/ha-parity/defect-ledger.md). See the [Stage 08 dependency and notice inventory](docs/ha-parity/stage08-dependencies.md) for the audited Linux build dependencies and third-party notices.
+This inventory compares the complete fork with the tagged NetBird source, including earlier changes to HA, distribution, tests and licensing. The [identity cutover](docs/IDENTITY_CUTOVER.md) describes the breaking transition. The [qualification report](docs/QUALIFICATION-261215.md) distinguishes observed behavior from release work. See the [inherited fork reconciliation](docs/ha-parity/fork-path-disposition.md) and [license inventory](docs/ha-parity/licenses-v0.85.1.md) for historical context.
 
 ## Comparison basis
 
@@ -17,56 +17,39 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 
 | Scope | Added | Modified | Deleted | Type change | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| GitHub automation and contribution policy | 3 | 10 | 31 | 0 | 44 |
-| Native build, release packaging and client tooling | 1 | 16 | 33 | 0 | 50 |
-| Go dependency locks | 0 | 2 | 0 | 0 | 2 |
-| Combined service entry point | 1 | 5 | 0 | 0 | 6 |
-| Management startup, configuration and admin CLI | 10 | 13 | 0 | 0 | 23 |
-| Management persistence, liveness and map propagation | 5 | 29 | 1 | 0 | 35 |
-| Management RPC, Proxy authorization and credential issuance | 4 | 14 | 0 | 0 | 18 |
-| Embedded identity, instance setup and Management HTTP | 3 | 11 | 0 | 0 | 14 |
-| Management caches, audit and delegated grants | 3 | 11 | 0 | 0 | 14 |
-| Signal ownership and distributed primitives | 16 | 7 | 0 | 0 | 23 |
-| Relay listeners, readiness and forwarding trust | 3 | 6 | 0 | 0 | 9 |
-| Native installer, edge, Dashboard and systemd | 23 | 1 | 14 | 0 | 38 |
-| Donor test harness and native service fixtures | 4 | 54 | 0 | 0 | 58 |
-| QEMU runner, topologies and compatibility regressions | 95 | 0 | 0 | 0 | 95 |
-| Parity, review and operations documentation | 35 | 1 | 0 | 0 | 36 |
-| **Total** | 206 | 180 | 79 | 0 | 465 |
+| .devcontainer | 0 | 0 | 2 | 0 | 2 |
+| .github | 3 | 8 | 31 | 0 | 42 |
+| Project root | 2 | 11 | 2 | 0 | 15 |
+| client | 25 | 62 | 33 | 0 | 120 |
+| combined | 1 | 7 | 3 | 0 | 11 |
+| docs | 38 | 1 | 0 | 0 | 39 |
+| e2e | 4 | 44 | 8 | 0 | 56 |
+| formatter | 0 | 1 | 0 | 0 | 1 |
+| idp | 0 | 0 | 29 | 0 | 29 |
+| infrastructure_files | 33 | 1 | 15 | 0 | 49 |
+| integration_tests | 0 | 3 | 0 | 0 | 3 |
+| management | 33 | 134 | 69 | 0 | 236 |
+| proxy | 0 | 16 | 6 | 0 | 22 |
+| relay | 3 | 5 | 2 | 0 | 10 |
+| release_files | 0 | 1 | 0 | 0 | 1 |
+| shared | 20 | 32 | 4 | 0 | 56 |
+| signal | 4 | 7 | 2 | 0 | 13 |
+| tests | 104 | 0 | 0 | 0 | 104 |
+| tools | 4 | 0 | 4 | 0 | 8 |
+| trustedproxy | 0 | 1 | 0 | 0 | 1 |
+| upload-server | 0 | 1 | 2 | 0 | 3 |
+| **All paths** | 274 | 335 | 212 | 0 | 821 |
 
-To reproduce the exact path/status comparison, run this from the repository root at this revision. In a fresh clone, fetch `refs/tags/v0.85.1` from `netbirdio/netbird` and verify that it resolves to the donor commit above.
+## .devcontainer
 
-```bash
-git diff --name-status --no-renames 27ae3fa4dd0a6de7e9ace81dffa3b87d6de74c31 HEAD
-```
-
-Use the comparison above when a subsequent change adds, deletes, moves or restores files, then update this inventory for that revision.
-
-## Stage 07 review entry points
-
-| Source boundary | Stage 07 change |
+| Change | Path |
 | --- | --- |
-| `management/server/peer.go` and `management/server/store/sql_store_peer_connection.go` | Commit embedded-proxy liveness and the affected account network-map revision together in PostgreSQL. The store covers fenced connect, disconnect, lease sweep and instance release. |
-| `idp/dex/connector.go`, `idp/dex/provider.go`, `idp/dex/setup.go` and the Management provider wiring | Use configured owner and connector values to seed shared identity state. Keep committed credentials and connector settings authoritative during replica startup. The Combined example documents the bootstrap password hash. The guest Dex suite covers the PostgreSQL behavior. |
-| `infrastructure_files/native/activation.py` and `tests/integration/guest/stage03_lifecycle.py` | Distinguish a committed release switch from a pending rollback after interruption. Attempt every service stop and retain recovery state when one fails. Guest regressions exercise stop refusal and interruption after the switch commits. |
-| `tests/integration/guest/stage07_proxy_token.py` and `tests/integration/guest/stage07proxy/main.go` | Issue a disposable legacy proxy credential through the operator CLI and validate its actual mapping stream using private guest state. |
-| [Stage 07 QEMU upgrade](tests/integration/guest/STAGE07.md) and [legacy cutover and recovery](docs/ha-parity/stage07-upgrade.md) | Translate legacy settings, separate incompatible Redis generations, and exercise the maintenance cutover and restoration of matching databases and original binaries. |
-| `tests/integration/qemu/run.py` and `tests/integration/guest/stage07_upgrade.py` | Redact legacy proxy credentials from guest evidence and check the filter with a synthetic value. Emit recovery and checkpoint loss timings separately from credential evidence. |
+| `D` | `.devcontainer/Dockerfile` |
+| `D` | `.devcontainer/devcontainer.json` |
 
-## Stage 08 qualification and handoff entry points
+## .github
 
-| Source boundary | Stage 08 change |
-| --- | --- |
-| `tests/integration/guest/stage08_ha.py` and `tests/integration/qemu/run.py` | Add the two-guest native soak, including bounded service faults and recovery checks for Management, Signal, PostgreSQL, Redis and Traefik. Register the soak’s private, restricted peer-link fixture. |
-| `tests/integration/qemu/stage08-focused.example.json`, `tests/integration/qemu/stage08-compatibility.example.json` and `tests/integration/qemu/stage08-donor-e2e.example.json` | Define the focused, legacy compatibility and donor end-to-end guest actions. See the [coverage crosswalk](docs/ha-parity/stage08-coverage.md) and [evidence index](docs/ha-parity/stage08-evidence.md) for the recorded results. |
-| `README.md`, `docs/BUILD_DEPLOY.md`, `docs/TESTING.md` and `infrastructure_files/native/INSTALLER.md` | Document the native build and activation workflow, operating constraints and test boundary. |
-| [Stage 08 dependency and notice inventory](docs/ha-parity/stage08-dependencies.md) | Record the exact built Linux binaries, linked Go module versions and root notice hashes, and native services and Dashboard inputs. |
-
-## GitHub automation and contribution policy
-
-Fork workflows retain title, lint and license checks and opt-in build validation. The upstream release, publication, mirror and container-based test automation was removed along with contribution surfaces specific to the upstream project.
-
-| Status | Repository path |
+| Change | Path |
 | --- | --- |
 | `D` | `.github/DISCUSSION_TEMPLATE/ideas-feature-requests.yml` |
 | `D` | `.github/DISCUSSION_TEMPLATE/issue-triage.yml` |
@@ -110,17 +93,11 @@ Fork workflows retain title, lint and license checks and opt-in build validation
 | `D` | `.github/workflows/ui-translations.yml` |
 | `D` | `.github/workflows/update-docs.yml` |
 | `M` | `.github/workflows/wasm-build-validation.yml` |
-| `M` | `AGENTS.md` |
-| `M` | `CONTRIBUTING.md` |
 
-## Native build, release packaging and client tooling
+## Project root
 
-The Makefile, release configurations and desktop tasks use native build tools. Legacy container images, entry points and container-only development and test paths were removed. Client metrics and link changes document native fixture and operation paths.
-
-| Status | Repository path |
+| Change | Path |
 | --- | --- |
-| `D` | `.devcontainer/Dockerfile` |
-| `D` | `.devcontainer/devcontainer.json` |
 | `D` | `.dockerignore` |
 | `D` | `.dockerignore-client` |
 | `M` | `.goreleaser.yaml` |
@@ -128,63 +105,149 @@ The Makefile, release configurations and desktop tasks use native build tools. L
 | `M` | `.goreleaser_ui_darwin.yaml` |
 | `M` | `.goreleaser_ui_gtk3.yaml` |
 | `M` | `.goreleaser_ui_linux_arm64.yaml` |
+| `M` | `AGENTS.md` |
+| `A` | `ALTERATIONS.md` |
+| `M` | `CONTRIBUTING.md` |
 | `M` | `Makefile` |
 | `M` | `README.md` |
+| `A` | `README_FORK.md` |
+| `M` | `go.mod` |
+| `M` | `go.sum` |
+
+## client
+
+| Change | Path |
+| --- | --- |
 | `D` | `client/Dockerfile` |
 | `D` | `client/Dockerfile-nblink` |
 | `D` | `client/Dockerfile-rootless` |
 | `D` | `client/Dockerfile-rootless.ubi` |
+| `A` | `client/PORTAL.md` |
+| `A` | `client/android/app-integration/LICENSE` |
+| `A` | `client/android/app-integration/README.md` |
+| `A` | `client/android/app-integration/abi.sha256` |
+| `A` | `client/android/app-integration/native-portal.patch` |
+| `M` | `client/android/client.go` |
+| `A` | `client/android/keystore_android.go` |
+| `M` | `client/android/login.go` |
+| `M` | `client/android/session.go` |
+| `M` | `client/android/ssh_client.go` |
+| `M` | `client/cmd/expose.go` |
+| `M` | `client/cmd/login.go` |
+| `A` | `client/cmd/portal.go` |
+| `M` | `client/cmd/testutil_test.go` |
+| `M` | `client/cmd/up.go` |
+| `M` | `client/embed/embed.go` |
+| `M` | `client/embed/embed_test.go` |
+| `D` | `client/internal/auth/account_match_test.go` |
+| `M` | `client/internal/auth/auth.go` |
+| `M` | `client/internal/auth/auth_test.go` |
+| `D` | `client/internal/auth/device_flow.go` |
+| `D` | `client/internal/auth/device_flow_test.go` |
+| `D` | `client/internal/auth/oauth.go` |
+| `D` | `client/internal/auth/pending_flow.go` |
+| `D` | `client/internal/auth/pkce_flow.go` |
+| `D` | `client/internal/auth/pkce_flow_other.go` |
+| `D` | `client/internal/auth/pkce_flow_test.go` |
+| `D` | `client/internal/auth/pkce_flow_windows.go` |
+| `D` | `client/internal/auth/pkce_flow_windows_test.go` |
+| `A` | `client/internal/auth/receipt_test.go` |
+| `D` | `client/internal/auth/util.go` |
+| `D` | `client/internal/auth/util_test.go` |
+| `M` | `client/internal/connect.go` |
+| `M` | `client/internal/daemonaddr/pipe.go` |
+| `M` | `client/internal/engine.go` |
+| `M` | `client/internal/engine_authsession.go` |
+| `M` | `client/internal/engine_privileged_test.go` |
+| `M` | `client/internal/engine_ssh.go` |
+| `M` | `client/internal/ipcauth/authz_gate_test.go` |
+| `M` | `client/internal/ipcauth/creds_unix.go` |
+| `M` | `client/internal/ipcauth/creds_windows.go` |
+| `M` | `client/internal/ipcauth/identity.go` |
 | `D` | `client/internal/metrics/infra/.env.example` |
 | `M` | `client/internal/metrics/infra/README.md` |
 | `D` | `client/internal/metrics/infra/docker-compose.yml` |
 | `M` | `client/internal/metrics/infra/grafana/provisioning/datasources/influxdb.yml` |
 | `D` | `client/internal/metrics/infra/ingest/Dockerfile` |
+| `A` | `client/internal/peer_lease.go` |
+| `A` | `client/internal/peer_lease_test.go` |
+| `A` | `client/internal/portal/input.go` |
+| `A` | `client/internal/portal/input_linux.go` |
+| `A` | `client/internal/portal/input_other.go` |
+| `A` | `client/internal/portal/input_windows.go` |
+| `A` | `client/internal/portal/session.go` |
+| `A` | `client/internal/portal/session_test.go` |
+| `A` | `client/internal/portal/site.go` |
+| `A` | `client/internal/portal/site_mobile.go` |
+| `A` | `client/internal/portal/site_unix.go` |
+| `A` | `client/internal/portal/site_windows.go` |
+| `M` | `client/internal/profilemanager/config.go` |
+| `M` | `client/internal/profilemanager/config_would_change_test.go` |
+| `A` | `client/internal/profilemanager/key_wrap.go` |
+| `A` | `client/internal/profilemanager/key_wrap_android.go` |
+| `A` | `client/internal/profilemanager/key_wrap_windows.go` |
+| `M` | `client/internal/profilemanager/profilemanager_test.go` |
+| `M` | `client/internal/profilemanager/service.go` |
+| `D` | `client/internal/templates/embed.go` |
+| `D` | `client/internal/templates/pkce-auth-msg.html` |
+| `D` | `client/internal/templates/pkce_auth_msg_test.go` |
+| `M` | `client/ios/NetBirdSDK/client.go` |
+| `M` | `client/ios/NetBirdSDK/login.go` |
 | `M` | `client/link/README.md` |
+| `M` | `client/link/auth.go` |
+| `M` | `client/link/auth_test.go` |
+| `M` | `client/link/cmd/nblink/main.go` |
+| `M` | `client/mobile/profile_lifecycle_test.go` |
+| `M` | `client/mobile/profile_manager.go` |
+| `M` | `client/mobile/profile_manager_mdm_test.go` |
 | `D` | `client/netbird-entrypoint.sh` |
+| `M` | `client/proto/daemon.pb.go` |
+| `M` | `client/proto/daemon.proto` |
+| `M` | `client/proto/daemon_grpc.pb.go` |
+| `D` | `client/server/jwt_cache.go` |
+| `D` | `client/server/jwt_cache_test.go` |
+| `D` | `client/server/login_account_test.go` |
+| `M` | `client/server/login_outcome_test.go` |
+| `A` | `client/server/native_handoff.go` |
+| `A` | `client/server/native_handoff_test.go` |
+| `M` | `client/server/server.go` |
+| `M` | `client/server/server_connect_test.go` |
+| `D` | `client/server/server_jwt_test.go` |
+| `M` | `client/server/server_privileged_test.go` |
+| `M` | `client/ssh/common.go` |
+| `D` | `client/ssh/proxy/proxy_privileged_test.go` |
+| `M` | `client/ssh/server/jwt_test.go` |
+| `M` | `client/ssh/server/server.go` |
 | `D` | `client/test/json-socket-docker.sh` |
 | `D` | `client/testutil/privileged/runner_test.go` |
 | `M` | `client/ui/Taskfile.yml` |
+| `M` | `client/ui/authsession/service.go` |
 | `M` | `client/ui/build/Taskfile.yml` |
 | `M` | `client/ui/build/darwin/Taskfile.yml` |
 | `D` | `client/ui/build/docker/Dockerfile.cross` |
 | `D` | `client/ui/build/docker/Dockerfile.server` |
 | `M` | `client/ui/build/linux/Taskfile.yml` |
 | `M` | `client/ui/build/windows/Taskfile.yml` |
+| `M` | `client/ui/frontend/WAILS-API.md` |
+| `M` | `client/ui/frontend/src/app.tsx` |
+| `M` | `client/ui/frontend/src/lib/connection.ts` |
+| `D` | `client/ui/frontend/src/modules/login/LoginWaitingForBrowserDialog.tsx` |
+| `M` | `client/ui/frontend/src/modules/session/SessionExpirationDialog.tsx` |
+| `M` | `client/ui/services/connection.go` |
+| `M` | `client/ui/services/windowmanager.go` |
+| `M` | `client/ui/tray_session.go` |
+| `M` | `client/wasm/cmd/main.go` |
+| `M` | `client/wasm/internal/ssh/client.go` |
+
+## combined
+
+| Change | Path |
+| --- | --- |
 | `D` | `combined/Dockerfile` |
 | `D` | `combined/Dockerfile.multistage` |
 | `D` | `combined/Dockerfile.ubi` |
-| `A` | `docs/ha-parity/docker-entrypoints.md` |
-| `D` | `e2e/harness/Dockerfile.client` |
-| `D` | `e2e/harness/Dockerfile.nblink` |
-| `D` | `management/Dockerfile` |
-| `D` | `management/Dockerfile.multistage` |
-| `D` | `management/Dockerfile.ubi` |
-| `D` | `proxy/Dockerfile` |
-| `D` | `proxy/Dockerfile.multistage` |
-| `D` | `proxy/Dockerfile.ubi` |
-| `D` | `relay/Dockerfile` |
-| `D` | `relay/Dockerfile.ubi` |
-| `M` | `release_files/skip-latest.sh` |
-| `D` | `signal/Dockerfile` |
-| `D` | `signal/Dockerfile.ubi` |
-| `D` | `upload-server/Dockerfile` |
-| `D` | `upload-server/Dockerfile.release` |
-
-## Go dependency locks
-
-The Go module manifests pin grpc-go `v1.86.0` and go-redis `v9.24.1`, align their transitive dependencies, and remove the container-backed test harness libraries.
-
-| Status | Repository path |
-| --- | --- |
-| `M` | `go.mod` |
-| `M` | `go.sum` |
-
-## Combined service entry point
-
-Combined startup consumes file-backed HA, edge, and TURN configuration, wires it into the enabled service roles and validates private listener and proxy trust boundaries. Regression files cover both protected inputs and legacy configuration behavior.
-
-| Status | Repository path |
-| --- | --- |
+| `M` | `combined/cmd/admin.go` |
+| `M` | `combined/cmd/admin_config_test.go` |
 | `M` | `combined/cmd/config.go` |
 | `M` | `combined/cmd/config_env_test.go` |
 | `M` | `combined/cmd/config_test.go` |
@@ -192,241 +255,53 @@ Combined startup consumes file-backed HA, edge, and TURN configuration, wires it
 | `M` | `combined/cmd/root.go` |
 | `M` | `combined/config.yaml.example` |
 
-## Management startup, configuration and admin CLI
+## docs
 
-Standalone and Combined entry points use consistent PostgreSQL, Redis, trusted-proxy and TURN settings. HA receivers derive a common encrypted RPC identity from the durable deployment authority and protected shared secret. The admin token CLI uses the configured authority store.
-
-| Status | Repository path |
+| Change | Path |
 | --- | --- |
-| `M` | `management/README.md` |
-| `A` | `management/cmd/edge_test.go` |
-| `M` | `management/cmd/management.go` |
-| `A` | `management/cmd/management_listener_test.go` |
-| `M` | `management/cmd/token/token.go` |
-| `M` | `management/cmd/token/token_test.go` |
-| `M` | `management/internals/server/boot.go` |
-| `M` | `management/internals/server/config/config.go` |
-| `A` | `management/internals/server/config/ha.go` |
-| `A` | `management/internals/server/config/ha_test.go` |
-| `A` | `management/internals/server/config/listener.go` |
-| `A` | `management/internals/server/config/reverse_proxy.go` |
-| `A` | `management/internals/server/config/turn.go` |
-| `A` | `management/internals/server/config/turn_test.go` |
-| `M` | `management/internals/server/controllers.go` |
-| `A` | `management/internals/server/management_ha.go` |
-| `A` | `management/internals/server/management_transport_key_test.go` |
-| `M` | `management/internals/server/mcp.go` |
-| `M` | `management/internals/server/modules.go` |
-| `M` | `management/internals/server/realip_test.go` |
-| `M` | `management/internals/server/server.go` |
-| `M` | `management/internals/shared/db/open.go` |
-| `M` | `management/internals/shared/db/timeout_test.go` |
+| `A` | `docs/BUILD_DEPLOY.md` |
+| `A` | `docs/IDENTITY_CUTOVER.md` |
+| `A` | `docs/IDENTITY_TRUST.md` |
+| `A` | `docs/QUALIFICATION-261215.md` |
+| `A` | `docs/REBASE_GUIDE.md` |
+| `A` | `docs/TESTING.md` |
+| `A` | `docs/combined-261215.tsv` |
+| `A` | `docs/ha-parity/defect-ledger.md` |
+| `A` | `docs/ha-parity/docker-entrypoints.md` |
+| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/action-01-postgresql.log` |
+| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/action-02-ubuntu-installer.log` |
+| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/action-03-ubuntu-installer.log` |
+| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/action-04-postgresql.log` |
+| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/debian-packages.lock.tsv` |
+| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/run.json` |
+| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/ubuntu-packages.lock.tsv` |
+| `A` | `docs/ha-parity/feature-contracts.md` |
+| `A` | `docs/ha-parity/fork-path-disposition.md` |
+| `A` | `docs/ha-parity/licenses-v0.85.1.md` |
+| `A` | `docs/ha-parity/native-edge-trust.md` |
+| `A` | `docs/ha-parity/stage02-contracts.md` |
+| `A` | `docs/ha-parity/stage02-divergence.tsv` |
+| `A` | `docs/ha-parity/stage03-dependencies.md` |
+| `A` | `docs/ha-parity/stage03-postgresql.md` |
+| `A` | `docs/ha-parity/stage04-envelope.md` |
+| `A` | `docs/ha-parity/stage04-locks.md` |
+| `A` | `docs/ha-parity/stage04-signal-configuration.md` |
+| `A` | `docs/ha-parity/stage05-management-ha.md` |
+| `A` | `docs/ha-parity/stage05-map-projection.md` |
+| `A` | `docs/ha-parity/stage05-proxy-tokens.md` |
+| `A` | `docs/ha-parity/stage06-edge.md` |
+| `A` | `docs/ha-parity/stage07-review.md` |
+| `A` | `docs/ha-parity/stage07-upgrade.md` |
+| `A` | `docs/ha-parity/stage08-coverage.md` |
+| `A` | `docs/ha-parity/stage08-dependencies.md` |
+| `A` | `docs/ha-parity/stage08-evidence.md` |
+| `A` | `docs/ha-parity/stage08-runtime-dependencies.tsv` |
+| `A` | `docs/ha-parity/ubuntu-remote-postgresql-tls.md` |
+| `M` | `docs/testing-privileged.md` |
 
-## Management persistence, liveness and map propagation
+## e2e
 
-Management uses durable PostgreSQL ownership for peer streams and ephemeral leases. Account and map changes propagate through committed revision state with Redis as a notification transport. Store and map tests check migration, cleanup, peer replacement and reconvergence.
-
-| Status | Repository path |
-| --- | --- |
-| `M` | `management/internals/controllers/network_map/controller/controller.go` |
-| `A` | `management/internals/controllers/network_map/controller/ha_map_view.go` |
-| `A` | `management/internals/controllers/network_map/controller/ha_map_view_test.go` |
-| `A` | `management/internals/controllers/network_map/controller/ha_updates.go` |
-| `M` | `management/internals/controllers/network_map/update_channel/updatechannel.go` |
-| `M` | `management/internals/modules/peers/ephemeral/manager/ephemeral.go` |
-| `M` | `management/internals/modules/peers/ephemeral/manager/ephemeral_test.go` |
-| `M` | `management/internals/modules/peers/manager.go` |
-| `M` | `management/internals/modules/peers/manager_test.go` |
-| `M` | `management/internals/network_map_db/factory/db_store.go` |
-| `M` | `management/server/account.go` |
-| `M` | `management/server/account_test.go` |
-| `M` | `management/server/migration/migration_test.go` |
-| `M` | `management/server/peer.go` |
-| `M` | `management/server/peer_test.go` |
-| `M` | `management/server/store/sql_store_account.go` |
-| `M` | `management/server/store/sql_store_account_test.go` |
-| `A` | `management/server/store/sql_store_ephemeral.go` |
-| `A` | `management/server/store/sql_store_ephemeral_test.go` |
-| `M` | `management/server/store/sql_store_get_account_test.go` |
-| `M` | `management/server/store/sql_store_peer.go` |
-| `M` | `management/server/store/sql_store_peer_connection.go` |
-| `M` | `management/server/store/sql_store_peer_test.go` |
-| `M` | `management/server/store/sql_store_personal_access_token_test.go` |
-| `M` | `management/server/store/sql_store_proxy.go` |
-| `M` | `management/server/store/sql_store_proxy_access_token.go` |
-| `M` | `management/server/store/sql_store_test.go` |
-| `M` | `management/server/store/sqlstore_bench_test.go` |
-| `M` | `management/server/store/store.go` |
-| `M` | `management/server/store/store_mock.go` |
-| `M` | `management/server/testutil/store.go` |
-| `D` | `management/server/testutil/store_ios.go` |
-| `M` | `management/server/types/peer.go` |
-| `M` | `management/server/types/proxy_access_token.go` |
-| `M` | `management/server/types/proxy_access_token_test.go` |
-
-## Management RPC, Proxy authorization and credential issuance
-
-The gRPC changes cover session ownership, login admission, bounded peer-stream updates and peer disconnect, Proxy authorization and single-use claims, and time-limited Relay and TURN credentials. Shared status handling serves the affected Management call paths.
-
-| Status | Repository path |
-| --- | --- |
-| `M` | `management/internals/modules/reverseproxy/proxytoken/handler.go` |
-| `M` | `management/internals/modules/reverseproxy/proxytoken/handler_test.go` |
-| `A` | `management/internals/shared/grpc/ha_auth_test.go` |
-| `A` | `management/internals/shared/grpc/ha_session.go` |
-| `A` | `management/internals/shared/grpc/ha_session_test.go` |
-| `M` | `management/internals/shared/grpc/loginfilter.go` |
-| `M` | `management/internals/shared/grpc/loginfilter_test.go` |
-| `M` | `management/internals/shared/grpc/onetime_token.go` |
-| `M` | `management/internals/shared/grpc/peer_update_handler.go` |
-| `M` | `management/internals/shared/grpc/proxy.go` |
-| `M` | `management/internals/shared/grpc/proxy_auth.go` |
-| `A` | `management/internals/shared/grpc/proxy_auth_test.go` |
-| `M` | `management/internals/shared/grpc/server.go` |
-| `M` | `management/internals/shared/grpc/server_disconnect_test.go` |
-| `M` | `management/internals/shared/grpc/single_use.go` |
-| `M` | `management/internals/shared/grpc/token_mgr.go` |
-| `M` | `management/internals/shared/grpc/token_mgr_test.go` |
-| `M` | `shared/management/status/error.go` |
-
-## Embedded identity, instance setup and Management HTTP
-
-Management restores shared instance setup state across replicas. The embedded Dex change admits the first owner atomically against the shared identity store. Dex carries the PostgreSQL CA and optional client certificate paths into both storage and owner registration. HTTP wiring and tests exercise setup and scoped authorization through native entry points. The identity migration CLI prints file-backed Dashboard settings.
-
-| Status | Repository path |
-| --- | --- |
-| `M` | `idp/dex/config.go` |
-| `M` | `idp/dex/connector.go` |
-| `A` | `idp/dex/postgres_tls_test.go` |
-| `M` | `idp/dex/provider.go` |
-| `M` | `idp/dex/provider_test.go` |
-| `A` | `idp/dex/setup.go` |
-| `A` | `idp/dex/setup_qemu_test.go` |
-| `M` | `management/server/http/handler.go` |
-| `M` | `management/server/http/handlers/instance/instance_handler.go` |
-| `M` | `management/server/http/handlers/proxy/auth.go` |
-| `M` | `management/server/idp/embedded.go` |
-| `M` | `management/server/instance/manager.go` |
-| `M` | `management/server/instance/manager_test.go` |
-| `M` | `tools/idp-migrate/main.go` |
-
-## Management caches, audit and delegated grants
-
-Redis URL handling and shared-cache changes support protected configuration and atomic claims for delegated state. Activity and reverse-proxy access-log changes keep the relevant persistent stores compatible with the HA deployment and its tests.
-
-| Status | Repository path |
-| --- | --- |
-| `A` | `management/internals/modules/mcpapi/grants_ha_test.go` |
-| `M` | `management/internals/modules/mcpapi/grants_redis.go` |
-| `M` | `management/internals/modules/mcpapi/grants_store_test.go` |
-| `M` | `management/internals/modules/reverseproxy/accesslogs/manager/conn_test.go` |
-| `M` | `management/internals/modules/reverseproxy/accesslogs/manager/repository_test.go` |
-| `M` | `management/server/activity/store/migration_test.go` |
-| `M` | `management/server/activity/store/sql_store.go` |
-| `M` | `management/server/cache/idp_test.go` |
-| `M` | `management/server/cache/memory.go` |
-| `M` | `management/server/cache/redis.go` |
-| `M` | `management/server/cache/redis_test.go` |
-| `A` | `management/server/cache/redis_url.go` |
-| `A` | `management/server/cache/redis_url_test.go` |
-| `M` | `management/server/cache/store.go` |
-
-## Signal ownership and distributed primitives
-
-Signal uses expiring Redis leases, owner-scoped presence and authenticated transport envelopes to route across instances. Startup, readiness, cancellation and shutdown are explicit. Shared code provides the protected configuration, connection, transport and lock primitives and guards legacy configuration.
-
-| Status | Repository path |
-| --- | --- |
-| `A` | `shared/distributed/config.go` |
-| `A` | `shared/distributed/config_test.go` |
-| `A` | `shared/distributed/files_other.go` |
-| `A` | `shared/distributed/files_unix.go` |
-| `A` | `shared/distributed/lock.go` |
-| `A` | `shared/distributed/redis.go` |
-| `A` | `shared/distributed/registry.go` |
-| `A` | `shared/distributed/signal_envelope.go` |
-| `A` | `shared/distributed/signal_envelope_test.go` |
-| `A` | `shared/distributed/signal_transport.go` |
-| `A` | `shared/legacyha/guard.go` |
-| `A` | `shared/legacyha/guard_test.go` |
-| `M` | `signal/README.md` |
-| `M` | `signal/cmd/root.go` |
-| `M` | `signal/cmd/run.go` |
-| `M` | `signal/cmd/run_test.go` |
-| `M` | `signal/peer/peer.go` |
-| `A` | `signal/peer/send_context_test.go` |
-| `A` | `signal/server/ha.go` |
-| `A` | `signal/server/ha_health.go` |
-| `A` | `signal/server/ha_health_test.go` |
-| `M` | `signal/server/peer_auth_test.go` |
-| `M` | `signal/server/signal.go` |
-
-## Relay listeners, readiness and forwarding trust
-
-Standalone Relay uses a protected authentication input and exposes local readiness independently of its public route. Forwarded client identity is accepted from configured immediate proxies. Listener, benchmark and health tests cover the changed launch and trust paths.
-
-| Status | Repository path |
-| --- | --- |
-| `M` | `relay/cmd/env.go` |
-| `M` | `relay/cmd/root.go` |
-| `A` | `relay/cmd/secret_file_test.go` |
-| `M` | `relay/healthcheck/healthcheck.go` |
-| `A` | `relay/healthcheck/readiness_test.go` |
-| `A` | `relay/server/listener/ws/forwarded_test.go` |
-| `M` | `relay/server/listener/ws/listener.go` |
-| `M` | `relay/test/benchmark_test.go` |
-| `M` | `trustedproxy/trustedproxy.go` |
-
-## Native installer, edge, Dashboard and systemd
-
-Native profiles, verified artifact locks, service units and the installer replace the removed container setup and migration paths. Traefik uses checked file-provider configuration. The separately pinned Dashboard build supplies a file-backed public configuration, static export, license notices and browser fixtures. TURN configuration and its operating procedure are documented with the native installation.
-
-| Status | Repository path |
-| --- | --- |
-| `A` | `infrastructure_files/README.md` |
-| `D` | `infrastructure_files/base.setup.env` |
-| `D` | `infrastructure_files/configure.sh` |
-| `D` | `infrastructure_files/docker-compose.yml.tmpl` |
-| `D` | `infrastructure_files/docker-compose.yml.tmpl.traefik` |
-| `D` | `infrastructure_files/getting-started-enterprise.sh` |
-| `D` | `infrastructure_files/getting-started-with-dex.sh` |
-| `D` | `infrastructure_files/getting-started-with-zitadel.sh` |
-| `M` | `infrastructure_files/getting-started.sh` |
-| `D` | `infrastructure_files/migrate-to-enterprise.sh` |
-| `D` | `infrastructure_files/migrate.sh` |
-| `A` | `infrastructure_files/native/INSTALLER.md` |
-| `A` | `infrastructure_files/native/TURN.md` |
-| `A` | `infrastructure_files/native/activation.py` |
-| `A` | `infrastructure_files/native/dashboard/README.md` |
-| `A` | `infrastructure_files/native/dashboard/browser-debian-lock.json` |
-| `A` | `infrastructure_files/native/dashboard/build.py` |
-| `A` | `infrastructure_files/native/dashboard/netbird-dashboard.service` |
-| `A` | `infrastructure_files/native/dashboard/prepare-browser.py` |
-| `A` | `infrastructure_files/native/dashboard/public.example.json` |
-| `A` | `infrastructure_files/native/dashboard/serve.py` |
-| `A` | `infrastructure_files/native/dashboard/upstream.patch` |
-| `A` | `infrastructure_files/native/edge.example.json` |
-| `A` | `infrastructure_files/native/edge.py` |
-| `A` | `infrastructure_files/native/edge.runtime.example.json` |
-| `A` | `infrastructure_files/native/install.example.json` |
-| `A` | `infrastructure_files/native/install.py` |
-| `A` | `infrastructure_files/native/postgresql.example.json` |
-| `A` | `infrastructure_files/native/postgresql.py` |
-| `A` | `infrastructure_files/native/runtime.example.json` |
-| `A` | `infrastructure_files/native/services.py` |
-| `A` | `infrastructure_files/native/sources.lock.json` |
-| `A` | `infrastructure_files/native/systemd/native.service.in` |
-| `D` | `infrastructure_files/setup.env.example` |
-| `D` | `infrastructure_files/tests/setup.env` |
-| `D` | `infrastructure_files/tests/test-getting-started-enterprise.sh` |
-| `D` | `infrastructure_files/tests/test-getting-started-networks.sh` |
-| `D` | `infrastructure_files/tests/test-getting-started.sh` |
-
-## Donor test harness and native service fixtures
-
-The affected Agent Network, MCP, remote-job, reverse-proxy, network-map and upload cases use native process and store fixtures. The harness and sample artifact manifest document guest execution and build prerequisites.
-
-| Status | Repository path |
+| Change | Path |
 | --- | --- |
 | `A` | `e2e/README.md` |
 | `M` | `e2e/agentnetwork/account_delete_test.go` |
@@ -455,9 +330,11 @@ The affected Agent Network, MCP, remote-job, reverse-proxy, network-map and uplo
 | `M` | `e2e/agentnetwork/streaming_test.go` |
 | `M` | `e2e/agentnetwork/vllm_test.go` |
 | `A` | `e2e/artifacts.example.json` |
+| `D` | `e2e/harness/Dockerfile.client` |
+| `D` | `e2e/harness/Dockerfile.nblink` |
 | `M` | `e2e/harness/agentnetwork.go` |
 | `M` | `e2e/harness/bootstrap.go` |
-| `M` | `e2e/harness/browser.go` |
+| `D` | `e2e/harness/browser.go` |
 | `M` | `e2e/harness/cert.go` |
 | `M` | `e2e/harness/client.go` |
 | `M` | `e2e/harness/combined.go` |
@@ -472,26 +349,490 @@ The affected Agent Network, MCP, remote-job, reverse-proxy, network-map and uplo
 | `M` | `e2e/harness/proxy.go` |
 | `M` | `e2e/harness/upstream.go` |
 | `M` | `e2e/harness/vllm.go` |
-| `M` | `e2e/mcp/README.md` |
-| `M` | `e2e/mcp/main_test.go` |
-| `M` | `e2e/mcp/oauth_client_test.go` |
-| `M` | `e2e/mcp/oauth_test.go` |
-| `M` | `e2e/mcp/pat_test.go` |
+| `D` | `e2e/mcp/README.md` |
+| `D` | `e2e/mcp/main_test.go` |
+| `D` | `e2e/mcp/oauth_client_test.go` |
+| `D` | `e2e/mcp/oauth_test.go` |
+| `D` | `e2e/mcp/pat_test.go` |
 | `M` | `e2e/remotejobs/main_test.go` |
 | `M` | `e2e/remotejobs/remotejobs_test.go` |
 | `M` | `e2e/reverseproxy/README.md` |
 | `M` | `e2e/reverseproxy/main_test.go` |
 | `M` | `e2e/reverseproxy/target_access_control_test.go` |
+
+## formatter
+
+| Change | Path |
+| --- | --- |
+| `M` | `formatter/hook/hook.go` |
+
+## idp
+
+| Change | Path |
+| --- | --- |
+| `D` | `idp/dex/config.go` |
+| `D` | `idp/dex/connector.go` |
+| `D` | `idp/dex/connector_test.go` |
+| `D` | `idp/dex/logrus_handler.go` |
+| `D` | `idp/dex/provider.go` |
+| `D` | `idp/dex/provider_test.go` |
+| `D` | `idp/dex/sqlite_cgo.go` |
+| `D` | `idp/dex/sqlite_nocgo.go` |
+| `D` | `idp/dex/web/robots.txt` |
+| `D` | `idp/dex/web/static/main.css` |
+| `D` | `idp/dex/web/templates/approval.html` |
+| `D` | `idp/dex/web/templates/device.html` |
+| `D` | `idp/dex/web/templates/device_success.html` |
+| `D` | `idp/dex/web/templates/error.html` |
+| `D` | `idp/dex/web/templates/footer.html` |
+| `D` | `idp/dex/web/templates/header.html` |
+| `D` | `idp/dex/web/templates/home.html` |
+| `D` | `idp/dex/web/templates/login.html` |
+| `D` | `idp/dex/web/templates/logout.html` |
+| `D` | `idp/dex/web/templates/oob.html` |
+| `D` | `idp/dex/web/templates/password.html` |
+| `D` | `idp/dex/web/templates/totp_verify.html` |
+| `D` | `idp/dex/web/templates/webauthn_verify.html` |
+| `D` | `idp/dex/web/themes/light/favicon.ico` |
+| `D` | `idp/dex/web/themes/light/favicon.png` |
+| `D` | `idp/dex/web/themes/light/logo.png` |
+| `D` | `idp/dex/web/themes/light/styles.css` |
+| `D` | `idp/dex/web/web.go` |
+| `D` | `idp/sdk/sdk.go` |
+
+## infrastructure_files
+
+| Change | Path |
+| --- | --- |
+| `A` | `infrastructure_files/README.md` |
+| `D` | `infrastructure_files/base.setup.env` |
+| `D` | `infrastructure_files/configure.sh` |
+| `D` | `infrastructure_files/docker-compose.yml.tmpl` |
+| `D` | `infrastructure_files/docker-compose.yml.tmpl.traefik` |
+| `D` | `infrastructure_files/getting-started-enterprise.sh` |
+| `D` | `infrastructure_files/getting-started-with-dex.sh` |
+| `D` | `infrastructure_files/getting-started-with-zitadel.sh` |
+| `M` | `infrastructure_files/getting-started.sh` |
+| `D` | `infrastructure_files/management.json.tmpl` |
+| `D` | `infrastructure_files/migrate-to-enterprise.sh` |
+| `D` | `infrastructure_files/migrate.sh` |
+| `A` | `infrastructure_files/native/INSTALLER.md` |
+| `A` | `infrastructure_files/native/TURN.md` |
+| `A` | `infrastructure_files/native/activation.py` |
+| `A` | `infrastructure_files/native/convert_identity.py` |
+| `A` | `infrastructure_files/native/dashboard/README.md` |
+| `A` | `infrastructure_files/native/dashboard/browser-debian-lock.json` |
+| `A` | `infrastructure_files/native/dashboard/build.py` |
+| `A` | `infrastructure_files/native/dashboard/netbird-dashboard.service` |
+| `A` | `infrastructure_files/native/dashboard/netbird-portalguard.service` |
+| `A` | `infrastructure_files/native/dashboard/portal_smoke.py` |
+| `A` | `infrastructure_files/native/dashboard/portal_test.mjs` |
+| `A` | `infrastructure_files/native/dashboard/portalguard.example.json` |
+| `A` | `infrastructure_files/native/dashboard/portalguard/main.go` |
+| `A` | `infrastructure_files/native/dashboard/prepare-browser.py` |
+| `A` | `infrastructure_files/native/dashboard/public.example.json` |
+| `A` | `infrastructure_files/native/dashboard/serve.py` |
+| `A` | `infrastructure_files/native/dashboard/upstream.patch` |
+| `A` | `infrastructure_files/native/edge.example.json` |
+| `A` | `infrastructure_files/native/edge.py` |
+| `A` | `infrastructure_files/native/edge.runtime.example.json` |
+| `A` | `infrastructure_files/native/identity.example.json` |
+| `A` | `infrastructure_files/native/install.example.json` |
+| `A` | `infrastructure_files/native/install.py` |
+| `A` | `infrastructure_files/native/management-ha.example.yaml` |
+| `A` | `infrastructure_files/native/management.example.json` |
+| `A` | `infrastructure_files/native/postgresql.example.json` |
+| `A` | `infrastructure_files/native/postgresql.py` |
+| `A` | `infrastructure_files/native/runtime.example.json` |
+| `A` | `infrastructure_files/native/services.py` |
+| `A` | `infrastructure_files/native/sources.lock.json` |
+| `A` | `infrastructure_files/native/systemd/native.service.in` |
+| `A` | `infrastructure_files/native/test_convert_identity.py` |
+| `D` | `infrastructure_files/setup.env.example` |
+| `D` | `infrastructure_files/tests/setup.env` |
+| `D` | `infrastructure_files/tests/test-getting-started-enterprise.sh` |
+| `D` | `infrastructure_files/tests/test-getting-started-networks.sh` |
+| `D` | `infrastructure_files/tests/test-getting-started.sh` |
+
+## integration_tests
+
+| Change | Path |
+| --- | --- |
 | `M` | `integration_tests/management/network_map_db/main_test.go` |
 | `M` | `integration_tests/management/network_map_db/pg_test_store.go` |
 | `M` | `integration_tests/management/network_map_db/sqlite_test_store.go` |
-| `M` | `upload-server/server/s3_test.go` |
 
-## QEMU runner, topologies and compatibility regressions
+## management
 
-The fork adds pinned Debian and Ubuntu image manifests, the native guest runner, and QEMU topologies and probes. The regressions exercise real startup, encrypted enrollment, permissions, native stores, transports, failover, upgrade and restore under QEMU where recorded.
+| Change | Path |
+| --- | --- |
+| `D` | `management/Dockerfile` |
+| `D` | `management/Dockerfile.multistage` |
+| `D` | `management/Dockerfile.ubi` |
+| `M` | `management/README.md` |
+| `M` | `management/cmd/admin.go` |
+| `M` | `management/cmd/admin/admin.go` |
+| `M` | `management/cmd/admin/admin_test.go` |
+| `D` | `management/cmd/admin_config_test.go` |
+| `A` | `management/cmd/edge_test.go` |
+| `M` | `management/cmd/management.go` |
+| `A` | `management/cmd/management_listener_test.go` |
+| `M` | `management/cmd/management_test.go` |
+| `M` | `management/cmd/root.go` |
+| `M` | `management/cmd/token/token.go` |
+| `M` | `management/cmd/token/token_test.go` |
+| `M` | `management/internals/controllers/network_map/controller/controller.go` |
+| `A` | `management/internals/controllers/network_map/controller/ha_map_view.go` |
+| `A` | `management/internals/controllers/network_map/controller/ha_map_view_test.go` |
+| `A` | `management/internals/controllers/network_map/controller/ha_updates.go` |
+| `M` | `management/internals/controllers/network_map/update_channel/updatechannel.go` |
+| `D` | `management/internals/modules/mcpapi/README.md` |
+| `D` | `management/internals/modules/mcpapi/broker.go` |
+| `D` | `management/internals/modules/mcpapi/broker_sdk_test.go` |
+| `D` | `management/internals/modules/mcpapi/broker_test.go` |
+| `D` | `management/internals/modules/mcpapi/catalog.go` |
+| `D` | `management/internals/modules/mcpapi/challenge.go` |
+| `D` | `management/internals/modules/mcpapi/challenge_test.go` |
+| `D` | `management/internals/modules/mcpapi/consent.go` |
+| `D` | `management/internals/modules/mcpapi/consent_test.go` |
+| `D` | `management/internals/modules/mcpapi/discovery.go` |
+| `D` | `management/internals/modules/mcpapi/discovery_test.go` |
+| `D` | `management/internals/modules/mcpapi/dispatch.go` |
+| `D` | `management/internals/modules/mcpapi/events.go` |
+| `D` | `management/internals/modules/mcpapi/events_test.go` |
+| `D` | `management/internals/modules/mcpapi/grants.go` |
+| `D` | `management/internals/modules/mcpapi/grants_memory.go` |
+| `D` | `management/internals/modules/mcpapi/grants_redis.go` |
+| `D` | `management/internals/modules/mcpapi/grants_store_test.go` |
+| `D` | `management/internals/modules/mcpapi/grants_test.go` |
+| `D` | `management/internals/modules/mcpapi/mcpapi.go` |
+| `D` | `management/internals/modules/mcpapi/mcpapi_test.go` |
+| `D` | `management/internals/modules/mcpapi/openapi_test.go` |
+| `D` | `management/internals/modules/mcpapi/schema.go` |
+| `D` | `management/internals/modules/mcpapi/seal.go` |
+| `D` | `management/internals/modules/mcpapi/server.go` |
+| `D` | `management/internals/modules/mcpapi/source_test.go` |
+| `D` | `management/internals/modules/mcpapi/templates/consent.html` |
+| `D` | `management/internals/modules/mcpapi/templates/error.html` |
+| `D` | `management/internals/modules/mcpapi/templates/layout.html` |
+| `D` | `management/internals/modules/mcpapi/tenant.go` |
+| `D` | `management/internals/modules/mcpapi/tokenauth.go` |
+| `D` | `management/internals/modules/mcpapi/usage.go` |
+| `D` | `management/internals/modules/mcpapi/usage_test.go` |
+| `M` | `management/internals/modules/peers/ephemeral/manager/ephemeral.go` |
+| `M` | `management/internals/modules/peers/ephemeral/manager/ephemeral_test.go` |
+| `M` | `management/internals/modules/peers/manager.go` |
+| `M` | `management/internals/modules/peers/manager_test.go` |
+| `M` | `management/internals/modules/reverseproxy/accesslogs/manager/conn_test.go` |
+| `M` | `management/internals/modules/reverseproxy/accesslogs/manager/repository_test.go` |
+| `M` | `management/internals/modules/reverseproxy/proxytoken/handler.go` |
+| `M` | `management/internals/modules/reverseproxy/proxytoken/handler_test.go` |
+| `M` | `management/internals/modules/reverseproxy/service/manager/manager.go` |
+| `M` | `management/internals/modules/reverseproxy/service/manager/manager_test.go` |
+| `M` | `management/internals/modules/reverseproxy/service/service.go` |
+| `M` | `management/internals/modules/reverseproxy/service/service_test.go` |
+| `M` | `management/internals/network_map_db/factory/db_store.go` |
+| `M` | `management/internals/network_map_db/pgsql/peer.go` |
+| `M` | `management/internals/server/boot.go` |
+| `M` | `management/internals/server/config/config.go` |
+| `A` | `management/internals/server/config/ha.go` |
+| `A` | `management/internals/server/config/ha_test.go` |
+| `A` | `management/internals/server/config/listener.go` |
+| `A` | `management/internals/server/config/reverse_proxy.go` |
+| `A` | `management/internals/server/config/turn.go` |
+| `A` | `management/internals/server/config/turn_test.go` |
+| `M` | `management/internals/server/controllers.go` |
+| `M` | `management/internals/server/grpc_extension.go` |
+| `A` | `management/internals/server/identity_cutover.go` |
+| `A` | `management/internals/server/management_ha.go` |
+| `A` | `management/internals/server/management_transport_key_test.go` |
+| `D` | `management/internals/server/mcp.go` |
+| `D` | `management/internals/server/mcp_test.go` |
+| `M` | `management/internals/server/modules.go` |
+| `M` | `management/internals/server/realip_test.go` |
+| `M` | `management/internals/server/server.go` |
+| `M` | `management/internals/shared/db/open.go` |
+| `M` | `management/internals/shared/db/timeout_test.go` |
+| `A` | `management/internals/shared/grpc/admission.go` |
+| `M` | `management/internals/shared/grpc/components_envelope_response.go` |
+| `M` | `management/internals/shared/grpc/conversion.go` |
+| `M` | `management/internals/shared/grpc/conversion_test.go` |
+| `A` | `management/internals/shared/grpc/ha_auth_test.go` |
+| `A` | `management/internals/shared/grpc/ha_session.go` |
+| `A` | `management/internals/shared/grpc/ha_session_test.go` |
+| `M` | `management/internals/shared/grpc/loginfilter.go` |
+| `M` | `management/internals/shared/grpc/loginfilter_test.go` |
+| `M` | `management/internals/shared/grpc/onetime_token.go` |
+| `M` | `management/internals/shared/grpc/peer_update_handler.go` |
+| `D` | `management/internals/shared/grpc/pkce_flow_test.go` |
+| `M` | `management/internals/shared/grpc/proxy.go` |
+| `M` | `management/internals/shared/grpc/proxy_auth.go` |
+| `A` | `management/internals/shared/grpc/proxy_auth_test.go` |
+| `M` | `management/internals/shared/grpc/proxy_credentials_test.go` |
+| `M` | `management/internals/shared/grpc/proxy_group_access_test.go` |
+| `M` | `management/internals/shared/grpc/proxy_test.go` |
+| `M` | `management/internals/shared/grpc/server.go` |
+| `M` | `management/internals/shared/grpc/server_disconnect_test.go` |
+| `D` | `management/internals/shared/grpc/server_test.go` |
+| `M` | `management/internals/shared/grpc/single_use.go` |
+| `M` | `management/internals/shared/grpc/token_mgr.go` |
+| `M` | `management/internals/shared/grpc/token_mgr_test.go` |
+| `M` | `management/internals/shared/grpc/validate_session_test.go` |
+| `M` | `management/server/account.go` |
+| `M` | `management/server/account/manager.go` |
+| `M` | `management/server/account/manager_mock.go` |
+| `M` | `management/server/account_test.go` |
+| `M` | `management/server/activity/codes.go` |
+| `M` | `management/server/activity/store/migration_test.go` |
+| `M` | `management/server/activity/store/sql_store.go` |
+| `D` | `management/server/activity/store/sql_store_idp_migration.go` |
+| `M` | `management/server/affected_peers_oldstate_test.go` |
+| `M` | `management/server/affected_peers_property_test.go` |
+| `M` | `management/server/affected_peers_router_paths_test.go` |
+| `M` | `management/server/affected_peers_router_test.go` |
+| `M` | `management/server/affected_peers_test.go` |
+| `M` | `management/server/api/v1alpha1/users/users_handler.go` |
+| `M` | `management/server/auth/manager.go` |
+| `M` | `management/server/auth/manager_test.go` |
+| `M` | `management/server/auth/session.go` |
+| `M` | `management/server/auth/session_test.go` |
+| `A` | `management/server/authority/authority_test.go` |
+| `A` | `management/server/authority/fence.sql` |
+| `A` | `management/server/authority/groups.go` |
+| `A` | `management/server/authority/lease.go` |
+| `A` | `management/server/authority/schema.go` |
+| `A` | `management/server/authority/schema.sql` |
+| `A` | `management/server/authority/store.go` |
+| `A` | `management/server/authority/sweep.go` |
+| `M` | `management/server/cache/idp_test.go` |
+| `M` | `management/server/cache/memory.go` |
+| `M` | `management/server/cache/redis.go` |
+| `M` | `management/server/cache/redis_test.go` |
+| `A` | `management/server/cache/redis_url.go` |
+| `A` | `management/server/cache/redis_url_test.go` |
+| `M` | `management/server/cache/store.go` |
+| `A` | `management/server/credentials_retired_test.go` |
+| `M` | `management/server/group_ipv6_test.go` |
+| `M` | `management/server/http/handler.go` |
+| `M` | `management/server/http/handlers/accounts/accounts_handler.go` |
+| `M` | `management/server/http/handlers/accounts/accounts_handler_test.go` |
+| `D` | `management/server/http/handlers/idp/idp_handler.go` |
+| `D` | `management/server/http/handlers/idp/idp_handler_test.go` |
+| `M` | `management/server/http/handlers/instance/instance_handler.go` |
+| `M` | `management/server/http/handlers/instance/instance_handler_test.go` |
+| `D` | `management/server/http/handlers/proxy/auth.go` |
+| `D` | `management/server/http/handlers/proxy/auth_callback_integration_test.go` |
+| `D` | `management/server/http/handlers/proxy/auth_test.go` |
+| `M` | `management/server/http/handlers/setup_keys/setupkeys_handler.go` |
+| `M` | `management/server/http/handlers/setup_keys/setupkeys_handler_test.go` |
+| `D` | `management/server/http/handlers/users/invites_handler.go` |
+| `D` | `management/server/http/handlers/users/invites_handler_test.go` |
+| `M` | `management/server/http/handlers/users/pat_handler.go` |
+| `M` | `management/server/http/handlers/users/pat_handler_test.go` |
+| `M` | `management/server/http/handlers/users/users_handler.go` |
+| `M` | `management/server/http/handlers/users/users_handler_test.go` |
+| `M` | `management/server/http/middleware/auth_middleware.go` |
+| `M` | `management/server/http/middleware/auth_middleware_clientip_test.go` |
+| `M` | `management/server/http/middleware/auth_middleware_test.go` |
+| `D` | `management/server/http/testing/integration/mcp_handler_integration_test.go` |
+| `A` | `management/server/http/testing/integration/retired_auth_test.go` |
+| `M` | `management/server/http/testing/integration/setupkeys_handler_integration_test.go` |
+| `M` | `management/server/http/testing/integration/users_handler_integration_test.go` |
+| `D` | `management/server/http/testing/testdata/mcp.sql` |
+| `M` | `management/server/http/testing/testing_tools/channel/channel.go` |
+| `M` | `management/server/http/testing/testing_tools/channel/routers.go` |
+| `M` | `management/server/http/testing/testing_tools/tools.go` |
+| `D` | `management/server/identity_provider.go` |
+| `D` | `management/server/identity_provider_test.go` |
+| `D` | `management/server/idp/dex.go` |
+| `D` | `management/server/idp/dex_test.go` |
+| `D` | `management/server/idp/embedded.go` |
+| `D` | `management/server/idp/embedded_test.go` |
+| `M` | `management/server/idp/idp.go` |
+| `D` | `management/server/idp/migration/migration.go` |
+| `D` | `management/server/idp/migration/migration_test.go` |
+| `D` | `management/server/idp/migration/store.go` |
+| `M` | `management/server/instance/manager.go` |
+| `D` | `management/server/instance/manager_test.go` |
+| `D` | `management/server/instance/setup_service.go` |
+| `D` | `management/server/instance/setup_service_test.go` |
+| `M` | `management/server/integrations/integrated_validator/integrated_validator_mock.go` |
+| `M` | `management/server/integrations/integrated_validator/interface.go` |
+| `M` | `management/server/integrations/integrated_validator/validator/validator.go` |
+| `M` | `management/server/management_proto_test.go` |
+| `M` | `management/server/management_test.go` |
+| `M` | `management/server/metrics/selfhosted.go` |
+| `M` | `management/server/metrics/selfhosted_test.go` |
+| `M` | `management/server/migration/migration_test.go` |
+| `M` | `management/server/mock_server/account_mock.go` |
+| `M` | `management/server/mock_server/management_server_mock.go` |
+| `M` | `management/server/peer.go` |
+| `M` | `management/server/peer_test.go` |
+| `M` | `management/server/permissions/modules/module.go` |
+| `M` | `management/server/permissions/roles/network_admin.go` |
+| `M` | `management/server/settings/manager.go` |
+| `M` | `management/server/setupkey.go` |
+| `M` | `management/server/setupkey_test.go` |
+| `M` | `management/server/store/sql_store_account.go` |
+| `M` | `management/server/store/sql_store_account_test.go` |
+| `A` | `management/server/store/sql_store_ephemeral.go` |
+| `A` | `management/server/store/sql_store_ephemeral_test.go` |
+| `M` | `management/server/store/sql_store_get_account_test.go` |
+| `D` | `management/server/store/sql_store_idp_migration.go` |
+| `M` | `management/server/store/sql_store_peer.go` |
+| `M` | `management/server/store/sql_store_peer_connection.go` |
+| `M` | `management/server/store/sql_store_peer_test.go` |
+| `M` | `management/server/store/sql_store_personal_access_token_test.go` |
+| `M` | `management/server/store/sql_store_proxy.go` |
+| `M` | `management/server/store/sql_store_proxy_access_token.go` |
+| `M` | `management/server/store/sql_store_test.go` |
+| `M` | `management/server/store/sqlstore_bench_test.go` |
+| `M` | `management/server/store/store.go` |
+| `M` | `management/server/store/store_mock.go` |
+| `M` | `management/server/testutil/store.go` |
+| `D` | `management/server/testutil/store_ios.go` |
+| `D` | `management/server/types/identity_provider.go` |
+| `D` | `management/server/types/identity_provider_test.go` |
+| `M` | `management/server/types/peer.go` |
+| `D` | `management/server/types/proxy.go` |
+| `M` | `management/server/types/proxy_access_token.go` |
+| `M` | `management/server/types/proxy_access_token_test.go` |
+| `M` | `management/server/types/settings.go` |
+| `M` | `management/server/types/user.go` |
+| `M` | `management/server/user.go` |
+| `D` | `management/server/user_invite_test.go` |
+| `M` | `management/server/user_test.go` |
 
-| Status | Repository path |
+## proxy
+
+| Change | Path |
+| --- | --- |
+| `D` | `proxy/Dockerfile` |
+| `D` | `proxy/Dockerfile.multistage` |
+| `D` | `proxy/Dockerfile.ubi` |
+| `M` | `proxy/README.md` |
+| `M` | `proxy/auth/auth.go` |
+| `M` | `proxy/internal/accesslog/logger.go` |
+| `M` | `proxy/internal/auth/credential_test.go` |
+| `M` | `proxy/internal/auth/middleware.go` |
+| `M` | `proxy/internal/auth/middleware_test.go` |
+| `D` | `proxy/internal/auth/oidc.go` |
+| `M` | `proxy/internal/auth/private_deny_test.go` |
+| `M` | `proxy/internal/auth/private_status_test.go` |
+| `M` | `proxy/internal/auth/session_groups_test.go` |
+| `D` | `proxy/internal/auth/tunnel_cache.go` |
+| `D` | `proxy/internal/auth/tunnel_cache_test.go` |
+| `M` | `proxy/internal/auth/tunnel_lookup_test.go` |
+| `M` | `proxy/management_byop_integration_test.go` |
+| `M` | `proxy/management_integration_test.go` |
+| `M` | `proxy/server.go` |
+| `M` | `proxy/web/dist/assets/index.js` |
+| `M` | `proxy/web/src/App.tsx` |
+| `M` | `proxy/web/src/data.ts` |
+
+## relay
+
+| Change | Path |
+| --- | --- |
+| `D` | `relay/Dockerfile` |
+| `D` | `relay/Dockerfile.ubi` |
+| `M` | `relay/cmd/env.go` |
+| `M` | `relay/cmd/root.go` |
+| `A` | `relay/cmd/secret_file_test.go` |
+| `M` | `relay/healthcheck/healthcheck.go` |
+| `A` | `relay/healthcheck/readiness_test.go` |
+| `A` | `relay/server/listener/ws/forwarded_test.go` |
+| `M` | `relay/server/listener/ws/listener.go` |
+| `M` | `relay/test/benchmark_test.go` |
+
+## release_files
+
+| Change | Path |
+| --- | --- |
+| `M` | `release_files/skip-latest.sh` |
+
+## shared
+
+| Change | Path |
+| --- | --- |
+| `A` | `shared/auth/jwt/epoch.go` |
+| `M` | `shared/auth/jwt/extractor.go` |
+| `M` | `shared/auth/jwt/extractor_test.go` |
+| `A` | `shared/auth/jwt/json.go` |
+| `A` | `shared/auth/jwt/profile.go` |
+| `A` | `shared/auth/jwt/profile_test.go` |
+| `A` | `shared/auth/jwt/publication.go` |
+| `A` | `shared/auth/jwt/publication_test.go` |
+| `A` | `shared/auth/jwt/transport.go` |
+| `M` | `shared/auth/jwt/validator.go` |
+| `M` | `shared/auth/jwt/validator_test.go` |
+| `M` | `shared/auth/user.go` |
+| `A` | `shared/distributed/config.go` |
+| `A` | `shared/distributed/config_test.go` |
+| `A` | `shared/distributed/files_other.go` |
+| `A` | `shared/distributed/files_unix.go` |
+| `A` | `shared/distributed/lock.go` |
+| `A` | `shared/distributed/redis.go` |
+| `A` | `shared/distributed/registry.go` |
+| `A` | `shared/distributed/signal_envelope.go` |
+| `A` | `shared/distributed/signal_envelope_test.go` |
+| `A` | `shared/distributed/signal_transport.go` |
+| `A` | `shared/legacyha/guard.go` |
+| `A` | `shared/legacyha/guard_test.go` |
+| `M` | `shared/management/client/client.go` |
+| `M` | `shared/management/client/client_test.go` |
+| `M` | `shared/management/client/grpc.go` |
+| `M` | `shared/management/client/mock.go` |
+| `A` | `shared/management/client/receipt.go` |
+| `M` | `shared/management/client/rest/client.go` |
+| `M` | `shared/management/client/rest/client_test.go` |
+| `D` | `shared/management/client/rest/identity_providers.go` |
+| `D` | `shared/management/client/rest/identity_providers_test.go` |
+| `M` | `shared/management/client/rest/impersonation.go` |
+| `D` | `shared/management/client/rest/instance.go` |
+| `D` | `shared/management/client/rest/instance_test.go` |
+| `M` | `shared/management/client/rest/options.go` |
+| `M` | `shared/management/client/rest/setupkeys.go` |
+| `M` | `shared/management/client/rest/setupkeys_test.go` |
+| `M` | `shared/management/client/rest/tokens.go` |
+| `M` | `shared/management/client/rest/tokens_test.go` |
+| `M` | `shared/management/client/rest/users.go` |
+| `M` | `shared/management/client/rest/users_test.go` |
+| `M` | `shared/management/http/api/openapi.yml` |
+| `M` | `shared/management/http/api/types.gen.go` |
+| `M` | `shared/management/http/apiv1alpha1/bundle.yaml` |
+| `M` | `shared/management/http/apiv1alpha1/openapi.yaml` |
+| `M` | `shared/management/http/apiv1alpha1/peer/peer.yaml` |
+| `M` | `shared/management/http/apiv1alpha1/peer/peers.yaml` |
+| `M` | `shared/management/http/apiv1alpha1/types.gen.go` |
+| `M` | `shared/management/http/apiv1alpha1/user/user_components.yaml` |
+| `M` | `shared/management/http/apiv1alpha1/user/user_paths.yaml` |
+| `M` | `shared/management/proto/management.pb.go` |
+| `M` | `shared/management/proto/management.proto` |
+| `M` | `shared/management/proto/management_grpc.pb.go` |
+| `M` | `shared/management/status/error.go` |
+
+## signal
+
+| Change | Path |
+| --- | --- |
+| `D` | `signal/Dockerfile` |
+| `D` | `signal/Dockerfile.ubi` |
+| `M` | `signal/README.md` |
+| `M` | `signal/cmd/root.go` |
+| `M` | `signal/cmd/run.go` |
+| `M` | `signal/cmd/run_test.go` |
+| `M` | `signal/peer/peer.go` |
+| `A` | `signal/peer/send_context_test.go` |
+| `A` | `signal/server/ha.go` |
+| `A` | `signal/server/ha_health.go` |
+| `A` | `signal/server/ha_health_test.go` |
+| `M` | `signal/server/peer_auth_test.go` |
+| `M` | `signal/server/signal.go` |
+
+## tests
+
+| Change | Path |
 | --- | --- |
 | `A` | `tests/integration/README.md` |
 | `A` | `tests/integration/guest/README.md` |
@@ -516,6 +857,17 @@ The fork adds pinned Debian and Ubuntu image manifests, the native guest runner,
 | `A` | `tests/integration/guest/native-stores.example.json` |
 | `A` | `tests/integration/guest/native_stores.py` |
 | `A` | `tests/integration/guest/remote_postgresql.py` |
+| `A` | `tests/integration/guest/revision-events.jsonl` |
+| `A` | `tests/integration/guest/revision-evidence.md` |
+| `A` | `tests/integration/guest/revision.fixture.json` |
+| `A` | `tests/integration/guest/revision.md` |
+| `A` | `tests/integration/guest/revision_acceptance.py` |
+| `A` | `tests/integration/guest/revision_issuer.py` |
+| `A` | `tests/integration/guest/revision_migration.py` |
+| `A` | `tests/integration/guest/revision_postgresql.py` |
+| `A` | `tests/integration/guest/revision_transition.py` |
+| `A` | `tests/integration/guest/revision_upgrade.py` |
+| `A` | `tests/integration/guest/revisionpeer/main.go` |
 | `A` | `tests/integration/guest/run_go_suite.py` |
 | `A` | `tests/integration/guest/signalha/signal_ha_test.go` |
 | `A` | `tests/integration/guest/smoke.example.json` |
@@ -546,7 +898,6 @@ The fork adds pinned Debian and Ubuntu image manifests, the native guest runner,
 | `A` | `tests/integration/guest/stage06_standalone.py` |
 | `A` | `tests/integration/guest/stage06_turn.py` |
 | `A` | `tests/integration/guest/stage06standalone/standalone_test.go` |
-| `A` | `tests/integration/guest/stage07-dex.example.json` |
 | `A` | `tests/integration/guest/stage07-store.example.json` |
 | `A` | `tests/integration/guest/stage07_activation.py` |
 | `A` | `tests/integration/guest/stage07_proxy_token.py` |
@@ -578,7 +929,6 @@ The fork adds pinned Debian and Ubuntu image manifests, the native guest runner,
 | `A` | `tests/integration/qemu/stage06-turn.example.json` |
 | `A` | `tests/integration/qemu/stage06.example.json` |
 | `A` | `tests/integration/qemu/stage07-activation.example.json` |
-| `A` | `tests/integration/qemu/stage07-dex.example.json` |
 | `A` | `tests/integration/qemu/stage07-store.example.json` |
 | `A` | `tests/integration/qemu/stage07-upgrade.example.json` |
 | `A` | `tests/integration/qemu/stage08-compatibility.example.json` |
@@ -589,45 +939,29 @@ The fork adds pinned Debian and Ubuntu image manifests, the native guest runner,
 | `A` | `tests/integration/qemu/ubuntu-remote-postgresql-tls.example.json` |
 | `A` | `tests/integration/qemu/ubuntu26-amd64.image.sha256` |
 
-## Parity, review and operations documentation
+## tools
 
-The fork documents provenance, migration paths, verified execution scope and remaining QA. The first-party review and legacy disposition reconciliation cite the evidence for each changed boundary.
-
-| Status | Repository path |
+| Change | Path |
 | --- | --- |
-| `A` | `ALTERATIONS.md` |
-| `A` | `README_FORK.md` |
-| `A` | `docs/BUILD_DEPLOY.md` |
-| `A` | `docs/REBASE_GUIDE.md` |
-| `A` | `docs/TESTING.md` |
-| `A` | `docs/ha-parity/defect-ledger.md` |
-| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/action-01-postgresql.log` |
-| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/action-02-ubuntu-installer.log` |
-| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/action-03-ubuntu-installer.log` |
-| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/action-04-postgresql.log` |
-| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/debian-packages.lock.tsv` |
-| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/run.json` |
-| `A` | `docs/ha-parity/evidence/ubuntu-postgresql-tls/ubuntu-packages.lock.tsv` |
-| `A` | `docs/ha-parity/feature-contracts.md` |
-| `A` | `docs/ha-parity/fork-path-disposition.md` |
-| `A` | `docs/ha-parity/licenses-v0.85.1.md` |
-| `A` | `docs/ha-parity/native-edge-trust.md` |
-| `A` | `docs/ha-parity/stage02-contracts.md` |
-| `A` | `docs/ha-parity/stage02-divergence.tsv` |
-| `A` | `docs/ha-parity/stage03-dependencies.md` |
-| `A` | `docs/ha-parity/stage03-postgresql.md` |
-| `A` | `docs/ha-parity/stage04-envelope.md` |
-| `A` | `docs/ha-parity/stage04-locks.md` |
-| `A` | `docs/ha-parity/stage04-signal-configuration.md` |
-| `A` | `docs/ha-parity/stage05-management-ha.md` |
-| `A` | `docs/ha-parity/stage05-map-projection.md` |
-| `A` | `docs/ha-parity/stage05-proxy-tokens.md` |
-| `A` | `docs/ha-parity/stage06-edge.md` |
-| `A` | `docs/ha-parity/stage07-review.md` |
-| `A` | `docs/ha-parity/stage07-upgrade.md` |
-| `A` | `docs/ha-parity/stage08-coverage.md` |
-| `A` | `docs/ha-parity/stage08-dependencies.md` |
-| `A` | `docs/ha-parity/stage08-evidence.md` |
-| `A` | `docs/ha-parity/stage08-runtime-dependencies.tsv` |
-| `A` | `docs/ha-parity/ubuntu-remote-postgresql-tls.md` |
-| `M` | `docs/testing-privileged.md` |
+| `A` | `tools/identity-cutover/main.go` |
+| `D` | `tools/idp-migrate/DEVELOPMENT.md` |
+| `D` | `tools/idp-migrate/config.go` |
+| `D` | `tools/idp-migrate/main.go` |
+| `D` | `tools/idp-migrate/main_test.go` |
+| `A` | `tools/principal-migrate/README.md` |
+| `A` | `tools/principal-migrate/main.go` |
+| `A` | `tools/principal-migrate/review.go` |
+
+## trustedproxy
+
+| Change | Path |
+| --- | --- |
+| `M` | `trustedproxy/trustedproxy.go` |
+
+## upload-server
+
+| Change | Path |
+| --- | --- |
+| `D` | `upload-server/Dockerfile` |
+| `D` | `upload-server/Dockerfile.release` |
+| `M` | `upload-server/server/s3_test.go` |

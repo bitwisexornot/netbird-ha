@@ -1,3 +1,4 @@
+// expose.go | client/cmd/expose.go | rev 1.0.0
 package cmd
 
 import (
@@ -26,7 +27,6 @@ var pinRegexp = regexp.MustCompile(`^\d{6}$`)
 var (
 	exposePin          string
 	exposePassword     string
-	exposeUserGroups   []string
 	exposeDomain       string
 	exposeNamePrefix   string
 	exposeProtocol     string
@@ -47,7 +47,6 @@ var exposeCmd = &cobra.Command{
 func init() {
 	exposeCmd.Flags().StringVar(&exposePin, "with-pin", "", "Protect the exposed service with a 6-digit PIN (e.g. --with-pin 123456)")
 	exposeCmd.Flags().StringVar(&exposePassword, "with-password", "", "Protect the exposed service with a password (e.g. --with-password my-secret)")
-	exposeCmd.Flags().StringSliceVar(&exposeUserGroups, "with-user-groups", nil, "Restrict access to specific user groups with SSO (e.g. --with-user-groups devops,Backend)")
 	exposeCmd.Flags().StringVar(&exposeDomain, "with-custom-domain", "", "Custom domain for the exposed service, must be configured to your account (e.g. --with-custom-domain myapp.example.com)")
 	exposeCmd.Flags().StringVar(&exposeNamePrefix, "with-name-prefix", "", "Prefix for the generated service name (e.g. --with-name-prefix my-app)")
 	exposeCmd.Flags().StringVar(&exposeProtocol, "protocol", "http", "Protocol to use: http, https, tcp, udp, or tls (e.g. --protocol tcp)")
@@ -112,8 +111,8 @@ func validateExposeFlags(cmd *cobra.Command, portStr string) (uint64, error) {
 	}
 
 	if isClusterProtocol(exposeProtocol) {
-		if exposePin != "" || exposePassword != "" || len(exposeUserGroups) > 0 {
-			return 0, fmt.Errorf("auth flags (--with-pin, --with-password, --with-user-groups) are not supported for %s protocol", exposeProtocol)
+		if exposePin != "" || exposePassword != "" {
+			return 0, fmt.Errorf("auth flags (--with-pin, --with-password) are not supported for %s protocol", exposeProtocol)
 		}
 	} else if cmd.Flags().Changed("with-external-port") {
 		return 0, fmt.Errorf("--with-external-port is not supported for %s protocol", exposeProtocol)
@@ -125,10 +124,6 @@ func validateExposeFlags(cmd *cobra.Command, portStr string) (uint64, error) {
 
 	if cmd.Flags().Changed("with-password") && exposePassword == "" {
 		return 0, fmt.Errorf("password cannot be empty")
-	}
-
-	if cmd.Flags().Changed("with-user-groups") && len(exposeUserGroups) == 0 {
-		return 0, fmt.Errorf("user groups cannot be empty")
 	}
 
 	return port, nil
@@ -189,7 +184,6 @@ func exposeFn(cmd *cobra.Command, args []string) error {
 		Protocol:   protocol,
 		Pin:        exposePin,
 		Password:   exposePassword,
-		UserGroups: exposeUserGroups,
 		Domain:     exposeDomain,
 		NamePrefix: exposeNamePrefix,
 	}

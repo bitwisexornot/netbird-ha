@@ -2,6 +2,8 @@
 
 # Upgrade and rollback in QEMU
 
+> **Historical test record.** These scenarios describe the pre-cutover branch. Local sign-in, enrollment and browser flows have been retired. For current checks, use the [revision fixtures](README.md#current-identity-and-installer-coverage).
+
 Use the pinned Debian 13 amd64 image and [QEMU harness](../README.md). Use the exact fixture PostgreSQL 17.11 and Debian ICU packages and build Redis from the pinned GitHub source. See the [operational upgrade guide](../../../docs/ha-parity/stage07-upgrade.md) for role and backup requirements.
 
 | Guest input path | Input |

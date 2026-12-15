@@ -24,7 +24,7 @@ func harnessStartFresh(ctx context.Context, t *testing.T) (*harness.Combined, er
 		return nil, err
 	}
 	t.Cleanup(func() { _ = fresh.Terminate(context.Background()) })
-	if _, err := fresh.Bootstrap(ctx); err != nil {
+	if err := fresh.Bootstrap(ctx); err != nil {
 		return nil, err
 	}
 	return fresh, nil

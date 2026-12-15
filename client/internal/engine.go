@@ -1,3 +1,4 @@
+// engine.go | client/internal/engine.go | rev 1.0.0
 package internal
 
 import (
@@ -218,6 +219,7 @@ type EngineServices struct {
 
 // Engine is a mechanism responsible for reacting on Signal and Management stream events and managing connections to the remote peers.
 type Engine struct {
+	lease *peerLease
 	// signal is a Signal Service client
 	signal   signal.Client
 	signaler *peer.Signaler
@@ -1186,6 +1188,10 @@ func (e *Engine) handleSync(update *mgmProto.SyncResponse) error {
 		return e.ctx.Err()
 	}
 
+	if e.lease != nil && !e.lease.update(update.GetSessionExpiresAt(), false, time.Now()) {
+		e.clientCancel()
+		return errors.New("peer lease withdrawn")
+	}
 	e.ApplySessionDeadline(update.GetSessionExpiresAt())
 
 	// Envelope sync responses carry PeerConfig at the top level; legacy

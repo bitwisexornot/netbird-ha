@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/netbirdio/netbird/management/internals/modules/peers"
 	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
@@ -487,6 +489,30 @@ func TestValidateUserGroupAccess(t *testing.T) {
 	}
 }
 
+// The controls apply even to direct RPC calls from stale proxy replicas.
+// With no peer manager installed, any lookup before refusing the route would panic.
+func TestValidateTunnelPeerRefusesInactiveOrPublicService(t *testing.T) {
+	const accountID = "account1"
+	for _, tc := range []struct {
+		name             string
+		enabled, private bool
+	}{
+		{"disabled private", false, true},
+		{"enabled public", true, false},
+		{"disabled public", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &service.Service{Domain: "app.example.com", AccountID: accountID, Enabled: tc.enabled, Private: tc.private, AccessGroups: []string{"operators"}}
+			server := &ProxyServiceServer{serviceManager: &mockReverseProxyManager{
+				proxiesByAccount: map[string][]*service.Service{accountID: {svc}},
+			}}
+			resp, err := server.ValidateTunnelPeer(context.Background(), &proto.ValidateTunnelPeerRequest{Domain: svc.Domain, TunnelIp: "100.64.0.1"})
+			require.Nil(t, resp)
+			require.Equal(t, codes.FailedPrecondition, status.Code(err))
+		})
+	}
+}
+
 // TestValidateTunnelPeerUserEmailEnrichment verifies the UserEmail/UserId
 // resolution in ValidateTunnelPeer, including the IdP-enrichment fallback order
 // (IdP email -> stored User.Email -> peer.Name).
@@ -607,13 +633,15 @@ func TestValidateTunnelPeerUserEmailEnrichment(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc := &service.Service{Domain: domain, AccountID: accountID}
+			svc := &service.Service{Domain: domain, AccountID: accountID, Enabled: true, Private: true, AccessGroups: []string{"operators"}}
 			server := &ProxyServiceServer{
+				tunnelLease: liveTestLease,
 				serviceManager: &mockReverseProxyManager{
 					proxiesByAccount: map[string][]*service.Service{accountID: {svc}},
 				},
 				peersManager: &mockTunnelPeersManager{
-					peer: &peer.Peer{ID: peerID, Name: peerName, UserID: tt.peerUserID},
+					groups: []*types.Group{{ID: "operators", Name: "Operators"}},
+					peer:   &peer.Peer{ID: peerID, Name: peerName, UserID: tt.peerUserID},
 				},
 				usersManager: &mockUsersManager{users: tt.storedUsers, err: tt.storedErr},
 			}
@@ -727,14 +755,16 @@ func TestValidateTunnelPeerOwnerStatus(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc := &service.Service{Domain: domain, AccountID: accountID}
+			svc := &service.Service{Domain: domain, AccountID: accountID, Enabled: true, Private: true, AccessGroups: []string{"operators"}}
 			usersManager := &mockUsersManager{users: map[string]*types.User{userID: tt.owner}}
 			server := &ProxyServiceServer{
+				tunnelLease: liveTestLease,
 				serviceManager: &mockReverseProxyManager{
 					proxiesByAccount: map[string][]*service.Service{accountID: {svc}},
 				},
 				peersManager: &mockTunnelPeersManager{
-					peer: &peer.Peer{ID: peerID, Name: peerName, UserID: tt.peerUserID},
+					groups: []*types.Group{{ID: "operators", Name: "Operators"}},
+					peer:   &peer.Peer{ID: peerID, Name: peerName, UserID: tt.peerUserID},
 				},
 				usersManager: usersManager,
 			}
@@ -779,14 +809,16 @@ func TestValidateTunnelPeerRecordsActivity(t *testing.T) {
 
 	activityManager := &mockActivityManager{}
 	server := &ProxyServiceServer{
+		tunnelLease:     liveTestLease,
 		activityManager: activityManager,
 		serviceManager: &mockReverseProxyManager{
 			proxiesByAccount: map[string][]*service.Service{
-				accountID: {{Domain: domain, AccountID: accountID}},
+				accountID: {{Domain: domain, AccountID: accountID, Enabled: true, Private: true, AccessGroups: []string{"operators"}}},
 			},
 		},
 		peersManager: &mockTunnelPeersManager{
-			peer: &peer.Peer{ID: peerID, Name: "agent", Status: &peer.PeerStatus{LastSeen: time.Now().Add(-3 * time.Hour)}},
+			groups: []*types.Group{{ID: "operators", Name: "Operators"}},
+			peer:   &peer.Peer{ID: peerID, Name: "agent", Status: &peer.PeerStatus{LastSeen: time.Now().Add(-3 * time.Hour)}},
 		},
 		usersManager: &mockUsersManager{users: map[string]*types.User{}},
 	}
@@ -814,14 +846,16 @@ func TestValidateTunnelPeerDeniedRecordsNoActivity(t *testing.T) {
 
 	activityManager := &mockActivityManager{}
 	server := &ProxyServiceServer{
+		tunnelLease:     liveTestLease,
 		activityManager: activityManager,
 		serviceManager: &mockReverseProxyManager{
 			proxiesByAccount: map[string][]*service.Service{
-				accountID: {{Domain: domain, AccountID: accountID}},
+				accountID: {{Domain: domain, AccountID: accountID, Enabled: true, Private: true, AccessGroups: []string{"operators"}}},
 			},
 		},
 		peersManager: &mockTunnelPeersManager{
-			peer: &peer.Peer{ID: "peer1", Name: "agent", UserID: "user1", Status: &peer.PeerStatus{LastSeen: time.Now().Add(-3 * time.Hour)}},
+			groups: []*types.Group{{ID: "operators", Name: "Operators"}},
+			peer:   &peer.Peer{ID: "peer1", Name: "agent", UserID: "user1", Status: &peer.PeerStatus{LastSeen: time.Now().Add(-3 * time.Hour)}},
 		},
 		// The owner is blocked, so the tunnel gate denies before the mint.
 		usersManager: &mockUsersManager{users: map[string]*types.User{
@@ -874,6 +908,7 @@ func TestValidateTunnelPeerHasPrivateAccess(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			server := &ProxyServiceServer{
+				tunnelLease: liveTestLease,
 				serviceManager: &mockReverseProxyManager{
 					proxiesByAccount: map[string][]*service.Service{accountID: append([]*service.Service{denied}, tt.others...)},
 				},
@@ -1010,4 +1045,40 @@ func TestCheckPeerGroupAccess(t *testing.T) {
 	t.Run("non-private non-bearer is open", func(t *testing.T) {
 		assert.NoError(t, checkPeerGroupAccess(&service.Service{}, nil))
 	})
+}
+
+func TestValidateTunnelPeerLiveLease(t *testing.T) {
+	const domain = "private.example"
+	s := &ProxyServiceServer{
+		serviceManager: &mockReverseProxyManager{proxiesByAccount: map[string][]*service.Service{
+			"account": {{Domain: domain, AccountID: "account", Enabled: true, Private: true, AccessGroups: []string{"operators"}}},
+		}},
+		peersManager: &mockTunnelPeersManager{groups: []*types.Group{{ID: "operators"}}, peer: &peer.Peer{ID: "peer", Key: "live-key", Name: "agent", Status: &peer.PeerStatus{}}},
+		usersManager: &mockUsersManager{users: map[string]*types.User{}},
+	}
+	req := &proto.ValidateTunnelPeerRequest{Domain: domain, TunnelIp: "100.64.0.1"}
+	_, err := s.ValidateTunnelPeer(context.Background(), req)
+	require.Equal(t, codes.Unavailable, status.Code(err))
+	expiry := time.Now().Add(time.Minute)
+	var queryErr error
+	s.SetTunnelLease(func(ctx context.Context, key string) (time.Time, error) {
+		require.Equal(t, "live-key", key)
+		return expiry, queryErr
+	})
+	for _, tc := range []struct {
+		valid    bool
+		deadline time.Time
+		dbErr    error
+	}{
+		{true, expiry, nil}, {false, time.Now().Add(-time.Minute), nil}, {false, expiry, context.DeadlineExceeded},
+	} {
+		expiry, queryErr = tc.deadline, tc.dbErr
+		resp, err := s.ValidateTunnelPeer(context.Background(), req)
+		require.NoError(t, err)
+		require.Equal(t, tc.valid, resp.Valid)
+		require.Empty(t, resp.SessionToken)
+		if !tc.valid {
+			require.Equal(t, "peer_lease_required", resp.DeniedReason)
+		}
+	}
 }

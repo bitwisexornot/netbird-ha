@@ -1,0 +1,140 @@
+// receipt_test.go | client/internal/auth/receipt_test.go | rev 1.0.0
+package auth
+
+import (
+	"context"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/netbirdio/netbird/client/system"
+	"github.com/netbirdio/netbird/encryption"
+	mgm "github.com/netbirdio/netbird/shared/management/client"
+	rpc "github.com/netbirdio/netbird/shared/management/proto"
+)
+
+type receiptFixture struct {
+	rpc.UnimplementedManagementServiceServer
+	server, peer  wgtypes.Key
+	mu            sync.Mutex
+	operation     string
+	writes, reads int
+	unavailable   bool
+}
+
+func (s *receiptFixture) GetServerKey(context.Context, *rpc.Empty) (*rpc.ServerKeyResponse, error) {
+	return &rpc.ServerKeyResponse{Key: s.server.PublicKey().String()}, nil
+}
+func (s *receiptFixture) encrypted(reply *rpc.LoginResponse) (*rpc.EncryptedMessage, error) {
+	body, err := encryption.EncryptMessage(s.peer, s.server, reply)
+	return &rpc.EncryptedMessage{WgPubKey: s.server.PublicKey().String(), Body: body}, err
+}
+func (s *receiptFixture) Login(ctx context.Context, in *rpc.EncryptedMessage) (*rpc.EncryptedMessage, error) {
+	req := new(rpc.LoginRequest)
+	if encryption.DecryptMessage(s.peer, s.server, in.Body, req) != nil || req.IdentityProtocol != 1 || req.SetupKey != "" || in.WgPubKey != s.peer.String() {
+		return nil, status.Error(codes.PermissionDenied, "invalid envelope")
+	}
+	if req.JwtToken == "" {
+		if req.OperationId != "" {
+			return nil, status.Error(codes.InvalidArgument, "reconnect attempted mutation")
+		}
+		return s.encrypted(&rpc.LoginResponse{SessionExpiresAt: timestamppb.New(time.Now().Add(time.Minute))})
+	}
+	if _, err := uuid.Parse(req.OperationId); err != nil {
+		return nil, status.Error(codes.InvalidArgument, "missing operation")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.writes++
+	s.operation = req.OperationId
+	return nil, status.Error(codes.Unavailable, "lost write acknowledgement")
+}
+func (s *receiptFixture) ReceiptStatus(ctx context.Context, in *rpc.EncryptedMessage) (*rpc.EncryptedMessage, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	req := new(rpc.ReceiptStatusRequest)
+	if encryption.DecryptMessage(s.peer, s.server, in.Body, req) != nil || req.IdentityProtocol != 1 || req.OperationId != s.operation || req.Kind != "register" || in.WgPubKey != s.peer.String() {
+		return nil, status.Error(codes.PermissionDenied, "unexpected receipt request")
+	}
+	s.reads++
+	if s.unavailable {
+		return nil, status.Error(codes.Unavailable, "disconnected")
+	}
+	body, err := encryption.EncryptMessage(s.peer, s.server, &rpc.ReceiptStatusResponse{Committed: true, SessionExpiresAt: timestamppb.New(time.Now().Add(time.Minute))})
+	return &rpc.EncryptedMessage{WgPubKey: s.server.PublicKey().String(), Body: body}, err
+}
+
+func TestMutationRecovery(t *testing.T) {
+	peer, err := wgtypes.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	private, err := wgtypes.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := grpc.NewServer()
+	mock := &receiptFixture{peer: peer.PublicKey(), server: private, unavailable: true}
+	rpc.RegisterManagementServiceServer(service, mock)
+	go service.Serve(listener)
+	defer service.Stop()
+	dir := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	ctx = mgm.WithMutationJournal(ctx, dir, "https://management.invalid", "issuer", "account", time.Now().Add(5*time.Minute))
+	c, err := mgm.NewClient(ctx, listener.Addr().String(), peer, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	info := system.GetInfo(ctx)
+	if _, err = c.Login(info, nil, nil); err != nil {
+		t.Fatal("proof-only reconnect", err)
+	}
+	if _, err = c.RegisterContext(ctx, "", "fixture-proof", info, nil, nil); status.Code(err) != codes.Aborted {
+		t.Fatal("unknown write accepted", err)
+	}
+	paths, err := filepath.Glob(filepath.Join(dir, "*.pending", "*.json"))
+	if err != nil || len(paths) != 1 {
+		t.Fatal("missing pending operation")
+	}
+	data, err := os.ReadFile(paths[0])
+	if err != nil || strings.Contains(string(data), "fixture-proof") || strings.Contains(string(data), peer.String()) {
+		t.Fatal("journal contains private data")
+	}
+	if _, err = c.RegisterContext(ctx, "", "replacement-proof", info, nil, nil); status.Code(err) != codes.Aborted {
+		t.Fatal("uncertain registration replayed", err)
+	}
+	mock.mu.Lock()
+	mock.unavailable = false
+	mock.mu.Unlock()
+	if err = c.ReconcileMutation(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(paths[0]); !os.IsNotExist(err) {
+		t.Fatal("recovered operation remains pending")
+	}
+	if _, err = c.RegisterContext(ctx, "", "deliberate-proof", info, nil, nil); err != nil {
+		t.Fatal("inline recovery failed", err)
+	}
+	mock.mu.Lock()
+	defer mock.mu.Unlock()
+	if mock.writes != 2 || mock.reads != 4 {
+		t.Errorf("unexpected writes=%d reads=%d", mock.writes, mock.reads)
+	}
+}

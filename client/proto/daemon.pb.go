@@ -735,6 +735,7 @@ func (x *LoginRequest) GetPqMlkemStrict() bool {
 
 type LoginResponse struct {
 	state                   protoimpl.MessageState `protogen:"open.v1"`
+	ManagementOrigin        string                 `protobuf:"bytes,5,opt,name=managementOrigin,proto3" json:"managementOrigin,omitempty"`
 	NeedsSSOLogin           bool                   `protobuf:"varint,1,opt,name=needsSSOLogin,proto3" json:"needsSSOLogin,omitempty"`
 	UserCode                string                 `protobuf:"bytes,2,opt,name=userCode,proto3" json:"userCode,omitempty"`
 	VerificationURI         string                 `protobuf:"bytes,3,opt,name=verificationURI,proto3" json:"verificationURI,omitempty"`
@@ -773,6 +774,13 @@ func (*LoginResponse) Descriptor() ([]byte, []int) {
 	return file_daemon_proto_rawDescGZIP(), []int{2}
 }
 
+func (x *LoginResponse) GetManagementOrigin() string {
+	if x != nil {
+		return x.ManagementOrigin
+	}
+	return ""
+}
+
 func (x *LoginResponse) GetNeedsSSOLogin() bool {
 	if x != nil {
 		return x.NeedsSSOLogin
@@ -803,6 +811,7 @@ func (x *LoginResponse) GetVerificationURIComplete() string {
 
 type WaitSSOLoginRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccessToken   string                 `protobuf:"bytes,3,opt,name=accessToken,proto3" json:"accessToken,omitempty"`
 	UserCode      string                 `protobuf:"bytes,1,opt,name=userCode,proto3" json:"userCode,omitempty"`
 	Hostname      string                 `protobuf:"bytes,2,opt,name=hostname,proto3" json:"hostname,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -837,6 +846,13 @@ func (x *WaitSSOLoginRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use WaitSSOLoginRequest.ProtoReflect.Descriptor instead.
 func (*WaitSSOLoginRequest) Descriptor() ([]byte, []int) {
 	return file_daemon_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *WaitSSOLoginRequest) GetAccessToken() string {
+	if x != nil {
+		return x.AccessToken
+	}
+	return ""
 }
 
 func (x *WaitSSOLoginRequest) GetUserCode() string {
@@ -6321,11 +6337,9 @@ func (x *GetPeerSSHHostKeyResponse) GetFound() bool {
 // RequestJWTAuthRequest for initiating JWT authentication flow
 type RequestJWTAuthRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// hint for OIDC login_hint parameter (typically email address)
+	// Unused placeholder for unsupported SSH.
 	Hint *string `protobuf:"bytes,1,opt,name=hint,proto3,oneof" json:"hint,omitempty"`
-	// hasGraphicalSession tells the daemon that the caller has a graphical session,
-	// which decides whether PKCE or the device code flow is preferred. The daemon
-	// cannot detect this itself: it does not inherit the session environment.
+	// Deprecated.
 	HasGraphicalSession bool `protobuf:"varint,2,opt,name=hasGraphicalSession,proto3" json:"hasGraphicalSession,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
@@ -6594,18 +6608,11 @@ func (x *WaitJWTTokenResponse) GetExpiresIn() int64 {
 	return 0
 }
 
-// RequestExtendAuthSessionRequest kicks off the session-extension SSO flow.
+// Existing field numbers remain reserved for legacy clients.
 type RequestExtendAuthSessionRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Optional OIDC login_hint (typically the user's email) to pre-fill the
-	// IdP login form.
-	Hint *string `protobuf:"bytes,1,opt,name=hint,proto3,oneof" json:"hint,omitempty"`
-	// hasGraphicalSession tells the daemon that the caller has a graphical session,
-	// which decides whether PKCE or the device code flow is preferred. The daemon
-	// cannot detect this itself: it does not inherit the session environment.
-	HasGraphicalSession bool `protobuf:"varint,2,opt,name=hasGraphicalSession,proto3" json:"hasGraphicalSession,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RequestExtendAuthSessionRequest) Reset() {
@@ -6638,37 +6645,13 @@ func (*RequestExtendAuthSessionRequest) Descriptor() ([]byte, []int) {
 	return file_daemon_proto_rawDescGZIP(), []int{91}
 }
 
-func (x *RequestExtendAuthSessionRequest) GetHint() string {
-	if x != nil && x.Hint != nil {
-		return *x.Hint
-	}
-	return ""
-}
-
-func (x *RequestExtendAuthSessionRequest) GetHasGraphicalSession() bool {
-	if x != nil {
-		return x.HasGraphicalSession
-	}
-	return false
-}
-
-// RequestExtendAuthSessionResponse carries the verification URI the UI
-// should open in a browser. The daemon retains the flow state and resolves
-// it via WaitExtendAuthSession.
 type RequestExtendAuthSessionResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// verification URI for the user to open in the browser
-	VerificationURI string `protobuf:"bytes,1,opt,name=verificationURI,proto3" json:"verificationURI,omitempty"`
-	// complete verification URI (with embedded user code)
-	VerificationURIComplete string `protobuf:"bytes,2,opt,name=verificationURIComplete,proto3" json:"verificationURIComplete,omitempty"`
-	// user code to enter on verification URI (for device-code flows)
-	UserCode string `protobuf:"bytes,3,opt,name=userCode,proto3" json:"userCode,omitempty"`
-	// device code for matching the WaitExtendAuthSession call to this flow
-	DeviceCode string `protobuf:"bytes,4,opt,name=deviceCode,proto3" json:"deviceCode,omitempty"`
-	// expiration time in seconds for the device code / PKCE flow
-	ExpiresIn     int64 `protobuf:"varint,5,opt,name=expiresIn,proto3" json:"expiresIn,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	ExpiresIn        int64                  `protobuf:"varint,5,opt,name=expiresIn,proto3" json:"expiresIn,omitempty"`
+	Operation        string                 `protobuf:"bytes,6,opt,name=operation,proto3" json:"operation,omitempty"`
+	ManagementOrigin string                 `protobuf:"bytes,7,opt,name=managementOrigin,proto3" json:"managementOrigin,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *RequestExtendAuthSessionResponse) Reset() {
@@ -6701,34 +6684,6 @@ func (*RequestExtendAuthSessionResponse) Descriptor() ([]byte, []int) {
 	return file_daemon_proto_rawDescGZIP(), []int{92}
 }
 
-func (x *RequestExtendAuthSessionResponse) GetVerificationURI() string {
-	if x != nil {
-		return x.VerificationURI
-	}
-	return ""
-}
-
-func (x *RequestExtendAuthSessionResponse) GetVerificationURIComplete() string {
-	if x != nil {
-		return x.VerificationURIComplete
-	}
-	return ""
-}
-
-func (x *RequestExtendAuthSessionResponse) GetUserCode() string {
-	if x != nil {
-		return x.UserCode
-	}
-	return ""
-}
-
-func (x *RequestExtendAuthSessionResponse) GetDeviceCode() string {
-	if x != nil {
-		return x.DeviceCode
-	}
-	return ""
-}
-
 func (x *RequestExtendAuthSessionResponse) GetExpiresIn() int64 {
 	if x != nil {
 		return x.ExpiresIn
@@ -6736,15 +6691,24 @@ func (x *RequestExtendAuthSessionResponse) GetExpiresIn() int64 {
 	return 0
 }
 
-// WaitExtendAuthSessionRequest is sent by the UI after it opens the
-// verification URI. The daemon blocks on this call until the user
-// completes (or aborts) the SSO step.
+func (x *RequestExtendAuthSessionResponse) GetOperation() string {
+	if x != nil {
+		return x.Operation
+	}
+	return ""
+}
+
+func (x *RequestExtendAuthSessionResponse) GetManagementOrigin() string {
+	if x != nil {
+		return x.ManagementOrigin
+	}
+	return ""
+}
+
 type WaitExtendAuthSessionRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// device code returned by RequestExtendAuthSession
-	DeviceCode string `protobuf:"bytes,1,opt,name=deviceCode,proto3" json:"deviceCode,omitempty"`
-	// user code for verification
-	UserCode      string `protobuf:"bytes,2,opt,name=userCode,proto3" json:"userCode,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Operation     string                 `protobuf:"bytes,3,opt,name=operation,proto3" json:"operation,omitempty"`
+	AccessToken   string                 `protobuf:"bytes,4,opt,name=accessToken,proto3" json:"accessToken,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6779,16 +6743,16 @@ func (*WaitExtendAuthSessionRequest) Descriptor() ([]byte, []int) {
 	return file_daemon_proto_rawDescGZIP(), []int{93}
 }
 
-func (x *WaitExtendAuthSessionRequest) GetDeviceCode() string {
+func (x *WaitExtendAuthSessionRequest) GetOperation() string {
 	if x != nil {
-		return x.DeviceCode
+		return x.Operation
 	}
 	return ""
 }
 
-func (x *WaitExtendAuthSessionRequest) GetUserCode() string {
+func (x *WaitExtendAuthSessionRequest) GetAccessToken() string {
 	if x != nil {
-		return x.UserCode
+		return x.AccessToken
 	}
 	return ""
 }
@@ -7934,13 +7898,15 @@ const file_daemon_proto_rawDesc = "" +
 	"\x13_disableVNCApprovalB\x0e\n" +
 	"\f_force_relayB\x11\n" +
 	"\x0f_pqMlkemEnabledB\x10\n" +
-	"\x0e_pqMlkemStrict\"\xb5\x01\n" +
-	"\rLoginResponse\x12$\n" +
+	"\x0e_pqMlkemStrict\"\xe1\x01\n" +
+	"\rLoginResponse\x12*\n" +
+	"\x10managementOrigin\x18\x05 \x01(\tR\x10managementOrigin\x12$\n" +
 	"\rneedsSSOLogin\x18\x01 \x01(\bR\rneedsSSOLogin\x12\x1a\n" +
 	"\buserCode\x18\x02 \x01(\tR\buserCode\x12(\n" +
 	"\x0fverificationURI\x18\x03 \x01(\tR\x0fverificationURI\x128\n" +
-	"\x17verificationURIComplete\x18\x04 \x01(\tR\x17verificationURIComplete\"M\n" +
-	"\x13WaitSSOLoginRequest\x12\x1a\n" +
+	"\x17verificationURIComplete\x18\x04 \x01(\tR\x17verificationURIComplete\"o\n" +
+	"\x13WaitSSOLoginRequest\x12 \n" +
+	"\vaccessToken\x18\x03 \x01(\tR\vaccessToken\x12\x1a\n" +
 	"\buserCode\x18\x01 \x01(\tR\buserCode\x12\x1a\n" +
 	"\bhostname\x18\x02 \x01(\tR\bhostname\",\n" +
 	"\x14WaitSSOLoginResponse\x12\x14\n" +
@@ -8449,24 +8415,15 @@ const file_daemon_proto_rawDesc = "" +
 	"\x14WaitJWTTokenResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1c\n" +
 	"\ttokenType\x18\x02 \x01(\tR\ttokenType\x12\x1c\n" +
-	"\texpiresIn\x18\x03 \x01(\x03R\texpiresIn\"u\n" +
-	"\x1fRequestExtendAuthSessionRequest\x12\x17\n" +
-	"\x04hint\x18\x01 \x01(\tH\x00R\x04hint\x88\x01\x01\x120\n" +
-	"\x13hasGraphicalSession\x18\x02 \x01(\bR\x13hasGraphicalSessionB\a\n" +
-	"\x05_hint\"\xe0\x01\n" +
-	" RequestExtendAuthSessionResponse\x12(\n" +
-	"\x0fverificationURI\x18\x01 \x01(\tR\x0fverificationURI\x128\n" +
-	"\x17verificationURIComplete\x18\x02 \x01(\tR\x17verificationURIComplete\x12\x1a\n" +
-	"\buserCode\x18\x03 \x01(\tR\buserCode\x12\x1e\n" +
-	"\n" +
-	"deviceCode\x18\x04 \x01(\tR\n" +
-	"deviceCode\x12\x1c\n" +
-	"\texpiresIn\x18\x05 \x01(\x03R\texpiresIn\"Z\n" +
-	"\x1cWaitExtendAuthSessionRequest\x12\x1e\n" +
-	"\n" +
-	"deviceCode\x18\x01 \x01(\tR\n" +
-	"deviceCode\x12\x1a\n" +
-	"\buserCode\x18\x02 \x01(\tR\buserCode\"g\n" +
+	"\texpiresIn\x18\x03 \x01(\x03R\texpiresIn\"-\n" +
+	"\x1fRequestExtendAuthSessionRequestJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"\xa2\x01\n" +
+	" RequestExtendAuthSessionResponse\x12\x1c\n" +
+	"\texpiresIn\x18\x05 \x01(\x03R\texpiresIn\x12\x1c\n" +
+	"\toperation\x18\x06 \x01(\tR\toperation\x12*\n" +
+	"\x10managementOrigin\x18\a \x01(\tR\x10managementOriginJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05\"j\n" +
+	"\x1cWaitExtendAuthSessionRequest\x12\x1c\n" +
+	"\toperation\x18\x03 \x01(\tR\toperation\x12 \n" +
+	"\vaccessToken\x18\x04 \x01(\tR\vaccessTokenJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"g\n" +
 	"\x1dWaitExtendAuthSessionResponse\x12F\n" +
 	"\x10sessionExpiresAt\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x10sessionExpiresAt\"\x1e\n" +
 	"\x1cDismissSessionWarningRequest\"\x1f\n" +
@@ -8899,7 +8856,6 @@ func file_daemon_proto_init() {
 	file_daemon_proto_msgTypes[76].OneofWrappers = []any{}
 	file_daemon_proto_msgTypes[81].OneofWrappers = []any{}
 	file_daemon_proto_msgTypes[87].OneofWrappers = []any{}
-	file_daemon_proto_msgTypes[91].OneofWrappers = []any{}
 	file_daemon_proto_msgTypes[104].OneofWrappers = []any{
 		(*ExposeServiceEvent_Ready)(nil),
 	}
