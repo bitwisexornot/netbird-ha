@@ -11,10 +11,6 @@ components:
           description: User's email address
           type: string
           example: demo@netbird.io
-        password:
-          description: User's password. Only present when user is created (create user endpoint is called) and only when IdP supports user creation with password.
-          type: string
-          example: super_secure_password
         name:
           description: User's name from idp provider
           type: string
@@ -61,10 +57,6 @@ components:
           description: How user was issued by API or Integration
           type: string
           example: api
-        idp_id:
-          description: Identity provider ID (connector ID) that the user authenticated with. Only populated for users with Dex-encoded user IDs.
-          type: string
-          example: okta-abc123
         permissions:
           $ref: '#/components/schemas/UserPermissions'
       required:
@@ -123,7 +115,7 @@ components:
       type: object
       properties:
         email:
-          description: User's Email to send invite to
+          description: Optional service user email
           type: string
           example: demo@netbird.io
         name:

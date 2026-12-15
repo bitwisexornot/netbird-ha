@@ -4,7 +4,6 @@ package harness
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,8 +28,6 @@ func TestCombinedEnvGeolocation(t *testing.T) {
 	WithGeolocation()(&on)
 	assert.NotContains(t, combinedEnv(on), "NB_DISABLE_GEOLOCATION",
 		"WithGeolocation must leave NB_DISABLE_GEOLOCATION unset, so the server downloads the database")
-	assert.Equal(t, "true", combinedEnv(on)["NB_SETUP_PAT_ENABLED"],
-		"the setup PAT must stay enabled whatever else is configured; Bootstrap depends on it")
 }
 
 // The config file carries the same decision as the environment variable, and the
@@ -50,11 +47,8 @@ func TestCombinedConfigGeolocation(t *testing.T) {
 			for _, opt := range tc.opts {
 				opt(&o)
 			}
-			cfg := fmt.Sprintf(combinedConfigYAML, combinedExposedURL, !o.geolocation, containerIssuer)
-			assert.Contains(t, cfg, tc.want, "geolocation not rendered as expected")
-			// The issuer is the last verb; a mis-ordered argument list would put
-			// the boolean here instead and the server would fail to start.
-			assert.Contains(t, cfg, `issuer: "`+containerIssuer+`"`, "issuer not rendered")
+			cfg := renderCombined("disableGeoliteUpdate: @DISABLE_GEOLITE_UPDATE@", combinedExposedURL, "/test", o.geolocation)
+			assert.Contains(t, cfg, tc.want)
 		})
 	}
 }
@@ -62,11 +56,11 @@ func TestCombinedConfigGeolocation(t *testing.T) {
 func TestWithServerEnvOverrides(t *testing.T) {
 	var o combinedOptions
 	WithServerEnv(map[string]string{"NB_LOG_LEVEL": "debug"})(&o)
-	WithServerEnv(map[string]string{"NB_SETUP_PAT_ENABLED": "false"})(&o)
+	WithServerEnv(map[string]string{"NB_DISABLE_GEOLOCATION": "false"})(&o)
 
 	env := combinedEnv(o)
 	assert.Equal(t, "debug", env["NB_LOG_LEVEL"], "added variable missing")
-	assert.Equal(t, "false", env["NB_SETUP_PAT_ENABLED"], "a suite must be able to override a default")
+	assert.Equal(t, "false", env["NB_DISABLE_GEOLOCATION"], "a suite must be able to override a default")
 }
 
 // Two clients on one network cannot share an alias, so the name has to reach both

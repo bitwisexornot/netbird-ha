@@ -89,18 +89,7 @@ def write_legacy_config(cfg):
 
 @contextlib.contextmanager
 def application(cfg, binary, config, work, phase, setup_required, role="left"):
-    http = GuestHTTP(pg.base(cfg, role))
-    base = pg.base(cfg, "left")
-    callback = base + "/nb-auth"
-    log = work / f"{phase}.log"
-    with running([binary, "--config", str(config)], log) as process:
-        ready("PostgreSQL-backed Management", 75,
-              lambda: http.json("/api/instance", "Management readiness").get("setup_required") is setup_required,
-              process, log)
-        discovery = http.json("/oauth2/.well-known/openid-configuration", "native Dex discovery")
-        if discovery.get("issuer") != base + "/oauth2":
-            raise LabError("the Management public issuer changed")
-        yield http, discovery, callback
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def enroll(work, cfg, http, token):
@@ -488,4 +477,4 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit("This pre-cutover identity suite is retired. Use the revision acceptance fixtures.")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/netbirdio/netbird/management/server/authority"
 	"net"
 	"net/netip"
 	"os"
@@ -24,7 +25,6 @@ import (
 
 	nbdns "github.com/netbirdio/netbird/dns"
 	"github.com/netbirdio/netbird/formatter/hook"
-	"github.com/netbirdio/netbird/idp/dex"
 	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
 	"github.com/netbirdio/netbird/management/internals/controllers/peerliveness"
 	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
@@ -271,10 +271,6 @@ func BuildManager(
 		log.WithContext(ctx).Error(err)
 	}
 
-	if IsEmbeddedIdp(idpManager) && accountsCounter > 1 {
-		log.WithContext(ctx).Warnf("embedded IdP requires a single account, found %d", accountsCounter)
-	}
-
 	// enable single account mode only if configured by user and number of existing accounts is not grater than 1
 	am.singleAccountMode = singleAccountModeDomain != "" && accountsCounter <= 1
 	if am.singleAccountMode {
@@ -290,7 +286,7 @@ func BuildManager(
 	am.externalCacheManager = nbcache.NewUserDataCache(sharedCacheStore)
 	am.cacheManager = nbcache.NewAccountUserDataCache(am.loadAccount, sharedCacheStore)
 
-	if !isNil(am.idpManager) && !IsEmbeddedIdp(am.idpManager) {
+	if !isNil(am.idpManager) {
 		go func() {
 			err := am.warmupIDPCache(ctx, sharedCacheStore)
 			if err != nil {
@@ -509,9 +505,6 @@ func (am *DefaultAccountManager) UpdateAccountSettings(ctx context.Context, acco
 	am.handlePQMLKEMModeSettings(ctx, oldSettings, newSettings, userID, accountID)
 	am.handlePeerHostnameCollisionSettings(ctx, oldSettings, newSettings, userID, accountID)
 	if err = am.handleInactivityExpirationSettings(ctx, oldSettings, newSettings, userID, accountID); err != nil {
-		return nil, err
-	}
-	if err = am.handleLocalMfaSettings(ctx, oldSettings, newSettings, userID, accountID); err != nil {
 		return nil, err
 	}
 	if oldSettings.DNSDomain != newSettings.DNSDomain {
@@ -798,29 +791,6 @@ func (am *DefaultAccountManager) handleInactivityExpirationSettings(ctx context.
 	return nil
 }
 
-func (am *DefaultAccountManager) handleLocalMfaSettings(ctx context.Context, oldSettings, newSettings *types.Settings, userID, accountID string) error {
-	if oldSettings.LocalMfaEnabled == newSettings.LocalMfaEnabled {
-		return nil
-	}
-
-	embeddedIdp, ok := am.idpManager.(*idp.EmbeddedIdPManager)
-	if !ok {
-		return nil
-	}
-
-	if err := embeddedIdp.SetMFAEnabled(ctx, newSettings.LocalMfaEnabled); err != nil {
-		return fmt.Errorf("failed to toggle MFA: %w", err)
-	}
-
-	if newSettings.LocalMfaEnabled {
-		am.StoreEvent(ctx, userID, accountID, accountID, activity.AccountLocalMfaEnabled, nil)
-	} else {
-		am.StoreEvent(ctx, userID, accountID, accountID, activity.AccountLocalMfaDisabled, nil)
-	}
-
-	return nil
-}
-
 func (am *DefaultAccountManager) peerLoginExpirationJob(ctx context.Context, accountID string) func() (time.Duration, bool) {
 	return func() (time.Duration, bool) {
 		//nolint
@@ -1068,7 +1038,7 @@ func (am *DefaultAccountManager) fillEmailAndNameFromIdP(ctx context.Context, us
 	if userAuth.Email != "" && userAuth.Name != "" {
 		return userAuth
 	}
-	if isNil(am.idpManager) || IsEmbeddedIdp(am.idpManager) {
+	if isNil(am.idpManager) {
 		return userAuth
 	}
 
@@ -1232,32 +1202,9 @@ func isNil(i idp.Manager) bool {
 	return i == nil || reflect.ValueOf(i).IsNil()
 }
 
-// IsEmbeddedIdp checks if the IDP manager is an embedded IDP (data stored locally in DB).
-// When true, user cache should be skipped and data fetched directly from the IDP manager.
-func IsEmbeddedIdp(i idp.Manager) bool {
-	if isNil(i) {
-		return false
-	}
-	_, ok := i.(*idp.EmbeddedIdPManager)
-	return ok
-}
-
-// IsLocalAuthDisabled checks if local (email/password) authentication is disabled.
-// Returns true only when using embedded IDP with local auth disabled in config.
-func IsLocalAuthDisabled(ctx context.Context, i idp.Manager) bool {
-	if isNil(i) {
-		return false
-	}
-	embeddedIdp, ok := i.(*idp.EmbeddedIdPManager)
-	if !ok {
-		return false
-	}
-	return embeddedIdp.IsLocalAuthDisabled()
-}
-
 // addAccountIDToIDPAppMeta update user's  app metadata in idp manager
 func (am *DefaultAccountManager) addAccountIDToIDPAppMeta(ctx context.Context, userID string, accountID string) error {
-	if !isNil(am.idpManager) && !IsEmbeddedIdp(am.idpManager) {
+	if !isNil(am.idpManager) {
 		// user can be nil if it wasn't found (e.g., just created)
 		user, err := am.lookupUserInCache(ctx, userID, accountID)
 		if err != nil {
@@ -1503,9 +1450,6 @@ func (am *DefaultAccountManager) isCacheFresh(ctx context.Context, accountUsers 
 }
 
 func (am *DefaultAccountManager) removeUserFromCache(ctx context.Context, accountID, userID string) error {
-	if IsEmbeddedIdp(am.idpManager) {
-		return nil
-	}
 	data, err := am.getAccountFromCache(ctx, accountID, false)
 	if err != nil {
 		return err
@@ -1789,9 +1733,7 @@ func (am *DefaultAccountManager) updateUserAuthWithSingleMode(ctx context.Contex
 // requires userAuth to have been ValidateAndParseToken and EnsureUserAccessByJWTGroups by the AuthManager
 func (am *DefaultAccountManager) SyncUserJWTGroups(ctx context.Context, userAuth auth.UserAuth) error {
 	// PAT-authenticated requests do not sync JWT groups.
-	// Embedded-Dex local users also skip sync because local password authentication
-	// does not provide external IdP group claims.
-	if userAuth.IsPAT || dex.IsLocalUserID(userAuth.UserId) {
+	if userAuth.IsPAT {
 		return nil
 	}
 
@@ -1800,6 +1742,9 @@ func (am *DefaultAccountManager) SyncUserJWTGroups(ctx context.Context, userAuth
 		return err
 	}
 
+	if userAuth.Subject != "" && (settings == nil || (settings.JWTGroupsEnabled && settings.JWTGroupsClaimName != "groups")) {
+		return fmt.Errorf("invalid group settings")
+	}
 	if settings == nil || !settings.JWTGroupsEnabled {
 		return nil
 	}
@@ -1816,6 +1761,15 @@ func (am *DefaultAccountManager) SyncUserJWTGroups(ctx context.Context, userAuth
 	var change affectedpeers.Change
 	var snap *affectedpeers.Snapshot
 	err = am.Store.ExecuteInTransaction(ctx, func(transaction store.Store) error {
+		if userAuth.Subject != "" {
+			sql, ok := transaction.(*store.SqlStore)
+			if !ok {
+				return fmt.Errorf("group authorization requires PostgreSQL")
+			}
+			if err := authority.CheckGroupFence(ctx, sql.GetDB(), userAuth); err != nil {
+				return err
+			}
+		}
 		user, err = transaction.GetUserByUserID(ctx, store.LockingStrengthNone, userAuth.UserId)
 		if err != nil {
 			return fmt.Errorf("error getting user: %w", err)
@@ -1831,6 +1785,9 @@ func (am *DefaultAccountManager) SyncUserJWTGroups(ctx context.Context, userAuth
 			return fmt.Errorf("error getting JWT groups changes: %w", err)
 		}
 
+		if userAuth.Subject != "" && len(newGroupsToCreate) != 0 {
+			return fmt.Errorf("unapproved JWT group")
+		}
 		hasChanges = changed
 		// skip update if no changes
 		if !changed {

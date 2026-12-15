@@ -1,3 +1,4 @@
+// client_test.go | shared/management/client/client_test.go | rev 1.0.0
 package client
 
 import (
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,6 +25,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	ephemeral_manager "github.com/netbirdio/netbird/management/internals/modules/peers/ephemeral/manager"
 	networkmapdb "github.com/netbirdio/netbird/management/internals/network_map_db"
@@ -173,7 +176,7 @@ func startManagement(t *testing.T, configure ...func(*config.Config)) (*grpc.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	mgmtServer, err := nbgrpc.NewServer(config, accountManager, settingsMockManager, jobManager, secretsManager, nil, nil, mgmt.MockIntegratedValidator{}, networkMapController, nil, nil)
+	mgmtServer, err := nbgrpc.NewServer(config, accountManager, settingsMockManager, jobManager, secretsManager, nil, nil, mgmt.MockIntegratedValidator{}, networkMapController, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -537,10 +540,10 @@ func Test_SystemMetaDataFromClient(t *testing.T) {
 		}
 
 		actualMeta = loginReq.GetMeta()
-		actualValidKey = loginReq.GetSetupKey()
+		actualValidKey = loginReq.GetJwtToken()
 		wg.Done()
 
-		loginResp := &mgmtProto.LoginResponse{}
+		loginResp := &mgmtProto.LoginResponse{SessionExpiresAt: timestamppb.New(time.Now().Add(5 * time.Minute))}
 		encryptedResp, err := encryption.EncryptMessage(peerKey, serverKey, loginResp)
 		if err != nil {
 			return nil, err
@@ -554,7 +557,7 @@ func Test_SystemMetaDataFromClient(t *testing.T) {
 	}
 
 	info := system.GetInfo(context.TODO())
-	_, err = testClient.Register(ValidKey, "", info, nil, nil)
+	_, err = testClient.RegisterContext(WithMutationJournal(ctx, t.TempDir(), "https://test.invalid", "issuer", "subject", time.Now().Add(10*time.Minute)), "", ValidKey, info, nil, nil)
 	if err != nil {
 		t.Errorf("error while trying to register client: %v", err)
 	}
@@ -628,8 +631,11 @@ func TestClient_LoginSendsAuthKey(t *testing.T) {
 				if err := encryption.DecryptMessage(peerKey, serverKey, msg.Body, req); err != nil {
 					return nil, status.Error(codes.InvalidArgument, err.Error())
 				}
+				if _, err := uuid.Parse(req.GetOperationId()); req.GetIdentityProtocol() != 1 || req.GetJwtToken() != "" && err != nil || req.GetJwtToken() == "" && req.GetOperationId() != "" {
+					return nil, status.Error(codes.InvalidArgument, "missing enrollment protocol or operation ID")
+				}
 				got <- req.GetPeerKeys()
-				body, err := encryption.EncryptMessage(peerKey, serverKey, &mgmtProto.LoginResponse{})
+				body, err := encryption.EncryptMessage(peerKey, serverKey, &mgmtProto.LoginResponse{SessionExpiresAt: timestamppb.New(time.Now().Add(5 * time.Minute))})
 				if err != nil {
 					return nil, err
 				}
@@ -639,7 +645,7 @@ func TestClient_LoginSendsAuthKey(t *testing.T) {
 			info := system.GetInfo(context.TODO())
 			_, err = client.Login(info, nil, nil)
 			require.NoError(t, err)
-			_, err = client.Register(ValidKey, "", info, nil, nil)
+			_, err = client.RegisterContext(WithMutationJournal(context.Background(), t.TempDir(), "https://test.invalid", "issuer", "subject", time.Now().Add(10*time.Minute)), "", ValidKey, info, nil, nil)
 			require.NoError(t, err)
 
 			assert.Equal(t, tc.want, (<-got).GetAuthPubKey(), "login must carry the auth key it was configured with")
@@ -750,99 +756,4 @@ func isEqual(a, b *mgmtProto.PeerSystemMeta) bool {
 		a.GetSysManufacturer() == b.GetSysManufacturer() &&
 		a.GetEnvironment().Cloud == b.GetEnvironment().Cloud &&
 		a.GetEnvironment().Platform == b.GetEnvironment().Platform
-}
-
-func Test_GetDeviceAuthorizationFlow(t *testing.T) {
-	s, lis, mgmtMockServer, serverKey := startMockManagement(t)
-	defer s.GracefulStop()
-
-	testKey, err := wgtypes.GenerateKey()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	serverAddr := lis.Addr().String()
-	ctx := context.Background()
-
-	client, err := NewClient(ctx, serverAddr, testKey, false)
-	if err != nil {
-		t.Fatalf("error while creating testClient: %v", err)
-	}
-
-	expectedFlowInfo := &mgmtProto.DeviceAuthorizationFlow{
-		Provider:       0,
-		ProviderConfig: &mgmtProto.ProviderConfig{ClientID: "client"},
-	}
-
-	mgmtMockServer.GetDeviceAuthorizationFlowFunc = func(ctx context.Context, req *mgmtProto.EncryptedMessage) (*mgmtProto.EncryptedMessage, error) {
-		encryptedResp, err := encryption.EncryptMessage(client.key.PublicKey(), serverKey, expectedFlowInfo)
-		if err != nil {
-			return nil, err
-		}
-
-		return &mgmtProto.EncryptedMessage{
-			WgPubKey: serverKey.PublicKey().String(),
-			Body:     encryptedResp,
-			Version:  0,
-		}, nil
-	}
-
-	flowInfo, err := client.GetDeviceAuthorizationFlow()
-	if err != nil {
-		t.Error("error while retrieving device auth flow information")
-	}
-
-	assert.Equal(t, expectedFlowInfo.Provider, flowInfo.Provider, "provider should match")
-	assert.Equal(t, expectedFlowInfo.ProviderConfig.ClientID, flowInfo.ProviderConfig.ClientID, "provider configured client ID should match")
-}
-
-func Test_GetPKCEAuthorizationFlow(t *testing.T) {
-	s, lis, mgmtMockServer, serverKey := startMockManagement(t)
-	defer s.GracefulStop()
-
-	testKey, err := wgtypes.GenerateKey()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	serverAddr := lis.Addr().String()
-	ctx := context.Background()
-
-	client, err := NewClient(ctx, serverAddr, testKey, false)
-	if err != nil {
-		t.Fatalf("error while creating testClient: %v", err)
-	}
-
-	expectedFlowInfo := &mgmtProto.PKCEAuthorizationFlow{
-		ProviderConfig: &mgmtProto.ProviderConfig{
-			ClientID:     "client",
-			ClientSecret: "secret", //nolint:staticcheck
-		},
-	}
-
-	var gotRequest mgmtProto.PKCEAuthorizationFlowRequest
-	mgmtMockServer.GetPKCEAuthorizationFlowFunc = func(ctx context.Context, req *mgmtProto.EncryptedMessage) (*mgmtProto.EncryptedMessage, error) {
-		if err := encryption.DecryptMessage(client.key.PublicKey(), serverKey, req.Body, &gotRequest); err != nil {
-			return nil, err
-		}
-
-		encryptedResp, err := encryption.EncryptMessage(client.key.PublicKey(), serverKey, expectedFlowInfo)
-		if err != nil {
-			return nil, err
-		}
-
-		return &mgmtProto.EncryptedMessage{
-			WgPubKey: serverKey.PublicKey().String(),
-			Body:     encryptedResp,
-			Version:  0,
-		}, nil
-	}
-
-	flowInfo, err := client.GetPKCEAuthorizationFlow(true)
-	require.NoError(t, err)
-
-	assert.True(t, gotRequest.GetSessionExtend(), "session extend should reach the server")
-
-	assert.Equal(t, expectedFlowInfo.ProviderConfig.ClientID, flowInfo.ProviderConfig.ClientID, "provider configured client ID should match")
-	assert.Equal(t, expectedFlowInfo.ProviderConfig.ClientSecret, flowInfo.ProviderConfig.ClientSecret, "provider configured client secret should match") //nolint:staticcheck
 }

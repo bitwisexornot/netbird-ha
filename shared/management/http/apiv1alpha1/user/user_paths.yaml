@@ -5,7 +5,6 @@ UsersPath:
     tags: [ Users ]
     security:
       - BearerAuth: [ ]
-      - TokenAuth: [ ]
     parameters:
       - in: query
         name: service_user
@@ -37,7 +36,6 @@ UsersPath:
     tags: [ Users ]
     security:
       - BearerAuth: [ ]
-      - TokenAuth: [ ]
     requestBody:
       description: User invite information
       required: true
@@ -69,7 +67,6 @@ UserPath:
     tags: [ Users ]
     security:
       - BearerAuth: [ ]
-      - TokenAuth: [ ]
     parameters:
       - in: path
         name: userId
@@ -107,7 +104,6 @@ UserPath:
     tags: [ Users ]
     security:
       - BearerAuth: [ ]
-      - TokenAuth: [ ]
     parameters:
       - in: path
         name: userId

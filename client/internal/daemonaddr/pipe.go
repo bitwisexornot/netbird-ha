@@ -1,3 +1,4 @@
+// pipe.go | client/internal/daemonaddr/pipe.go | rev 1.0.0
 package daemonaddr
 
 import (
@@ -6,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/netbirdio/netbird/client/internal/ipcauth"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -41,6 +43,11 @@ func DialTarget(addr string) (string, []grpc.DialOption) {
 		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(MaxRecvMsgSize())),
 	}
 
+	if strings.HasPrefix(addr, "unix://") {
+		if creds := ipcauth.NewTransportCredentials(); creds != nil {
+			opts[0] = grpc.WithTransportCredentials(creds)
+		}
+	}
 	if name, ok := strings.CutPrefix(addr, pipeScheme); ok {
 		paths := PipePaths(name)
 		opts = append(opts, grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {

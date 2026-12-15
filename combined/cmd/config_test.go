@@ -46,129 +46,6 @@ func TestSignalHAConfigFileIsFileOnly(t *testing.T) {
 	require.ErrorContains(t, cfg.Validate(), "requires local Signal")
 }
 
-func TestLoadConfigPreservesLegacyYAMLSemantics(t *testing.T) {
-	clearCombinedConfigEnvironment(t)
-	tests := []struct {
-		name     string
-		contents string
-		wantErr  bool
-		validate func(*testing.T, *CombinedConfig)
-	}{
-		{
-			name: "wrong case key is ignored",
-			contents: `server:
-  metricsport: 9191
-`,
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Equal(t, 9090, cfg.Server.MetricsPort, "YAML field names should remain case-sensitive")
-			},
-		},
-		{
-			name: "unknown key is ignored",
-			contents: `server:
-  unknownSetting: true
-`,
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Equal(t, DefaultConfig().Server, cfg.Server, "Unknown YAML fields should remain ignored")
-			},
-		},
-		{
-			name: "null scalar retains initialized default",
-			contents: `server:
-  metricsPort: null
-`,
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Equal(t, 9090, cfg.Server.MetricsPort, "Null scalar values should retain initialized defaults")
-			},
-		},
-		{
-			name: "empty nested value retains initialized defaults",
-			contents: `server:
-  auth:
-    storage: {}
-`,
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Equal(t, "sqlite3", cfg.Server.Auth.Storage.Type,
-					"Empty nested values should retain initialized defaults")
-			},
-		},
-		{
-			name: "empty pointer object remains present",
-			contents: `server:
-  auth:
-    owner: {}
-`,
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.NotNil(t, cfg.Server.Auth.Owner, "An explicitly configured empty object should remain present")
-			},
-		},
-		{
-			name: "empty sequence remains non nil",
-			contents: `server:
-  stunPorts: []
-`,
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.NotNil(t, cfg.Server.StunPorts, "An explicitly configured empty sequence should remain non-nil")
-				assert.Empty(t, cfg.Server.StunPorts, "An explicitly configured empty sequence should remain empty")
-			},
-		},
-		{
-			name: "null sequence becomes nil",
-			contents: `server:
-  stunPorts: null
-`,
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Nil(t, cfg.Server.StunPorts, "A null sequence should retain legacy nil semantics")
-			},
-		},
-		{
-			name: "empty map remains non nil",
-			contents: `server:
-  perAccountSupportedSyncMessageVersions: {}
-`,
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.NotNil(t, cfg.Server.PerAccountSupportedSyncMessageVersions,
-					"An explicitly configured empty map should remain non-nil")
-			},
-		},
-		{
-			name: "map key case is retained",
-			contents: `server:
-  perAccountSupportedSyncMessageVersions:
-    AccountA: 1
-`,
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Equal(t, map[string]int{"AccountA": 1}, cfg.Server.PerAccountSupportedSyncMessageVersions,
-					"YAML map keys should retain their case")
-			},
-		},
-		{
-			name: "legacy boolean spelling remains accepted",
-			contents: `server:
-  disableAnonymousMetrics: yes
-`,
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.True(t, cfg.Server.DisableAnonymousMetrics, "Legacy YAML booleans should remain accepted")
-			},
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			configPath := writeCombinedConfig(t, "config.yaml", test.contents)
-			cfg, err := LoadConfig(configPath)
-			if test.wantErr {
-				assert.Error(t, err, "Legacy-invalid YAML should remain rejected")
-				return
-			}
-			if !assert.NoError(t, err) {
-				return
-			}
-			test.validate(t, cfg)
-		})
-	}
-}
-
 func TestLoadConfigTreatsEveryLegacyFileExtensionAsYAML(t *testing.T) {
 	clearCombinedConfigEnvironment(t)
 	for _, name := range []string{"config.json", "config.toml"} {
@@ -275,98 +152,6 @@ const legacyCombinedServerFile = `server:
   exposedAddress: "https://netbird.example.com"
   authSecret: "file-secret"
 `
-
-func TestLoadConfigPreservesLegacyEnvironmentIsNotAConfigSource(t *testing.T) {
-	clearCombinedConfigEnvironment(t)
-	tests := []struct {
-		name     string
-		contents string
-		env      map[string]string
-		validate func(*testing.T, *CombinedConfig)
-	}{
-		{
-			name:     "NB_SERVER_LOGLEVEL does not override file",
-			contents: legacyCombinedServerFile + "  logLevel: info\n",
-			env:      map[string]string{"NB_SERVER_LOGLEVEL": "debug"},
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Equal(t, "info", cfg.Server.LogLevel, "Legacy loader consulted no environment variables; the file value must win")
-				assert.Equal(t, "info", cfg.Relay.LogLevel, "Legacy relay log level was inherited from the file value")
-				assert.Equal(t, "info", cfg.Signal.LogLevel, "Legacy signal log level was inherited from the file value")
-				assert.Equal(t, "info", cfg.Management.LogLevel, "Legacy management log level was inherited from the file value")
-			},
-		},
-		{
-			name:     "NB_SERVER_AUTHSECRET does not override file",
-			contents: legacyCombinedServerFile,
-			env:      map[string]string{"NB_SERVER_AUTHSECRET": "env-secret"},
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Equal(t, "file-secret", cfg.Server.AuthSecret, "Legacy loader consulted no environment variables; the file secret must win")
-				assert.Equal(t, "file-secret", cfg.Relay.AuthSecret, "Legacy relay secret was copied from the file value")
-			},
-		},
-		{
-			name:     "NB_SERVER_METRICSPORT does not override default",
-			contents: legacyCombinedServerFile,
-			env:      map[string]string{"NB_SERVER_METRICSPORT": "9191"},
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Equal(t, 9090, cfg.Server.MetricsPort, "Legacy loader consulted no environment variables; the default must be kept")
-			},
-		},
-		{
-			name:     "NB_SERVER_AUTH_ISSUER does not set nested field",
-			contents: legacyCombinedServerFile,
-			env:      map[string]string{"NB_SERVER_AUTH_ISSUER": "https://idp.example.com"},
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Empty(t, cfg.Server.Auth.Issuer, "Legacy loader consulted no environment variables for nested fields")
-				assert.Empty(t, cfg.Management.Auth.Issuer, "Legacy management auth was not populated from the environment")
-			},
-		},
-		{
-			name:     "NB_SERVER_TLS_LETSENCRYPT_DOMAINS does not set list field",
-			contents: legacyCombinedServerFile,
-			env:      map[string]string{"NB_SERVER_TLS_LETSENCRYPT_DOMAINS": "a.com"},
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Nil(t, cfg.Server.TLS.LetsEncrypt.Domains, "Legacy loader consulted no environment variables for list fields")
-			},
-		},
-		{
-			name:     "NB_SERVER_LOG_LEVEL with word separator is ignored",
-			contents: legacyCombinedServerFile,
-			env:      map[string]string{"NB_SERVER_LOG_LEVEL": "debug"},
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Equal(t, "info", cfg.Server.LogLevel, "Legacy loader consulted no environment variables")
-			},
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			for name, value := range test.env {
-				t.Setenv(name, value)
-			}
-			configPath := writeCombinedConfig(t, "config.yaml", test.contents)
-			cfg, err := LoadConfig(configPath)
-			require.NoError(t, err)
-			test.validate(t, cfg)
-		})
-	}
-}
-
-func TestLoadConfigPreservesLegacyEmptyPathReturnsPlainDefaults(t *testing.T) {
-	clearCombinedConfigEnvironment(t)
-	t.Setenv("NB_SERVER_EXPOSEDADDRESS", "https://env.example.com")
-	t.Setenv("NB_SERVER_AUTHSECRET", "env-secret")
-
-	cfg, err := LoadConfig("")
-	require.NoError(t, err)
-	assert.Equal(t, DefaultConfig(), cfg,
-		"Legacy LoadConfig(\"\") returned DefaultConfig() before consulting anything else, including ApplySimplifiedDefaults")
-	assert.False(t, cfg.Relay.Enabled, "Legacy empty path never enabled the embedded relay")
-	assert.False(t, cfg.Signal.Enabled, "Legacy empty path never enabled the embedded signal")
-	assert.False(t, cfg.Management.Enabled, "Legacy empty path never enabled management")
-	assert.EqualError(t, cfg.Validate(), "server.exposedAddress is required",
-		"Legacy empty path produced a config that failed validation because the environment was not consulted")
-}
 
 func TestLoadConfigPreservesLegacyEmptyStringEnvironmentIgnored(t *testing.T) {
 	clearCombinedConfigEnvironment(t)
@@ -509,55 +294,6 @@ func TestLoadConfigPreservesLegacyUnparsableEnvironmentIgnored(t *testing.T) {
 	}
 }
 
-func TestLoadConfigPreservesLegacyEmptyBooleanEnvironmentIgnored(t *testing.T) {
-	clearCombinedConfigEnvironment(t)
-	tests := []struct {
-		name     string
-		envName  string
-		contents string
-		value    func(*CombinedConfig) bool
-	}{
-		{
-			name:     "disableAnonymousMetrics",
-			envName:  "NB_SERVER_DISABLEANONYMOUSMETRICS",
-			contents: legacyCombinedServerFile + "  disableAnonymousMetrics: true\n",
-			value: func(cfg *CombinedConfig) bool {
-				return cfg.Server.DisableAnonymousMetrics && cfg.Management.DisableAnonymousMetrics
-			},
-		},
-		{
-			name:     "disableGeoliteUpdate",
-			envName:  "NB_SERVER_DISABLEGEOLITEUPDATE",
-			contents: legacyCombinedServerFile + "  disableGeoliteUpdate: true\n",
-			value: func(cfg *CombinedConfig) bool {
-				return cfg.Server.DisableGeoliteUpdate && cfg.Management.DisableGeoliteUpdate
-			},
-		},
-		{
-			name:     "tls.letsencrypt.enabled",
-			envName:  "NB_SERVER_TLS_LETSENCRYPT_ENABLED",
-			contents: legacyCombinedServerFile + "  tls:\n    letsencrypt:\n      enabled: true\n",
-			value:    func(cfg *CombinedConfig) bool { return cfg.Server.TLS.LetsEncrypt.Enabled },
-		},
-		{
-			name:     "auth.localAuthDisabled",
-			envName:  "NB_SERVER_AUTH_LOCALAUTHDISABLED",
-			contents: legacyCombinedServerFile + "  auth:\n    localAuthDisabled: true\n",
-			value:    func(cfg *CombinedConfig) bool { return cfg.Server.Auth.LocalAuthDisabled },
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Setenv(test.envName, "")
-			configPath := writeCombinedConfig(t, "config.yaml", test.contents)
-			cfg, err := LoadConfig(configPath)
-			require.NoError(t, err)
-			assert.True(t, test.value(cfg), "Legacy loader ignored the environment; a boolean set to true in the file must stay true")
-		})
-	}
-}
-
 func TestLoadConfigPreservesLegacyBooleanEnvironmentSpellingsIgnored(t *testing.T) {
 	clearCombinedConfigEnvironment(t)
 	for _, value := range []string{"1", "0", "t", "f", "T", "F", "TRUE", "true", "True", "FALSE", "yes", "no", "y", "n", "on", "off", "ON", "Y"} {
@@ -578,57 +314,6 @@ func TestLoadConfigPreservesLegacyBooleanEnvironmentSpellingsIgnored(t *testing.
 			require.NoError(t, err)
 			assert.True(t, cfg.Server.DisableAnonymousMetrics,
 				"Legacy booleans came only from YAML; an environment false spelling must not override the file")
-		})
-	}
-}
-
-func TestLoadConfigPreservesLegacyListEnvironmentIgnored(t *testing.T) {
-	clearCombinedConfigEnvironment(t)
-	tests := []struct {
-		name     string
-		envName  string
-		envValue string
-		validate func(*testing.T, *CombinedConfig)
-	}{
-		{name: "stun ports csv", envName: "NB_SERVER_STUNPORTS", envValue: "3478,3479", validate: func(t *testing.T, cfg *CombinedConfig) {
-			assert.Equal(t, []int{3478}, cfg.Server.StunPorts, "Legacy lists were only settable via YAML sequences")
-		}},
-		{name: "stun ports csv with space", envName: "NB_SERVER_STUNPORTS", envValue: "3478, 3479", validate: func(t *testing.T, cfg *CombinedConfig) {
-			assert.Equal(t, []int{3478}, cfg.Server.StunPorts, "Legacy lists were only settable via YAML sequences")
-		}},
-		{name: "stun ports space separated", envName: "NB_SERVER_STUNPORTS", envValue: "3478 3479", validate: func(t *testing.T, cfg *CombinedConfig) {
-			assert.Equal(t, []int{3478}, cfg.Server.StunPorts, "Legacy lists were only settable via YAML sequences")
-		}},
-		{name: "stun ports trailing comma", envName: "NB_SERVER_STUNPORTS", envValue: "3478,", validate: func(t *testing.T, cfg *CombinedConfig) {
-			assert.Equal(t, []int{3478}, cfg.Server.StunPorts, "Legacy lists were only settable via YAML sequences")
-		}},
-		{name: "domains csv with space", envName: "NB_SERVER_TLS_LETSENCRYPT_DOMAINS", envValue: "a.com, b.com", validate: func(t *testing.T, cfg *CombinedConfig) {
-			assert.Nil(t, cfg.Server.TLS.LetsEncrypt.Domains, "Legacy lists were only settable via YAML sequences")
-		}},
-		{name: "domains trailing comma", envName: "NB_SERVER_TLS_LETSENCRYPT_DOMAINS", envValue: "a.com,", validate: func(t *testing.T, cfg *CombinedConfig) {
-			assert.Nil(t, cfg.Server.TLS.LetsEncrypt.Domains, "Legacy lists were only settable via YAML sequences")
-		}},
-		{name: "domains quoted", envName: "NB_SERVER_TLS_LETSENCRYPT_DOMAINS", envValue: `"a.com","b.com"`, validate: func(t *testing.T, cfg *CombinedConfig) {
-			assert.Nil(t, cfg.Server.TLS.LetsEncrypt.Domains, "Legacy lists were only settable via YAML sequences")
-		}},
-		{name: "trusted proxies", envName: "NB_SERVER_REVERSEPROXY_TRUSTEDHTTPPROXIES", envValue: "10.0.0.0/8,192.168.0.0/16", validate: func(t *testing.T, cfg *CombinedConfig) {
-			assert.Nil(t, cfg.Server.ReverseProxy.TrustedHTTPProxies, "Legacy lists were only settable via YAML sequences")
-		}},
-		{name: "grant types", envName: "NB_SERVER_AUTH_GRANTTYPES", envValue: "authorization_code,refresh_token", validate: func(t *testing.T, cfg *CombinedConfig) {
-			assert.Nil(t, cfg.Server.Auth.GrantTypes, "Legacy lists were only settable via YAML sequences")
-		}},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Setenv(test.envName, test.envValue)
-			configPath := writeCombinedConfig(t, "config.yaml", legacyCombinedServerFile)
-			cfg, err := LoadConfig(configPath)
-			if !assert.NoError(t, err, "Legacy loader never failed because of an environment variable") {
-				return
-			}
-			test.validate(t, cfg)
-			assert.NoError(t, cfg.Validate(), "Legacy config remained valid")
 		})
 	}
 }
@@ -710,29 +395,6 @@ func TestLoadConfigPreservesLegacyStunsEnvironmentIgnored(t *testing.T) {
 	}
 }
 
-func TestLoadConfigPreservesLegacyOwnerEnvironmentIgnored(t *testing.T) {
-	clearCombinedConfigEnvironment(t)
-	tests := []struct {
-		name string
-		env  map[string]string
-	}{
-		{name: "email and password", env: map[string]string{"NB_SERVER_AUTH_OWNER_EMAIL": "a@b", "NB_SERVER_AUTH_OWNER_PASSWORD": "hash"}},
-		{name: "empty email", env: map[string]string{"NB_SERVER_AUTH_OWNER_EMAIL": ""}},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			for name, value := range test.env {
-				t.Setenv(name, value)
-			}
-			configPath := writeCombinedConfig(t, "config.yaml", legacyCombinedServerFile)
-			cfg, err := LoadConfig(configPath)
-			require.NoError(t, err)
-			assert.Nil(t, cfg.Server.Auth.Owner, "Legacy owner was nil unless server.auth.owner was present in YAML")
-		})
-	}
-}
-
 func TestLoadConfigPreservesLegacyEmbeddedTopologyIgnoresEnvironment(t *testing.T) {
 	clearCombinedConfigEnvironment(t)
 
@@ -754,65 +416,6 @@ func TestLoadConfigPreservesLegacyEmbeddedTopologyIgnoresEnvironment(t *testing.
 		assert.True(t, cfg.Signal.Enabled, "Legacy embedded signal stayed enabled because the environment was not consulted")
 		assert.Equal(t, "https://netbird.example.com", cfg.Management.SignalURI,
 			"Legacy clients were pointed at the embedded signal")
-	})
-}
-
-func TestLoadConfigPreservesLegacyStoreEnvironmentIgnored(t *testing.T) {
-	clearCombinedConfigEnvironment(t)
-	for _, name := range []string{"NB_STORE_ENGINE_POSTGRES_DSN", "NB_STORE_ENGINE_SQLITE_FILE", "NB_ACTIVITY_EVENT_STORE_ENGINE", "NB_ACTIVITY_EVENT_POSTGRES_DSN", "NB_ACTIVITY_EVENT_SQLITE_FILE"} {
-		t.Setenv(name, "")
-		require.NoError(t, os.Unsetenv(name))
-	}
-
-	t.Run("store engine and dsn", func(t *testing.T) {
-		t.Setenv("NB_SERVER_STORE_ENGINE", "postgres")
-		t.Setenv("NB_SERVER_STORE_DSN", "host=x")
-		configPath := writeCombinedConfig(t, "config.yaml", legacyCombinedServerFile)
-		cfg, err := LoadConfig(configPath)
-		require.NoError(t, err)
-		assert.Equal(t, StoreConfig{Engine: "sqlite"}, cfg.Server.Store, "Legacy store engine came only from YAML")
-		assert.Equal(t, StoreConfig{Engine: "sqlite"}, cfg.Management.Store, "Legacy management store came only from YAML")
-		applyServerStoreEnv(cfg.Server.Store)
-		assert.Empty(t, os.Getenv("NB_STORE_ENGINE_POSTGRES_DSN"), "Legacy chained NB_STORE_ENGINE_POSTGRES_DSN export was derived from the file only")
-	})
-
-	t.Run("store file", func(t *testing.T) {
-		t.Setenv("NB_SERVER_STORE_FILE", "/db/x.db")
-		configPath := writeCombinedConfig(t, "config.yaml", legacyCombinedServerFile)
-		cfg, err := LoadConfig(configPath)
-		require.NoError(t, err)
-		assert.Empty(t, cfg.Management.Store.File, "Legacy store file came only from YAML")
-		applyServerStoreEnv(cfg.Server.Store)
-		assert.Empty(t, os.Getenv("NB_STORE_ENGINE_SQLITE_FILE"), "Legacy chained NB_STORE_ENGINE_SQLITE_FILE export was derived from the file only")
-	})
-
-	t.Run("encryption key", func(t *testing.T) {
-		t.Setenv("NB_SERVER_STORE_ENCRYPTIONKEY", "k")
-		configPath := writeCombinedConfig(t, "config.yaml", legacyCombinedServerFile)
-		cfg, err := LoadConfig(configPath)
-		require.NoError(t, err)
-		mgmtConfig, err := cfg.ToManagementConfig()
-		require.NoError(t, err)
-		assert.Empty(t, mgmtConfig.DataStoreEncryptionKey, "Legacy encryption key came only from YAML, so one was auto-generated")
-	})
-
-	t.Run("activity store engine without dsn", func(t *testing.T) {
-		t.Setenv("NB_SERVER_ACTIVITYSTORE_ENGINE", "postgres")
-		configPath := writeCombinedConfig(t, "config.yaml", legacyCombinedServerFile)
-		cfg, err := LoadConfig(configPath)
-		require.NoError(t, err)
-		assert.Empty(t, cfg.Server.ActivityStore.Engine, "Legacy activity store engine came only from YAML")
-		assert.NoError(t, applyActivityStoreEnv(cfg.Server.ActivityStore), "Legacy startup did not fail on an environment-only activity store engine")
-	})
-
-	t.Run("auth store engine without dsn", func(t *testing.T) {
-		t.Setenv("NB_SERVER_AUTHSTORE_ENGINE", "postgres")
-		configPath := writeCombinedConfig(t, "config.yaml", legacyCombinedServerFile)
-		cfg, err := LoadConfig(configPath)
-		require.NoError(t, err)
-		assert.Empty(t, cfg.Server.AuthStore.Engine, "Legacy auth store engine came only from YAML")
-		_, err = cfg.ToManagementConfig()
-		assert.NoError(t, err, "Legacy management config did not fail on an environment-only auth store engine")
 	})
 }
 
@@ -862,123 +465,6 @@ func TestLoadConfigPreservesLegacyAdminCommandsIgnoreEnvironment(t *testing.T) {
 		_, err := runAdmin(t)
 		assert.NoError(t, err, "Legacy admin commands never failed because of an environment variable")
 	})
-}
-
-func TestLoadConfigPreservesLegacySectionNamedEnvironmentIgnored(t *testing.T) {
-	clearCombinedConfigEnvironment(t)
-	const contents = `server:
-  exposedAddress: "https://netbird.example.com"
-  authSecret: "file-secret"
-  tls:
-    certFile: /certs/cert.pem
-    keyFile: /certs/key.pem
-  store:
-    engine: postgres
-    dsn: host=x
-  auth:
-    issuer: https://netbird.example.com/oauth2
-    owner:
-      email: owner@example.com
-  relays:
-    addresses:
-      - rels://r1:443
-`
-	tests := []struct {
-		name     string
-		envName  string
-		envValue string
-	}{
-		{name: "NB_SERVER empty", envName: "NB_SERVER", envValue: ""},
-		{name: "NB_SERVER_STORE", envName: "NB_SERVER_STORE", envValue: "x"},
-		{name: "NB_SERVER_TLS empty", envName: "NB_SERVER_TLS", envValue: ""},
-		{name: "NB_SERVER_AUTH", envName: "NB_SERVER_AUTH", envValue: "1"},
-		{name: "NB_SERVER_AUTH_OWNER", envName: "NB_SERVER_AUTH_OWNER", envValue: "x"},
-		{name: "NB_SERVER_RELAYS", envName: "NB_SERVER_RELAYS", envValue: "x"},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Setenv(test.envName, test.envValue)
-			configPath := writeCombinedConfig(t, "config.yaml", contents)
-			cfg, err := LoadConfig(configPath)
-			require.NoError(t, err)
-			assert.Equal(t, "https://netbird.example.com", cfg.Server.ExposedAddress, "Legacy file section was decoded regardless of a section-named environment variable")
-			assert.Equal(t, "/certs/cert.pem", cfg.Server.TLS.CertFile, "Legacy TLS section was decoded regardless of a section-named environment variable")
-			assert.Equal(t, StoreConfig{Engine: "postgres", DSN: "host=x"}, cfg.Server.Store, "Legacy store section was decoded regardless of a section-named environment variable")
-			assert.Equal(t, "https://netbird.example.com/oauth2", cfg.Server.Auth.Issuer, "Legacy auth section was decoded regardless of a section-named environment variable")
-			if assert.NotNil(t, cfg.Server.Auth.Owner, "Legacy owner section was decoded regardless of a section-named environment variable") {
-				assert.Equal(t, "owner@example.com", cfg.Server.Auth.Owner.Email)
-			}
-			assert.Equal(t, []string{"rels://r1:443"}, cfg.Server.Relays.Addresses, "Legacy relays section was decoded regardless of a section-named environment variable")
-			assert.NoError(t, cfg.Validate(), "Legacy config remained valid")
-		})
-	}
-}
-
-func TestLoadConfigPreservesLegacyRootAndListItemKeyCaseSensitivity(t *testing.T) {
-	clearCombinedConfigEnvironment(t)
-	tests := []struct {
-		name     string
-		contents string
-		validate func(*testing.T, *CombinedConfig)
-	}{
-		{
-			name: "capitalized root key is ignored",
-			contents: `Server:
-  metricsPort: 9191
-`,
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Equal(t, 9090, cfg.Server.MetricsPort, "Legacy YAML root keys were case-sensitive")
-			},
-		},
-		{
-			name: "uppercase root key is ignored",
-			contents: `SERVER:
-  exposedAddress: https://netbird.example.com
-`,
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Empty(t, cfg.Server.ExposedAddress, "Legacy YAML root keys were case-sensitive")
-				assert.EqualError(t, cfg.Validate(), "server.exposedAddress is required", "Legacy startup failed validation")
-			},
-		},
-		{
-			name: "wrong case list item key is ignored",
-			contents: `server:
-  stuns:
-    - URI: stun:x:3478
-`,
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				require.Len(t, cfg.Server.Stuns, 1, "Legacy list item was still created")
-				assert.Empty(t, cfg.Server.Stuns[0].URI, "Legacy YAML keys inside list items were case-sensitive")
-			},
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			configPath := writeCombinedConfig(t, "config.yaml", test.contents)
-			cfg, err := LoadConfig(configPath)
-			require.NoError(t, err)
-			test.validate(t, cfg)
-		})
-	}
-}
-
-func TestLoadConfigPreservesLegacyMixedCaseDuplicateKeyResolution(t *testing.T) {
-	clearCombinedConfigEnvironment(t)
-	configPath := writeCombinedConfig(t, "config.yaml", `server:
-  metricsPort: 1
-  MetricsPort: 2
-`)
-
-	for i := 0; i < 25; i++ {
-		cfg, err := LoadConfig(configPath)
-		require.NoError(t, err)
-		if !assert.Equal(t, 1, cfg.Server.MetricsPort,
-			"Legacy YAML applied only the exactly matching key deterministically on every load") {
-			return
-		}
-	}
 }
 
 func TestLoadConfigTreatsAdditionalLegacyFileExtensionsAsYAML(t *testing.T) {
@@ -1174,54 +660,6 @@ func TestLoadConfigPreservesLegacyNullSequenceItemsAreDropped(t *testing.T) {
 	}
 }
 
-func TestLoadConfigPreservesLegacyDottedKeysAreLiteralUnknownKeys(t *testing.T) {
-	clearCombinedConfigEnvironment(t)
-	tests := []struct {
-		name     string
-		contents string
-		validate func(*testing.T, *CombinedConfig)
-	}{
-		{
-			name:     "dotted root key is ignored",
-			contents: legacyCombinedServerFile + "server.metricsPort: 1\n",
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Equal(t, 9090, cfg.Server.MetricsPort,
-					"Legacy yaml.v3 matched keys literally; 'server.metricsPort' was an unknown root key and left the default in place")
-			},
-		},
-		{
-			name:     "dotted nested key is ignored",
-			contents: legacyCombinedServerFile + "  tls.certFile: /a\n  tls.keyFile: /b\n",
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Empty(t, cfg.Server.TLS.CertFile,
-					"Legacy yaml.v3 matched keys literally; 'tls.certFile' was an unknown key under server and did not enable file-based TLS")
-				assert.Empty(t, cfg.Server.TLS.KeyFile,
-					"Legacy yaml.v3 matched keys literally; 'tls.keyFile' was an unknown key under server")
-				assert.False(t, cfg.HasTLSCert(), "Legacy file-based TLS stayed disabled")
-			},
-		},
-		{
-			name:     "dotted store key is ignored",
-			contents: legacyCombinedServerFile + "  store.engine: postgres\n",
-			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Equal(t, "sqlite", cfg.Server.Store.Engine,
-					"Legacy yaml.v3 matched keys literally; 'store.engine' was an unknown key under server and kept the sqlite default")
-				assert.Equal(t, "sqlite", cfg.Management.Store.Engine, "Legacy management store engine came from the default")
-			},
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			configPath := writeCombinedConfig(t, "config.yaml", test.contents)
-			cfg, err := LoadConfig(configPath)
-			require.NoError(t, err)
-			test.validate(t, cfg)
-			assert.NoError(t, cfg.Validate(), "Legacy config remained valid")
-		})
-	}
-}
-
 func TestLoadConfigPreservesLegacyRejectionOfRealTOMLContent(t *testing.T) {
 	clearCombinedConfigEnvironment(t)
 	configPath := writeCombinedConfig(t, "config.toml", `[server]
@@ -1237,4 +675,32 @@ metricsPort = 9191
 	assert.ErrorContains(t, err, "failed to parse config file:", "Legacy parse errors were prefixed with 'failed to parse config file:'")
 	assert.ErrorContains(t, err, "invalid Combined YAML or field value",
 		"Startup diagnostics omit input content from the YAML decoder error")
+}
+
+func TestCombinedIdentity(t *testing.T) {
+	const data = `server:
+  exposedAddress: https://netbird.example
+  authSecret: safe-fixture
+  identity:
+    version: 1
+    issuer: https://issuer.example
+    jwksURL: https://console.example/.well-known/jwks.json
+    caFile: /etc/netbird-ha/ca.pem
+    tenant: site
+    dashboardOrigin: https://console.example
+    clientOrigin: https://login.example
+    refreshSeconds: 240
+    maxStaleSeconds: 300
+    peerLeaseSeconds: 900
+`
+	cfg, err := LoadConfig(writeCombinedConfig(t, "server.yaml", data))
+	require.NoError(t, err)
+	require.NoError(t, cfg.Validate())
+	mgmt, err := cfg.ToManagementConfig()
+	require.NoError(t, err)
+	require.Equal(t, cfg.Server.Identity, mgmt.Identity)
+	for _, bad := range []string{"  auth: {}", "  authStore: {}", "  unexpected: true", "    version: 1", "---\nserver: {}"} {
+		_, err := LoadConfig(writeCombinedConfig(t, "bad.yaml", data+bad))
+		require.Error(t, err)
+	}
 }

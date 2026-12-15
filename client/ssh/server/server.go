@@ -1,9 +1,8 @@
+// server.go | client/ssh/server/server.go | rev 1.0.0
 package server
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,12 +10,10 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/gliderlabs/ssh"
-	gojwt "github.com/golang-jwt/jwt/v5"
 	log "github.com/sirupsen/logrus"
 	cryptossh "golang.org/x/crypto/ssh"
 	"golang.org/x/exp/maps"
@@ -24,8 +21,7 @@ import (
 	"github.com/netbirdio/netbird/client/iface/wgaddr"
 	"github.com/netbirdio/netbird/client/iface/wgbackend"
 	"github.com/netbirdio/netbird/client/ssh/detection"
-	"github.com/netbirdio/netbird/shared/auth"
-	"github.com/netbirdio/netbird/shared/auth/jwt"
+
 	sshauth "github.com/netbirdio/netbird/shared/sessionauth"
 	"github.com/netbirdio/netbird/util/netrelay"
 	"github.com/netbirdio/netbird/version"
@@ -191,9 +187,7 @@ type Server struct {
 
 	remoteForwardListeners map[forwardKey]net.Listener
 
-	jwtValidator *jwt.Validator
-	jwtExtractor *jwt.ClaimsExtractor
-	jwtConfig    *JWTConfig
+	jwtConfig *JWTConfig
 
 	authorizer *sshauth.Authorizer
 
@@ -272,6 +266,9 @@ func (s *Server) Start(ctx context.Context, addr netip.AddrPort) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.jwtEnabled {
+		return errors.New("JWT SSH service disabled without a dedicated identity grant")
+	}
 	if s.sshServer != nil {
 		return errors.New("SSH server is already running")
 	}
@@ -517,10 +514,6 @@ func (s *Server) buildSessionInfo(state *sessionState) SessionInfo {
 func (s *Server) UpdateSSHAuth(config *sshauth.Config) {
 	s.mu.Lock()
 
-	// Reset JWT validator/extractor to pick up new userIDClaim
-	s.jwtValidator = nil
-	s.jwtExtractor = nil
-
 	s.authorizer.Update(config)
 	revoked := s.revokedConnections()
 	s.mu.Unlock()
@@ -573,259 +566,8 @@ func (s *Server) AuthConfig() *sshauth.Config {
 	return authorizer.Config()
 }
 
-// ensureJWTValidator initializes the JWT validator and extractor if not already initialized
-func (s *Server) ensureJWTValidator() error {
-	s.mu.RLock()
-	if s.jwtValidator != nil && s.jwtExtractor != nil {
-		s.mu.RUnlock()
-		return nil
-	}
-	config := s.jwtConfig
-	authorizer := s.authorizer
-	s.mu.RUnlock()
-
-	if config == nil {
-		return fmt.Errorf("JWT config not set")
-	}
-
-	if len(config.Audiences) == 0 {
-		return fmt.Errorf("JWT config has no audiences configured")
-	}
-
-	log.Debugf("Initializing JWT validator (issuer: %s, audiences: %v)", config.Issuer, config.Audiences)
-	validator := jwt.NewValidator(
-		config.Issuer,
-		config.Audiences,
-		config.KeysLocation,
-		true,
-	)
-
-	// Use custom userIDClaim from authorizer if available
-	extractorOptions := []jwt.ClaimsExtractorOption{
-		jwt.WithAudience(config.Audiences[0]),
-	}
-	if authorizer.GetUserIDClaim() != "" {
-		extractorOptions = append(extractorOptions, jwt.WithUserIDClaim(authorizer.GetUserIDClaim()))
-		log.Debugf("Using custom user ID claim: %s", authorizer.GetUserIDClaim())
-	}
-
-	extractor := jwt.NewClaimsExtractor(extractorOptions...)
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if s.jwtValidator != nil && s.jwtExtractor != nil {
-		return nil
-	}
-
-	s.jwtValidator = validator
-	s.jwtExtractor = extractor
-
-	log.Infof("JWT validator initialized successfully")
-	return nil
-}
-
-func (s *Server) validateJWTToken(tokenString string) (*gojwt.Token, error) {
-	s.mu.RLock()
-	jwtValidator := s.jwtValidator
-	jwtConfig := s.jwtConfig
-	s.mu.RUnlock()
-
-	if jwtValidator == nil {
-		return nil, fmt.Errorf("JWT validator not initialized")
-	}
-
-	token, err := jwtValidator.ValidateAndParse(context.Background(), tokenString)
-	if err != nil {
-		if jwtConfig != nil {
-			if claims, parseErr := s.parseTokenWithoutValidation(tokenString); parseErr == nil {
-				return nil, fmt.Errorf("validate token (expected issuer=%s, audiences=%v, actual issuer=%v, audience=%v): %w",
-					jwtConfig.Issuer, jwtConfig.Audiences, claims["iss"], claims["aud"], err)
-			}
-		}
-		return nil, fmt.Errorf("validate token: %w", err)
-	}
-
-	if err := s.checkTokenAge(token, jwtConfig); err != nil {
-		return nil, err
-	}
-
-	return token, nil
-}
-
-func (s *Server) checkTokenAge(token *gojwt.Token, jwtConfig *JWTConfig) error {
-	if jwtConfig == nil {
-		return nil
-	}
-
-	maxTokenAge := jwtConfig.MaxTokenAge
-	if maxTokenAge <= 0 {
-		maxTokenAge = DefaultJWTMaxTokenAge
-	}
-
-	claims, ok := token.Claims.(gojwt.MapClaims)
-	if !ok {
-		userID := extractUserID(token)
-		return fmt.Errorf("token has invalid claims format (user=%s)", userID)
-	}
-
-	iat, ok := claims["iat"].(float64)
-	if !ok {
-		userID := extractUserID(token)
-		return fmt.Errorf("token missing iat claim (user=%s)", userID)
-	}
-
-	issuedAt := time.Unix(int64(iat), 0)
-	tokenAge := time.Since(issuedAt)
-	maxAge := time.Duration(maxTokenAge) * time.Second
-	if tokenAge > maxAge {
-		userID := getUserIDFromClaims(claims)
-		return fmt.Errorf("token expired for user=%s: age=%v, max=%v", userID, tokenAge, maxAge)
-	}
-
-	return nil
-}
-
-func (s *Server) extractAndValidateUser(token *gojwt.Token) (*auth.UserAuth, error) {
-	s.mu.RLock()
-	jwtExtractor := s.jwtExtractor
-	s.mu.RUnlock()
-
-	if jwtExtractor == nil {
-		userID := extractUserID(token)
-		return nil, fmt.Errorf("JWT extractor not initialized (user=%s)", userID)
-	}
-
-	userAuth, err := jwtExtractor.ToUserAuth(token)
-	if err != nil {
-		userID := extractUserID(token)
-		return nil, fmt.Errorf("extract user from token (user=%s): %w", userID, err)
-	}
-
-	if !s.hasSSHAccess(&userAuth) {
-		return nil, fmt.Errorf("user %s does not have SSH access permissions", userAuth.UserId)
-	}
-
-	return &userAuth, nil
-}
-
-func (s *Server) hasSSHAccess(userAuth *auth.UserAuth) bool {
-	return userAuth.UserId != ""
-}
-
-func extractUserID(token *gojwt.Token) string {
-	if token == nil {
-		return "unknown"
-	}
-	claims, ok := token.Claims.(gojwt.MapClaims)
-	if !ok {
-		return "unknown"
-	}
-	return getUserIDFromClaims(claims)
-}
-
-func getUserIDFromClaims(claims gojwt.MapClaims) string {
-	if sub, ok := claims["sub"].(string); ok && sub != "" {
-		return sub
-	}
-	if userID, ok := claims["user_id"].(string); ok && userID != "" {
-		return userID
-	}
-	if email, ok := claims["email"].(string); ok && email != "" {
-		return email
-	}
-	return "unknown"
-}
-
-func (s *Server) parseTokenWithoutValidation(tokenString string) (map[string]interface{}, error) {
-	parts := strings.Split(tokenString, ".")
-	if len(parts) != 3 {
-		return nil, fmt.Errorf("invalid token format")
-	}
-
-	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		return nil, fmt.Errorf("decode payload: %w", err)
-	}
-
-	var claims map[string]interface{}
-	if err := json.Unmarshal(payload, &claims); err != nil {
-		return nil, fmt.Errorf("parse claims: %w", err)
-	}
-
-	return claims, nil
-}
-
-func (s *Server) passwordHandler(ctx ssh.Context, password string) bool {
-	osUsername := ctx.User()
-	remoteAddr := ctx.RemoteAddr()
-	logger := s.getRequestLogger(ctx)
-
-	// ctx.User() is the name from the first auth request of the connection, while the session
-	// runs as the name from the request that succeeds. Like OpenSSH, refuse a change of user
-	// name between requests so the account that is authorized is the one the session runs as.
-	conn, ok := ctx.Value(preAuthConnKey{}).(cryptossh.ConnMetadata)
-	if !ok {
-		logger.Warn("SSH auth denied: connection being authenticated is unknown")
-		return false
-	}
-	if conn.User() != osUsername {
-		logger.Warnf("SSH auth denied: user name changed during authentication from %q to %q", osUsername, conn.User())
-		return false
-	}
-
-	if err := s.ensureJWTValidator(); err != nil {
-		logger.Errorf("JWT validator initialization failed: %v", err)
-		return false
-	}
-
-	token, err := s.validateJWTToken(password)
-	if err != nil {
-		logger.Warnf("JWT authentication failed: %v", err)
-		return false
-	}
-
-	userAuth, err := s.extractAndValidateUser(token)
-	if err != nil {
-		logger.Warnf("user validation failed: %v", err)
-		return false
-	}
-
-	logger = logger.WithField("jwt_user", userAuth.UserId)
-
-	netConn, ok := ctx.Value(netConnContextKey{}).(net.Conn)
-	if !ok {
-		logger.Errorf("SSH auth denied: no network connection in context")
-		return false
-	}
-
-	key := newAuthKey(osUsername, remoteAddr)
-	remoteAddrStr := ctx.RemoteAddr().String()
-
-	// Authorize and register under one lock: a concurrent UpdateSSHAuth either
-	// is taken into account here or finds the connection registered.
-	s.mu.Lock()
-	msg, err := s.authorizer.Authorize(userAuth.UserId, osUsername)
-	if err == nil {
-		s.pendingAuthJWT[key] = userAuth.UserId
-		s.connections[connKey(remoteAddrStr)] = &connState{
-			username:    ctx.User(),
-			remoteAddr:  ctx.RemoteAddr(),
-			jwtUsername: userAuth.UserId,
-			conn:        netConn,
-		}
-	}
-	s.mu.Unlock()
-
-	if err != nil {
-		logger.Warnf("SSH auth denied: %v", err)
-		return false
-	}
-
-	logger.Infof("SSH auth %s", msg)
-
-	return true
-}
+// No enrollment or dashboard credential can authenticate a shell.
+func (s *Server) passwordHandler(ssh.Context, string) bool { return false }
 
 func (s *Server) addConnectionPortForward(username string, remoteAddr net.Addr, forwardAddr string) {
 	s.mu.Lock()

@@ -1,13 +1,18 @@
+// profile_manager.go | client/mobile/profile_manager.go | rev 1.0.0
 // Package mobile holds the profile manager implementation shared by the
 // Android and iOS gomobile bindings. The platform packages (client/android,
 // client/ios/NetBirdSDK) only adapt this API to gomobile-friendly types.
 package mobile
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	mgm "github.com/netbirdio/netbird/shared/management/client"
+	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	"os"
 	"path/filepath"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 
@@ -58,6 +63,7 @@ type Profile struct {
 // All profile identity is ID-based; the human-readable name lives inside the
 // profile config's Name field.
 type ProfileManager struct {
+	revoke    func(*profilemanager.Config) error
 	configDir string
 	username  string
 	// identity is this app process, which every profile call is made as. Mobile
@@ -188,9 +194,7 @@ func (pm *ProfileManager) RenameProfile(id string, newName string) error {
 	return nil
 }
 
-// LogoutProfile clears authentication data for a profile by removing its
-// private key, peer auth key and SSH key from the config, forcing a re-login. The management
-// URL and other settings are preserved.
+// LogoutProfile revokes the remote lease while preserving local peer keys.
 func (pm *ProfileManager) LogoutProfile(id string) error {
 	if err := pm.checkProfileLogoutAllowed(id); err != nil {
 		return err
@@ -212,18 +216,27 @@ func (pm *ProfileManager) LogoutProfile(id string) error {
 		return fmt.Errorf("read profile config: %w", err)
 	}
 
-	config.PrivateKey = ""
-	config.AuthKey = ""
-	config.SSHKey = ""
-
-	if err := profilemanager.WriteOutConfig(configPath, config); err != nil {
-		return fmt.Errorf("save config: %w", err)
+	if pm.revoke != nil {
+		return pm.revoke(config)
 	}
-
-	// The stored account email is kept on purpose, matching the desktop and CLI
-	// logout semantics: the next login passes it as the login_hint so the IdP
-	// preselects the account. Removing the profile is what deletes it.
-	log.Infof("logged out from profile: %s", id)
+	return revokeMobilePeer(config)
+}
+func revokeMobilePeer(config *profilemanager.Config) error {
+	key, err := wgtypes.ParseKey(config.PrivateKey)
+	if err != nil || config.ManagementURL == nil || config.ManagementURL.Scheme != "https" {
+		return profilemanager.ErrIdentityQuarantined
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	client, err := mgm.NewClient(ctx, config.ManagementURL.Host, key, true, config.ManagementAuthKeyOption())
+	if err != nil {
+		return fmt.Errorf("remote peer logout unconfirmed")
+	}
+	defer client.Close()
+	if err := client.Logout(); err != nil {
+		return fmt.Errorf("remote peer logout unconfirmed")
+	}
+	log.Info("mobile peer logged out")
 	return nil
 }
 

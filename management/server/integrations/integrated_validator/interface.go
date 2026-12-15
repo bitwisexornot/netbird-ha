@@ -6,7 +6,6 @@ import (
 	nbpeer "github.com/netbirdio/netbird/management/server/peer"
 	"github.com/netbirdio/netbird/management/server/types"
 	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	"github.com/netbirdio/netbird/shared/management/proto"
 )
 
 //go:generate go tool mockgen -package integrated_validator -destination=integrated_validator_mock.go -source=./interface.go -build_flags=-mod=mod
@@ -25,5 +24,4 @@ type IntegratedValidator interface {
 	// validation state changed outside a login or sync, so their network maps can be pushed.
 	SetPeerValidationChangeListener(fn func(accountID string, peerIDs []string))
 	Stop(ctx context.Context)
-	ValidateFlowResponse(ctx context.Context, peerKey string, flowResponse *proto.PKCEAuthorizationFlow) *proto.PKCEAuthorizationFlow
 }

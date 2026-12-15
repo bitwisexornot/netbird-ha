@@ -50,9 +50,6 @@ func ToComponentSyncResponse(
 	peerConfig := toPeerConfig(peer, components.Network, dnsName, settings, httpConfig, deviceFlowConfig, enableSSH, components.ForceRoutingPeerDNSResolution)
 
 	userIDClaim := auth.DefaultUserIDClaim
-	if httpConfig != nil && httpConfig.AuthUserIDClaim != "" {
-		userIDClaim = httpConfig.AuthUserIDClaim
-	}
 
 	envelope := EncodeNetworkMapEnvelope(ComponentsEnvelopeInput{
 		Peer:             peer,

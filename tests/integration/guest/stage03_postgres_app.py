@@ -60,67 +60,7 @@ def no_sqlite_fallback(fixture):
 
 
 def run_postgres_app(fixture):
-    full_profile, base = product_profiles(fixture)
-    units = managed_units(fixture)
-    full_ready = fixture.work / "pg-app-ready.json"
-    runtime_profile(full_ready, readiness_timeout=45, redis=REDIS in units)
-
-    with test_units():
-        fixture.run(fixture.config("postgres-app-prepare"), "prepare", timeout=100)
-        passfile = fixture.postgres.passfile
-        identity = hashlib.sha256(passfile.read_bytes()).digest()
-        pg_start = sql(fixture, "postgres", "SELECT pg_postmaster_start_time();")
-        service_control(fixture, full_profile, "prepare")
-        seed_geo(fixture)
-
-        complete = fixture.config("postgres-app-install", runtime=full_ready)
-        fixture.run(complete, "activate", timeout=105)
-        require_healthy(units)
-        require_root(fixture, FIRST, "the PostgreSQL-backed application did not activate")
-        verify_databases(fixture)
-        http = GuestHTTP(base)
-        callback = base + "/nb-auth"
-        discovery = http.json("/oauth2/.well-known/openid-configuration", "PostgreSQL-backed OAuth discovery")
-        email, password, owner_id, token = bootstrap_owner(http, discovery, callback, "stage03-postgres")
-        if email != OWNER_EMAIL:
-            raise LabError("unexpected PostgreSQL fixture owner email")
-        key = http.json("/api/setup-keys", "PostgreSQL-backed setup-key API", {
-            "name": KEY_NAME, "type": "one-off", "expires_in": 900,
-            "usage_limit": 1, "auto_groups": [],
-        }, token=token)
-        key_id = key.get("id")
-        enrollment_key = key.get("key")
-        if not isinstance(key_id, str) or not isinstance(enrollment_key, str) or not enrollment_key:
-            raise LabError("the PostgreSQL-backed setup-key API did not return the new key")
-        require_db_writes(fixture, key_id, owner_id)
-        no_sqlite_fallback(fixture)
-        emit("installer_postgres_app_stores", "PASS", management=True, auth=True, events=True, isolated=True)
-
-        app_start = unit_stat(APP, "InvocationID")
-        if control("stop", APP, timeout=50).returncode:
-            raise LabError("cannot stop NetBird for the persistence check")
-        fixture.run(complete, "activate", timeout=105)
-        require_healthy(units)
-        if not app_start or unit_stat(APP, "InvocationID") == app_start:
-            raise LabError("NetBird did not start a new service invocation")
-        restarted = GuestHTTP(base)
-        discovery = restarted.json("/oauth2/.well-known/openid-configuration", "restarted PostgreSQL OAuth discovery")
-        token = authenticate(restarted, discovery, callback, email, password)
-        if restarted.json("/api/users/current", "restarted PostgreSQL-backed owner", token=token).get("id") != owner_id:
-            raise LabError("the PostgreSQL-backed owner's API identity changed after restart")
-        require_db_writes(fixture, key_id, owner_id)
-        no_sqlite_fallback(fixture)
-        if (hashlib.sha256(passfile.read_bytes()).digest() != identity
-                or sql(fixture, "postgres", "SELECT pg_postmaster_start_time();") != pg_start):
-            raise LabError("external PostgreSQL identity changed during the application restart")
-        journal = checked_command(["journalctl", "-b", "-u", APP,
-                                   "--no-pager", "-o", "cat", "-n", "2000"],
-                                  "read bounded application logs", timeout=10)
-        role_secrets = fixture.postgres.passwords.values()
-        if any(value.encode() in journal for value in (password, enrollment_key, *role_secrets)):
-            raise LabError("PostgreSQL application logs exposed a fixture credential")
-        emit("installer_postgres_app_persistence", "PASS", application_restarted=True, postgres_preserved=True,
-             oauth_owner=True, management_data=True, audit_event=True, credentials_absent_from_logs=True)
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def main():
@@ -146,4 +86,4 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit("This pre-cutover identity suite is retired. Use the revision acceptance fixtures.")

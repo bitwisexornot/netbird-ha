@@ -1,3 +1,4 @@
+// client.go | client/wasm/internal/ssh/client.go | rev 1.0.0
 //go:build js
 
 package ssh
@@ -86,11 +87,10 @@ func (c *Client) Connect(host string, port int, username, jwtToken string, ipVer
 	return nil
 }
 
-// getAuthMethods returns SSH authentication methods, preferring JWT if available
+// A browser credential can never authorize a shell.
 func (c *Client) getAuthMethods(jwtToken string) ([]ssh.AuthMethod, error) {
 	if jwtToken != "" {
-		logrus.Debugf("SSH: Using JWT password authentication")
-		return []ssh.AuthMethod{ssh.Password(jwtToken)}, nil
+		return nil, fmt.Errorf("browser SSH bearer authentication unavailable")
 	}
 
 	logrus.Debugf("SSH: No JWT token, using public key authentication")

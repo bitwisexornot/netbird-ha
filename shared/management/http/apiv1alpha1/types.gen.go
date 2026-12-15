@@ -243,9 +243,6 @@ type User struct {
 	// Email User's email address.
 	// Email example value is defined in the OpenAPI schema.
 	Email string `json:"email"`
-	// Password User's password. Only present when user is created (create user endpoint is called) and only when IdP supports user creation with password.
-	// Password example value is defined in the OpenAPI schema.
-	Password *string `json:"password,omitempty"`
 	// Name User's name from idp provider.
 	// Name example value is defined in the OpenAPI schema.
 	Name string `json:"name"`
@@ -276,15 +273,12 @@ type User struct {
 	PendingApproval bool `json:"pending_approval"`
 	// Issued How user was issued by API or Integration.
 	// Issued example value is defined in the OpenAPI schema.
-	Issued *string `json:"issued,omitempty"`
-	// IdpId Identity provider ID (connector ID) that the user authenticated with. Only populated for users with Dex-encoded user IDs.
-	// IdpId example value is defined in the OpenAPI schema.
-	IdpId       *string          `json:"idp_id,omitempty"`
+	Issued      *string          `json:"issued,omitempty"`
 	Permissions *UserPermissions `json:"permissions,omitempty"`
 }
 
 type UserCreateRequest struct {
-	// Email User's Email to send invite to.
+	// Email Optional service user email.
 	// Email example value is defined in the OpenAPI schema.
 	Email *string `json:"email,omitempty"`
 	// Name User's full name.

@@ -117,7 +117,7 @@ func TestAffectedPeers_Property_ResolverSupersetsRealChanges(t *testing.T) {
 	require.NoError(t, err)
 
 	// Extra peers and groups to give mutations room to move membership around.
-	setupKey, err := s.manager.CreateSetupKey(ctx, s.accountID, "prop-key", types.SetupKeyReusable, 0, nil, 999, userID, false, false)
+	setupKey, err := s.manager.seedSetupKey(ctx, s.accountID, "prop-key", types.SetupKeyReusable, 0, nil, 999, userID, false, false)
 	require.NoError(t, err)
 	extraPeers := make([]string, 0, 4)
 	for i := 0; i < 4; i++ {

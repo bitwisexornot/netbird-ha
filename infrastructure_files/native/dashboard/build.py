@@ -1,4 +1,4 @@
-# infrastructure_files/native/dashboard/build.py | rev 1.0.0
+# build.py|infrastructure_files/native/dashboard/build.py|rev 2.0.0
 
 """Build the pinned Dashboard export with integrity-checked npm dependencies."""
 
@@ -20,7 +20,7 @@ NODE = "v24.24.0"
 NPM = "11.21.3"
 NEXT = "16.5.1"
 NEXT_INTEGRITY = "sha512-xGxfPz9+YECp/Cc9ayKaIYvAJ9QvsHIcI3EI2dffX0f4XRN6JJTOGuys7zZVvQPfYCC5turaww9qfpUjrhGCHw=="
-LOCK_SHA = "2a4ac3d85d332c3189ad9a2ca2cac413a636426db35b2876e0f9392e121c2fae"
+LOCK_SHA = "ba62a48404ec1c3853d8b46f8fb983913148345a7b18335525566e877f71ddb8"
 GO_WASM_RUNTIME_SHA = "0c949f4996f9a89698e4b5c586de32249c3b69b7baadb64d220073cc04acba14"
 ASSETS = {
     "netbird.wasm": "51175876cee031ab9714f98d0d483fa0000ff99df723a9fc36373a3f1a4a90aa",
@@ -57,7 +57,7 @@ def materialize_source(source, work):
         if git.wait() != 0:
             raise ValueError("could not export the pinned Dashboard donor")
     subprocess.run(["git", "apply", "--unidiff-zero", "--whitespace=error", str(HERE / "upstream.patch")],
-                   cwd=work, check=True)
+                   cwd=work, check=True, env=dict(os.environ, GIT_CEILING_DIRECTORIES=str(work.parent)))
     package = json.loads((work / "package.json").read_text(encoding="utf-8"))
     lock = json.loads(checked_input(work, "package-lock.json", LOCK_SHA).read_text(encoding="utf-8"))
     entry = lock["packages"]["node_modules/next"]
@@ -66,32 +66,58 @@ def materialize_source(source, work):
             or entry["resolved"] != f"https://registry.npmjs.org/next/-/next-{NEXT}.tgz"):
         raise ValueError("Dashboard Next.js lock disagrees with the npm registry pin")
     checked_input(work, "public/wasm_exec.js", GO_WASM_RUNTIME_SHA)
-    for name in (".local-config.json", ".test-config.json"):
-        (work / name).write_text("{}\n", encoding="utf-8")
+    # Exclude retired features from the build graph, exported files and routes.
+    # Keep the exact old asset identities for provenance only. No remote
+    # desktop or browser peer may inherit an interactive Dashboard session.
+    for name in (
+        "src/app/(remote-access)", "src/modules/remote-access", "src/modules/mcp",
+        "src/app/(dashboard)/reverse-proxy", "src/app/setup", "src/app/invite",
+        "src/app/install",
+    ):
+        shutil.rmtree(work / name)
+    for name in (
+        "src/auth/OIDCError.tsx", "src/auth/SessionLost.tsx", "src/auth/OIDCProvider.tsx",
+        "src/auth/SecureProvider.tsx", "src/contexts/InstanceSetupProvider.tsx",
+        "src/modules/settings/MCPTab.tsx", "src/app/(dashboard)/settings/Settings.stories.tsx",
+        "src/app/PublicPages.stories.tsx", "public/wasm_exec.js",
+        "public/OidcTrustedDomains.js.tmpl", "public/local/OidcTrustedDomains.js",
+    ):
+        (work / name).unlink()
 
 
 def build(args, work):
     materialize_source(args.source, work)
-    for name, expected in ASSETS.items():
-        target = work / "public" / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(checked_input(args.assets, name, expected), target)
     accepted_cpus = sorted(os.sched_getaffinity(0))[:args.jobs]
     os.sched_setaffinity(0, accepted_cpus)
-    environment = dict(os.environ, PATH=f"{args.node_bin}:{os.environ['PATH']}", NEXT_TELEMETRY_DISABLED="1",
+    environment = dict(os.environ, PATH=f"{args.node_bin}:{os.environ['PATH']}", NEXT_TELEMETRY_DISABLED="1", NODE_OPTIONS="--max-old-space-size=2304",
                        RAYON_NUM_THREADS="2", UV_THREADPOOL_SIZE="2")
     node, npm = args.node_bin / "node", args.node_bin / "npm"
     for executable, expected in ((node, NODE), (npm, NPM)):
         observed = subprocess.check_output([str(executable), "--version"], text=True, env=environment).strip()
         if observed != expected:
             raise ValueError(f"unexpected Dashboard build tool version ({executable.name})")
-    subprocess.run([str(npm), "ci", "--prefer-online", "--ignore-scripts", "--no-fund", "--no-audit"],
+    if args.session_module:
+        # Emit a guest-only JavaScript contract fixture from this exact
+        # patched source without executing the module on the build host.
+        compiler = ("const fs=require('node:fs');"
+                    "const {stripTypeScriptTypes}=require('node:module');"
+                    "process.stdout.write(stripTypeScriptTypes(fs.readFileSync('src/auth/portal.ts','utf8')))")
+        with args.session_module.open("xb") as stream:
+            subprocess.run([str(args.node_bin / "node"), "-e", compiler],
+                           cwd=work, stdout=stream, check=True)
+    subprocess.run([str(npm), "ci", "--prefer-offline", "--ignore-scripts", "--no-fund", "--no-audit"],
                    cwd=work, env=environment, check=True)
     subprocess.run([str(npm), "run", "build"], cwd=work, env=environment, check=True)
     checked_input(work, "package-lock.json", LOCK_SHA)
     out = work / "out"
-    for path in ("OidcTrustedDomains.js.tmpl", "local/OidcTrustedDomains.js"):
-        (out / path).unlink(missing_ok=True)
+    for asset in out.rglob("*"):
+        if asset.is_file() and (asset.suffix == ".wasm" or
+                                asset.name.lower().startswith(("oidc", "wasm_exec", "serviceworker"))):
+            raise ValueError("unexpected legacy Dashboard asset")
+    for document in out.rglob("*.html"):
+        html = document.read_text(encoding="utf-8")
+        if 'src="/netbird-runtime-config.js"' not in html or '<script integrity="sha384-' not in html:
+            raise ValueError("Dashboard export is missing script protection")
     notices = out / "licenses"
     notices.mkdir(exist_ok=True)
     with (notices / "THIRD-PARTY-LICENSES.txt").open("wb") as stream:
@@ -99,11 +125,6 @@ def build(args, work):
                        stdout=stream, check=True)
     for name in ("LICENSE", "AUTHORS"):
         shutil.copyfile(work / name, notices / f"Dashboard-{name}")
-    for name, expected in IRONRDP_NOTICES.items():
-        source = checked_input(args.assets, f"ironrdp-notices/{name}", expected)
-        shutil.copyfile(source, notices / f"IronRDP-{name}")
-    for label, notice in (("NetBird-client-LICENSE", args.netbird_license), ("Go-wasm-runtime-LICENSE", args.go_license)):
-        shutil.copyfile(notice, notices / label)
     shutil.copyfile(work / "package-lock.json", notices / "dashboard-package-lock.json")
     (notices / "versions.json").write_text(json.dumps({
         "dashboardCommit": DONOR,
@@ -111,8 +132,10 @@ def build(args, work):
         "next": NEXT,
         "node": NODE,
         "npm": NPM,
-        "goWasmRuntimeSHA256": GO_WASM_RUNTIME_SHA,
-        "assetsSHA256": ASSETS,
+        "npmLockSHA256": LOCK_SHA,
+        "dashboardPatchSHA256": digest(HERE / "upstream.patch"),
+        "excludedAssetsSHA256": {**ASSETS, "wasm_exec.js": GO_WASM_RUNTIME_SHA,
+                                  **{"ironrdp-notices/" + k: v for k, v in IRONRDP_NOTICES.items()}},
     }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     # Publish to a new directory so a failed build cannot replace a live export.
     with tempfile.TemporaryDirectory(prefix=".dashboard-export-", dir=args.output.parent) as directory:
@@ -123,8 +146,9 @@ def build(args, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for flag in ("source", "assets", "node-bin", "netbird-license", "go-license", "output"):
+    for flag in ("source", "node-bin", "output"):
         parser.add_argument("--" + flag, type=Path, required=True)
+    parser.add_argument("--session-module", type=Path, help="new .mjs file for guest tests, outside the export")
     parser.add_argument("--jobs", type=int, choices=range(1, 5), default=2)
     args = parser.parse_args()
     for field, value in vars(args).items():
@@ -133,7 +157,7 @@ def main():
     if args.output.exists() or not args.output.parent.is_dir():
         parser.error("dashboard output must be a new directory inside an existing parent")
     try:
-        with tempfile.TemporaryDirectory(prefix=".dashboard-build-") as directory:
+        with tempfile.TemporaryDirectory(prefix=".dashboard-build-", dir=args.output.parent) as directory:
             build(args, Path(directory))
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"Dashboard build failed: {exc}\n")

@@ -72,11 +72,7 @@ type UserInfo struct {
 	LastLogin            time.Time                                  `json:"last_login"`
 	Issued               string                                     `json:"issued"`
 	PendingApproval      bool                                       `json:"pending_approval"`
-	Password             string                                     `json:"password"`
 	IntegrationReference integration_reference.IntegrationReference `json:"-"`
-	// IdPID is the identity provider ID (connector ID) extracted from the Dex-encoded user ID.
-	// This field is only populated when the user ID can be decoded from Dex's format.
-	IdPID string `json:"idp_id,omitempty"`
 }
 
 // User represents a user of the system
@@ -198,7 +194,6 @@ func (u *User) ToUserInfo(userData *idp.UserData) (*UserInfo, error) {
 		LastLogin:       u.GetLastLogin(),
 		Issued:          u.Issued,
 		PendingApproval: u.PendingApproval,
-		Password:        userData.Password,
 	}, nil
 }
 

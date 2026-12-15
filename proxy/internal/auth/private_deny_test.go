@@ -45,9 +45,8 @@ func (s *switchableTunnelValidator) ValidateTunnelPeer(context.Context, *proto.V
 		return &proto.ValidateTunnelPeerResponse{Valid: false, DeniedReason: "not_in_group"}, nil
 	}
 	return &proto.ValidateTunnelPeerResponse{
-		Valid:        true,
-		UserId:       "user-1",
-		SessionToken: "tunnel-session-token",
+		Valid:  true,
+		UserId: "user-1",
 	}, nil
 }
 

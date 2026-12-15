@@ -1,3 +1,4 @@
+// profile_manager_mdm_test.go | client/mobile/profile_manager_mdm_test.go | rev 1.0.0
 package mobile
 
 import (
@@ -30,6 +31,7 @@ func newTestProfileManager(t *testing.T) *ProfileManager {
 
 	configDir := t.TempDir()
 	pm := NewProfileManager(configDir, "mobile")
+	pm.revoke = func(*profilemanager.Config) error { return nil }
 	_, err := profilemanager.UpdateOrCreateConfig(profilemanager.ConfigInput{
 		ConfigPath: filepath.Join(configDir, defaultConfigFilename),
 	})
@@ -65,7 +67,7 @@ func TestLogoutProfile_DisableProfiles(t *testing.T) {
 	assert.NotEmpty(t, privateKeyOf(t, pm, other.ID))
 
 	require.NoError(t, pm.LogoutProfile(profilemanager.DefaultProfileName))
-	assert.Empty(t, privateKeyOf(t, pm, profilemanager.DefaultProfileName))
+	assert.NotEmpty(t, privateKeyOf(t, pm, profilemanager.DefaultProfileName))
 }
 
 func TestLogoutProfile_ProfilesAllowed(t *testing.T) {
@@ -79,5 +81,5 @@ func TestLogoutProfile_ProfilesAllowed(t *testing.T) {
 	}}))
 
 	require.NoError(t, pm.LogoutProfile(other.ID))
-	assert.Empty(t, privateKeyOf(t, pm, other.ID))
+	assert.NotEmpty(t, privateKeyOf(t, pm, other.ID))
 }

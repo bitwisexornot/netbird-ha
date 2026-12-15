@@ -1,3 +1,4 @@
+// up.go | client/cmd/up.go | rev 1.0.0
 package cmd
 
 import (
@@ -35,10 +36,7 @@ const (
 	dnsLabelsFlag = "extra-dns-labels"
 
 	noBrowserFlag = "no-browser"
-	noBrowserDesc = "do not open the browser for SSO login"
-
-	showQRFlag = "qr"
-	showQRDesc = "show QR code for the SSO login URL (useful for headless machines without browser access)"
+	noBrowserDesc = "legacy flag, no browser authentication is available"
 
 	profileNameFlag = "profile"
 	profileNameDesc = "profile name to use for the login. If not specified, the last used profile will be used."
@@ -50,8 +48,6 @@ var (
 	foregroundMode     bool
 	dnsLabels          []string
 	dnsLabelsValidated domain.List
-	noBrowser          bool
-	showQR             bool
 	profileName        string
 
 	upCmd = &cobra.Command{
@@ -86,8 +82,6 @@ func init() {
 			`or --extra-dns-labels ""`,
 	)
 
-	upCmd.PersistentFlags().BoolVar(&noBrowser, noBrowserFlag, false, noBrowserDesc)
-	upCmd.PersistentFlags().BoolVar(&showQR, showQRFlag, false, showQRDesc)
 	upCmd.PersistentFlags().StringVar(&profileName, profileNameFlag, "", profileNameDesc)
 
 }
@@ -382,13 +376,6 @@ func doDaemonUp(ctx context.Context, cmd *cobra.Command, client proto.DaemonServ
 	profileID := activeProf.ID.String()
 	loginRequest.ProfileName = &profileID
 	loginRequest.Username = &username
-
-	profileState, err := pm.GetProfileState(activeProf.ID)
-	if err != nil {
-		log.Debugf("failed to get profile state for login hint: %v", err)
-	} else if profileState.Email != "" {
-		loginRequest.Hint = &profileState.Email
-	}
 
 	var loginErr error
 	var loginResp *proto.LoginResponse

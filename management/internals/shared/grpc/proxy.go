@@ -2,28 +2,19 @@ package grpc
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"math"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
-	"golang.org/x/oauth2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -44,17 +35,6 @@ import (
 	"github.com/netbirdio/netbird/shared/management/proto"
 	nbstatus "github.com/netbirdio/netbird/shared/management/status"
 )
-
-type ProxyOIDCConfig struct {
-	Issuer      string
-	ClientID    string
-	Scopes      []string
-	CallbackURL string
-	HMACKey     []byte
-
-	Audience     string
-	KeysLocation string
-}
 
 // ProxyTokenChecker checks whether a proxy access token is still valid.
 type ProxyTokenChecker interface {
@@ -91,6 +71,7 @@ type AgentNetworkLimitsService interface {
 }
 
 type ProxyServiceServer struct {
+	tunnelLease func(context.Context, string) (time.Time, error)
 	proto.UnimplementedProxyServiceServer
 
 	// Map of connected proxies: proxy_id -> proxy connection
@@ -138,12 +119,6 @@ type ProxyServiceServer struct {
 	// Checker for proxy access token validity
 	tokenChecker ProxyTokenChecker
 
-	// OIDC configuration for proxy authentication
-	oidcConfig ProxyOIDCConfig
-
-	// singleUseStore backs both PKCE verifiers and OIDC session exchange codes.
-	singleUseStore *SingleUseStore
-
 	// tokenTTL is the lifetime of one-time tokens generated for proxy
 	// authentication. Defaults to defaultProxyTokenTTL when zero.
 	tokenTTL time.Duration
@@ -158,15 +133,6 @@ type ProxyServiceServer struct {
 
 	cancel context.CancelFunc
 }
-
-const pkceVerifierTTL = 10 * time.Minute
-
-const sessionCodeTTL = 60 * time.Second
-
-const sessionCodeCacheNamespace = "proxy:session"
-
-// The signed nonce binds the handoff mode without changing the state format.
-const sessionCodeNoncePrefix = "code."
 
 const defaultProxyTokenTTL = 5 * time.Minute
 
@@ -227,14 +193,17 @@ func enforceAccountScope(ctx context.Context, requestAccountID string) error {
 	return nil
 }
 
+// SetTunnelLease binds the authoritative peer check before the gRPC server starts.
+func (s *ProxyServiceServer) SetTunnelLease(check func(context.Context, string) (time.Time, error)) {
+	s.tunnelLease = check
+}
+
 // NewProxyServiceServer creates a new proxy service server.
-func NewProxyServiceServer(accessLogMgr accesslogs.Manager, tokenStore *OneTimeTokenStore, singleUseStore *SingleUseStore, oidcConfig ProxyOIDCConfig, peersManager peers.Manager, usersManager users.Manager, idpManager idp.Manager, proxyMgr proxy.Manager, tokenChecker ProxyTokenChecker) *ProxyServiceServer {
+func NewProxyServiceServer(accessLogMgr accesslogs.Manager, tokenStore *OneTimeTokenStore, peersManager peers.Manager, usersManager users.Manager, idpManager idp.Manager, proxyMgr proxy.Manager, tokenChecker ProxyTokenChecker) *ProxyServiceServer {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &ProxyServiceServer{
 		accessLogManager:  accessLogMgr,
-		oidcConfig:        oidcConfig,
 		tokenStore:        tokenStore,
-		singleUseStore:    singleUseStore,
 		peersManager:      peersManager,
 		usersManager:      usersManager,
 		idpManager:        idpManager,
@@ -324,22 +293,6 @@ func (s *ProxyServiceServer) proxyConnectAuthorizer() ProxyConnectAuthorizer {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.connectAuthorizer
-}
-
-// GenerateSessionCode creates a single-use code for the given session token.
-func (s *ProxyServiceServer) GenerateSessionCode(sessionToken string) (code string, ok bool) {
-	code, err := s.GenerateSessionCodeContext(s.singleUseStore.ctx, sessionToken)
-	if err != nil {
-		log.WithError(err).Error("failed to generate proxy session code")
-		return "", false
-	}
-	return code, true
-}
-
-// GenerateSessionCodeContext distinguishes an unavailable cache from a failure
-// to generate the random code so the callback can return the appropriate status.
-func (s *ProxyServiceServer) GenerateSessionCodeContext(ctx context.Context, sessionToken string) (string, error) {
-	return s.singleUseStore.GenerateContext(ctx, sessionCodeCacheNamespace, sessionToken, sessionCodeTTL)
 }
 
 // CheckLLMPolicyLimits is the pre-flight policy gate the proxy calls before
@@ -1384,6 +1337,9 @@ func (s *ProxyServiceServer) Authenticate(ctx context.Context, req *proto.Authen
 		return nil, status.Errorf(codes.FailedPrecondition, "get service from store: %v", err)
 	}
 
+	if service.RequiresInteractiveAuth() {
+		return nil, status.Error(codes.FailedPrecondition, "interactive proxy authentication is disabled")
+	}
 	switch req.GetRequest().(type) {
 	case *proto.AuthenticateRequest_Pin, *proto.AuthenticateRequest_Password:
 		key := credentialVerificationKey{accountID: credentialAccountID(service.AccountID), serviceID: credentialServiceID(service.ID)}
@@ -1672,149 +1628,15 @@ func strPtr(s string) *string {
 	return &s
 }
 
-func (s *ProxyServiceServer) GetOIDCURL(ctx context.Context, req *proto.GetOIDCURLRequest) (*proto.GetOIDCURLResponse, error) {
-	if err := enforceAccountScope(ctx, req.GetAccountId()); err != nil {
-		return nil, err
-	}
-
-	redirectURL, err := url.Parse(req.GetRedirectUrl())
-	if err != nil {
-		return nil, status.Errorf(codes.InvalidArgument, "parse redirect url: %v", err)
-	}
-	if redirectURL.Scheme != "https" && redirectURL.Scheme != "http" {
-		return nil, status.Errorf(codes.InvalidArgument, "redirect URL must use http or https scheme")
-	}
-	// Validate redirectURL against known service endpoints to avoid abuse of OIDC redirection.
-	services, err := s.serviceManager.GetAccountServices(ctx, req.GetAccountId())
-	if err != nil {
-		log.WithContext(ctx).Errorf("failed to get account services: %v", err)
-		return nil, status.Errorf(codes.FailedPrecondition, "get account services: %v", err)
-	}
-	var matchedService *rpservice.Service
-	for _, service := range services {
-		if service.Domain == redirectURL.Hostname() {
-			matchedService = service
-			break
-		}
-	}
-	if matchedService == nil {
-		log.WithContext(ctx).Debugf("OIDC redirect URL %q does not match any service domain", redirectURL.Hostname())
-		return nil, status.Errorf(codes.FailedPrecondition, "service not found in store")
-	}
-
-	useSessionCode := s.proxyManager.ClusterSupportsSessionCode(ctx, matchedService.ProxyCluster)
-
-	provider, err := oidc.NewProvider(ctx, s.oidcConfig.Issuer)
-	if err != nil {
-		log.WithContext(ctx).Errorf("failed to create OIDC provider: %v", err)
-		return nil, status.Errorf(codes.FailedPrecondition, "create OIDC provider: %v", err)
-	}
-
-	scopes := s.oidcConfig.Scopes
-	if len(scopes) == 0 {
-		scopes = []string{oidc.ScopeOpenID, "profile", "email"}
-	}
-
-	// Generate a random nonce to ensure each OIDC request gets a unique state.
-	// Without this, multiple requests to the same URL would generate the same state
-	// but different PKCE verifiers, causing the later verifier to overwrite the earlier one.
-	nonce := make([]byte, 16)
-	if _, err := rand.Read(nonce); err != nil {
-		return nil, status.Errorf(codes.Internal, "generate nonce: %v", err)
-	}
-	nonceB64 := base64.URLEncoding.EncodeToString(nonce)
-	if useSessionCode {
-		nonceB64 = sessionCodeNoncePrefix + nonceB64
-	}
-
-	// Using an HMAC here to avoid redirection state being modified.
-	// State format: base64(redirectURL)|[code.]nonce|hmac(redirectURL|nonce)
-	payload := redirectURL.String() + "|" + nonceB64
-	hmacSum := s.generateHMAC(payload)
-	state := fmt.Sprintf("%s|%s|%s", base64.URLEncoding.EncodeToString([]byte(redirectURL.String())), nonceB64, hmacSum)
-
-	codeVerifier := oauth2.GenerateVerifier()
-	if err := s.singleUseStore.StoreContext(ctx, state, codeVerifier, pkceVerifierTTL); err != nil {
-		log.WithContext(ctx).Errorf("failed to store PKCE verifier: %v", err)
-		if errors.Is(err, ErrAuthStoreUnavailable) {
-			return nil, status.Error(codes.Unavailable, err.Error())
-		}
-		return nil, status.Errorf(codes.Internal, "store PKCE verifier: %v", err)
-	}
-
-	return &proto.GetOIDCURLResponse{
-		Url: (&oauth2.Config{
-			ClientID:    s.oidcConfig.ClientID,
-			Endpoint:    provider.Endpoint(),
-			RedirectURL: s.oidcConfig.CallbackURL,
-			Scopes:      scopes,
-		}).AuthCodeURL(state, oauth2.S256ChallengeOption(codeVerifier)),
-	}, nil
+// GetOIDCURL rejects prior-generation clients before any discovery or redirect.
+func (*ProxyServiceServer) GetOIDCURL(context.Context, *proto.GetOIDCURLRequest) (*proto.GetOIDCURLResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "interactive proxy authentication is disabled")
 }
 
-// GetOIDCConfig returns the OIDC configuration for token validation.
-func (s *ProxyServiceServer) GetOIDCConfig() ProxyOIDCConfig {
-	return s.oidcConfig
-}
-
-// GetOIDCValidationConfig returns the OIDC configuration for token validation
-// in the format needed by ToProtoMapping.
-func (s *ProxyServiceServer) GetOIDCValidationConfig() proxy.OIDCValidationConfig {
-	return proxy.OIDCValidationConfig{
-		Issuer:             s.oidcConfig.Issuer,
-		Audiences:          []string{s.oidcConfig.Audience},
-		KeysLocation:       s.oidcConfig.KeysLocation,
-		MaxTokenAgeSeconds: 0, // No max token age by default
-	}
-}
-
-func (s *ProxyServiceServer) generateHMAC(input string) string {
-	mac := hmac.New(sha256.New, s.oidcConfig.HMACKey)
-	mac.Write([]byte(input))
-	return hex.EncodeToString(mac.Sum(nil))
-}
-
-// ValidateState validates and consumes an OIDC state.
-func (s *ProxyServiceServer) ValidateState(state string) (verifier, redirectURL string, useSessionCode bool, err error) {
-	return s.ValidateStateContext(s.singleUseStore.ctx, state)
-}
-
-// ValidateStateContext bounds the PKCE verifier consumption by the callback request.
-func (s *ProxyServiceServer) ValidateStateContext(ctx context.Context, state string) (verifier, redirectURL string, useSessionCode bool, err error) {
-	// State format: base64(redirectURL)|[code.]nonce|hmac(redirectURL|nonce)
-	parts := strings.Split(state, "|")
-	if len(parts) != 3 {
-		return "", "", false, errors.New("invalid state format")
-	}
-
-	encodedURL := parts[0]
-	nonce := parts[1]
-	providedHMAC := parts[2]
-
-	redirectURLBytes, err := base64.URLEncoding.DecodeString(encodedURL)
-	if err != nil {
-		return "", "", false, fmt.Errorf("invalid state encoding: %w", err)
-	}
-	redirectURL = string(redirectURLBytes)
-
-	payload := redirectURL + "|" + nonce
-	expectedHMAC := s.generateHMAC(payload)
-
-	if !hmac.Equal([]byte(providedHMAC), []byte(expectedHMAC)) {
-		return "", "", false, errors.New("invalid state signature")
-	}
-	useSessionCode = strings.HasPrefix(nonce, sessionCodeNoncePrefix)
-
-	// Consume the PKCE verifier only after HMAC validation passes.
-	verifier, ok, err := s.singleUseStore.Consume(ctx, state)
-	if err != nil {
-		return "", "", false, err
-	}
-	if !ok {
-		return "", "", false, errors.New("no verifier for state")
-	}
-
-	return verifier, redirectURL, useSessionCode, nil
+// GetOIDCValidationConfig serves the existing mapping controller interface.
+// An empty value publishes no issuer, audience or trust source.
+func (*ProxyServiceServer) GetOIDCValidationConfig() proxy.OIDCValidationConfig {
+	return proxy.OIDCValidationConfig{}
 }
 
 // Denied reasons reported to the proxy when access is refused because of the
@@ -1872,20 +1694,6 @@ func sameAccount(userAccountID, serviceAccountID string) bool {
 	return userAccountID != "" && serviceAccountID != "" && userAccountID == serviceAccountID
 }
 
-// resolveUserEmail returns the user's stored email, else the email claim of
-// an already validated session token, else the IdP's email. The claim was
-// resolved the same way when the token was signed, so reusing it saves the
-// IdP round-trip on every validation. An IdP failure yields an empty string.
-func (s *ProxyServiceServer) resolveUserEmail(ctx context.Context, accountID string, user *types.User, tokenEmail string) string {
-	if user.Email != "" {
-		return user.Email
-	}
-	if tokenEmail != "" {
-		return tokenEmail
-	}
-	return s.idpEmail(ctx, accountID, user.Id)
-}
-
 // idpEmail looks up a user's email at the IdP, scoped to the given account.
 // It returns an empty string when no IdP is configured, the lookup fails or
 // the IdP knows no email for the user.
@@ -1904,89 +1712,6 @@ func (s *ProxyServiceServer) idpEmail(ctx context.Context, accountID, userID str
 	}
 
 	return userData.Email
-}
-
-// GenerateSessionToken creates a signed session JWT for the given domain and
-// user. The user's group memberships are embedded in the token so policy-aware
-// middlewares on the proxy can authorise without an extra management round-trip.
-// A user the store cannot resolve, whose account is pending approval or blocked,
-// or who is outside the service's distribution groups, gets no token at all: the
-// token is a bearer credential for the service, so authorisation has to run
-// before it is signed rather than only when the proxy presents it back.
-func (s *ProxyServiceServer) GenerateSessionToken(ctx context.Context, domain, userID string, method proxyauth.Method) (string, error) {
-	service, err := s.getServiceByDomain(ctx, domain)
-	if err != nil {
-		return "", fmt.Errorf("service not found for domain %s: %w", domain, err)
-	}
-
-	if service.SessionPrivateKey == "" {
-		return "", fmt.Errorf("no session key configured for domain: %s", domain)
-	}
-
-	if s.usersManager == nil {
-		return "", errors.New("users manager not configured")
-	}
-
-	user, userGroups, err := s.usersManager.GetUserWithGroups(ctx, userID)
-	if err != nil {
-		return "", fmt.Errorf("get user %s: %w", userID, err)
-	}
-
-	if user == nil {
-		return "", fmt.Errorf("get user %s: %w", userID, errUserUnresolved)
-	}
-
-	// Bind the OIDC identity to the service's account before signing anything
-	// with that service's session key. The proxy validates an installed cookie
-	// locally against the service public key, so a token minted for a user of
-	// another account would be honoured without a management round-trip.
-	if !sameAccount(user.AccountID, service.AccountID) {
-		return "", fmt.Errorf("user %s does not belong to the service account", userID)
-	}
-
-	if _, err := checkUserStatus(user); err != nil {
-		return "", fmt.Errorf("session token for user %s: %w", userID, err)
-	}
-
-	if err := s.checkGroupAccess(service, user); err != nil {
-		log.WithContext(ctx).WithFields(log.Fields{
-			"domain":  domain,
-			"user_id": userID,
-		}).Debug("GenerateSessionToken: user not in the service's distribution groups")
-		return "", fmt.Errorf("session token for user %s: %w", userID, ErrUserNotInGroup)
-	}
-
-	groupIDs, groupNames := pairGroupIDsAndNames(userGroups)
-
-	token, err := sessionkey.SignToken(
-		service.SessionPrivateKey,
-		userID,
-		s.resolveUserEmail(ctx, service.AccountID, user, ""),
-		domain,
-		method,
-		groupIDs,
-		groupNames,
-		proxyauth.DefaultSessionExpiry,
-	)
-	if err != nil {
-		return "", err
-	}
-
-	s.recordUserLogin(ctx, service.AccountID, user)
-
-	return token, nil
-}
-
-// recordUserLogin hands the sign-in to the activity manager. The RPC must not
-// fail on it, so the error is logged and dropped here rather than returned.
-func (s *ProxyServiceServer) recordUserLogin(ctx context.Context, accountID string, user *types.User) {
-	if s.activityManager == nil {
-		return
-	}
-
-	if err := s.activityManager.RecordUserLogin(ctx, accountID, user); err != nil {
-		log.WithContext(ctx).Debugf("record proxy login for user %s: %v", user.Id, err)
-	}
 }
 
 // ValidateUserGroupAccess checks if a user has access to a service.
@@ -2050,160 +1775,9 @@ func (s *ProxyServiceServer) getAccountServiceByDomain(ctx context.Context, acco
 	return nil, fmt.Errorf("service not found for domain %s in account %s", domain, accountID)
 }
 
-// ValidateSession validates a session token and checks if the user has access to the domain.
-func (s *ProxyServiceServer) ValidateSession(ctx context.Context, req *proto.ValidateSessionRequest) (*proto.ValidateSessionResponse, error) {
-	domain := req.GetDomain()
-	sessionToken := req.GetSessionToken() //nolint:staticcheck
-	code := req.GetSessionCode()
-	if domain == "" || (sessionToken == "" && code == "") {
-		return deniedSessionResponse("missing domain or session_token"), nil
-	}
-
-	service, err := s.getServiceByDomain(ctx, domain)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"domain": domain,
-			"error":  err.Error(),
-		}).Debug("ValidateSession: service not found")
-		//nolint:nilerr
-		return deniedSessionResponse("service_not_found"), nil
-	}
-
-	if err := enforceAccountScope(ctx, service.AccountID); err != nil {
-		return nil, err
-	}
-
-	// Redeem only after the requesting proxy is authorized for the destination's
-	// account. The resulting durable session token stays out of the redirect URL.
-	mintedToken := ""
-	if code != "" {
-		redeemed, found, err := s.singleUseStore.Consume(ctx, singleUseCacheKey(sessionCodeCacheNamespace, code))
-		if err != nil {
-			return nil, status.Error(codes.Unavailable, err.Error())
-		}
-		if !found {
-			return deniedSessionResponse("invalid or expired session code"), nil
-		}
-		sessionToken = redeemed
-		mintedToken = redeemed
-	}
-
-	userID, tokenEmail, reason := sessionTokenSubject(domain, service, sessionToken)
-	if reason != "" {
-		return deniedSessionResponse(reason), nil
-	}
-
-	user, userGroups, err := s.usersManager.GetUserWithGroups(ctx, userID)
-	if err != nil || user == nil {
-		log.WithFields(log.Fields{
-			"domain":  domain,
-			"user_id": userID,
-			"error":   err,
-		}).Debug("ValidateSession: user not found")
-		//nolint:nilerr
-		return deniedSessionResponse(deniedReasonUserNotFound), nil
-	}
-
-	// A user from another account gets a bare response: none of their identity
-	// belongs in an answer to a proxy serving a different account.
-	if !sameAccount(user.AccountID, service.AccountID) {
-		log.WithFields(log.Fields{
-			"domain":          domain,
-			"user_id":         userID,
-			"user_account":    user.AccountID,
-			"service_account": service.AccountID,
-		}).Debug("ValidateSession: user account mismatch")
-		return deniedSessionResponse("account_mismatch"), nil
-	}
-
-	groupIDs, groupNames := pairGroupIDsAndNames(userGroups)
-	userEmail := s.resolveUserEmail(ctx, service.AccountID, user, tokenEmail)
-
-	if reason := s.accountUserDeniedReason(domain, service, user); reason != "" {
-		return &proto.ValidateSessionResponse{
-			Valid:          false,
-			UserId:         user.Id,
-			UserEmail:      userEmail,
-			DeniedReason:   reason,
-			PeerGroupIds:   groupIDs,
-			PeerGroupNames: groupNames,
-		}, nil
-	}
-
-	log.WithFields(log.Fields{
-		"domain":  domain,
-		"user_id": userID,
-		"email":   userEmail,
-	}).Debug("ValidateSession: access granted")
-
-	return &proto.ValidateSessionResponse{
-		Valid:          true,
-		UserId:         user.Id,
-		UserEmail:      userEmail,
-		PeerGroupIds:   groupIDs,
-		PeerGroupNames: groupNames,
-		SessionToken:   mintedToken,
-	}, nil
-}
-
-// deniedSessionResponse builds a denial that carries no identity, for the
-// checks that run before a user of this service's account is resolved.
-func deniedSessionResponse(reason string) *proto.ValidateSessionResponse {
-	return &proto.ValidateSessionResponse{
-		Valid:        false,
-		DeniedReason: reason,
-	}
-}
-
-// sessionTokenSubject verifies the session token against the service's session
-// key and returns the user and email it was minted for, or the reason it
-// cannot be trusted.
-func sessionTokenSubject(domain string, service *rpservice.Service, sessionToken string) (userID, email, deniedReason string) {
-	pubKeyBytes, err := base64.StdEncoding.DecodeString(service.SessionPublicKey)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"domain": domain,
-			"error":  err.Error(),
-		}).Error("ValidateSession: decode public key")
-		return "", "", "invalid_service_config"
-	}
-
-	userID, email, _, _, _, err = proxyauth.ValidateSessionJWT(sessionToken, domain, pubKeyBytes)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"domain": domain,
-			"error":  err.Error(),
-		}).Debug("ValidateSession: invalid session token")
-		return "", "", "invalid_token"
-	}
-
-	return userID, email, ""
-}
-
-// accountUserDeniedReason gates a user of the service's own account, returning
-// an empty string when access is granted. Account status comes before group
-// membership: a user awaiting approval or blocked has no access regardless of
-// the groups they were auto-assigned.
-func (s *ProxyServiceServer) accountUserDeniedReason(domain string, service *rpservice.Service, user *types.User) string {
-	if reason := userStatusDeniedReason(user); reason != "" {
-		log.WithFields(log.Fields{
-			"domain":  domain,
-			"user_id": user.Id,
-			"reason":  reason,
-		}).Debug("ValidateSession: user status denies access")
-		return reason
-	}
-
-	if err := s.checkGroupAccess(service, user); err != nil {
-		log.WithFields(log.Fields{
-			"domain":  domain,
-			"user_id": user.Id,
-			"error":   err.Error(),
-		}).Debug("ValidateSession: access denied")
-		return "not_in_group"
-	}
-
-	return ""
+// ValidateSession rejects previously issued proxy sessions, including single-use codes.
+func (*ProxyServiceServer) ValidateSession(context.Context, *proto.ValidateSessionRequest) (*proto.ValidateSessionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "interactive proxy sessions are disabled")
 }
 
 func (s *ProxyServiceServer) getServiceByDomain(ctx context.Context, domain string) (*rpservice.Service, error) {
@@ -2258,12 +1832,9 @@ func (s *ProxyServiceServer) checkGroupAccess(service *rpservice.Service, user *
 
 func ptr[T any](v T) *T { return &v }
 
-// ValidateTunnelPeer resolves an inbound peer by its WireGuard tunnel IP and
-// checks the peer's group membership against the service's access groups.
-// Peers without a user (machine agents, automation workloads) are first-class
-// callers; authorisation runs off peer-group memberships rather than the
-// optional owning user's auto-groups. On success a session JWT is minted so
-// the proxy can install a cookie and skip subsequent management round-trips.
+// ValidateTunnelPeer requires an enabled private mapping, matching account and
+// groups, a permitted owner and a current lease. The result applies once.
+// Subsequent requests must check Management again.
 func (s *ProxyServiceServer) ValidateTunnelPeer(ctx context.Context, req *proto.ValidateTunnelPeerRequest) (*proto.ValidateTunnelPeerResponse, error) {
 	domain := req.GetDomain()
 	tunnelIPStr := req.GetTunnelIp()
@@ -2293,10 +1864,17 @@ func (s *ProxyServiceServer) ValidateTunnelPeer(ctx context.Context, req *proto.
 		}, nil
 	}
 
-	// Mirror ValidateSession: account-scoped (BYOP) proxy tokens may only
-	// validate and mint session cookies for their own account's domains.
+	// Account-scoped proxy tokens may only validate their own account's domains.
 	if err := enforceAccountScope(ctx, service.AccountID); err != nil {
 		return nil, err
+	}
+
+	if service.RequiresInteractiveAuth() {
+		return nil, status.Error(codes.FailedPrecondition, "interactive proxy authentication is disabled")
+	}
+	// Validate the current route even when an older proxy still has a private mapping.
+	if !service.Enabled || !service.Private {
+		return nil, status.Error(codes.FailedPrecondition, "tunnel access requires an enabled private service")
 	}
 
 	peer, err := s.peersManager.GetPeerByTunnelIP(ctx, service.AccountID, tunnelIP)
@@ -2349,9 +1927,14 @@ func (s *ProxyServiceServer) ValidateTunnelPeer(ctx context.Context, req *proto.
 		}, nil
 	}
 
-	token, err := s.generateSessionToken(ctx, true, service, principalID, displayIdentity, proxyauth.MethodOIDC, groupIDs, groupNames)
-	if err != nil {
-		return nil, err
+	// A private request is only as current as the peer's live database lease.
+	// Do not mint an independently reusable proxy credential from the result.
+	if s.tunnelLease == nil {
+		return nil, status.Error(codes.Unavailable, "peer authority unavailable")
+	}
+	deadline, err := s.tunnelLease(ctx, peer.Key)
+	if err != nil || !time.Now().Before(deadline) {
+		return &proto.ValidateTunnelPeerResponse{DeniedReason: "peer_lease_required"}, nil
 	}
 
 	s.recordPeerSeen(ctx, service.AccountID, peer)
@@ -2364,10 +1947,10 @@ func (s *ProxyServiceServer) ValidateTunnelPeer(ctx context.Context, req *proto.
 	}).Debug("ValidateTunnelPeer: access granted")
 
 	return &proto.ValidateTunnelPeerResponse{
-		Valid:          true,
-		UserId:         principalID,
-		UserEmail:      displayIdentity,
-		SessionToken:   token,
+		Valid:     true,
+		UserId:    principalID,
+		UserEmail: displayIdentity,
+
 		PeerGroupIds:   groupIDs,
 		PeerGroupNames: groupNames,
 	}, nil

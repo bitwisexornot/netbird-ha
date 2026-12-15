@@ -1,3 +1,5 @@
+// user.go|shared/auth/user.go|rev 1.1.0
+
 package auth
 
 import (
@@ -5,6 +7,15 @@ import (
 )
 
 type UserAuth struct {
+	// Verified external identity. UserId and AccountId remain unset until
+	// Management resolves an approved local binding.
+	Issuer    string
+	Subject   string
+	Audience  string
+	TokenID   string
+	IssuedAt  time.Time
+	ExpiresAt time.Time
+
 	// The account id the user is accessing
 	AccountId string
 	// The account domain
@@ -19,13 +30,10 @@ type UserAuth struct {
 	// The user id
 	UserId string
 	// The user's email address
-	// (optional, may be empty if not in token, make sure to set getUserInfo: true in Dex to have this field)
 	Email string
 	// The user's name
-	// (optional, may be empty if not in token, make sure to set getUserInfo: true in Dex to have this field)
 	Name string
 	// The user's preferred name
-	// (optional, may be empty if not in token, make sure to set getUserInfo: true in Dex to have this field)
 	PreferredName string
 	// Last login time for this user
 	LastLogin time.Time

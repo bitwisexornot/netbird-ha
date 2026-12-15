@@ -123,14 +123,6 @@ type Client struct {
 	// see more: https://docs.netbird.io/api/resources/event-streaming
 	EventStreaming *EventStreamingAPI
 
-	// IdentityProviders NetBird Identity Providers APIs
-	// see more: https://docs.netbird.io/api/resources/identity-providers
-	IdentityProviders *IdentityProvidersAPI
-
-	// Instance NetBird Instance API
-	// see more: https://docs.netbird.io/api/resources/instance
-	Instance *InstanceAPI
-
 	// ReverseProxyServices NetBird reverse proxy services APIs
 	ReverseProxyServices *ReverseProxyServicesAPI
 
@@ -147,14 +139,6 @@ type Client struct {
 	// AgentNetwork NetBird Agent Network (AI/LLM gateway) APIs: catalog,
 	// providers, policies, guardrails, budget rules and account settings.
 	AgentNetwork *AgentNetworkAPI
-}
-
-// New initialize new Client instance using PAT token
-func New(managementURL, token string) *Client {
-	return NewWithOptions(
-		WithManagementURL(managementURL),
-		WithPAT(token),
-	)
 }
 
 // NewWithBearerToken initialize new Client instance using Bearer token type
@@ -202,8 +186,6 @@ func (c *Client) initialize() {
 	c.AzureIDP = &AzureIDPAPI{c}
 	c.OktaScimIDP = &OktaScimIDPAPI{c}
 	c.EventStreaming = &EventStreamingAPI{c}
-	c.IdentityProviders = &IdentityProvidersAPI{c}
-	c.Instance = &InstanceAPI{c}
 	c.ReverseProxyServices = &ReverseProxyServicesAPI{c}
 	c.ReverseProxyClusters = &ReverseProxyClustersAPI{c}
 	c.ReverseProxyDomains = &ReverseProxyDomainsAPI{c}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"crypto/tls"
 	"encoding/base64"
 	"errors"
 	"net/http"
@@ -328,10 +327,10 @@ func TestProtect_PrivateService_TunnelPeerGroupsPropagate(t *testing.T) {
 	groups := []string{"grp-admins", "grp-users"}
 	names := []string{"Admins", "Users"}
 	validator := &stubTunnelValidator{resp: &proto.ValidateTunnelPeerResponse{
-		Valid:          true,
-		UserId:         "user-1",
-		UserEmail:      "user@example.com",
-		SessionToken:   "tunnel-session-token",
+		Valid:     true,
+		UserId:    "user-1",
+		UserEmail: "user@example.com",
+
 		PeerGroupIds:   groups,
 		PeerGroupNames: names,
 	}}
@@ -782,13 +781,13 @@ func TestWasCredentialSubmitted(t *testing.T) {
 			name:     "OIDC token in query",
 			method:   auth.MethodOIDC,
 			query:    url.Values{"session_token": {"abc123"}},
-			expected: true,
+			expected: false,
 		},
 		{
 			name:     "OIDC code in query",
 			method:   auth.MethodOIDC,
 			query:    url.Values{"nb_session_code": {"abc123"}},
-			expected: true,
+			expected: false,
 		},
 		{
 			name:     "OIDC backend session_code in query",
@@ -984,58 +983,6 @@ func TestCheckIPRestrictions_OverlayOriginRespectsCIDR(t *testing.T) {
 	handler.ServeHTTP(rr, req)
 	assert.Equal(t, http.StatusForbidden, rr.Code,
 		"CIDR rules must still apply on the overlay path")
-}
-
-func TestProtect_OIDCOnlyRedirectsDirectly(t *testing.T) {
-	mw := NewMiddleware(log.StandardLogger(), nil, nil)
-	kp := generateTestKeyPair(t)
-
-	oidcURL := "https://idp.example.com/authorize?client_id=abc"
-	scheme := &stubScheme{
-		method: auth.MethodOIDC,
-		authFn: func(_ *http.Request) (string, string, error) {
-			return "", oidcURL, nil
-		},
-	}
-	require.NoError(t, mw.AddDomain("example.com", []Scheme{scheme}, kp.PublicKey, time.Hour, "", "", nil, false, nil))
-
-	handler := mw.Protect(newPassthroughHandler())
-
-	req := httptest.NewRequest(http.MethodGet, "https://example.com/", nil)
-	req.TLS = &tls.ConnectionState{}
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusFound, rec.Code, "should redirect directly to IdP")
-	assert.Equal(t, oidcURL, rec.Header().Get("Location"))
-}
-
-func TestProtect_OIDCWithOtherMethodShowsLoginPage(t *testing.T) {
-	mw := NewMiddleware(log.StandardLogger(), nil, nil)
-	kp := generateTestKeyPair(t)
-
-	oidcScheme := &stubScheme{
-		method: auth.MethodOIDC,
-		authFn: func(_ *http.Request) (string, string, error) {
-			return "", "https://idp.example.com/authorize", nil
-		},
-	}
-	pinScheme := &stubScheme{
-		method: auth.MethodPIN,
-		authFn: func(_ *http.Request) (string, string, error) {
-			return "", "pin", nil
-		},
-	}
-	require.NoError(t, mw.AddDomain("example.com", []Scheme{oidcScheme, pinScheme}, kp.PublicKey, time.Hour, "", "", nil, false, nil))
-
-	handler := mw.Protect(newPassthroughHandler())
-
-	req := httptest.NewRequest(http.MethodGet, "https://example.com/", nil)
-	req.TLS = &tls.ConnectionState{}
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusUnauthorized, rec.Code, "should show login page when multiple methods exist")
 }
 
 // newHeaderScheme creates a Header scheme accepting each of the given values,
@@ -1443,55 +1390,6 @@ func TestProtect_HeaderAuth_MultipleValuesSameHeader(t *testing.T) {
 	})
 }
 
-// TestProtect_OIDCOnPlainHTTP_BlockedWith400 verifies that when an OIDC
-// scheme is configured and the request arrived without TLS, the middleware
-// short-circuits with a 400 instead of dispatching to the IdP redirect.
-func TestProtect_OIDCOnPlainHTTP_BlockedWith400(t *testing.T) {
-	mw := NewMiddleware(log.StandardLogger(), nil, nil)
-	kp := generateTestKeyPair(t)
-
-	scheme := &stubScheme{
-		method: auth.MethodOIDC,
-		authFn: func(_ *http.Request) (string, string, error) {
-			return "", "https://idp.example.com/authorize", nil
-		},
-	}
-	require.NoError(t, mw.AddDomain("example.com", []Scheme{scheme}, kp.PublicKey, time.Hour, "", "", nil, false, nil))
-
-	handler := mw.Protect(newPassthroughHandler())
-
-	req := httptest.NewRequest(http.MethodGet, "http://example.com/", nil)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusBadRequest, rec.Code, "OIDC over plain HTTP should be rejected")
-	assert.Contains(t, rec.Body.String(), "OIDC requires TLS", "response body should explain the rejection")
-}
-
-// TestProtect_OIDCOverTLS_NotBlocked confirms the same configuration works
-// over TLS — the block only fires on plain HTTP.
-func TestProtect_OIDCOverTLS_NotBlocked(t *testing.T) {
-	mw := NewMiddleware(log.StandardLogger(), nil, nil)
-	kp := generateTestKeyPair(t)
-
-	scheme := &stubScheme{
-		method: auth.MethodOIDC,
-		authFn: func(_ *http.Request) (string, string, error) {
-			return "", "https://idp.example.com/authorize", nil
-		},
-	}
-	require.NoError(t, mw.AddDomain("example.com", []Scheme{scheme}, kp.PublicKey, time.Hour, "", "", nil, false, nil))
-
-	handler := mw.Protect(newPassthroughHandler())
-
-	req := httptest.NewRequest(http.MethodGet, "https://example.com/", nil)
-	req.TLS = &tls.ConnectionState{}
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusFound, rec.Code, "OIDC over TLS should redirect to IdP")
-}
-
 // TestProtect_NonOIDCSchemes_PlainHTTP_NotBlocked confirms that the OIDC
 // block only fires when an OIDC scheme is configured. PIN-only domains
 // pass through normally on plain HTTP.
@@ -1521,9 +1419,9 @@ func TestProtect_NonOIDCSchemes_PlainHTTP_NotBlocked(t *testing.T) {
 func TestProtect_TunnelPeerFastPath_RequiresInboundMarker(t *testing.T) {
 	validator := &stubTunnelValidator{
 		resp: &proto.ValidateTunnelPeerResponse{
-			Valid:        true,
-			SessionToken: "should-not-be-used",
-			UserId:       "user-1",
+			Valid: true,
+
+			UserId: "user-1",
 		},
 	}
 	mw := NewMiddleware(log.StandardLogger(), validator, nil)
@@ -1549,16 +1447,13 @@ func TestProtect_TunnelPeerFastPath_RequiresInboundMarker(t *testing.T) {
 		"without the inbound marker the request must fall through to the operator auth scheme")
 }
 
-// TestProtect_TunnelPeerFastPath_TakesPathWithInboundMarker verifies
-// the positive side: a request marked as overlay-origin (carrying the
-// TunnelLookup context value) and matching a tunnel-IP range does take
-// the fast-path and reach management.
-func TestProtect_TunnelPeerFastPath_TakesPathWithInboundMarker(t *testing.T) {
+// A tunnel source cannot replace the credential required by a public service.
+func TestProtect_TunnelPeerCannotBypassPIN(t *testing.T) {
 	validator := &stubTunnelValidator{
 		resp: &proto.ValidateTunnelPeerResponse{
-			Valid:        true,
-			SessionToken: "tunnel-session-token",
-			UserId:       "user-1",
+			Valid: true,
+
+			UserId: "user-1",
 		},
 	}
 	mw := NewMiddleware(log.StandardLogger(), validator, nil)
@@ -1579,10 +1474,8 @@ func TestProtect_TunnelPeerFastPath_TakesPathWithInboundMarker(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	assert.True(t, validator.called,
-		"ValidateTunnelPeer must run when the request carries the inbound TunnelLookup marker")
-	assert.Equal(t, http.StatusOK, rec.Code,
-		"a successful tunnel-peer validation must forward to the next handler")
+	assert.False(t, validator.called)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 }
 
 func TestStripSessionTokenParam(t *testing.T) {

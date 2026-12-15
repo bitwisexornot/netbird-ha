@@ -9,7 +9,7 @@ package management;
 
 service ManagementService {
 
-  // Login logs in peer. In case server returns codes.PermissionDenied this endpoint can be used to register Peer providing LoginRequest.setupKey
+  // Login reconnects a leased peer or redeems a fresh user capability once.
   // Returns encrypted LoginResponse in EncryptedMessage.Body
   rpc Login(EncryptedMessage) returns (EncryptedMessage) {}
 
@@ -25,20 +25,6 @@ service ManagementService {
 
   // health check endpoint
   rpc isHealthy(Empty) returns (Empty) {}
-
-  // Exposes a device authorization flow information
-  // This is used for initiating a Oauth 2 device authorization grant flow
-  // which will be used by our clients to Login.
-  // EncryptedMessage of the request has a body of DeviceAuthorizationFlowRequest.
-  // EncryptedMessage of the response has a body of DeviceAuthorizationFlow.
-  rpc GetDeviceAuthorizationFlow(EncryptedMessage) returns (EncryptedMessage) {}
-
-  // Exposes a PKCE authorization code flow information
-  // This is used for initiating a Oauth 2 authorization grant flow
-  // with Proof Key for Code Exchange (PKCE) which will be used by our clients to Login.
-  // EncryptedMessage of the request has a body of PKCEAuthorizationFlowRequest.
-  // EncryptedMessage of the response has a body of PKCEAuthorizationFlow.
-  rpc GetPKCEAuthorizationFlow(EncryptedMessage) returns (EncryptedMessage) {}
 
   // SyncMeta is used to sync metadata of the peer.
   // After sync the peer if there is a change in peer posture check which  needs to be evaluated by the client,
@@ -68,6 +54,10 @@ service ManagementService {
 
   // StopExpose terminates an active expose session
   rpc StopExpose(EncryptedMessage) returns (EncryptedMessage) {}
+
+  // Read a committed, live operation under the original peer key.
+  // This query neither redeems a credential nor extends a peer lease.
+  rpc ReceiptStatus(EncryptedMessage) returns (EncryptedMessage) {}
 }
 
 message EncryptedMessage {
@@ -183,6 +173,9 @@ message LoginRequest {
   PeerKeys peerKeys = 4;
 
   repeated string dnsLabels = 5;
+  // Unique UUID per authenticated operation. Reuse only for exact retransmission.
+  string operation_id = 6;
+  uint32 identity_protocol = 7;
 }
 
 // PeerKeys is additional peer info like SSH pub key and WireGuard public key.
@@ -316,6 +309,9 @@ message ExtendAuthSessionRequest {
   string jwtToken = 1;
   // Meta data of the peer (used for IdP user info refresh consistent with Login)
   PeerSystemMeta meta = 2;
+  // Unique UUID per authenticated operation. Reuse only for exact retransmission.
+  string operation_id = 3;
+  uint32 identity_protocol = 4;
 }
 
 // ExtendAuthSessionResponse contains the refreshed session deadline.
@@ -615,70 +611,6 @@ message SSHConfig {
   bytes sshPubKey = 2;
 
   JWTConfig jwtConfig = 3;
-}
-
-// DeviceAuthorizationFlowRequest empty struct for future expansion
-message DeviceAuthorizationFlowRequest {}
-// DeviceAuthorizationFlow represents Device Authorization Flow information
-// that can be used by the client to login initiate a Oauth 2.0 device authorization grant flow
-// see https://datatracker.ietf.org/doc/html/rfc8628
-message DeviceAuthorizationFlow {
-  // An IDP provider , (eg. Auth0)
-  provider Provider = 1;
-  ProviderConfig ProviderConfig = 2;
-
-  enum provider {
-    HOSTED = 0;
-  }
-}
-
-// PKCEAuthorizationFlowRequest asks for the PKCE flow configuration to use for
-// an upcoming authorization request.
-message PKCEAuthorizationFlowRequest {
-  // SessionExtend indicates the flow will renew the SSO session of a peer that
-  // is already registered, rather than log in or register one. An extend is
-  // bound to the account that peer belongs to, so the server must not answer it
-  // with a configuration that lets the IdP reply from whatever session is
-  // already active: with several accounts signed in at the IdP that need not be
-  // the peer's own, and the resulting token is rejected as a peer/user mismatch
-  // with no way for the user to correct it.
-  bool SessionExtend = 1;
-}
-
-// PKCEAuthorizationFlow represents Authorization Code Flow information
-// that can be used by the client to login initiate a Oauth 2.0 authorization code grant flow
-// with Proof Key for Code Exchange (PKCE). See https://datatracker.ietf.org/doc/html/rfc7636
-message PKCEAuthorizationFlow {
-  ProviderConfig ProviderConfig = 1;
-}
-
-// ProviderConfig has all attributes needed to initiate a device/pkce authorization flow
-message ProviderConfig {
-  // An IDP application client id
-  string ClientID = 1;
-  // Deprecated: use embedded IdP for providers that require a client secret (e.g. Google Workspace).
-  string ClientSecret = 2 [deprecated = true];
-  // An IDP API domain
-  // Deprecated. Use a DeviceAuthEndpoint and TokenEndpoint
-  string Domain = 3;
-  // An Audience for validation
-  string Audience = 4;
-  // DeviceAuthEndpoint is an endpoint to request device authentication code.
-  string DeviceAuthEndpoint = 5;
-  // TokenEndpoint is an endpoint to request auth token.
-  string TokenEndpoint = 6;
-  // Scopes provides the scopes to be included in the token request
-  string Scope = 7;
-  // UseIDToken indicates if the id token should be used for authentication
-  bool UseIDToken = 8;
-  // AuthorizationEndpoint is the endpoint of an IDP manager where clients can obtain authorization code.
-  string AuthorizationEndpoint = 9;
-  // RedirectURLs handles authorization code from IDP manager
-  repeated string RedirectURLs = 10;
-  // DisablePromptLogin makes the PKCE flow to not prompt the user for login
-  bool DisablePromptLogin = 11;
-  // LoginFlags sets the PKCE flow login details 
-  uint32 LoginFlag = 12;
 }
 
 // Route represents a route.Route object
@@ -1378,4 +1310,21 @@ enum PQMLKEMMode {
   PQMLKEMModePermissive = 1;
   // Run ML-KEM and block traffic to a peer until the ML-KEM key is established.
   PQMLKEMModeStrict = 2;
+}
+
+// Reserved solely for the external integration validator ABI. No discovery RPC exists.
+message PKCEAuthorizationFlow {
+  reserved 1;
+  reserved "ProviderConfig";
+}
+
+message ReceiptStatusRequest {
+  string operation_id = 1;
+  string kind = 2;
+  uint32 identity_protocol = 3;
+}
+
+message ReceiptStatusResponse {
+  bool committed = 1;
+  google.protobuf.Timestamp sessionExpiresAt = 2;
 }

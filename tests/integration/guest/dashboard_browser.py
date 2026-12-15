@@ -76,7 +76,7 @@ class WebDriver:
             message = json.loads(value["message"])["message"]
             if message["method"] == "Network.requestWillBeSent":
                 url = urlsplit(message["params"]["request"]["url"])
-                state["callback"] |= url.path == "/nb-auth" and "code=" in url.query
+                state["callback"] |= url.path == "/removed-auth-callback" and "code=" in url.query
             if message["method"] != "Network.responseReceived":
                 continue
             response = message["params"]["response"]
@@ -229,100 +229,7 @@ def chromium(tools, work, ca):
 
 
 def verify_browser(driver, fixture):
-    origin = fixture["origin"]
-    driver.navigate(origin + "/")
-    login = ready(lambda: driver.input_element('input[name="login"],input[type="email"]'),
-                  "Dashboard did not redirect to the embedded Dex login form")
-    location = urlsplit(driver.command("GET", "url"))
-    if f"{location.scheme}://{location.netloc}" != origin or not location.path.startswith("/oauth2/"):
-        raise LabError("dashboard redirected outside the fixture HTTPS issuer")
-    password = driver.input_element('input[type="password"]')
-    submit = driver.input_element('button[type="submit"],input[type="submit"]')
-    if not password or not submit:
-        raise LabError("embedded Dex login form is incomplete")
-    driver.send_keys(login, fixture["email"])
-    driver.send_keys(password, fixture["password"])
-    driver.click(submit)
-    state = {"callback": False, "responses": set()}
-
-    def authenticated():
-        driver.read_performance(state)
-        return state["callback"] and "/api/accounts" in state["responses"]
-
-    ready(authenticated, "Dashboard did not complete the HTTPS OAuth callback and load account data")
-    expected_owner = fixture.get("ownerID")
-    if expected_owner and state.get("ownerRequest"):
-        body = driver.command("POST", "chromium/send_command_and_get_result", {
-            "cmd": "Network.getResponseBody", "params": {"requestId": state["ownerRequest"]},
-        })
-        if json.loads(body["body"]).get("id") != expected_owner:
-            raise LabError("Dashboard loaded a different authenticated user")
-    driver.navigate(origin + "/peers")
-
-    def peer_page():
-        driver.read_performance(state)
-        return "/api/peers" in state["responses"] and driver.script(
-            "return location.pathname === '/peers' && /Peers/.test(document.body.innerText)"
-        )
-
-    ready(peer_page, "Dashboard peer view did not load through the native edge")
-    emit("stage06_dashboard_browser_oidc_account_and_peers", "PASS", chromium=VERSION)
-
-    checks = driver.script("""
-        const done = arguments[arguments.length - 1];
-        Promise.all([
-            fetch('/nb-silent-auth'), fetch('/no-such-dashboard-asset.js'),
-            fetch('/netbird-runtime-config.js'), navigator.serviceWorker.getRegistrations(),
-        ]).then(async ([callback, missing, configResponse, registrations]) => {
-            const csp = callback.headers.get('content-security-policy') || '';
-            window.nbInlineRan = false;
-            const injected = document.createElement('script');
-            injected.textContent = 'window.nbInlineRan = true';
-            document.head.appendChild(injected);
-            const config = window.netbirdPublicConfig;
-            done({
-                secure: window.isSecureContext,
-                callback: callback.status === 200 && callback.headers.get('content-type').startsWith('text/html'),
-                missing: missing.status === 404,
-                config: config.apiOrigin === location.origin && !Object.hasOwn(config, 'authClientSecret')
-                    && configResponse.headers.get('cache-control') === 'no-store',
-                csp: csp.includes("script-src 'self' 'wasm-unsafe-eval'") && !window.nbInlineRan,
-                worker: registrations.length === 0 && csp.includes("worker-src 'none'"),
-            });
-        }).catch(() => done(null));
-    """, asynchronous=True)
-    if not checks or not all(checks.values()):
-        raise LabError("Dashboard public configuration, callback fallback, CSP or worker check failed")
-    emit("stage06_dashboard_browser_csp_oidc_worker_and_static", "PASS")
-
-    wasm = driver.script("""
-        const done = arguments[arguments.length - 1];
-        const script = document.createElement('script');
-        script.src = '/wasm_exec.js';
-        script.onerror = () => done(false);
-        script.onload = async () => {
-            try {
-                const response = await fetch('/netbird.wasm');
-                if (response.headers.get('content-type') !== 'application/wasm') return done(false);
-                const go = new window.Go();
-                const wasm = await WebAssembly.instantiateStreaming(response, go.importObject);
-                void go.run(wasm.instance);
-                done(await new Promise((resolve) => {
-                    let i = 0;
-                    const loop = setInterval(() => {
-                        if (window.NetBirdClient || ++i === 80) {
-                            clearInterval(loop);
-                            resolve(Boolean(window.NetBirdClient));
-                        }
-                    }, 100);
-                }));
-            } catch (_) { done(false); }
-        };
-        document.head.appendChild(script);
-    """, asynchronous=True)
-    if not wasm:
-        raise LabError("pinned Dashboard WASM client and runtime did not initialize")
-    emit("stage06_dashboard_browser_wasm_runtime", "PASS", client="0.85.1")
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def main():
@@ -358,4 +265,4 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit("This pre-cutover identity suite is retired. Use the revision acceptance fixtures.")

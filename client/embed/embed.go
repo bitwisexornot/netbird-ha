@@ -1,3 +1,4 @@
+// embed.go | client/embed/embed.go | rev 1.0.0
 package embed
 
 import (
@@ -149,7 +150,7 @@ func (opts *Options) validateCredentials() error {
 		credentialsProvided++
 	}
 	if opts.JWTToken != "" {
-		credentialsProvided++
+		return fmt.Errorf("embedded bearer enrollment unavailable")
 	}
 	if opts.PrivateKey != "" {
 		credentialsProvided++
@@ -245,6 +246,7 @@ func New(opts Options) (*Client, error) {
 		config.PrivateKey = opts.PrivateKey
 		// In memory only, like the key from the options: Management takes the new auth public key at login.
 		config.AuthKey = ""
+		config.IdentityPin = ""
 		if _, err := config.EnsureIdentity(); err != nil {
 			return nil, fmt.Errorf("generate auth key: %w", err)
 		}

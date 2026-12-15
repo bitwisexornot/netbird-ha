@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"time"
 
 	"github.com/gorilla/mux"
 
@@ -37,79 +36,9 @@ func newHandler(accountManager account.Manager) *handler {
 	}
 }
 
-// createSetupKey is a POST requests that creates a new SetupKey
-func (h *handler) createSetupKey(w http.ResponseWriter, r *http.Request) {
-	userAuth, err := nbcontext.GetUserAuthFromContext(r.Context())
-	if err != nil {
-		util.WriteError(r.Context(), err, w)
-		return
-	}
-
-	accountID, userID := userAuth.AccountId, userAuth.UserId
-	req := &api.PostApiSetupKeysJSONRequestBody{}
-	err = json.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
-		util.WriteErrorResponse("couldn't parse JSON request", http.StatusBadRequest, w)
-		return
-	}
-
-	if req.Name == "" {
-		util.WriteError(r.Context(), status.Errorf(status.InvalidArgument, "setup key name shouldn't be empty"), w)
-		return
-	}
-
-	if !(types.SetupKeyType(req.Type) == types.SetupKeyReusable ||
-		types.SetupKeyType(req.Type) == types.SetupKeyOneOff) {
-		util.WriteError(r.Context(), status.Errorf(status.InvalidArgument, "unknown setup key type %s", req.Type), w)
-		return
-	}
-
-	// A one-off key can be used once, and GenerateSetupKey pins its usage limit
-	// at 1 whatever the request says. Silently overriding a caller that asked
-	// for a different number leaves them holding a key that does not do what
-	// they configured, and no way to find out except by using it. Only values
-	// above 1 are refused: usage_limit is a required field with no null, so 0
-	// cannot be told apart from a caller that has nothing to say about it.
-	if types.SetupKeyType(req.Type) == types.SetupKeyOneOff && req.UsageLimit > 1 {
-		util.WriteError(r.Context(), status.Errorf(status.InvalidArgument,
-			"usage_limit %d is not valid for a one-off setup key, which can be used once; use type reusable for a key that can be used more than once",
-			req.UsageLimit), w)
-		return
-	}
-
-	expiresIn := time.Duration(req.ExpiresIn) * time.Second
-
-	if expiresIn < 0 {
-		util.WriteError(r.Context(), status.Errorf(status.InvalidArgument, "expiresIn can not be in the past"), w)
-		return
-	}
-
-	if req.AutoGroups == nil {
-		req.AutoGroups = []string{}
-	}
-
-	var ephemeral bool
-	if req.Ephemeral != nil {
-		ephemeral = *req.Ephemeral
-	}
-
-	var allowExtraDNSLabels bool
-	if req.AllowExtraDnsLabels != nil {
-		allowExtraDNSLabels = *req.AllowExtraDnsLabels
-	}
-
-	setupKey, err := h.accountManager.CreateSetupKey(r.Context(), accountID, req.Name, types.SetupKeyType(req.Type), expiresIn,
-		req.AutoGroups, req.UsageLimit, userID, ephemeral, allowExtraDNSLabels)
-	if err != nil {
-		util.WriteError(r.Context(), err, w)
-		return
-	}
-
-	apiSetupKeys := ToResponseBody(setupKey)
-	// for the creation we need to send the plain key
-	apiSetupKeys.Key = setupKey.Key
-
-	util.WriteJSONObject(r.Context(), w, apiSetupKeys)
+// createSetupKey denies legacy issuance before reading any supplied secret.
+func (*handler) createSetupKey(w http.ResponseWriter, _ *http.Request) {
+	util.WriteErrorResponse("setup key issuance is disabled", http.StatusForbidden, w)
 }
 
 // getSetupKey is a GET request to get a SetupKey by ID

@@ -1,3 +1,4 @@
+// grpc.go | shared/management/client/grpc.go | rev 1.0.0
 package client
 
 import (
@@ -13,6 +14,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 	gstatus "google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/cenkalti/backoff/v4"
 	"github.com/google/uuid"
@@ -590,7 +592,7 @@ func (c *GrpcClient) IsHealthy() bool {
 	return true
 }
 
-func (c *GrpcClient) login(req *proto.LoginRequest) (*proto.LoginResponse, error) {
+func (c *GrpcClient) login(ctx context.Context, req *proto.LoginRequest) (*proto.LoginResponse, error) {
 	if !c.ready() {
 		return nil, gstatus.Error(codes.Unavailable, errMsgNoMgmtConnection)
 	}
@@ -600,35 +602,33 @@ func (c *GrpcClient) login(req *proto.LoginRequest) (*proto.LoginResponse, error
 		return nil, err
 	}
 
+	req.IdentityProtocol = 1
+	var op *pendingMutation
+	if req.JwtToken != "" {
+		op, err = c.beginMutation(ctx, "register", *serverKey)
+		if err != nil {
+			return nil, err
+		}
+		req.OperationId = op.Operation
+	}
 	loginReq, err := encryption.EncryptMessage(*serverKey, c.key, req)
 	if err != nil {
 		log.Errorf("failed to encrypt message: %s", err)
 		return nil, err
 	}
 
-	var resp *proto.EncryptedMessage
-	operation := func() error {
-		mgmCtx, cancel := context.WithTimeout(context.Background(), ConnectTimeout)
-		defer cancel()
-
-		var err error
-		resp, err = c.realClient.Login(mgmCtx, &proto.EncryptedMessage{
-			WgPubKey: c.key.PublicKey().String(),
-			Body:     loginReq,
-		})
-		if err != nil {
-			// retry only on context canceled
-			if s, ok := gstatus.FromError(err); ok && s.Code() == codes.Canceled {
-				return err
-			}
-			return backoff.Permanent(err)
-		}
-
-		return nil
-	}
-
-	err = backoff.Retry(operation, nbgrpc.Backoff(c.ctx))
+	mgmCtx, cancel := context.WithTimeout(ctx, ConnectTimeout)
+	defer cancel()
+	resp, err := c.realClient.Login(mgmCtx, &proto.EncryptedMessage{WgPubKey: c.key.PublicKey().String(), Body: loginReq})
 	if err != nil {
+		if op != nil {
+			deadline, readErr := c.resolveReceipt(ctx, op, *serverKey)
+			if readErr != nil {
+				return nil, readErr
+			}
+			// A registration is followed by a proof-only Login for the map.
+			return &proto.LoginResponse{SessionExpiresAt: deadline}, nil
+		}
 		// PermissionDenied is how management asks an unknown peer to register,
 		// which the caller does next, so it is not an error worth reporting.
 		if s, ok := gstatus.FromError(err); ok && s.Code() == codes.PermissionDenied {
@@ -646,19 +646,32 @@ func (c *GrpcClient) login(req *proto.LoginRequest) (*proto.LoginResponse, error
 		return nil, err
 	}
 
+	if op != nil && (ctx.Err() != nil || op.finish(loginResp.SessionExpiresAt) != nil) {
+		return nil, errUnresolved
+	}
+	if !validPeerLease(loginResp.SessionExpiresAt) {
+		return nil, gstatus.Error(codes.PermissionDenied, "missing, expired or excessive peer lease")
+	}
 	return loginResp, nil
 }
 
-// Register registers peer on Management Server. It actually calls a Login endpoint with a provided setup key
+// Register redeems one native user capability with an owner-bound journal.
 // Takes care of encrypting and decrypting messages.
 // This method will also collect system info and send it with the request (e.g. hostname, os, etc)
 func (c *GrpcClient) Register(setupKey string, jwtToken string, sysInfo *system.Info, pubSSHKey []byte, dnsLabels domain.List) (*proto.LoginResponse, error) {
+	return c.RegisterContext(c.ctx, setupKey, jwtToken, sysInfo, pubSSHKey, dnsLabels)
+}
+
+func (c *GrpcClient) RegisterContext(ctx context.Context, setupKey, jwtToken string, sysInfo *system.Info, pubSSHKey []byte, dnsLabels domain.List) (*proto.LoginResponse, error) {
+	if setupKey != "" || jwtToken == "" {
+		return nil, gstatus.Error(codes.PermissionDenied, "native user enrollment required")
+	}
 	keys := &proto.PeerKeys{
 		SshPubKey:  pubSSHKey,
 		WgPubKey:   []byte(c.key.PublicKey().String()),
 		AuthPubKey: c.authPub,
 	}
-	return c.login(&proto.LoginRequest{SetupKey: setupKey, Meta: infoToMetaData(sysInfo), JwtToken: jwtToken, PeerKeys: keys, DnsLabels: dnsLabels.ToPunycodeList()})
+	return c.login(ctx, &proto.LoginRequest{SetupKey: setupKey, Meta: infoToMetaData(sysInfo), JwtToken: jwtToken, PeerKeys: keys, DnsLabels: dnsLabels.ToPunycodeList()})
 }
 
 // Login attempts login to Management Server. Takes care of encrypting and decrypting messages.
@@ -668,7 +681,7 @@ func (c *GrpcClient) Login(sysInfo *system.Info, pubSSHKey []byte, dnsLabels dom
 		WgPubKey:   []byte(c.key.PublicKey().String()),
 		AuthPubKey: c.authPub,
 	}
-	return c.login(&proto.LoginRequest{Meta: infoToMetaData(sysInfo), PeerKeys: keys, DnsLabels: dnsLabels.ToPunycodeList()})
+	return c.login(c.ctx, &proto.LoginRequest{Meta: infoToMetaData(sysInfo), PeerKeys: keys, DnsLabels: dnsLabels.ToPunycodeList()})
 }
 
 // ExtendAuthSession refreshes the peer's SSO session deadline on the management
@@ -676,6 +689,9 @@ func (c *GrpcClient) Login(sysInfo *system.Info, pubSSHKey []byte, dnsLabels dom
 // sync, no peer reconnect. Returns the new absolute UTC deadline (zero time
 // when the server reports the field empty).
 func (c *GrpcClient) ExtendAuthSession(sysInfo *system.Info, jwtToken string) (*proto.ExtendAuthSessionResponse, error) {
+	return c.ExtendAuthSessionContext(c.ctx, sysInfo, jwtToken)
+}
+func (c *GrpcClient) ExtendAuthSessionContext(ctx context.Context, sysInfo *system.Info, jwtToken string) (*proto.ExtendAuthSessionResponse, error) {
 	if !c.ready() {
 		return nil, errors.New(errMsgNoMgmtConnection)
 	}
@@ -685,7 +701,14 @@ func (c *GrpcClient) ExtendAuthSession(sysInfo *system.Info, jwtToken string) (*
 		return nil, err
 	}
 
-	reqBody, err := encryption.EncryptMessage(*serverKey, c.key, &proto.ExtendAuthSessionRequest{
+	if jwtToken == "" {
+		return nil, gstatus.Error(codes.PermissionDenied, "native user enrollment required")
+	}
+	op, err := c.beginMutation(ctx, "extend", *serverKey)
+	if err != nil {
+		return nil, err
+	}
+	reqBody, err := encryption.EncryptMessage(*serverKey, c.key, &proto.ExtendAuthSessionRequest{IdentityProtocol: 1, OperationId: op.Operation,
 		JwtToken: jwtToken,
 		Meta:     infoToMetaData(sysInfo),
 	})
@@ -694,7 +717,7 @@ func (c *GrpcClient) ExtendAuthSession(sysInfo *system.Info, jwtToken string) (*
 		return nil, err
 	}
 
-	mgmCtx, cancel := context.WithTimeout(c.ctx, ConnectTimeout)
+	mgmCtx, cancel := context.WithTimeout(ctx, ConnectTimeout)
 	defer cancel()
 
 	resp, err := c.realClient.ExtendAuthSession(mgmCtx, &proto.EncryptedMessage{
@@ -702,8 +725,11 @@ func (c *GrpcClient) ExtendAuthSession(sysInfo *system.Info, jwtToken string) (*
 		Body:     reqBody,
 	})
 	if err != nil {
-		log.Errorf("failed to extend auth session on Management Service: %v", err)
-		return nil, err
+		deadline, readErr := c.resolveReceipt(ctx, op, *serverKey)
+		if readErr != nil {
+			return nil, readErr
+		}
+		return &proto.ExtendAuthSessionResponse{SessionExpiresAt: deadline}, nil
 	}
 
 	out := &proto.ExtendAuthSessionResponse{}
@@ -711,91 +737,18 @@ func (c *GrpcClient) ExtendAuthSession(sysInfo *system.Info, jwtToken string) (*
 		log.Errorf("failed to decrypt extend auth session response: %s", err)
 		return nil, err
 	}
+	if ctx.Err() != nil || op.finish(out.SessionExpiresAt) != nil {
+		return nil, errUnresolved
+	}
 	return out, nil
 }
 
-// GetDeviceAuthorizationFlow returns a device authorization flow information.
-// It also takes care of encrypting and decrypting messages.
-func (c *GrpcClient) GetDeviceAuthorizationFlow() (*proto.DeviceAuthorizationFlow, error) {
-	if !c.ready() {
-		return nil, fmt.Errorf("no connection to management in order to get device authorization flow")
+func validPeerLease(t *timestamppb.Timestamp) bool {
+	if !t.IsValid() {
+		return false
 	}
-
-	serverKey, err := c.getServerPublicKey()
-	if err != nil {
-		return nil, err
-	}
-
-	mgmCtx, cancel := context.WithTimeout(c.ctx, time.Second*2)
-	defer cancel()
-
-	message := &proto.DeviceAuthorizationFlowRequest{}
-	encryptedMSG, err := encryption.EncryptMessage(*serverKey, c.key, message)
-	if err != nil {
-		return nil, err
-	}
-
-	resp, err := c.realClient.GetDeviceAuthorizationFlow(mgmCtx, &proto.EncryptedMessage{
-		WgPubKey: c.key.PublicKey().String(),
-		Body:     encryptedMSG},
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	flowInfoResp := &proto.DeviceAuthorizationFlow{}
-	err = encryption.DecryptMessage(*serverKey, c.key, resp.Body, flowInfoResp)
-	if err != nil {
-		errWithMSG := fmt.Errorf("failed to decrypt device authorization flow message: %s", err)
-		log.Error(errWithMSG)
-		return nil, errWithMSG
-	}
-
-	return flowInfoResp, nil
-}
-
-// GetPKCEAuthorizationFlow returns the PKCE authorization flow information.
-// It also takes care of encrypting and decrypting messages.
-//
-// sessionExtend tells the server the flow will renew an existing peer's session
-// rather than log one in, so it can rule out a configuration that would let the
-// IdP answer from an unrelated account. See PKCEAuthorizationFlowRequest.
-func (c *GrpcClient) GetPKCEAuthorizationFlow(sessionExtend bool) (*proto.PKCEAuthorizationFlow, error) {
-	if !c.ready() {
-		return nil, fmt.Errorf("no connection to management in order to get pkce authorization flow")
-	}
-
-	serverKey, err := c.getServerPublicKey()
-	if err != nil {
-		return nil, err
-	}
-
-	mgmCtx, cancel := context.WithTimeout(c.ctx, time.Second*2)
-	defer cancel()
-
-	message := &proto.PKCEAuthorizationFlowRequest{SessionExtend: sessionExtend}
-	encryptedMSG, err := encryption.EncryptMessage(*serverKey, c.key, message)
-	if err != nil {
-		return nil, err
-	}
-
-	resp, err := c.realClient.GetPKCEAuthorizationFlow(mgmCtx, &proto.EncryptedMessage{
-		WgPubKey: c.key.PublicKey().String(),
-		Body:     encryptedMSG,
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	flowInfoResp := &proto.PKCEAuthorizationFlow{}
-	err = encryption.DecryptMessage(*serverKey, c.key, resp.Body, flowInfoResp)
-	if err != nil {
-		errWithMSG := fmt.Errorf("failed to decrypt pkce authorization flow message: %s", err)
-		log.Error(errWithMSG)
-		return nil, errWithMSG
-	}
-
-	return flowInfoResp, nil
+	d := time.Until(t.AsTime())
+	return d > 0 && d <= time.Hour
 }
 
 // SyncMeta sends updated system metadata to the Management Service.

@@ -1,59 +1,28 @@
-# netbird Management Server
-netbird management server will control and synchronize peers configuration within your Netbird account and network.
+<!-- README.md | management | rev 2.0.0 -->
 
-## Command Options
-The CLI accepts the command **management** with the following options:
-```shell
-start Netbird Management Server
+# NetBird HA Management
 
-Usage:
-  netbird-mgmt management [flags]
+Management synchronizes peer configuration and access policy. This fork requires an external identity authority. Legacy identity configuration, local user bootstrap, interactive proxy sign-in and new personal access token or setup key issuance are unavailable.
 
-Flags:
-      --cert-file string            Location of your SSL certificate. Can be used when you have an existing certificate and don't want a new certificate be generated automatically. If letsencrypt-domain is specified this property has no effect
-      --cert-key string             Location of your SSL certificate private key. Can be used when you have an existing certificate and don't want a new certificate be generated automatically. If letsencrypt-domain is specified this property has no effect
-      --datadir string              server data directory location
-  -h, --help                        help for management
-      --letsencrypt-domain string   a domain to issue Let's Encrypt certificate for. Enables TLS using Let's Encrypt. Will fetch and renew certificate, and run the server with TLS
-      --port int                    server port to listen on (default 33073)
+## Deployment
 
-Global Flags:
-      --config string      Netbird config file location to write new config to (default "/etc/netbird")
-      --log-file string    sets Netbird log path. If console is specified the the log will be output to stdout (default "/var/log/netbird/management.log")
-      --log-level string    (default "info")
-```
-## Run Management as a native service
+For a site installation, follow the [native installer guide](../infrastructure_files/native/INSTALLER.md). The [Combined service](../combined/cmd/config.go) uses YAML and reads its verification profile from `server.identity`. Standalone Management uses JSON and reads the profile from `Identity`.
 
-Build the `./management` package as a native executable on the build host and
-stage it into the selected guest. Run the binary under the intended service
-user with access to the configured state and TLS paths.
+To prepare a standalone node, start from [management.example.json](../infrastructure_files/native/management.example.json). Replace every placeholder, including public endpoints, the private relay secret and the data encryption key. Keep an existing encryption key across upgrades and replicas. Do not generate a replacement for an existing database.
+
+- Store the completed configuration in `/etc/netbird-ha/secrets/management.json`. Restrict the directory to approved service principals. Use mode `0400` or `0600` for the configuration and its secrets, owned by the account that reads them.
+- Set the issuer, tenant, dashboard and client origins and HTTPS verification key URL to their exact agreed values. Install the corresponding CA bundle at `/etc/netbird-ha/trust/issuer.pem` with administrator-controlled write access. Keep the authority’s private signing keys off the Management nodes.
+- Set `ManagementHAConfigFile` to `/etc/netbird-ha/secrets/management-ha.yaml`. Use the [HA example](../infrastructure_files/native/management-ha.example.yaml) to reference private Management and event PostgreSQL connection files and the Redis URL file. Verify database TLS and hostname validation before starting a node.
+- The example binds to loopback. Terminate external TLS at the trusted edge and forward HTTP and gRPC to that listener. Expose only the required routes.
+
+Run as the designated service account with a writable data directory. Use `netbird-mgmt management --help` to inspect the flags for your build. Listener flags may override file settings.
 
 ```sh
-netbird-mgmt management --config /etc/netbird/management.json \
-  --datadir /var/lib/netbird --port 33073 --log-file console \
-  --cert-file /etc/netbird/tls/fullchain.pem --cert-key /etc/netbird/tls/key.pem
+netbird-mgmt management --config /etc/netbird-ha/secrets/management.json --log-file console
 ```
 
-For the combined parity fixture, use the [native deployment inputs](../infrastructure_files/README.md).
-The standalone [configuration template](../infrastructure_files/management.json.tmpl)
-illustrates service fields. Replace placeholders with the settings and credential
-references for the deployment before using it.
+An empty HTTP 204 from `GET /api/health/management` confirms the handler is reachable. Check database, key refresh and authenticated authorization separately.
 
-## For development purposes:
+## Protocol development
 
-Install golang gRpc tools:
-```bash
-#!/bin/bash
-go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.26
-go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.1
-```
-
-Generate gRpc code:
-
-```bash
-#!/bin/bash
-protoc -I proto/ proto/management.proto --go_out=. --go-grpc_out=.
-```
-
-
-
+Use the [shared protobuf generator](../shared/management/proto/generate.sh) from the repository root with Go and `protoc` installed. Review the generated diff against both Management and client compatibility requirements.

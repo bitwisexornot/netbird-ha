@@ -1,3 +1,4 @@
+// common.go | client/ssh/common.go | rev 1.0.0
 package ssh
 
 import (
@@ -9,11 +10,9 @@ import (
 	"net"
 	"time"
 
-	log "github.com/sirupsen/logrus"
 	"golang.org/x/crypto/ssh"
 
 	"github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/util"
 )
 
 const (
@@ -81,68 +80,9 @@ func (d *DaemonHostKeyVerifier) VerifySSHHostKey(peerAddress string, presentedKe
 	return VerifyHostKey(storedKeyData, presentedKey, peerAddress)
 }
 
-// printAuthInstructions prints authentication instructions to stderr
-func printAuthInstructions(stderr io.Writer, authResponse *proto.RequestJWTAuthResponse, browserWillOpen bool) {
-	_, _ = fmt.Fprintln(stderr, "SSH authentication required.")
-
-	if browserWillOpen {
-		_, _ = fmt.Fprintln(stderr, "Please do the SSO login in your browser.")
-		_, _ = fmt.Fprintln(stderr, "If your browser didn't open automatically, use this URL to log in:")
-		_, _ = fmt.Fprintln(stderr)
-	}
-
-	_, _ = fmt.Fprintf(stderr, "%s\n", authResponse.VerificationURIComplete)
-
-	if authResponse.UserCode != "" {
-		_, _ = fmt.Fprintf(stderr, "Or visit: %s and enter code: %s\n", authResponse.VerificationURI, authResponse.UserCode)
-	}
-
-	if browserWillOpen {
-		_, _ = fmt.Fprintln(stderr)
-	}
-
-	_, _ = fmt.Fprintln(stderr, "Waiting for authentication...")
-}
-
-// RequestJWTToken requests or retrieves a JWT token for SSH authentication
-func RequestJWTToken(ctx context.Context, client proto.DaemonServiceClient, stdout, stderr io.Writer, useCache bool, hint string, openBrowser func(string) error) (string, error) {
-	// the ssh client runs in the user's session, the daemon does not: tell it what we can see
-	req := &proto.RequestJWTAuthRequest{HasGraphicalSession: util.HasGraphicalSession()}
-	if hint != "" {
-		req.Hint = &hint
-	}
-	authResponse, err := client.RequestJWTAuth(ctx, req)
-	if err != nil {
-		return "", fmt.Errorf("request JWT auth: %w", err)
-	}
-
-	if useCache && authResponse.CachedToken != "" {
-		log.Debug("Using cached authentication token")
-		return authResponse.CachedToken, nil
-	}
-
-	if stderr != nil {
-		printAuthInstructions(stderr, authResponse, openBrowser != nil)
-	}
-
-	if openBrowser != nil {
-		if err := openBrowser(authResponse.VerificationURIComplete); err != nil {
-			log.Debugf("open browser: %v", err)
-		}
-	}
-
-	tokenResponse, err := client.WaitJWTToken(ctx, &proto.WaitJWTTokenRequest{
-		DeviceCode: authResponse.DeviceCode,
-		UserCode:   authResponse.UserCode,
-	})
-	if err != nil {
-		return "", fmt.Errorf("wait for JWT token: %w", err)
-	}
-
-	if stdout != nil {
-		_, _ = fmt.Fprintln(stdout, "Authentication successful!")
-	}
-	return tokenResponse.Token, nil
+// RequestJWTToken is intentionally unavailable without a dedicated SSH grant.
+func RequestJWTToken(context.Context, proto.DaemonServiceClient, io.Writer, io.Writer, bool, string, func(string) error) (string, error) {
+	return "", errors.New("SSH token authentication is unavailable")
 }
 
 // VerifyHostKey verifies an SSH host key against stored peer key data.

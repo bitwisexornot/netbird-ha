@@ -1,3 +1,4 @@
+// tray_session.go | client/ui/tray_session.go | rev 1.0.0
 //go:build !android && !ios && !freebsd && !js
 
 package main
@@ -229,7 +230,7 @@ func (t *Tray) notifySessionWarning(title, body string) {
 	}
 }
 
-// runExtendSession drives the daemon's RequestExtend + WaitExtend pair, opening the browser via Connection.OpenURL.
+// runExtendSession drives the daemon's RequestExtend + WaitExtend pair, using the native credential dialog.
 // Errors surface as notifyError rather than foreground UI, since the warning may fire while the window is closed.
 func (t *Tray) runExtendSession() {
 	if t.svc.Session == nil || t.svc.Connection == nil {
@@ -243,16 +244,6 @@ func (t *Tray) runExtendSession() {
 		log.Warnf("session-warning: RequestExtend failed: %v", err)
 		t.notifyError(t.loc.T("notify.sessionWarning.failed"))
 		return
-	}
-
-	uri := start.VerificationURIComplete
-	if uri == "" {
-		uri = start.VerificationURI
-	}
-	if uri != "" {
-		if err := t.svc.Connection.OpenURL(uri); err != nil {
-			log.Debugf("session-warning: opening verification URL: %v", err)
-		}
 	}
 
 	result, err := t.svc.Session.WaitExtend(ctx, services.ExtendWaitParams{

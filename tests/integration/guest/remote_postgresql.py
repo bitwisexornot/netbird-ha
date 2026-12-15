@@ -372,19 +372,7 @@ def setup_key_id(label):
 
 
 def audit_application_rows(config):
-    key = setup_key_id(config["setup_key_name"])
-    if sql(ROLES["auth"], f"""SELECT EXISTS (SELECT 1 FROM password WHERE email = '{config["owner_email"]}')
-          AND to_regclass('public.setup_keys') IS NULL AND to_regclass('public.events') IS NULL;""") != "t":
-        raise LabError("the embedded identity owner was not isolated in the dedicated Dex database")
-
-    deadline = time.monotonic() + 20
-    while time.monotonic() < deadline:
-        event = sql(ROLES["events"], f"""SELECT EXISTS (SELECT 1 FROM events WHERE activity = 12 AND target_id = '{key}')
-                AND to_regclass('public.setup_keys') IS NULL AND to_regclass('public.password') IS NULL;""")
-        if event == "t":
-            return
-        time.sleep(0.25)
-    raise LabError("the API setup-key event was not isolated in the activity database")
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def audit(config):
@@ -395,7 +383,7 @@ def audit(config):
         raise LabError("the application run altered the independent PostgreSQL service lifetime")
     audit_application_rows(config)
     emit("remote_postgresql_separate_application_writes", "PASS", management_owner=True,
-         dex_owner=True, setup_key=True, audit_event=True, database_lifetime_preserved=True)
+         setup_key=True, audit_event=True, database_lifetime_preserved=True)
 
     rows = sql("postgres", f"""SELECT a.datname, a.usename, count(*),
           count(*) FILTER (WHERE s.ssl AND s.version IN ('TLSv1.2', 'TLSv1.3'))

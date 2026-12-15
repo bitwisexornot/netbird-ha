@@ -91,7 +91,7 @@ def runtime_profile(path, *, readiness_timeout, fault=False, redis=False):
         return {"unit": unit, "ports": [{**endpoint, "protocol": "tcp"}], "readiness": readiness}
 
     services = [listen(REDIS, REDIS_PORT)] if redis else []
-    services.append(listen(APP, MANAGEMENT_PORT, "/api/instance"))
+    services.append(listen(APP, MANAGEMENT_PORT, "/api/health/management"))
     if fault:
         services.append(listen(PAUSE, FAULT_PORT))
     store_private(path, json.dumps({"services": services, "readiness_timeout_seconds": readiness_timeout}))
@@ -247,33 +247,7 @@ def committed_activation_recovery(fixture, config):
 
 
 def product_profiles(fixture):
-    state = fixture.root / "service-state"
-    base = f"http://127.0.0.1:{MANAGEMENT_PORT}"
-    management = fixture.work / "management.yml"
-    postgres = fixture.postgres
-    store_private(management, json.dumps({"server": {
-        "listenAddress": f"127.0.0.1:{MANAGEMENT_PORT}", "exposedAddress": base,
-        "healthcheckAddress": "127.0.0.1:19000", "metricsPort": 19090, "stunPorts": [13478],
-        "logFile": "console", "logLevel": "warn", "authSecret": secrets.token_urlsafe(32),
-        "dataDir": str(state / "netbird"), "disableAnonymousMetrics": True, "disableGeoliteUpdate": True,
-        "store": {"engine": "postgres", "dsn": postgres.dsn("management"),
-                  "encryptionKey": base64.b64encode(secrets.token_bytes(32)).decode()},
-        "authStore": {"engine": "postgres", "dsn": postgres.dsn("identity")},
-        "activityStore": {"engine": "postgres", "dsn": postgres.dsn("events")},
-        "auth": {"issuer": f"{base}/oauth2", "dashboardRedirectURIs": [f"{base}/nb-auth"]},
-    }}))
-    services = {"netbird": str(management)}
-    if REDIS in managed_units(fixture):
-        redis = fixture.work / "redis.conf"
-        store_private(redis, f"bind 127.0.0.1\nport {REDIS_PORT}\nprotected-mode yes\n"
-                      f"dir {state / 'redis'}\nsave \"\"\nappendonly no\ndaemonize no\n")
-        services["redis"] = str(redis)
-    profile = fixture.work / "services.json"
-    store_private(profile, json.dumps({
-        "schema": 1, "install_root": str(fixture.root),
-        "services": services, "postgresql": str(postgres.profile),
-    }))
-    return profile, base
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def seed_geo(fixture):
@@ -333,31 +307,11 @@ def verify_databases(fixture):
 
 
 def seed_persisted_state(fixture, http):
-    discovery = http.json("/oauth2/.well-known/openid-configuration", "installed OAuth discovery")
-    callback = http.base + "/nb-auth"
-    email, password, owner, _ = bootstrap_owner(http, discovery, callback, "stage03")
-    saved = secrets.token_hex(18)
-    sql(fixture, "netbird", "CREATE TABLE install_marker(marker text PRIMARY KEY);"
-        f" INSERT INTO install_marker VALUES ('{saved}');")
-    path = fixture.postgres.passfile
-    if path.stat().st_uid != 0 or path.stat().st_mode & 0o077:
-        raise LabError("the external PostgreSQL passfile has unsafe permissions")
-    start = sql(fixture, "postgres", "SELECT pg_postmaster_start_time();")
-    marker = (email, password, owner, saved, hashlib.sha256(path.read_bytes()).hexdigest(), start)
-    return marker
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def check_persistence(fixture, http, seed):
-    email, password, owner, saved, original_key_digest, start = seed
-    current = sql(fixture, "netbird", "SELECT marker FROM install_marker;")
-    path = fixture.postgres.passfile
-    if (current != saved or hashlib.sha256(path.read_bytes()).hexdigest() != original_key_digest
-            or sql(fixture, "postgres", "SELECT pg_postmaster_start_time();") != start):
-        raise LabError("installer changed the PostgreSQL data or role identity")
-    discovery = http.json("/oauth2/.well-known/openid-configuration", "restarted OAuth discovery")
-    token = authenticate(http, discovery, http.base + "/nb-auth", email, password)
-    if http.json("/api/users/current", "restarted owner", token=token).get("id") != owner:
-        raise LabError("installer changed the Management owner identity")
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def refuse_active_upgrade(fixture, profile, verify_persistence):

@@ -1,3 +1,4 @@
+// config_would_change_test.go | client/internal/profilemanager/config_would_change_test.go | rev 1.0.0
 package profilemanager
 
 import (
@@ -180,11 +181,10 @@ func TestEnsureIdentity_AuthKeyFollowsWireGuardKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, authKey, cfg.AuthKey, "an existing identity keeps its auth key")
 
-	// What mobile logout leaves behind: the next login mints a new WireGuard key.
 	cfg.PrivateKey = ""
 	_, err = cfg.EnsureIdentity()
-	require.NoError(t, err)
-	assert.NotEqual(t, authKey, cfg.AuthKey, "a new WireGuard key must come with a new auth key")
+	require.ErrorIs(t, err, ErrIdentityQuarantined)
+	assert.Equal(t, authKey, cfg.AuthKey)
 }
 
 // A profile written before the auth key existed gets one on upgrade and keeps
@@ -195,6 +195,7 @@ func TestEnsureIdentity_UpgradeAddsAuthKey(t *testing.T) {
 	require.NoError(t, err)
 	wgKey, sshKey := cfg.PrivateKey, cfg.SSHKey
 	cfg.AuthKey = ""
+	cfg.IdentityPin = ""
 
 	generated, err := cfg.EnsureIdentity()
 	require.NoError(t, err)
@@ -204,20 +205,30 @@ func TestEnsureIdentity_UpgradeAddsAuthKey(t *testing.T) {
 	assert.Equal(t, sshKey, cfg.SSHKey, "the SSH key must survive the upgrade")
 }
 
-// A stored auth key that does not decode is replaced, so the peer does not log in without one.
-func TestEnsureIdentity_RepairsMalformedAuthKey(t *testing.T) {
-	cfg := newConfigSkeleton()
-	_, err := cfg.EnsureIdentity()
+func TestQuarantineDamagedProfile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "profile.json")
+	cfg, err := UpdateOrCreateConfig(ConfigInput{ConfigPath: path})
 	require.NoError(t, err)
-	wgKey := cfg.PrivateKey
-	cfg.AuthKey = "AAAA"
-
-	generated, err := cfg.EnsureIdentity()
-	require.NoError(t, err)
-	assert.True(t, generated, "the caller must persist the repaired auth key")
-	_, err = cfg.AuthSigningKey()
-	assert.NoError(t, err, "the repaired auth key must be usable")
-	assert.Equal(t, wgKey, cfg.PrivateKey, "the WireGuard identity must survive the repair")
+	for _, mutate := range []func(*Config){
+		func(c *Config) { c.PrivateKey = "" },
+		func(c *Config) { c.AuthKey = "AAAA" },
+		func(c *Config) { c.SSHKey = "malformed" },
+		func(c *Config) { c.PrivateKey = ""; c.AuthKey = ""; c.SSHKey = "" },
+		func(c *Config) { c.PrivateKey = generateKey() },
+	} {
+		other := *cfg
+		mutate(&other)
+		before := other.PrivateKey
+		changed, err := other.EnsureIdentity()
+		require.ErrorIs(t, err, ErrIdentityQuarantined)
+		require.False(t, changed)
+		require.Equal(t, before, other.PrivateKey)
+		require.ErrorIs(t, WriteOutConfig(path, &other), ErrIdentityQuarantined)
+	}
+	require.NoError(t, os.Remove(path))
+	_, err = UpdateOrCreateConfig(ConfigInput{ConfigPath: path})
+	require.ErrorIs(t, err, ErrIdentityQuarantined)
 }
 
 func TestAuthSigningKey_Malformed(t *testing.T) {
@@ -312,75 +323,15 @@ func TestDryRunBaselineDoesNotGenerateKeys(t *testing.T) {
 // A stored profile can carry no identity — a mobile logout clears the keys in
 // place — so the next config write has to mint one, which is what keeps the
 // following login from dialing management with an empty key.
-func TestUpdateConfigProvisionsAMissingIdentity(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "logged-out.json")
-	_, err := UpdateOrCreateConfig(ConfigInput{
-		ConfigPath:    path,
-		ManagementURL: "https://api.netbird.io:443",
-	})
+func TestQuarantineRejectsMissingIdentityOnDisk(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "profile.json")
+	_, err := UpdateOrCreateConfig(ConfigInput{ConfigPath: path})
 	require.NoError(t, err)
-
-	// Stand in for the logout, which zeroes the keys and writes the config out.
-	loggedOut, err := GetExistingConfig(path)
-	require.NoError(t, err)
-	loggedOut.PrivateKey = ""
-	loggedOut.SSHKey = ""
-	require.NoError(t, WriteOutConfig(path, loggedOut))
-
-	cfg, err := UpdateOrCreateConfig(ConfigInput{ConfigPath: path})
-	require.NoError(t, err)
-	require.NotEmpty(t, cfg.PrivateKey, "the write path did not provision an identity")
-	require.NotEmpty(t, cfg.SSHKey)
-
-	persisted, err := GetExistingConfig(path)
-	require.NoError(t, err)
-	require.Equal(t, cfg.PrivateKey, persisted.PrivateKey, "the provisioned identity was not persisted")
+	require.NoError(t, os.WriteFile(path, []byte("{}"), 0600))
+	_, err = UpdateOrCreateConfig(ConfigInput{ConfigPath: path})
+	require.ErrorIs(t, err, ErrIdentityQuarantined)
 }
 
-// A config that carries no sync message version must not make the dry run
-// panic: the gate runs inside a request handler, where failing closed is the
-// worst acceptable outcome.
-func TestWouldChangeWithoutAStoredSyncMessageVersion(t *testing.T) {
-	cfg := seededConfig(t)
-	require.Nil(t, cfg.SyncMessageVersion, "the fixture is only useful while the field starts out unset")
-
-	version := 2
-	changed, err := cfg.WouldChange(ConfigInput{SyncMessageVersion: &version})
-	require.NoError(t, err)
-	require.True(t, changed)
-	require.Nil(t, cfg.SyncMessageVersion, "the dry run set the version on the stored config")
-}
-
-// Restating the certificate paths a config already holds is not a change, for
-// the same reason restating any other value is not.
-func TestWouldChangeIgnoresRestatedCertificatePaths(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "mtls.json")
-	_, err := UpdateOrCreateConfig(ConfigInput{
-		ConfigPath:        path,
-		ManagementURL:     "https://api.netbird.io:443",
-		ClientCertPath:    "/etc/netbird/client.crt",
-		ClientCertKeyPath: "/etc/netbird/client.key",
-	})
-	require.NoError(t, err)
-
-	cfg, err := GetExistingConfig(path)
-	require.NoError(t, err)
-
-	changed, err := cfg.WouldChange(ConfigInput{
-		ClientCertPath:    "/etc/netbird/client.crt",
-		ClientCertKeyPath: "/etc/netbird/client.key",
-	})
-	require.NoError(t, err)
-	require.False(t, changed, "the stored certificate paths were restated")
-
-	changed, err = cfg.WouldChange(ConfigInput{ClientCertPath: "/etc/netbird/other.crt"})
-	require.NoError(t, err)
-	require.True(t, changed, "a different certificate path is a change")
-}
-
-// A read that lands on a missing file must not hand back keys: nothing would
-// write them down, so the caller would connect with an identity that changes on
-// the next run and registers a second peer.
 func TestReadConfigOrDefaultCarriesNoIdentity(t *testing.T) {
 	cfg, err := ReadConfigOrDefault(filepath.Join(t.TempDir(), "absent.json"))
 	require.NoError(t, err)

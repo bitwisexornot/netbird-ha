@@ -1,393 +1,246 @@
+// validator.go|shared/auth/jwt/validator.go|rev 2.0.0
+
 package jwt
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rsa"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"math/big"
+	"log/slog"
 	"net/http"
-	"net/url"
-	"strconv"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	log "github.com/sirupsen/logrus"
+
+	"github.com/netbirdio/netbird/shared/auth"
 )
 
-// Jwks is a collection of JSONWebKey obtained from Config.HttpServerConfig.AuthKeysLocation
-type Jwks struct {
-	Keys          []JSONWebKey `json:"keys"`
-	ExpiresInTime time.Time    `json:"-"`
-}
-
-// The supported elliptic curves types
 const (
-	// p256 represents a cryptographic elliptical curve type.
-	p256 = "P-256"
-
-	// p384 represents a cryptographic elliptical curve type.
-	p384 = "P-384"
-
-	// p521 represents a cryptographic elliptical curve type.
-	p521 = "P-521"
+	maxCompactBytes = 7168
+	failureCooldown = 5 * time.Second
+	missCooldown    = 30 * time.Second
 )
-
-// JSONWebKey is a representation of a Jason Web Key
-type JSONWebKey struct {
-	Kty string   `json:"kty"`
-	Kid string   `json:"kid"`
-	Use string   `json:"use"`
-	N   string   `json:"n"`
-	E   string   `json:"e"`
-	Crv string   `json:"crv"`
-	X   string   `json:"x"`
-	Y   string   `json:"y"`
-	X5c []string `json:"x5c"`
-}
-
-// KeyFetcher is a function that retrieves JWKS keys directly (e.g., from Dex storage)
-// bypassing HTTP. When set on a Validator, it is used instead of the HTTP-based getPemKeys.
-type KeyFetcher func(ctx context.Context) (*Jwks, error)
-
-type Validator struct {
-	lock                     sync.Mutex
-	issuer                   string
-	audienceList             []string
-	keysLocation             string
-	idpSignkeyRefreshEnabled bool
-	keyFetcher               KeyFetcher
-	keys                     *Jwks
-	lastForcedRefresh        time.Time
-}
 
 var (
-	errKeyNotFound  = errors.New("unable to find appropriate key")
-	errTokenEmpty   = errors.New("required authorization token not found")
-	errTokenInvalid = errors.New("token is invalid")
-	errTokenParsing = errors.New("token could not be parsed")
+	ErrToken = errors.New("invalid user access token")
+	ErrClock = errors.New("identity verification clock is untrusted")
 )
 
-func NewValidator(issuer string, audienceList []string, keysLocation string, idpSignkeyRefreshEnabled bool) *Validator {
-	keys, err := getPemKeys(keysLocation)
-	if err != nil && !strings.Contains(keysLocation, "localhost") {
-		log.WithField("keysLocation", keysLocation).Warnf("could not get keys from location: %s, it will try again on the next http request", err)
-	}
+// Verifier is bound to one enrolled trust profile. Only the writer slot can
+// update snapshots. Signature checks run concurrently against immutable keys.
+type Verifier struct {
+	profile    Profile
+	client     *http.Client
+	epochs     EpochStore
+	now        func() time.Time
+	generation atomic.Uint64
+	slot       chan struct{}
 
-	return &Validator{
-		keys:                     keys,
-		issuer:                   issuer,
-		audienceList:             audienceList,
-		keysLocation:             keysLocation,
-		idpSignkeyRefreshEnabled: idpSignkeyRefreshEnabled,
-	}
+	// Guarded by slot. No token-supplied string is cached.
+	current     *snapshot
+	anchor      time.Time
+	lastAttempt time.Time
+	lastMiss    time.Time
+	lastErr     error
 }
 
-// NewValidatorWithKeyFetcher creates a Validator that fetches keys directly using the
-// provided KeyFetcher (e.g., from Dex storage) instead of via HTTP.
-func NewValidatorWithKeyFetcher(issuer string, audienceList []string, keyFetcher KeyFetcher) *Validator {
-	ctx := context.Background()
-	keys, err := keyFetcher(ctx)
-	if err != nil {
-		log.Warnf("could not get keys from key fetcher: %s, it will try again on the next http request", err)
+func NewVerifier(profile Profile, epochs EpochStore) (*Verifier, error) {
+	if epochs == nil || profile.Validate() != nil {
+		return nil, ErrProfile
 	}
-	if keys == nil {
-		keys = &Jwks{}
-	}
-
-	return &Validator{
-		keys:                     keys,
-		issuer:                   issuer,
-		audienceList:             audienceList,
-		idpSignkeyRefreshEnabled: true,
-		keyFetcher:               keyFetcher,
-	}
-}
-
-// forcedRefreshCooldown is the minimum time between forced key refreshes
-// to prevent abuse from invalid tokens with fake kid values
-const forcedRefreshCooldown = 30 * time.Second
-
-// fetchKeys retrieves keys using the keyFetcher if available, otherwise falls back to HTTP.
-func (v *Validator) fetchKeys(ctx context.Context) (*Jwks, error) {
-	if v.keyFetcher != nil {
-		return v.keyFetcher(ctx)
-	}
-	return getPemKeys(v.keysLocation)
-}
-
-func (v *Validator) getKeyFunc(ctx context.Context) jwt.Keyfunc {
-	return func(token *jwt.Token) (interface{}, error) {
-		// If keys are rotated, verify the keys prior to token validation
-		if v.idpSignkeyRefreshEnabled {
-			// If the keys are invalid, retrieve new ones
-			if !v.keys.stillValid() {
-				v.refreshKeys(ctx)
-			}
-		}
-
-		publicKey, err := getPublicKey(token, v.keys)
-		if err == nil {
-			return publicKey, nil
-		}
-
-		// If key not found and refresh is enabled, try refreshing keys and retry once.
-		// This handles the case where keys were rotated but cache hasn't expired yet.
-		// Use a cooldown to prevent abuse from tokens with fake kid values.
-		if errors.Is(err, errKeyNotFound) && v.idpSignkeyRefreshEnabled {
-			if v.forceRefreshKeys(ctx) {
-				publicKey, err = getPublicKey(token, v.keys)
-				if err == nil {
-					return publicKey, nil
-				}
-			}
-		}
-
-		msg := fmt.Sprintf("getPublicKey error: %s", err)
-		if errors.Is(err, errKeyNotFound) && !v.idpSignkeyRefreshEnabled {
-			msg = fmt.Sprintf("getPublicKey error: %s. You can enable key refresh by setting HttpServerConfig.IdpSignKeyRefreshEnabled to true in your management.json file and restart the service", err)
-		}
-
-		log.WithContext(ctx).Error(msg)
-
-		return nil, err
-	}
-}
-
-func (v *Validator) refreshKeys(ctx context.Context) {
-	v.lock.Lock()
-	defer v.lock.Unlock()
-
-	refreshedKeys, err := v.fetchKeys(ctx)
-	if err != nil {
-		log.WithContext(ctx).Debugf("cannot get JSONWebKey: %v, falling back to old keys", err)
-		return
-	}
-
-	log.WithContext(ctx).Debugf("keys refreshed, new UTC expiration time: %s", refreshedKeys.ExpiresInTime.UTC())
-	v.keys = refreshedKeys
-}
-
-// forceRefreshKeys refreshes keys if the cooldown period has passed.
-// Returns true if keys were refreshed, false if cooldown prevented refresh.
-// The cooldown check is done inside the lock to prevent race conditions.
-func (v *Validator) forceRefreshKeys(ctx context.Context) bool {
-	v.lock.Lock()
-	defer v.lock.Unlock()
-
-	// Check cooldown inside lock to prevent multiple goroutines from refreshing
-	if time.Since(v.lastForcedRefresh) <= forcedRefreshCooldown {
-		return false
-	}
-
-	log.WithContext(ctx).Debugf("key not found in cache, forcing JWKS refresh")
-
-	refreshedKeys, err := v.fetchKeys(ctx)
-	if err != nil {
-		log.WithContext(ctx).Debugf("cannot get JSONWebKey: %v, falling back to old keys", err)
-		return false
-	}
-
-	log.WithContext(ctx).Debugf("keys refreshed, new UTC expiration time: %s", refreshedKeys.ExpiresInTime.UTC())
-	v.keys = refreshedKeys
-	v.lastForcedRefresh = time.Now()
-	return true
-}
-
-// ValidateAndParse validates the token and returns the parsed token
-func (v *Validator) ValidateAndParse(ctx context.Context, token string) (*jwt.Token, error) {
-	// If the token is empty...
-	if token == "" {
-		// If we get here, the required token is missing
-		log.WithContext(ctx).Debugf("  Error: No credentials found (CredentialsOptional=false)")
-		return nil, errTokenEmpty
-	}
-
-	// Now parse the token
-	parsedToken, err := jwt.Parse(
-		token,
-		v.getKeyFunc(ctx),
-		jwt.WithAudience(v.audienceList...),
-		jwt.WithIssuer(v.issuer),
-		jwt.WithIssuedAt(),
-		jwt.WithStrictDecoding(),
-	)
-	// Check if there was an error in parsing...
-	if err != nil {
-		err = fmt.Errorf("%w: %s", errTokenParsing, err)
-		log.WithContext(ctx).Error(err.Error())
-		return nil, err
-	}
-
-	// Check if the parsed token is valid...
-	if !parsedToken.Valid {
-		log.WithContext(ctx).Debug(errTokenInvalid.Error())
-		return nil, errTokenInvalid
-	}
-
-	return parsedToken, nil
-}
-
-// stillValid returns true if the JSONWebKey still valid and have enough time to be used
-func (jwks *Jwks) stillValid() bool {
-	return !jwks.ExpiresInTime.IsZero() && time.Now().Add(5*time.Second).Before(jwks.ExpiresInTime)
-}
-
-func getPemKeys(keysLocation string) (*Jwks, error) {
-	jwks := &Jwks{}
-
-	requestURI, err := url.ParseRequestURI(keysLocation)
-	if err != nil {
-		return jwks, err
-	}
-
-	resp, err := http.Get(requestURI.String())
-	if err != nil {
-		return jwks, err
-	}
-	defer resp.Body.Close()
-
-	err = json.NewDecoder(resp.Body).Decode(jwks)
-	if err != nil {
-		return jwks, err
-	}
-
-	cacheControlHeader := resp.Header.Get("Cache-Control")
-	expiresIn := getMaxAgeFromCacheHeader(cacheControlHeader)
-	jwks.ExpiresInTime = time.Now().Add(time.Duration(expiresIn) * time.Second)
-
-	return jwks, nil
-}
-
-func getPublicKey(token *jwt.Token, jwks *Jwks) (interface{}, error) {
-	// todo as we load the jkws when the server is starting, we should build a JKS map with the pem cert at the boot time
-	for k := range jwks.Keys {
-		if token.Header["kid"] != jwks.Keys[k].Kid {
-			continue
-		}
-
-		if len(jwks.Keys[k].X5c) != 0 {
-			cert := "-----BEGIN CERTIFICATE-----\n" + jwks.Keys[k].X5c[0] + "\n-----END CERTIFICATE-----"
-			return jwt.ParseRSAPublicKeyFromPEM([]byte(cert))
-		}
-
-		if jwks.Keys[k].Kty == "RSA" {
-			return getPublicKeyFromRSA(jwks.Keys[k])
-		}
-		if jwks.Keys[k].Kty == "EC" {
-			return getPublicKeyFromECDSA(jwks.Keys[k])
-		}
-	}
-
-	return nil, errKeyNotFound
-}
-
-func curveFromName(crv string) (elliptic.Curve, error) {
-	switch crv {
-	case p256:
-		return elliptic.P256(), nil
-	case p384:
-		return elliptic.P384(), nil
-	case p521:
-		return elliptic.P521(), nil
-	default:
-		return nil, fmt.Errorf("unsupported elliptic curve %q", crv)
-	}
-}
-
-func getPublicKeyFromECDSA(jwk JSONWebKey) (*ecdsa.PublicKey, error) {
-	if jwk.X == "" || jwk.Y == "" || jwk.Crv == "" {
-		return nil, fmt.Errorf("ecdsa key incomplete")
-	}
-
-	curve, err := curveFromName(jwk.Crv)
+	client, err := NewTLSClient(strings.TrimSuffix(profile.JWKSURL, jwksPath), profile.CAFile)
 	if err != nil {
 		return nil, err
 	}
-
-	xCoordinate, err := base64.RawURLEncoding.DecodeString(jwk.X)
-	if err != nil {
-		return nil, fmt.Errorf("decode ecdsa x coordinate: %w", err)
-	}
-
-	yCoordinate, err := base64.RawURLEncoding.DecodeString(jwk.Y)
-	if err != nil {
-		return nil, fmt.Errorf("decode ecdsa y coordinate: %w", err)
-	}
-
-	var x, y big.Int
-	x.SetBytes(xCoordinate)
-	y.SetBytes(yCoordinate)
-
-	bits := curve.Params().BitSize
-	if x.BitLen() > bits {
-		return nil, fmt.Errorf("ecdsa x coordinate is %d bits, exceeds curve %s field size of %d bits", x.BitLen(), jwk.Crv, bits)
-	}
-	if y.BitLen() > bits {
-		return nil, fmt.Errorf("ecdsa y coordinate is %d bits, exceeds curve %s field size of %d bits", y.BitLen(), jwk.Crv, bits)
-	}
-
-	// Round up: P-521's field is 521 bits, so a coordinate needs 66 bytes, not 65.
-	size := (bits + 7) / 8
-
-	// Assemble the SEC 1 uncompressed point (0x04 || X || Y)
-	point := make([]byte, 1+2*size)
-	point[0] = 4
-	x.FillBytes(point[1 : 1+size])
-	y.FillBytes(point[1+size:])
-
-	publicKey, err := ecdsa.ParseUncompressedPublicKey(curve, point)
-	if err != nil {
-		return nil, fmt.Errorf("parse ecdsa public key: %w", err)
-	}
-
-	return publicKey, nil
-}
-
-func getPublicKeyFromRSA(jwk JSONWebKey) (*rsa.PublicKey, error) {
-	decodedE, err := base64.RawURLEncoding.DecodeString(jwk.E)
-	if err != nil {
-		return nil, err
-	}
-	decodedN, err := base64.RawURLEncoding.DecodeString(jwk.N)
-	if err != nil {
-		return nil, err
-	}
-
-	var n, e big.Int
-	e.SetBytes(decodedE)
-	n.SetBytes(decodedN)
-
-	return &rsa.PublicKey{
-		E: int(e.Int64()),
-		N: &n,
+	return &Verifier{
+		profile: profile, client: client, epochs: epochs, now: time.Now,
+		anchor: time.Now(), slot: make(chan struct{}, 1),
 	}, nil
 }
 
-// getMaxAgeFromCacheHeader extracts max-age directive from the Cache-Control header
-func getMaxAgeFromCacheHeader(cacheControl string) int {
-	// Split into individual directives
-	directives := strings.Split(cacheControl, ",")
+// Refresh is the explicit startup/readiness check. It never reports success
+// on a failed fetch even while an older snapshot is within its freshness limit.
+func (v *Verifier) Refresh(ctx context.Context) error {
+	_, err := v.lookup(ctx, "")
+	return err
+}
 
-	for _, directive := range directives {
-		directive = strings.TrimSpace(directive)
-		if strings.HasPrefix(directive, "max-age=") {
-			// Extract the max-age value
-			maxAgeStr := strings.TrimPrefix(directive, "max-age=")
-			maxAge, err := strconv.Atoi(maxAgeStr)
-			if err != nil {
-				return 0
-			}
+// Verify accepts only a compact access token. HTTP and RPC callers must first
+// enforce the route's credential framing and supply its fixed audience.
+func (v *Verifier) Verify(ctx context.Context, compact, audience string) (auth.UserAuth, *jwt.Token, error) {
+	if audience != DashboardAudience && audience != CLIAudience {
+		return auth.UserAuth{}, nil, ErrToken
+	}
+	kid, ok := inspectCompact(compact)
+	if !ok {
+		return auth.UserAuth{}, nil, ErrToken
+	}
+	s, err := v.lookup(ctx, kid)
+	if err != nil {
+		return auth.UserAuth{}, nil, err
+	}
+	token, err := jwt.Parse(compact, func(t *jwt.Token) (any, error) {
+		if t.Method != jwt.SigningMethodES256 || t.Header["kid"] != kid {
+			return nil, ErrToken
+		}
+		return s.keys[kid], nil
+	}, jwt.WithValidMethods([]string{"ES256"}), jwt.WithStrictDecoding(), jwt.WithJSONNumber(),
+		jwt.WithIssuedAt(), jwt.WithExpirationRequired(), jwt.WithTimeFunc(v.now),
+		jwt.WithIssuer(v.profile.Issuer), jwt.WithAudience(audience))
+	if err != nil {
+		return auth.UserAuth{}, nil, ErrToken
+	}
+	user, err := extract(token, v.profile.Issuer, audience, v.now())
+	if err != nil {
+		return auth.UserAuth{}, nil, err
+	}
+	// A different node may have advanced the shared epoch since our last
+	// refresh. Fail closed on a partition, including on local cache hits.
+	if err := v.epochs.AcceptEpoch(ctx, v.profile.Issuer, s.epoch, s.digest); err != nil {
+		return auth.UserAuth{}, nil, ErrEpoch
+	}
+	if err := v.confirm(ctx, s, user); err != nil {
+		return auth.UserAuth{}, nil, err
+	}
+	return user, token, nil
+}
 
-			return maxAge
+func inspectCompact(compact string) (string, bool) {
+	if len(compact) > maxCompactBytes || strings.Count(compact, ".") != 2 {
+		return "", false
+	}
+	h, rest, _ := strings.Cut(compact, ".")
+	p, s, _ := strings.Cut(rest, ".")
+	signature, ok := decodeSegment(s)
+	if !ok || len(signature) != 64 {
+		return "", false
+	}
+	raw, ok := decodeSegment(h)
+	if !ok {
+		return "", false
+	}
+	header, ok := strictObject(raw)
+	kid, _ := header["kid"].(string)
+	if !ok || len(header) != 3 || header["typ"] != "JWT" || header["alg"] != "ES256" || !label(kid, 128) {
+		return "", false
+	}
+	payload, ok := decodeSegment(p)
+	if !ok {
+		return "", false
+	}
+	_, ok = strictObject(payload)
+	return kid, ok
+}
+
+func (v *Verifier) lock(ctx context.Context) bool {
+	select {
+	case v.slot <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (v *Verifier) unlock() { <-v.slot }
+
+// At startup TLS validation also depends on a synchronized system clock.
+// Latch a step or backwards jump until an operator restores time and restarts.
+func (v *Verifier) trustedClock(now time.Time) bool {
+	elapsed := now.Sub(v.anchor)
+	drift := now.Round(0).Sub(v.anchor.Round(0)) - elapsed
+	if v.lastErr == ErrClock || now.Unix() <= 0 || elapsed < 0 ||
+		drift > 2*time.Second || drift < -2*time.Second {
+		v.current = nil
+		v.lastErr = ErrClock
+		return false
+	}
+	return true
+}
+
+func (v *Verifier) fresh(now time.Time) bool {
+	return v.current != nil && now.Sub(v.current.fetched) >= 0 &&
+		now.Sub(v.current.fetched) < time.Duration(v.profile.MaxStaleSeconds)*time.Second
+}
+
+// Empty kid means explicit refresh. One in-flight fetch covers all waiters.
+// Unknown keys can trigger one extra fetch per cooldown, never a retry loop.
+func (v *Verifier) lookup(ctx context.Context, kid string) (*snapshot, error) {
+	generation := v.generation.Load()
+	if !v.lock(ctx) {
+		return nil, ErrUnavailable
+	}
+	defer v.unlock()
+	now := v.now()
+	if !v.trustedClock(now) {
+		return nil, ErrClock
+	}
+	if ctx.Err() != nil {
+		return nil, ErrUnavailable
+	}
+	explicit := kid == ""
+	due := v.current == nil || now.Sub(v.current.fetched) >= time.Duration(v.profile.RefreshSeconds)*time.Second
+	miss := !explicit && v.current != nil && v.current.keys[kid] == nil
+	force := miss && now.Sub(v.lastMiss) >= missCooldown
+	cooling := v.lastErr != nil && now.Sub(v.lastAttempt) < failureCooldown
+
+	if !cooling && generation == v.generation.Load() && (explicit || due || force) {
+		next, err := v.fetch(ctx)
+		if miss || !explicit && next != nil && next.keys[kid] == nil {
+			v.lastMiss = now
+		}
+		if !v.trustedClock(v.now()) {
+			return nil, ErrClock
+		}
+		if err == nil && v.now().Sub(next.fetched) >= time.Duration(v.profile.MaxStaleSeconds)*time.Second {
+			err = ErrUnavailable
+		}
+		if err == nil && v.epochs.AcceptEpoch(ctx, v.profile.Issuer, next.epoch, next.digest) != nil {
+			err = ErrEpoch
+		}
+		now = v.now()
+		v.generation.Add(1)
+		v.lastAttempt = now
+		if !v.trustedClock(now) {
+			return nil, ErrClock
+		}
+		v.lastErr = err
+		switch err {
+		case nil:
+			v.current = next
+		case ErrUnavailable:
+			// Keep the original hard deadline, including on repeated failures.
+		default:
+			v.current = nil
+			slog.ErrorContext(ctx, "User token admission suspended", "reason", err)
 		}
 	}
+	if v.lastErr != nil && (explicit || v.lastErr != ErrUnavailable || !v.fresh(now)) {
+		return nil, v.lastErr
+	}
+	if !v.fresh(now) {
+		return nil, ErrUnavailable
+	}
+	if !explicit && v.current.keys[kid] == nil {
+		return nil, ErrToken
+	}
+	return v.current, nil
+}
 
-	return 0
+func (v *Verifier) confirm(ctx context.Context, s *snapshot, user auth.UserAuth) error {
+	if !v.lock(ctx) {
+		return ErrUnavailable
+	}
+	defer v.unlock()
+	now := v.now()
+	if !v.trustedClock(now) {
+		return ErrClock
+	}
+	if ctx.Err() != nil || !v.fresh(now) || v.current.epoch != s.epoch || v.current.digest != s.digest {
+		return ErrUnavailable
+	}
+	if user.IssuedAt.After(now) || !user.ExpiresAt.After(now) {
+		return ErrToken
+	}
+	return nil
 }

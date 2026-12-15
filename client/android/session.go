@@ -1,3 +1,4 @@
+// session.go | client/android/session.go | rev 1.0.0
 //go:build android
 
 package android
@@ -7,7 +8,6 @@ import (
 	"fmt"
 
 	"github.com/netbirdio/netbird/client/internal"
-	"github.com/netbirdio/netbird/client/internal/auth"
 )
 
 // StateChangeListener receives client state notifications.
@@ -132,17 +132,8 @@ func (c *Client) RemoveStateChangeListener() {
 	c.stopStateChangeWatchLocked()
 }
 
-// ExtendAuthSession runs the interactive SSO flow to obtain a fresh JWT and
-// asks the management server to extend the session deadline. The tunnel is
-// untouched: no resync, no reconnect. Async; the result arrives on the
-// listener. Mirror of the daemon's RequestExtendAuthSession /
-// WaitExtendAuthSession RPC pair, with URLOpener playing the "UI opens the
-// browser" role.
-//
-// Only one flow may be in flight: the PKCE step binds a fixed loopback port,
-// so a second concurrent flow would fail on that bind. Call
-// CancelExtendAuthSession when the user abandons the browser.
-func (c *Client) ExtendAuthSession(urlOpener URLOpener, isAndroidTV bool, resultListener ErrListener) {
+// ExtendAuthSession renews the lease using a foreground native login.
+func (c *Client) ExtendAuthSession(input PortalInput, isAndroidTV bool, resultListener ErrListener) {
 	ctx, err := c.beginExtend()
 	if err != nil {
 		resultListener.OnError(err)
@@ -151,7 +142,7 @@ func (c *Client) ExtendAuthSession(urlOpener URLOpener, isAndroidTV bool, result
 
 	go func() {
 		defer c.endExtend()
-		if err := c.extendAuthSession(ctx, urlOpener, isAndroidTV); err != nil {
+		if err := c.extendAuthSession(ctx, input, isAndroidTV); err != nil {
 			resultListener.OnError(err)
 			return
 		}
@@ -159,11 +150,7 @@ func (c *Client) ExtendAuthSession(urlOpener URLOpener, isAndroidTV bool, result
 	}()
 }
 
-// CancelExtendAuthSession aborts an in-flight ExtendAuthSession. The tunnel is
-// left alone — unlike the login flow, which cancels the whole client context
-// by stopping the engine. Without this the abandoned PKCE wait keeps its
-// loopback port for the full flow timeout and blocks every later attempt.
-// No-op when no flow is running.
+// CancelExtendAuthSession cancels the active approval.
 func (c *Client) CancelExtendAuthSession() {
 	c.extendMu.Lock()
 	defer c.extendMu.Unlock()
@@ -206,8 +193,8 @@ func (c *Client) endExtend() {
 	}
 }
 
-func (c *Client) extendAuthSession(ctx context.Context, urlOpener URLOpener, isAndroidTV bool) error {
-	cfg, cfgPath, cc := c.authSnapshot()
+func (c *Client) extendAuthSession(ctx context.Context, input PortalInput, isAndroidTV bool) error {
+	cfg, _, cc := c.authSnapshot()
 	if cfg == nil || cc == nil {
 		return fmt.Errorf("engine is not running")
 	}
@@ -216,28 +203,19 @@ func (c *Client) extendAuthSession(ctx context.Context, urlOpener URLOpener, isA
 		return fmt.Errorf("engine is not initialized")
 	}
 
-	authClient, err := auth.NewAuth(ctx, cfg.PrivateKey, cfg.ManagementURL, cfg)
+	err := foreground(ctx, input, isAndroidTV, cfg.ManagementURL.String(), func(ctx context.Context, proof string) error {
+		if c.getConnectClient() != cc || cc.Engine() != engine {
+			return fmt.Errorf("session changed during sign-in")
+		}
+		_, err := engine.ExtendAuthSession(ctx, proof)
+		return err
+	})
 	if err != nil {
-		return fmt.Errorf("failed to create auth client: %v", err)
-	}
-	defer authClient.Close()
-
-	// Passing the config path makes the flow pick up the login_hint. That alone
-	// cannot keep the IdP on this profile's account though — a hint is only a
-	// suggestion, and a silent authorization is answered from whatever session the
-	// IdP already has, which need not be this peer's when several accounts are
-	// signed in. Marking the flow as an extend lets the server rule that out.
-	a := NewAuthWithConfig(ctx, cfg, cfgPath)
-	tokenInfo, err := a.foregroundGetTokenInfoFlow(authClient, urlOpener, isAndroidTV, true)
-	if err != nil {
-		return fmt.Errorf("interactive sso login failed: %v", err)
-	}
-
-	if _, err := engine.ExtendAuthSession(ctx, tokenInfo.GetTokenToUse()); err != nil {
 		return err
 	}
+	if c.getConnectClient() != cc || cc.Engine() != engine {
+		return fmt.Errorf("session changed during sign-in")
+	}
 	c.clearLoginRequired()
-
-	go urlOpener.OnLoginSuccess()
 	return nil
 }

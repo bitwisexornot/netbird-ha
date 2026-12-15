@@ -1,7 +1,9 @@
 <!-- tests/integration/guest/STAGE02.md | rev 1.0.0 -->
 # NetBird 0.85.1 parity checks in QEMU
 
-Use the native [QEMU harness](../qemu) and its pinned Debian 13 guest. Place the host-built v0.85.1 combined server and Linux client as `bin/netbird-server` and `bin/netbird`. Place the previously verified HA fork client as `bin/netbird-legacy`. Copy the Python guest files under `guest/`, and copy [`stage02.example.json`](stage02.example.json) to `stage02.json` at the artifact root. Copy the two checked-in geolocation assets listed in [the smoke instructions](README.md#legacy-single-node-smoke) into `geo/` for offline server startup. All actions require root inside the disposable guest.
+> **Historical test record.** These scenarios describe the pre-cutover branch. Local sign-in, enrollment and browser flows have been retired. For current checks, use the [revision fixtures](README.md#current-identity-and-installer-coverage).
+
+Use the native [QEMU harness](../qemu) and its pinned Debian 13 guest. Place the host-built v0.85.1 combined server and Linux client as `bin/netbird-server` and `bin/netbird`. Place the previously verified HA fork client as `bin/netbird-legacy`. Copy the Python guest files under `guest/`, and copy [`stage02.example.json`](stage02.example.json) to `stage02.json` at the artifact root. Copy the two checked-in geolocation assets listed in [the original guest fixture](stage01.py) into `geo/` for offline server startup. All actions require root inside the disposable guest.
 
 | Guest action | Minimum action timeout | What it checks |
 | --- | --- | --- |

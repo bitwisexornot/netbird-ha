@@ -2,6 +2,7 @@ package grpc
 
 import (
 	"context"
+	pb "google.golang.org/protobuf/proto"
 	"sync"
 	"time"
 
@@ -58,6 +59,7 @@ type PeerUpdateHandler struct {
 	cleanupFunc        func()
 	cleanupOnce        sync.Once
 	sessionCheck       syncSessionCheck
+	lease              func(context.Context, string) (time.Time, error)
 }
 
 func (pu *PeerUpdateHandler) WithMetrics(appMetrics telemetry.AppMetrics) *PeerUpdateHandler {
@@ -80,6 +82,11 @@ func (pu *PeerUpdateHandler) cleanup() {
 type syncSender interface {
 	Send(*proto.EncryptedMessage) error
 	Context() context.Context
+}
+
+func (pu *PeerUpdateHandler) withLease(read func(context.Context, string) (time.Time, error)) *PeerUpdateHandler {
+	pu.lease = read
+	return pu
 }
 
 func (pu *PeerUpdateHandler) HandleUpdates(ctx context.Context) error {
@@ -152,10 +159,19 @@ func (pu *PeerUpdateHandler) SendUpdate(ctx context.Context, update *network_map
 		return status.Errorf(codes.Internal, "failed processing update message")
 	}
 
-	if stampCertificateChallenges(update.Update.GetChecks(), pu.challenger, pu.peerKey) && pu.onChallengeStamped != nil {
+	message := update.Update
+	if pu.lease != nil {
+		deadline, err := pu.lease(ctx, pu.peerKey.String())
+		if err != nil {
+			return err
+		}
+		message = pb.Clone(message).(*proto.SyncResponse)
+		message.SessionExpiresAt = encodeSessionExpiresAt(deadline)
+	}
+	if stampCertificateChallenges(message.GetChecks(), pu.challenger, pu.peerKey) && pu.onChallengeStamped != nil {
 		pu.onChallengeStamped()
 	}
-	encryptedResp, err := pu.encrypter.EncryptMessage(pu.peerKey, key, update.Update)
+	encryptedResp, err := pu.encrypter.EncryptMessage(pu.peerKey, key, message)
 	if err != nil {
 		pu.cleanup()
 		return status.Errorf(codes.Internal, "failed processing update message")

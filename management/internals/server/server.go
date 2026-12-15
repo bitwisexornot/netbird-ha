@@ -24,7 +24,6 @@ import (
 
 	"github.com/netbirdio/netbird/encryption"
 	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/management/server/idp"
 	"github.com/netbirdio/netbird/management/server/metrics"
 	"github.com/netbirdio/netbird/management/server/store"
 	"github.com/netbirdio/netbird/shared/distributed"
@@ -56,8 +55,6 @@ const (
 	grpcStopTimeout = 3 * time.Second
 	// shutdownCloseReserve is kept from the release for closing the stores.
 	shutdownCloseReserve = 2 * time.Second
-	// shutdownIdPReserve is kept from the extension shutdown hooks for stopping the embedded IdP.
-	shutdownIdPReserve = 1 * time.Second
 )
 
 type Server interface {
@@ -212,6 +209,9 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 		return err
 	}
 	defer releaseHALock()
+	if err := s.initializeIdentity(srvCtx); err != nil {
+		return err
+	}
 	if s.autoResolveDomains {
 		s.ResolveDomains(srvCtx)
 	}
@@ -239,6 +239,7 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 	}
 
 	s.PeersManager()
+	go s.sweepLeases(srvCtx)
 	geo := s.GeoLocationManager()
 	defer func() {
 		if err != nil && geo != nil {
@@ -284,16 +285,7 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 	}
 
 	if !s.disableMetrics {
-		idpManager := "disabled"
-		if s.Config.IdpManagerConfig != nil && s.Config.IdpManagerConfig.ManagerType != "" {
-			idpManager = s.Config.IdpManagerConfig.ManagerType
-		}
-
-		if s.Config.EmbeddedIdP != nil && s.Config.EmbeddedIdP.Enabled {
-			idpManager = metrics.EmbeddedType
-		}
-
-		metricsWorker := metrics.NewWorker(srvCtx, installationID, s.Store(), s.PeersUpdateManager(), idpManager, s.mcpMetrics())
+		metricsWorker := metrics.NewWorker(srvCtx, installationID, s.Store(), s.PeersUpdateManager(), "external")
 		go metricsWorker.Run(srvCtx)
 	}
 
@@ -308,7 +300,7 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 		}
 	}
 
-	rootHandler := s.handlerFunc(srvCtx, s.GRPCServer(), s.APIHandler(), s.IDPHandler(), s.Metrics().GetMeter())
+	rootHandler := s.handlerFunc(srvCtx, s.GRPCServer(), s.APIHandler(), s.Metrics().GetMeter())
 	var compatListener net.Listener
 	if s.mgmtPort != ManagementLegacyPort && !s.disableLegacyManagementPort {
 		// The Management gRPC server was running on port 33073 previously. Old clients that are already connected to it
@@ -415,8 +407,7 @@ func (s *BaseServer) releasePeerLiveness(ctx context.Context) {
 
 // Stop attempts a graceful shutdown within shutdownTimeout. Releasing the peer liveness
 // instance may use the budget left after stopping the services and gRPC streams,
-// except for shutdownCloseReserve, which stays for closing the stores; the extension hooks
-// leave shutdownIdPReserve for stopping the embedded IdP. It returns an error when the
+// except for shutdownCloseReserve, which stays for closing the stores. Stop fails if the
 // instance could not be released or the shutdown ran out of time.
 func (s *BaseServer) Stop() error {
 	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
@@ -452,7 +443,7 @@ func (s *BaseServer) Stop() error {
 		s.proxyAuthClose()
 		s.proxyAuthClose = nil
 	}
-	hooksCtx, cancelHooks := context.WithDeadline(ctx, deadline.Add(-shutdownIdPReserve))
+	hooksCtx, cancelHooks := context.WithDeadline(ctx, deadline.Add(-shutdownCloseReserve/2))
 	runExtensionShutdownHooks(hooksCtx, s.grpcExtensions)
 	cancelHooks()
 	if s.cancel != nil {
@@ -464,10 +455,6 @@ func (s *BaseServer) Stop() error {
 	}
 	if s.update != nil {
 		s.update.StopWatch()
-	}
-	// Stop embedded IdP if configured
-	if embeddedIdP, ok := s.IdpManager().(*idp.EmbeddedIdPManager); ok {
-		_ = embeddedIdP.Stop(ctx)
 	}
 
 	stopped := make(chan struct{})
@@ -529,7 +516,7 @@ func (s *BaseServer) SetHandlerFunc(handler http.Handler) {
 	log.Tracef("custom handler set successfully")
 }
 
-func (s *BaseServer) handlerFunc(_ context.Context, gRPCHandler *grpc.Server, httpHandler http.Handler, idpHandler http.Handler, meter metric.Meter) http.Handler {
+func (s *BaseServer) handlerFunc(_ context.Context, gRPCHandler *grpc.Server, httpHandler http.Handler, meter metric.Meter) http.Handler {
 	// Check if a custom handler was set (for multiplexing additional services)
 	if customHandler, ok := s.GetContainer("customHandler"); ok {
 		if handler, ok := customHandler.(http.Handler); ok {
@@ -548,8 +535,6 @@ func (s *BaseServer) handlerFunc(_ context.Context, gRPCHandler *grpc.Server, ht
 			gRPCHandler.ServeHTTP(writer, request)
 		case request.URL.Path == wsproxy.ProxyPath+wsproxy.ManagementComponent:
 			wsProxy.Handler().ServeHTTP(writer, request)
-		case idpHandler != nil && strings.HasPrefix(request.URL.Path, "/oauth2"):
-			idpHandler.ServeHTTP(writer, request)
 		default:
 			httpHandler.ServeHTTP(writer, request)
 		}

@@ -33,7 +33,7 @@ func run(m *testing.M) int {
 	}
 	defer func() { _ = srv.Terminate(context.Background()) }()
 
-	if _, err := srv.Bootstrap(ctx); err != nil {
+	if err := srv.Bootstrap(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "e2e: bootstrap admin PAT: %v\n", err)
 		return 1
 	}

@@ -206,7 +206,7 @@ func testGetNetworkMapGeneral(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	setupKey, err := manager.CreateSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userId, false, false)
+	setupKey, err := manager.seedSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userId, false, false)
 	if err != nil {
 		t.Fatal("error creating setup key")
 		return
@@ -447,7 +447,7 @@ func TestAccountManager_GetPeerNetwork(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	setupKey, err := manager.CreateSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userId, false, false)
+	setupKey, err := manager.seedSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userId, false, false)
 	if err != nil {
 		t.Fatal("error creating setup key")
 		return
@@ -515,7 +515,7 @@ func TestDefaultAccountManager_GetPeer(t *testing.T) {
 	}
 
 	// two peers one added by a regular user and one with a setup key
-	setupKey, err := manager.CreateSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, adminUser, false, false)
+	setupKey, err := manager.seedSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, adminUser, false, false)
 	if err != nil {
 		t.Fatal("error creating setup key")
 		return
@@ -2332,7 +2332,7 @@ func Test_AddPeer(t *testing.T) {
 		return
 	}
 
-	setupKey, err := manager.CreateSetupKey(context.Background(), accountID, "test-key", types.SetupKeyReusable, time.Hour, nil, 10000, userID, false, false)
+	setupKey, err := manager.seedSetupKey(context.Background(), accountID, "test-key", types.SetupKeyReusable, time.Hour, nil, 10000, userID, false, false)
 	if err != nil {
 		t.Fatal("error creating setup key")
 		return
@@ -2654,7 +2654,7 @@ func TestHandleSetupKeyAddedPeer(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("valid setup key", func(t *testing.T) {
-		setupKey, err := manager.CreateSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, []string{}, 0, adminUser.Id, false, false)
+		setupKey, err := manager.seedSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, []string{}, 0, adminUser.Id, false, false)
 		require.NoError(t, err)
 
 		upperKey := strings.ToUpper(setupKey.Key)
@@ -2692,7 +2692,7 @@ func TestHandleSetupKeyAddedPeer(t *testing.T) {
 	})
 
 	t.Run("expired setup key", func(t *testing.T) {
-		setupKey, err := manager.CreateSetupKey(context.Background(), account.Id, "expired-key", types.SetupKeyReusable, time.Millisecond, []string{}, 0, adminUser.Id, false, false)
+		setupKey, err := manager.seedSetupKey(context.Background(), account.Id, "expired-key", types.SetupKeyReusable, time.Millisecond, []string{}, 0, adminUser.Id, false, false)
 		require.NoError(t, err)
 
 		// Wait for key to expire
@@ -2714,7 +2714,7 @@ func TestHandleSetupKeyAddedPeer(t *testing.T) {
 	})
 
 	t.Run("extra DNS labels not allowed", func(t *testing.T) {
-		setupKey, err := manager.CreateSetupKey(context.Background(), account.Id, "no-dns-key", types.SetupKeyReusable, time.Hour, []string{}, 0, adminUser.Id, false, false)
+		setupKey, err := manager.seedSetupKey(context.Background(), account.Id, "no-dns-key", types.SetupKeyReusable, time.Hour, []string{}, 0, adminUser.Id, false, false)
 		require.NoError(t, err)
 
 		upperKey := strings.ToUpper(setupKey.Key)
@@ -2731,7 +2731,7 @@ func TestHandleSetupKeyAddedPeer(t *testing.T) {
 	})
 
 	t.Run("extra DNS labels allowed", func(t *testing.T) {
-		setupKey, err := manager.CreateSetupKey(context.Background(), account.Id, "dns-key", types.SetupKeyReusable, time.Hour, []string{}, 0, adminUser.Id, false, true)
+		setupKey, err := manager.seedSetupKey(context.Background(), account.Id, "dns-key", types.SetupKeyReusable, time.Hour, []string{}, 0, adminUser.Id, false, true)
 		require.NoError(t, err)
 
 		upperKey := strings.ToUpper(setupKey.Key)
@@ -2779,7 +2779,7 @@ func TestProcessPeerAddAuth(t *testing.T) {
 	})
 
 	t.Run("setup key authentication flow", func(t *testing.T) {
-		setupKey, err := manager.CreateSetupKey(context.Background(), account.Id, "auth-test-key", types.SetupKeyReusable, time.Hour, []string{}, 0, adminUser.Id, true, false)
+		setupKey, err := manager.seedSetupKey(context.Background(), account.Id, "auth-test-key", types.SetupKeyReusable, time.Hour, []string{}, 0, adminUser.Id, true, false)
 		require.NoError(t, err)
 
 		upperKey := strings.ToUpper(setupKey.Key)
@@ -3195,9 +3195,9 @@ func TestAddPeer_HostnameCollisionRejected(t *testing.T) {
 	account.Settings.PeerHostnameCollisionRejected = true
 	require.NoError(t, manager.Store.SaveAccount(context.Background(), account))
 
-	setupKey, err := manager.CreateSetupKey(context.Background(), account.Id, "key", types.SetupKeyReusable, time.Hour, nil, 100, "owner", false, false)
+	setupKey, err := manager.seedSetupKey(context.Background(), account.Id, "key", types.SetupKeyReusable, time.Hour, nil, 100, "owner", false, false)
 	require.NoError(t, err)
-	ephemeralKey, err := manager.CreateSetupKey(context.Background(), account.Id, "ephemeral", types.SetupKeyReusable, time.Hour, nil, 100, "owner", true, false)
+	ephemeralKey, err := manager.seedSetupKey(context.Background(), account.Id, "ephemeral", types.SetupKeyReusable, time.Hour, nil, 100, "owner", true, false)
 	require.NoError(t, err)
 
 	addPeer := func(hostname, key string) (*nbpeer.Peer, error) {
@@ -3291,7 +3291,7 @@ func TestAddPeer_HostnameCollisionRejectedConcurrent(t *testing.T) {
 	account.Settings.PeerHostnameCollisionRejected = true
 	require.NoError(t, manager.Store.SaveAccount(context.Background(), account))
 
-	setupKey, err := manager.CreateSetupKey(context.Background(), account.Id, "key", types.SetupKeyReusable, time.Hour, nil, 100, "owner", false, false)
+	setupKey, err := manager.seedSetupKey(context.Background(), account.Id, "key", types.SetupKeyReusable, time.Hour, nil, 100, "owner", false, false)
 	require.NoError(t, err)
 
 	const attempts = 20

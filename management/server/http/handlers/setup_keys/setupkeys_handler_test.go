@@ -89,8 +89,6 @@ func TestSetupKeysHandlers(t *testing.T) {
 	updatedDefaultSetupKey.Name = updatedSetupKeyName
 	updatedDefaultSetupKey.Revoked = true
 
-	expectedNewKey := ToResponseBody(newSetupKey)
-	expectedNewKey.Key = plainKey
 	tt := []struct {
 		name              string
 		requestType       string
@@ -130,9 +128,7 @@ func TestSetupKeysHandlers(t *testing.T) {
 			requestPath: "/api/setup-keys",
 			requestBody: bytes.NewBuffer(
 				[]byte(fmt.Sprintf("{\"name\":\"%s\",\"type\":\"%s\",\"expires_in\":86400, \"ephemeral\":true}", newSetupKey.Name, newSetupKey.Type))),
-			expectedStatus:   http.StatusOK,
-			expectedBody:     true,
-			expectedSetupKey: expectedNewKey,
+			expectedStatus: http.StatusForbidden,
 		},
 		{
 			// A one-off key is used once. Asking for more used to be accepted
@@ -142,7 +138,7 @@ func TestSetupKeysHandlers(t *testing.T) {
 			requestPath: "/api/setup-keys",
 			requestBody: bytes.NewBuffer(
 				[]byte(fmt.Sprintf("{\"name\":\"%s\",\"type\":\"one-off\",\"expires_in\":86400,\"usage_limit\":5}", newSetupKeyName))),
-			expectedStatus: http.StatusUnprocessableEntity,
+			expectedStatus: http.StatusForbidden,
 			expectedBody:   false,
 		},
 		{
@@ -154,7 +150,7 @@ func TestSetupKeysHandlers(t *testing.T) {
 			requestPath: "/api/setup-keys",
 			requestBody: bytes.NewBuffer(
 				[]byte(fmt.Sprintf("{\"name\":\"%s\",\"type\":\"one-off\",\"expires_in\":86400,\"usage_limit\":0}", newSetupKeyName))),
-			expectedStatus: http.StatusOK,
+			expectedStatus: http.StatusForbidden,
 			expectedBody:   false,
 		},
 		{
@@ -165,7 +161,7 @@ func TestSetupKeysHandlers(t *testing.T) {
 			requestPath: "/api/setup-keys",
 			requestBody: bytes.NewBuffer(
 				[]byte(fmt.Sprintf("{\"name\":\"%s\",\"type\":\"reusable\",\"expires_in\":86400,\"usage_limit\":5}", newSetupKeyName))),
-			expectedStatus: http.StatusOK,
+			expectedStatus: http.StatusForbidden,
 			expectedBody:   false,
 		},
 		{

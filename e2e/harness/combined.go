@@ -22,12 +22,7 @@ const (
 	// name, the proxy registers this as its cluster, and the agent-network
 	// endpoint is <subdomain>.<combinedAlias>.
 	combinedAlias      = "netbird.local"
-	combinedExposedURL = "http://" + combinedAlias + ":8080"
-
-	// containerIssuer is the embedded IdP issuer, used only for internal JWT
-	// validation (peers authenticate with setup keys / proxy tokens, not OIDC),
-	// so the in-container localhost address is fine.
-	containerIssuer = "http://localhost:8080/oauth2"
+	combinedExposedURL = "https://" + combinedAlias + ":8080"
 )
 
 // Combined is an uncontainerized server in the disposable QEMU guest.
@@ -38,11 +33,9 @@ type Combined struct {
 	command    []string
 	env        map[string]string
 	BaseURL    string
-	PAT        string
 	api        *rest.Client
 	workDir    string
 	exposedURL string
-	issuer     string
 }
 
 // combinedOptions is what the CombinedOption values assemble.
@@ -79,13 +72,9 @@ func WithServerEnv(env map[string]string) CombinedOption {
 	}
 }
 
-// combinedEnv is the combined container's environment: setup-PAT enabled so the
-// caller can mint an admin token through /api/setup, geolocation off unless the
-// suite asked for it, and whatever the suite added on top.
+// combinedEnv composes optional geolocation settings for legacy native suites.
 func combinedEnv(o combinedOptions) map[string]string {
-	env := map[string]string{
-		"NB_SETUP_PAT_ENABLED": "true",
-	}
+	env := map[string]string{}
 	if !o.geolocation {
 		// Skip the GeoLite DB download — it blocks startup and agent-network
 		// ingest doesn't use geolocation.
@@ -97,7 +86,7 @@ func combinedEnv(o combinedOptions) map[string]string {
 	return env
 }
 
-// StartCombined starts the staged server and waits for its instance API.
+// StartCombined starts the staged server and waits for the Management liveness endpoint.
 func StartCombined(ctx context.Context, opts ...CombinedOption) (*Combined, error) {
 	var o combinedOptions
 	for _, opt := range opts {
@@ -130,16 +119,18 @@ func StartCombined(ctx context.Context, opts ...CombinedOption) (*Combined, erro
 	if err != nil {
 		return nil, err
 	}
-	c.BaseURL = "http://" + c.namespace.ip + ":8080"
+	c.BaseURL = "https://" + c.namespace.ip + ":8080"
 	c.exposedURL = combinedExposedURL
-	c.issuer = containerIssuer
 	dataDir := filepath.Join(workDir, "data")
 	if err := os.Mkdir(dataDir, 0700); err != nil {
 		return nil, err
 	}
 	configFile := filepath.Join(workDir, "config.yaml")
-	config := strings.ReplaceAll(fmt.Sprintf(combinedConfigYAML, c.exposedURL, !o.geolocation, c.issuer),
-		"/nb/data", dataDir)
+	template, err := protectedFixture("combined.yaml", 128<<10)
+	if err != nil {
+		return nil, err
+	}
+	config := renderCombined(template, c.exposedURL, dataDir, o.geolocation)
 	if err := os.WriteFile(configFile, []byte(config), 0600); err != nil {
 		return nil, err
 	}
@@ -162,8 +153,8 @@ func (c *Combined) start(ctx context.Context) error {
 	c.process = p
 	ready, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
-	return p.ready(ready, "combined instance API", func(ctx context.Context) bool {
-		return isOK(ctx, c.BaseURL+"/api/instance")
+	return p.ready(ready, "combined Management liveness", func(ctx context.Context) bool {
+		return isOK(ctx, c.BaseURL+"/api/health/management")
 	})
 }
 

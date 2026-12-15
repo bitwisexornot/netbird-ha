@@ -1,0 +1,191 @@
+// session_test.go | client/internal/portal/session_test.go | rev 1.0.0
+package portal
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	gojwt "github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
+	"github.com/netbirdio/netbird/shared/auth/jwt"
+)
+
+func TestInputLimitsAndOrigin(t *testing.T) {
+	for _, bad := range []Credentials{
+		{"", "p", ""}, {"a", "", ""}, {"a", "p", "0000b"}, {"a", "p", "１２３４"},
+		{strings.Repeat("a", 257), "p", ""}, {"a", strings.Repeat("a", 1025), ""}, {"a", "p", "00000000000"},
+		{"a", string([]byte{0xff}), ""},
+	} {
+		if _, err := bad.encode(); err != ErrInvalid {
+			t.Fatalf("invalid input accepted")
+		}
+	}
+	for _, bad := range []string{"[]", "{}{}", "{\"x\":1,\"x\":1}", "{\"x\":1,\"\\u0078\":1}"} {
+		if _, err := decodeObject([]byte(bad)); err == nil {
+			t.Errorf("invalid object accepted")
+		}
+	}
+	for _, wrong := range []string{"http://management.local", "https://management.local.invalid", "https://management.local?q", "https://management.local/a", "https://user@management.local"} {
+		if matchesOrigin("https://management.local", wrong) {
+			t.Fatal("untrusted origin accepted")
+		}
+	}
+	if !matchesOrigin("https://management.local", "https://management.local:443/") {
+		t.Error("default HTTPS port mismatch")
+	}
+}
+
+// A real TLS 1.3 test listener publishes a signed fixture and records the
+// complete write sequence without logging any request or token.
+func TestNativePortalLifecycle(t *testing.T) {
+	const subject = "47fd5c2d-f5b1-4671-bd83-5719bc8d39ee"
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	point, err := key.PublicKey.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b64 := base64.RawURLEncoding.EncodeToString
+	jwks := []byte(fmt.Sprintf("{\"keys\":[{\"alg\":\"ES256\",\"kty\":\"EC\",\"use\":\"sig\",\"crv\":\"P-256\",\"kid\":\"fixture\",\"x\":\"%s\",\"y\":\"%s\"}]}\n", b64(point[1:33]), b64(point[33:])))
+	makeToken := func(aud, sub string) string {
+		now := time.Now().Unix()
+		token := gojwt.NewWithClaims(gojwt.SigningMethodES256, gojwt.MapClaims{"iss": "example", "aud": aud, "sub": sub, "iat": now, "exp": now + 900, "preferred_username": "tester", "groups": []string{"engineering"}, "jti": uuid.NewString()})
+		token.Header["kid"] = "fixture"
+		raw, err := token.SignedString(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	first, next := makeToken(jwt.CLIAudience, subject), makeToken(jwt.CLIAudience, subject)
+	wrong := []string{makeToken(jwt.DashboardAudience, subject), makeToken(jwt.CLIAudience, uuid.NewString())}
+	var writes atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.TLS == nil || r.TLS.Version != tls.VersionTLS13 || len(r.TLS.PeerCertificates) != 0 {
+			t.Error("incorrect TLS")
+		}
+		if r.URL.Path == "/.well-known/jwks.json" {
+			w.Header().Set("Cache-Control", "public, max-age=300")
+			for k, v := range map[string]string{"Version": "1", "Issuer": "example", "Purpose": "sig", "Epoch": "1", "SHA256": fmt.Sprintf("%x", sha256.Sum256(jwks))} {
+				w.Header().Set("X-WAVE-JWKS-"+k, v)
+			}
+			_, _ = w.Write(jwks)
+			return
+		}
+		n := writes.Add(1)
+		if r.Method != "POST" || r.Header.Get("Origin") != "https://"+r.Host || r.Header.Get("Accept") != "application/json" || r.Header.Get("Cookie") != "" {
+			t.Error("invalid public request")
+		}
+		b, _ := io.ReadAll(r.Body)
+		raw := first
+		switch n {
+		case 1:
+			if r.URL.Path != "/session" || r.Header.Get("Authorization") != "" || r.Header.Get("Content-Type") != "application/json" || strings.TrimSpace(string(b)) != "{\"username\":\"tester\",\"password\":\"p\",\"totp\":\"000123\"}" {
+				t.Error("incorrect login")
+			}
+		case 2:
+			if r.URL.Path != "/session/token" || len(b) != 0 || r.Header.Get("Authorization") != "Bearer "+first {
+				t.Error("incorrect rotation")
+			}
+			raw = next
+		case 3:
+			if r.URL.Path != "/session/logout" || len(b) != 0 || r.Header.Get("Authorization") != "Bearer "+next {
+				t.Error("incorrect logout")
+			}
+			fmt.Fprint(w, "{\"revoked\":true}")
+			return
+		case 4, 5:
+			raw = wrong[n-4]
+		case 6:
+			w.Header().Set("Location", "/reject")
+			w.WriteHeader(307)
+			return
+		case 7:
+			w.Header().Set("Set-Cookie", "sid=untrusted")
+			break
+		case 8:
+			w.WriteHeader(503)
+			fmt.Fprint(w, "{\"error\":\"outcome_unknown\"}")
+			return
+		case 9:
+			w.WriteHeader(401)
+			fmt.Fprint(w, "{\"error\":\"mfa_required\"}")
+			return
+		case 10:
+			fmt.Fprint(w, strings.Repeat("a", maxResponse+1))
+			return
+		default:
+			t.Error("unexpected replay")
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": raw, "expires_in": 900, "token_type": "Bearer"})
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	ca := filepath.Join(dir, "ca.pem")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	identity := jwt.Profile{Version: 1, Issuer: "example", JWKSURL: srv.URL + "/.well-known/jwks.json", CAFile: ca, DashboardOrigin: "https://dashboard.test", ClientOrigin: srv.URL, Tenant: "alpha", RefreshSeconds: 240, MaxStaleSeconds: 300, PeerLeaseSeconds: 900}
+	verifier, err := jwt.NewVerifier(identity, jwt.NewFileEpochStore(filepath.Join(dir, "epoch")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	site := &Site{config: profile{Subject: subject, Identity: identity}, verifier: verifier}
+	session, err := site.NewSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	c := Credentials{"tester", "p", "000123"}
+	if err := session.Login(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if session.RenewalTime().IsZero() {
+		t.Fatal("no bounded renewal")
+	}
+	if err := session.Rotate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Logout(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := session.Capability(); err != ErrStale {
+		t.Fatal("logged out credential available")
+	}
+	for _, want := range []error{ErrIdentity, ErrIdentity, ErrUnknown, ErrUnknown, ErrUnknown, ErrFactorRequired, ErrUnknown} {
+		fresh, err := site.NewSession()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fresh.Login(ctx, c); got != want {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+		if _, err := fresh.Capability(); err != ErrStale {
+			t.Error("failed login retained a bearer")
+		}
+		fresh.Close()
+	}
+	if writes.Load() != 10 {
+		t.Fatal("unexpected automatic replay")
+	}
+}

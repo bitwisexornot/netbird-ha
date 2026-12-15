@@ -1,3 +1,4 @@
+// main.go | client/link/cmd/nblink/main.go | rev 1.0.0
 // Command nblink forwards local listeners into a NetBird network from an
 // unprivileged process.
 package main
@@ -25,15 +26,10 @@ func main() {
 
 func rootCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "nblink",
-		Short: "Forward local ports into a NetBird network",
-		Long: "nblink runs a NetBird peer in userspace and forwards local listeners\n" +
-			"into the network. It needs no TUN device and no elevated privileges,\n" +
-			"so it runs on managed machines and in rootless containers.\n\n" +
-			"Every flag can also be set through an NB_-prefixed environment variable\n" +
-			"of the same name, which is how the container image is configured.",
-		Example: "  nblink --forward 'http://8080=https://grafana.internal'\n" +
-			"  nblink --forward 'http://127.0.0.1:8080=https://grafana.internal' --setup-key file:/run/secrets/key",
+		Use:     "nblink",
+		Short:   "Check a local forwarding configuration",
+		Long:    "Only --check is available. This build has no Link enrollment grant.",
+		Example: "  nblink --check --forward 'http://8080=https://grafana.internal'",
 		Version: version.NetbirdVersion(),
 		// A stray positional argument is a mistake, most often a forward spec
 		// that lost its --forward, and must not start the forwarder anyway.

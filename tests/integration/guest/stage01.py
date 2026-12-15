@@ -17,7 +17,6 @@ import subprocess
 import sys
 import tempfile
 import time
-from html.parser import HTMLParser
 from pathlib import Path
 from urllib import error, parse, request
 
@@ -124,8 +123,6 @@ def product_diagnostic(log):
         (b"could not initialize geolocation", "geolocation_startup"),
         (b"failed to create store", "management_store"),
         (b"failed to initialize event store", "management_event_store"),
-        (b"failed to initialize embedded", "embedded_idp_startup"),
-        (b"failed to create embedded", "embedded_idp_startup"),
         (b"failed to create api handler", "management_api_startup"),
         (b"failed to create signal server", "signal_startup"),
         (b"failed to create healthcheck", "healthcheck_startup"),
@@ -204,75 +201,8 @@ class GuestHTTP:
             raise LabError(f"{label} returned invalid JSON") from exc
 
 
-class DexPage(HTMLParser):
-    def __init__(self, html):
-        super().__init__(convert_charrefs=True)
-        self.forms = []
-        self.links = []
-        self.current = None
-        self.feed(html.decode("utf-8", errors="replace"))
-
-    def handle_starttag(self, tag, attributes):
-        attrs = dict(attributes)
-        if tag == "form" and (attrs.get("method") or "get").lower() == "post":
-            self.current = (attrs.get("action", ""), {})
-        if tag == "input" and self.current is not None and attrs.get("name"):
-            self.current[1][attrs["name"]] = attrs.get("value", "")
-        if tag == "a" and attrs.get("href"):
-            self.links.append(attrs["href"])
-
-    def handle_endtag(self, tag):
-        if tag == "form" and self.current is not None:
-            self.forms.append(self.current)
-            self.current = None
-
-
 def authenticate(http, discovery, callback, email, password):
-    state = secrets.token_urlsafe(24)
-    verifier = secrets.token_urlsafe(48)
-    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
-    target = http.local_url(discovery["authorization_endpoint"]) + "?" + parse.urlencode({
-        "client_id": "netbird-dashboard", "redirect_uri": callback, "response_type": "code",
-        "scope": "openid profile email", "state": state, "code_challenge": challenge,
-        "code_challenge_method": "S256",
-    })
-    body = None
-    submitted = False
-    callback_url = parse.urlsplit(callback)
-    for _ in range(8):
-        status, location, page = http.call(target, body=body, form=True)
-        body = None
-        if status in (301, 302, 303, 307, 308) and location:
-            target = http.local_url(location, target)
-            redirected = parse.urlsplit(target)
-            if redirected.path == callback_url.path:
-                result = parse.parse_qs(redirected.query)
-                if result.get("state") != [state] or len(result.get("code", [])) != 1:
-                    raise LabError("the OAuth callback did not return the expected state and code")
-                data = http.json(discovery["token_endpoint"], "OAuth token exchange", body={
-                    "grant_type": "authorization_code", "code": result["code"][0],
-                    "client_id": "netbird-dashboard", "redirect_uri": callback, "code_verifier": verifier,
-                }, form=True)
-                token = data.get("id_token")
-                if not isinstance(token, str) or not token:
-                    raise LabError("the OAuth token exchange omitted the ID token")
-                return token
-            continue
-        if status != 200 or submitted:
-            raise LabError(f"the local OAuth login did not complete (HTTP {status})")
-        login_page = DexPage(page)
-        for action, fields in login_page.forms:
-            if {"login", "password"}.issubset(fields):
-                target = http.local_url(action, target)
-                body = {**fields, "login": email, "password": password}
-                submitted = True
-                break
-        else:
-            local_links = [link for link in login_page.links if parse.urlsplit(link).path.endswith("/local")]
-            if len(local_links) != 1:
-                raise LabError("the local OAuth login form was not found")
-            target = http.local_url(local_links[0], target)
-    raise LabError("the local OAuth login exceeded its redirect limit")
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def load_smoke_config(path, extra_binaries=()):
@@ -354,86 +284,19 @@ def require_tun():
 
 @contextlib.contextmanager
 def combined_server(work, config_path, settings, host="127.0.0.1", reuse_state=False):
-    port = settings["management_port"]
-    base = f"http://{host}:{port}"
-    callback = f"{base}/nb-auth"
-    server_config = work / "server.yml"
-    data = work / "server-data"
-    if not reuse_state:
-        data.mkdir(mode=0o700)
-        for name, expected in GEO_FIXTURES.items():
-            source = config_path.parent / "geo" / name
-            if not source.is_file():
-                raise LabError(f"the staged geolocation test fixture {name} is missing")
-            with source.open("rb") as stream:
-                if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
-                    raise LabError(f"the staged geolocation test fixture {name} failed checksum verification")
-            shutil.copyfile(source, data / name)
-        # JSON is a subset of the server's YAML config format.
-        store_private(server_config, json.dumps({"server": {
-            "listenAddress": f"{host}:{port}", "exposedAddress": base,
-            "healthcheckAddress": f"127.0.0.1:{settings['health_port']}",
-            "metricsPort": settings["metrics_port"], "stunPorts": [settings["stun_port"]],
-            "logFile": "console", "logLevel": "warn", "authSecret": secrets.token_urlsafe(32),
-            "dataDir": str(data), "disableAnonymousMetrics": True, "disableGeoliteUpdate": True,
-            "store": {"engine": "sqlite", "encryptionKey": base64.b64encode(secrets.token_bytes(32)).decode()},
-            "auth": {"issuer": f"{base}/oauth2", "dashboardRedirectURIs": [callback]},
-        }}))
-    elif not server_config.is_file() or not data.is_dir():
-        raise LabError("the restart fixture is missing its original private server configuration or SQLite state")
-    http = GuestHTTP(base)
-    server_log = work / ("server-upgrade.log" if reuse_state else "server.log")
-    setup_required = not reuse_state
-    with running([settings["server"], "--config", str(server_config)], server_log) as server:
-        def instance_ready():
-            return http.json("/api/instance", "instance status").get("setup_required") is setup_required
-
-        ready("management API", 35, instance_ready, server, server_log)
-        discovery = http.json("/oauth2/.well-known/openid-configuration", "OIDC discovery")
-        if discovery.get("issuer") != f"{base}/oauth2":
-            raise LabError("the management issuer did not match the disposable fixture")
-        emit("management_and_oidc_ready", "PASS", existing_state=reuse_state)
-        yield http, discovery, callback
-    emit("baseline_process_cleanup", "PASS")
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def bootstrap_owner(http, discovery, callback, stage):
-    email = f"{stage}-owner@example.test"
-    password = "Aa!7-" + secrets.token_urlsafe(25)
-    owner = {"email": email, "password": password, "name": "Lab owner"}
-    created = http.json("/api/setup", "initial instance setup", owner)
-    if not created.get("user_id") or created.get("email") != email:
-        raise LabError("instance setup did not create the expected owner")
-    if http.json("/api/instance", "instance status after setup").get("setup_required") is not False:
-        raise LabError("management still reports setup required after creating the owner")
-    duplicate, _, _ = http.call("/api/setup", owner)
-    if duplicate != 412:
-        raise LabError(f"management allowed unexpected repeat-bootstrap behavior (HTTP {duplicate})")
-    emit("management_bootstrap", "PASS")
-    token = authenticate(http, discovery, callback, email, password)
-    if http.json("/api/users/current", "authenticated owner API", token=token).get("id") != created["user_id"]:
-        raise LabError("the authenticated API did not resolve the bootstrapped owner")
-    return email, password, created["user_id"], token
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def create_setup_key(http, token, name):
-    key = http.json("/api/setup-keys", "setup-key API", {
-        "name": name, "type": "one-off", "expires_in": 900,
-        "usage_limit": 1, "auto_groups": [],
-    }, token=token).get("key")
-    if not isinstance(key, str) or not key:
-        raise LabError("the setup-key API did not return an enrollment key")
-    return key
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def smoke(work, config_path):
-    settings = load_smoke_config(config_path)
-    require_tun()
-    with combined_server(work, config_path, settings) as (http, discovery, callback):
-        _, _, _, token = bootstrap_owner(http, discovery, callback, "stage01")
-        setup_key = create_setup_key(http, token, "stage01-smoke")
-        emit("oauth_and_setup_key_api", "PASS")
-        enroll_client(work, settings["client"], http.base, setup_key, token, http)
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 @contextlib.contextmanager

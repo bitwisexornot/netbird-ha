@@ -9,7 +9,7 @@ import (
 func (c *Client) Impersonate(account string) *Client {
 	client := NewWithOptions(
 		WithManagementURL(c.managementURL),
-		WithAuthHeader(c.authHeader),
+		withAuthHeader(c.authHeader),
 		WithHttpClient(newImpersonatedHttpClient(c, account)),
 	)
 	return client

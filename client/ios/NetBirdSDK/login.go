@@ -1,3 +1,4 @@
+// login.go | client/ios/NetBirdSDK/login.go | rev 1.0.0
 //go:build ios
 
 package NetBirdSDK
@@ -5,14 +6,12 @@ package NetBirdSDK
 import (
 	"context"
 	"fmt"
-	"time"
 
 	log "github.com/sirupsen/logrus"
 
 	"github.com/netbirdio/netbird/client/internal/auth"
 	"github.com/netbirdio/netbird/client/internal/profilemanager"
 	"github.com/netbirdio/netbird/client/mdm"
-	"github.com/netbirdio/netbird/client/mobile"
 	"github.com/netbirdio/netbird/client/system"
 )
 
@@ -81,14 +80,6 @@ func NewAuth(cfgPath string, mgmURL string, fetcher PolicyFetcher) (*Auth, error
 		return nil, err
 	}
 
-	// Use a cancellable context so Stop() can abort an in-progress interactive
-	// login. The PKCE flow's WaitToken blocks (and keeps its loopback HTTP server
-	// bound to a port) until the OAuth callback arrives or the flow expires;
-	// cancelling the context unblocks WaitToken, which then shuts that server down
-	// and frees the port for the next login attempt. iOS runs login in the main-app
-	// process (decoupled from the network extension), so without this the server
-	// lingers after the user dismisses the browser and the next connect stalls
-	// trying to bind the same port.
 	a.ctx, a.cancel = context.WithCancel(context.Background())
 	return a, nil
 }
@@ -103,10 +94,7 @@ func NewAuthWithConfig(ctx context.Context, config *profilemanager.Config) *Auth
 	}
 }
 
-// Stop aborts an in-progress interactive login started via Login/LoginWithDeviceName.
-// It cancels the auth context, which unblocks the PKCE WaitToken and shuts down its
-// loopback HTTP server, freeing the redirect port. Safe to call multiple times and
-// safe to call when no login is running.
+// Stop cancels an in-flight operation.
 func (a *Auth) Stop() {
 	if a.cancel != nil {
 		a.cancel()
@@ -208,30 +196,20 @@ func (a *Auth) LoginSync() error {
 	return nil
 }
 
-// Login performs interactive login with device authentication support
+// Login reports that interactive enrollment is unavailable.
 // Deprecated: Use LoginWithDeviceName instead to ensure proper device naming on tvOS
 func (a *Auth) Login(resultListener ErrListener, urlOpener URLOpener, forceDeviceAuth bool) {
 	// Use empty device name - system will use hostname as fallback
 	a.LoginWithDeviceName(resultListener, urlOpener, forceDeviceAuth, "")
 }
 
-// LoginWithDeviceName performs interactive login with device authentication support
+// LoginWithDeviceName reports that interactive enrollment is unavailable.
 // The deviceName parameter allows specifying a custom device name (required for tvOS)
 func (a *Auth) LoginWithDeviceName(resultListener ErrListener, urlOpener URLOpener, forceDeviceAuth bool, deviceName string) {
 	a.startLogin(resultListener, urlOpener, forceDeviceAuth, deviceName, false)
 }
 
-// LoginInteractive performs the same interactive login as LoginWithDeviceName but skips the
-// IsLoginRequired() pre-flight and goes straight to the browser / device-code flow.
-//
-// IsLoginRequired() is itself a full Login RPC against the management server, so when the
-// caller has ALREADY established that login is required it is a pure duplicate. On iOS the
-// main app decides to show the browser based on its own isLoginRequired() check and then
-// calls straight into this method, so re-asking the server would add another Login RPC to
-// every interactive login.
-//
-// Use LoginWithDeviceName when the auth state is unknown and a silent (browser-less) login
-// must still be possible; use this when the browser is going to be shown regardless.
+// LoginInteractive is an unsupported compatibility binding.
 func (a *Auth) LoginInteractive(resultListener ErrListener, urlOpener URLOpener, forceDeviceAuth bool, deviceName string) {
 	a.startLogin(resultListener, urlOpener, forceDeviceAuth, deviceName, true)
 }
@@ -256,105 +234,8 @@ func (a *Auth) startLogin(resultListener ErrListener, urlOpener URLOpener, force
 	}()
 }
 
-func (a *Auth) login(urlOpener URLOpener, forceDeviceAuth bool, deviceName string, skipLoginCheck bool) error {
-	// Create context with device name if provided
-	ctx := a.ctx
-	if deviceName != "" {
-		//nolint:staticcheck
-		ctx = context.WithValue(a.ctx, system.DeviceNameCtxKey, deviceName)
-	}
-
-	authClient, err := auth.NewAuth(ctx, a.config.PrivateKey, a.config.ManagementURL, a.config)
-	if err != nil {
-		return fmt.Errorf("failed to create auth client: %v", err)
-	}
-	defer authClient.Close()
-
-	// check if we need to generate JWT token (skipped when the caller already knows)
-	needsLogin := true
-	if !skipLoginCheck {
-		needsLogin, err = authClient.IsLoginRequired(ctx)
-		if err != nil {
-			return fmt.Errorf("failed to check login requirement: %v", err)
-		}
-	}
-
-	jwtToken := ""
-	email := ""
-	if needsLogin {
-		tokenInfo, err := a.foregroundGetTokenInfo(authClient, urlOpener, forceDeviceAuth)
-		if err != nil {
-			return fmt.Errorf("interactive sso login failed: %v", err)
-		}
-		jwtToken = tokenInfo.GetTokenToUse()
-		email = tokenInfo.Email
-	}
-
-	err, isAuthError := authClient.Login(ctx, "", jwtToken)
-	if err != nil {
-		if isAuthError {
-			// PermissionDenied means registration is required or peer is blocked
-			return fmt.Errorf("authentication error: %v", err)
-		}
-		return fmt.Errorf("login failed: %v", err)
-	}
-
-	// Stored after Login, not before: a rejected token must not leave a hint
-	// pointing at an account that cannot be used.
-	if email != "" && a.cfgPath != "" {
-		if err := mobile.WriteProfileEmail(a.cfgPath, email); err != nil {
-			log.Warnf("failed to store profile account email: %v", err)
-		}
-	}
-
-	// Notify caller of successful login synchronously before returning
-	urlOpener.OnLoginSuccess()
-
-	return nil
-}
-
-// profileLoginHint returns the stored account email for the profile at cfgPath,
-// so a re-login targets the account the profile already belongs to instead of
-// whatever session the shared browser cookie jar happens to hold.
-//
-// An empty hint is deliberate, not a fallback: a fresh profile leaves the
-// choice to the IdP. Switching accounts is done by switching or removing
-// profiles, not by logging out — logout keeps the email.
-func profileLoginHint(cfgPath string) string {
-	if cfgPath == "" {
-		return ""
-	}
-	return mobile.ReadProfileEmail(cfgPath)
-}
-
-const authInfoRequestTimeout = 30 * time.Second
-
-func (a *Auth) foregroundGetTokenInfo(authClient *auth.Auth, urlOpener URLOpener, forceDeviceAuth bool) (*auth.TokenInfo, error) {
-	oAuthFlow, err := authClient.GetOAuthFlow(a.ctx, forceDeviceAuth, false, profileLoginHint(a.cfgPath))
-	if err != nil {
-		return nil, fmt.Errorf("failed to get OAuth flow: %v", err)
-	}
-
-	// Use a bounded timeout for the auth info request to prevent indefinite hangs
-	authInfoCtx, authInfoCancel := context.WithTimeout(a.ctx, authInfoRequestTimeout)
-	defer authInfoCancel()
-
-	flowInfo, err := oAuthFlow.RequestAuthInfo(authInfoCtx)
-	if err != nil {
-		return nil, fmt.Errorf("getting a request OAuth flow info failed: %v", err)
-	}
-
-	urlOpener.Open(flowInfo.VerificationURIComplete, flowInfo.UserCode)
-
-	waitTimeout := time.Duration(flowInfo.ExpiresIn) * time.Second
-	waitCTX, cancel := context.WithTimeout(a.ctx, waitTimeout)
-	defer cancel()
-	tokenInfo, err := oAuthFlow.WaitToken(waitCTX, flowInfo)
-	if err != nil {
-		return nil, fmt.Errorf("waiting for browser login failed: %v", err)
-	}
-
-	return &tokenInfo, nil
+func (a *Auth) login(URLOpener, bool, string, bool) error {
+	return fmt.Errorf("interactive iOS enrollment is unavailable")
 }
 
 // GetConfigJSON returns the config without the MDM overlay as JSON, for persisting it outside the config file (tvOS).
@@ -379,14 +260,8 @@ func (a *Auth) SetConfigFromJSON(jsonStr string) error {
 }
 
 func (a *Auth) setBaseConfig(base *profilemanager.Config) error {
-	// A logged-out profile carries no keys: the mobile logout clears them in
-	// place so the next login registers a new peer instead of resurrecting the
-	// old one. This is that login, and auth.NewAuth parses the WireGuard key
-	// before the SSO flow even starts, so an absent identity fails the login on
-	// key size rather than asking the user to sign in.
-	//
-	// Minted on the base config, which is the one GetConfigJSON hands back for
-	// the caller to store — the overlaid copy below is runtime-only.
+	// Preserve the original profile keys. Only entirely new profiles may
+	// generate an identity. Corrupt key state requires explicit recovery.
 	generated, err := base.EnsureIdentity()
 	if err != nil {
 		return fmt.Errorf("ensure profile identity: %w", err)

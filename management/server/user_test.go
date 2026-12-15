@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"fmt"
-	"os"
 	"reflect"
 	"testing"
 	"time"
@@ -31,7 +30,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/idp/dex"
 	"github.com/netbirdio/netbird/management/server/activity"
 	"github.com/netbirdio/netbird/management/server/idp"
 	"github.com/netbirdio/netbird/shared/management/integration_reference"
@@ -76,7 +74,7 @@ func TestUser_CreatePAT_ForSameUser(t *testing.T) {
 		permissionsManager: permissionsManager,
 	}
 
-	pat, err := am.CreatePAT(context.Background(), mockAccountID, mockUserID, mockUserID, mockTokenName, mockExpiresIn)
+	pat, err := am.seedPAT(context.Background(), mockAccountID, mockUserID, mockUserID, mockTokenName, mockExpiresIn)
 	if err != nil {
 		t.Fatalf("Error when adding PAT to user: %s", err)
 	}
@@ -127,7 +125,7 @@ func TestUser_CreatePAT_ForDifferentUser(t *testing.T) {
 		permissionsManager: permissionsManager,
 	}
 
-	_, err = am.CreatePAT(context.Background(), mockAccountID, mockUserID, mockTargetUserId, mockTokenName, mockExpiresIn)
+	_, err = am.seedPAT(context.Background(), mockAccountID, mockUserID, mockTargetUserId, mockTokenName, mockExpiresIn)
 	assert.Errorf(t, err, "Creating PAT for different user should thorw error")
 }
 
@@ -156,7 +154,7 @@ func TestUser_CreatePAT_ForServiceUser(t *testing.T) {
 		permissionsManager: permissionsManager,
 	}
 
-	pat, err := am.CreatePAT(context.Background(), mockAccountID, mockUserID, mockTargetUserId, mockTokenName, mockExpiresIn)
+	pat, err := am.seedPAT(context.Background(), mockAccountID, mockUserID, mockTargetUserId, mockTokenName, mockExpiresIn)
 	if err != nil {
 		t.Fatalf("Error when adding PAT to user: %s", err)
 	}
@@ -186,7 +184,7 @@ func TestUser_CreatePAT_WithWrongExpiration(t *testing.T) {
 		permissionsManager: permissionsManager,
 	}
 
-	_, err = am.CreatePAT(context.Background(), mockAccountID, mockUserID, mockUserID, mockTokenName, mockWrongExpiresIn)
+	_, err = am.seedPAT(context.Background(), mockAccountID, mockUserID, mockUserID, mockTokenName, mockWrongExpiresIn)
 	assert.Errorf(t, err, "Wrong expiration should thorw error")
 }
 
@@ -212,7 +210,7 @@ func TestUser_CreatePAT_WithEmptyName(t *testing.T) {
 		permissionsManager: permissionsManager,
 	}
 
-	_, err = am.CreatePAT(context.Background(), mockAccountID, mockUserID, mockUserID, mockEmptyTokenName, mockExpiresIn)
+	_, err = am.seedPAT(context.Background(), mockAccountID, mockUserID, mockUserID, mockEmptyTokenName, mockExpiresIn)
 	assert.Errorf(t, err, "Wrong expiration should thorw error")
 }
 
@@ -402,13 +400,13 @@ func TestUser_PAT_CrossAccountProtection(t *testing.T) {
 		am, cleanup := setupStore(t)
 		t.Cleanup(cleanup)
 
-		_, err := am.CreatePAT(context.Background(), accountAID, userAID, serviceUserBID, "xss-token", 7)
+		_, err := am.seedPAT(context.Background(), accountAID, userAID, serviceUserBID, "xss-token", 7)
 		require.Error(t, err, "cross-account CreatePAT must fail")
 
-		_, err = am.CreatePAT(context.Background(), accountAID, userAID, regularUserBID, "xss-token", 7)
+		_, err = am.seedPAT(context.Background(), accountAID, userAID, regularUserBID, "xss-token", 7)
 		require.Error(t, err, "cross-account CreatePAT for regular user must fail")
 
-		_, err = am.CreatePAT(context.Background(), accountBID, adminBID, serviceUserBID, "legit-token", 7)
+		_, err = am.seedPAT(context.Background(), accountBID, adminBID, serviceUserBID, "legit-token", 7)
 		require.NoError(t, err, "same-account CreatePAT should succeed")
 	})
 
@@ -440,7 +438,7 @@ func TestUser_PAT_CrossAccountProtection(t *testing.T) {
 		am, cleanup := setupStore(t)
 		t.Cleanup(cleanup)
 
-		_, err := am.CreatePAT(context.Background(), accountAID, userAID, adminBID, "forged", 7)
+		_, err := am.seedPAT(context.Background(), accountAID, userAID, adminBID, "forged", 7)
 		require.Error(t, err, "forged accountID CreatePAT must fail")
 	})
 }
@@ -640,149 +638,7 @@ func TestUser_CreateUser_RegularUser(t *testing.T) {
 		AutoGroups:    []string{"group1", "group2"},
 	})
 
-	assert.Errorf(t, err, "Not configured IDP will throw error but right path used")
-}
-
-func TestUser_InviteNewUser(t *testing.T) {
-	store, cleanup, err := store.NewTestStoreFromSQL(context.Background(), "", t.TempDir())
-	if err != nil {
-		t.Fatalf("Error when creating store: %s", err)
-	}
-	t.Cleanup(cleanup)
-
-	account := newAccountWithId(context.Background(), mockAccountID, mockUserID, "", "", "", false)
-
-	//nolint:staticcheck
-	err = store.SaveAccount(context.Background(), account)
-	if err != nil {
-		t.Fatalf("Error when saving account: %s", err)
-	}
-
-	permissionsManager := permissions.NewManager(store)
-	am := DefaultAccountManager{
-		Store:              store,
-		eventStore:         &activity.InMemoryEventStore{},
-		cacheLoading:       map[string]chan struct{}{},
-		permissionsManager: permissionsManager,
-	}
-
-	cs, err := nbcache.NewStore(context.Background(), nbcache.DefaultIDPCacheExpirationMax, nbcache.DefaultIDPCacheCleanupInterval, nbcache.DefaultIDPCacheOpenConn)
-	require.NoError(t, err)
-
-	am.cacheManager = nbcache.NewAccountUserDataCache(am.loadAccount, cs)
-
-	mockData := []*idp.UserData{
-		{
-			Email: "user@test.com",
-			Name:  "user",
-			ID:    mockUserID,
-		},
-	}
-
-	idpMock := idp.MockIDP{
-		CreateUserFunc: func(_ context.Context, email, name, accountID, invitedByEmail string) (*idp.UserData, error) {
-			newData := &idp.UserData{
-				Email: email,
-				Name:  name,
-				ID:    "id",
-			}
-
-			mockData = append(mockData, newData)
-
-			return newData, nil
-		},
-		GetAccountFunc: func(_ context.Context, accountId string) ([]*idp.UserData, error) {
-			return mockData, nil
-		},
-	}
-
-	am.idpManager = &idpMock
-
-	// test if new invite with regular role works
-	_, err = am.inviteNewUser(context.Background(), mockAccountID, mockUserID, &types.UserInfo{
-		Name:          mockServiceUserName,
-		Role:          mockRole,
-		Email:         "test@teste.com",
-		IsServiceUser: false,
-		AutoGroups:    []string{"group1", "group2"},
-	})
-
-	assert.NoErrorf(t, err, "Invite user should not throw error")
-
-	// test if new invite with owner role fails
-	_, err = am.inviteNewUser(context.Background(), mockAccountID, mockUserID, &types.UserInfo{
-		Name:          mockServiceUserName,
-		Role:          string(types.UserRoleOwner),
-		Email:         "test2@teste.com",
-		IsServiceUser: false,
-		AutoGroups:    []string{"group1", "group2"},
-	})
-
-	assert.Errorf(t, err, "Invite user with owner role should throw error")
-}
-
-func TestUser_InviteNewUser_ServiceUserAfterCreatorRemoved(t *testing.T) {
-	s, cleanup, err := store.NewTestStoreFromSQL(context.Background(), "", t.TempDir())
-	require.NoError(t, err)
-	t.Cleanup(cleanup)
-
-	const (
-		creatorID    = "creatorID"
-		newOwnerID   = "newOwnerID"
-		newOwnerMail = "new-owner@test.com"
-	)
-
-	account := newAccountWithId(context.Background(), mockAccountID, creatorID, "", "", "", false)
-	delete(account.Users, creatorID)
-	account.Users[newOwnerID] = &types.User{
-		Id:        newOwnerID,
-		AccountID: mockAccountID,
-		Role:      types.UserRoleOwner,
-	}
-	account.Users[mockServiceUserID] = &types.User{
-		Id:              mockServiceUserID,
-		AccountID:       mockAccountID,
-		Role:            types.UserRoleAdmin,
-		IsServiceUser:   true,
-		ServiceUserName: mockServiceUserName,
-	}
-	//nolint:staticcheck
-	require.NoError(t, s.SaveAccount(context.Background(), account))
-
-	am := DefaultAccountManager{
-		Store:              s,
-		eventStore:         &activity.InMemoryEventStore{},
-		cacheLoading:       map[string]chan struct{}{},
-		permissionsManager: permissions.NewManager(s),
-	}
-
-	cs, err := nbcache.NewStore(context.Background(), nbcache.DefaultIDPCacheExpirationMax, nbcache.DefaultIDPCacheCleanupInterval, nbcache.DefaultIDPCacheOpenConn)
-	require.NoError(t, err)
-	cacheManager := nbcache.NewAccountUserDataCache(am.loadAccount, cs)
-	t.Cleanup(func() { assert.NoError(t, cacheManager.Close()) })
-	am.cacheManager = cacheManager
-
-	idpUsers := []*idp.UserData{{ID: newOwnerID, Email: newOwnerMail, Name: "new owner"}}
-	var invitedBy string
-	am.idpManager = &idp.MockIDP{
-		CreateUserFunc: func(_ context.Context, email, name, _, invitedByEmail string) (*idp.UserData, error) {
-			invitedBy = invitedByEmail
-			newUser := &idp.UserData{ID: "invitedID", Email: email, Name: name}
-			idpUsers = append(idpUsers, newUser)
-			return newUser, nil
-		},
-		GetAccountFunc: func(_ context.Context, _ string) ([]*idp.UserData, error) {
-			return idpUsers, nil
-		},
-	}
-
-	_, err = am.inviteNewUser(context.Background(), mockAccountID, mockServiceUserID, &types.UserInfo{
-		Name:  "invited",
-		Email: "invited@test.com",
-		Role:  mockRole,
-	})
-	require.NoError(t, err)
-	assert.Equal(t, newOwnerMail, invitedBy, "service user invites should be sent on behalf of the current owner")
+	assert.ErrorContains(t, err, "site identity administrator")
 }
 
 func TestUser_DeleteUser_ServiceUser(t *testing.T) {
@@ -2328,153 +2184,6 @@ func TestRejectUser(t *testing.T) {
 
 	err = manager.RejectUser(context.Background(), account.Id, regularUser.Id, pendingUser2.Id)
 	require.Error(t, err)
-}
-
-func TestUser_Operations_WithEmbeddedIDP(t *testing.T) {
-	ctx := context.Background()
-
-	// Create temporary directory for Dex
-	tmpDir := t.TempDir()
-	dexDataDir := tmpDir + "/dex"
-	require.NoError(t, os.MkdirAll(dexDataDir, 0700))
-
-	// Create embedded IDP config
-	embeddedIdPConfig := &idp.EmbeddedIdPConfig{
-		Enabled: true,
-		Issuer:  "http://localhost:5556/dex",
-		Storage: idp.EmbeddedStorageConfig{
-			Type: "sqlite3",
-			Config: idp.EmbeddedStorageTypeConfig{
-				File: dexDataDir + "/dex.db",
-			},
-		},
-	}
-
-	// Create embedded IDP manager
-	embeddedIdp, err := idp.NewEmbeddedIdPManager(ctx, embeddedIdPConfig, nil)
-	require.NoError(t, err)
-	defer func() { _ = embeddedIdp.Stop(ctx) }()
-
-	// Create test store
-	testStore, cleanup, err := store.NewTestStoreFromSQL(ctx, "", tmpDir)
-	require.NoError(t, err)
-	defer cleanup()
-
-	// Create account with owner user
-	account := newAccountWithId(ctx, mockAccountID, mockUserID, "", "owner@test.com", "Owner User", false)
-	//nolint:staticcheck
-	require.NoError(t, testStore.SaveAccount(ctx, account))
-
-	// Create mock network map controller
-	ctrl := gomock.NewController(t)
-	networkMapControllerMock := network_map.NewMockController(ctrl)
-	networkMapControllerMock.EXPECT().
-		OnPeersDeleted(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(nil).
-		AnyTimes()
-
-	// Create account manager with embedded IDP
-	permissionsManager := permissions.NewManager(testStore)
-	am := DefaultAccountManager{
-		Store:                testStore,
-		eventStore:           &activity.InMemoryEventStore{},
-		permissionsManager:   permissionsManager,
-		idpManager:           embeddedIdp,
-		cacheLoading:         map[string]chan struct{}{},
-		networkMapController: networkMapControllerMock,
-	}
-
-	// Initialize cache manager
-	cacheStore, err := nbcache.NewStore(ctx, nbcache.DefaultIDPCacheExpirationMax, nbcache.DefaultIDPCacheCleanupInterval, nbcache.DefaultIDPCacheOpenConn)
-	require.NoError(t, err)
-	am.cacheManager = nbcache.NewAccountUserDataCache(am.loadAccount, cacheStore)
-	am.externalCacheManager = nbcache.NewUserDataCache(cacheStore)
-
-	t.Run("create regular user returns password", func(t *testing.T) {
-		userInfo, err := am.CreateUser(ctx, mockAccountID, mockUserID, &types.UserInfo{
-			Email:         "newuser@test.com",
-			Name:          "New User",
-			Role:          "user",
-			AutoGroups:    []string{},
-			IsServiceUser: false,
-		})
-		require.NoError(t, err)
-		require.NotNil(t, userInfo)
-
-		// Verify user data
-		assert.Equal(t, "newuser@test.com", userInfo.Email)
-		assert.Equal(t, "New User", userInfo.Name)
-		assert.Equal(t, "user", userInfo.Role)
-		assert.NotEmpty(t, userInfo.ID)
-
-		// IMPORTANT: Password should be returned for embedded IDP
-		assert.NotEmpty(t, userInfo.Password, "Password should be returned for embedded IDP user")
-		t.Logf("Created user: ID=%s, Email=%s, Password=%s", userInfo.ID, userInfo.Email, userInfo.Password)
-
-		// Verify user ID is in Dex encoded format
-		rawUserID, connectorID, err := dex.DecodeDexUserID(userInfo.ID)
-		require.NoError(t, err)
-		assert.NotEmpty(t, rawUserID)
-		assert.Equal(t, "local", connectorID)
-		t.Logf("Decoded user ID: rawUserID=%s, connectorID=%s", rawUserID, connectorID)
-
-		// Verify user exists in database with correct data
-		dbUser, err := testStore.GetUserByUserID(ctx, store.LockingStrengthNone, userInfo.ID)
-		require.NoError(t, err)
-		assert.Equal(t, "newuser@test.com", dbUser.Email)
-		assert.Equal(t, "New User", dbUser.Name)
-
-		// Store user ID for delete test
-		createdUserID := userInfo.ID
-
-		t.Run("delete user works", func(t *testing.T) {
-			err := am.DeleteUser(ctx, mockAccountID, mockUserID, createdUserID)
-			require.NoError(t, err)
-
-			// Verify user is deleted from database
-			_, err = testStore.GetUserByUserID(ctx, store.LockingStrengthNone, createdUserID)
-			assert.Error(t, err, "User should be deleted from database")
-		})
-	})
-
-	t.Run("create service user does not return password", func(t *testing.T) {
-		userInfo, err := am.CreateUser(ctx, mockAccountID, mockUserID, &types.UserInfo{
-			Name:          "Service User",
-			Role:          "user",
-			AutoGroups:    []string{},
-			IsServiceUser: true,
-		})
-		require.NoError(t, err)
-		require.NotNil(t, userInfo)
-
-		assert.True(t, userInfo.IsServiceUser)
-		assert.Equal(t, "Service User", userInfo.Name)
-		// Service users don't have passwords
-		assert.Empty(t, userInfo.Password, "Service users should not have passwords")
-	})
-
-	t.Run("duplicate email fails", func(t *testing.T) {
-		// Create first user
-		_, err := am.CreateUser(ctx, mockAccountID, mockUserID, &types.UserInfo{
-			Email:         "duplicate@test.com",
-			Name:          "First User",
-			Role:          "user",
-			AutoGroups:    []string{},
-			IsServiceUser: false,
-		})
-		require.NoError(t, err)
-
-		// Try to create second user with same email
-		_, err = am.CreateUser(ctx, mockAccountID, mockUserID, &types.UserInfo{
-			Email:         "duplicate@test.com",
-			Name:          "Second User",
-			Role:          "user",
-			AutoGroups:    []string{},
-			IsServiceUser: false,
-		})
-		assert.Error(t, err, "Creating user with duplicate email should fail")
-		t.Logf("Duplicate email error: %v", err)
-	})
 }
 
 func TestDefaultAccountManager_UserMutations_BumpNetworkSerial(t *testing.T) {

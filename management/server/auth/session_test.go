@@ -2,15 +2,12 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/rsa"
-	"encoding/base64"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -28,7 +25,7 @@ func TestSessionStore_FirstRegisterSucceeds(t *testing.T) {
 	s := newTestSessionStore(t)
 	ctx := context.Background()
 
-	require.NoError(t, s.RegisterToken(ctx, "token", time.Now().Add(time.Hour)))
+	require.NoError(t, s.RegisterReceipt(ctx, receiptDigest("token"), receiptDigest("intent"), time.Now().Add(time.Hour)))
 }
 
 func TestSessionStore_RegisterSameTokenTwiceIsRejected(t *testing.T) {
@@ -37,9 +34,9 @@ func TestSessionStore_RegisterSameTokenTwiceIsRejected(t *testing.T) {
 	token := "token"
 	exp := time.Now().Add(time.Hour)
 
-	require.NoError(t, s.RegisterToken(ctx, token, exp))
+	require.NoError(t, s.RegisterReceipt(ctx, receiptDigest(token), receiptDigest("intent"), exp))
 
-	err := s.RegisterToken(ctx, token, exp)
+	err := s.RegisterReceipt(ctx, receiptDigest(token), receiptDigest("intent"), exp)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrTokenAlreadyUsed)
 }
@@ -54,7 +51,7 @@ func TestSessionStore_ConcurrentRegistrationAllowsOneCaller(t *testing.T) {
 	for range attempts {
 		go func() {
 			<-start
-			results <- s.RegisterToken(ctx, "token", time.Now().Add(time.Hour))
+			results <- s.RegisterReceipt(ctx, receiptDigest("token"), receiptDigest("intent"), time.Now().Add(time.Hour))
 		}()
 	}
 	close(start)
@@ -82,8 +79,8 @@ func TestSessionStore_RegisterDifferentTokensAreIndependent(t *testing.T) {
 	ctx := context.Background()
 	exp := time.Now().Add(time.Hour)
 
-	require.NoError(t, s.RegisterToken(ctx, "tokenA", exp))
-	require.NoError(t, s.RegisterToken(ctx, "tokenB", exp))
+	require.NoError(t, s.RegisterReceipt(ctx, receiptDigest("tokenA"), receiptDigest("intent"), exp))
+	require.NoError(t, s.RegisterReceipt(ctx, receiptDigest("tokenB"), receiptDigest("intent"), exp))
 }
 
 func TestSessionStore_RegisterWithPastExpiryIsRejected(t *testing.T) {
@@ -91,7 +88,7 @@ func TestSessionStore_RegisterWithPastExpiryIsRejected(t *testing.T) {
 	ctx := context.Background()
 	token := "token"
 
-	err := s.RegisterToken(ctx, token, time.Now().Add(-time.Second))
+	err := s.RegisterReceipt(ctx, receiptDigest(token), receiptDigest("intent"), time.Now().Add(-time.Second))
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrTokenExpired)
 }
@@ -101,14 +98,14 @@ func TestSessionStore_EntryEvictsAtTTLAndAllowsReRegistration(t *testing.T) {
 	ctx := context.Background()
 	token := "token"
 
-	require.NoError(t, s.RegisterToken(ctx, token, time.Now().Add(50*time.Millisecond)))
+	require.NoError(t, s.RegisterReceipt(ctx, receiptDigest(token), receiptDigest("intent"), time.Now().Add(50*time.Millisecond)))
 
-	err := s.RegisterToken(ctx, token, time.Now().Add(50*time.Millisecond))
+	err := s.RegisterReceipt(ctx, receiptDigest(token), receiptDigest("intent"), time.Now().Add(50*time.Millisecond))
 	assert.ErrorIs(t, err, ErrTokenAlreadyUsed)
 
 	time.Sleep(120 * time.Millisecond)
 
-	require.NoError(t, s.RegisterToken(ctx, token, time.Now().Add(time.Hour)))
+	require.NoError(t, s.RegisterReceipt(ctx, receiptDigest(token), receiptDigest("intent"), time.Now().Add(time.Hour)))
 }
 
 type failingTokenCache struct {
@@ -123,62 +120,16 @@ func TestSessionStore_CacheErrorIsReturned(t *testing.T) {
 	cacheErr := errors.New("cache unavailable")
 	s := NewSessionStore(failingTokenCache{err: cacheErr})
 
-	err := s.RegisterToken(context.Background(), "token", time.Now().Add(time.Hour))
+	err := s.RegisterReceipt(context.Background(), receiptDigest("token"), receiptDigest("intent"), time.Now().Add(time.Hour))
 	require.Error(t, err, "cache failure should be surfaced to the caller")
 	assert.ErrorIs(t, err, cacheErr, "cache error should be wrapped, not replaced")
 }
 
-func TestHashToken_StableAndDoesNotLeak(t *testing.T) {
-	a := hashToken("tokenA")
-	b := hashToken("tokenB")
-	assert.Equal(t, a, hashToken("tokenA"), "hash must be deterministic")
-	assert.NotEqual(t, a, b, "different tokens must hash differently")
-	assert.Len(t, a, 64, "sha256 hex must be 64 chars")
-	assert.NotContains(t, a, "tokenA", "raw token must not appear in hash")
+func receiptDigest(data string) string {
+	h := sha256.Sum256([]byte(data))
+	return hex.EncodeToString(h[:])
 }
-
-func TestSessionStore_NoncanonicalSpellingIsRejectedAsReplay(t *testing.T) {
-	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	require.NoError(t, err)
-
-	token := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
-		"sub": "user",
-		"exp": time.Now().Add(time.Hour).Unix(),
-	})
-	canonical, err := token.SignedString(privateKey)
-	require.NoError(t, err)
-
-	parts := strings.Split(canonical, ".")
-	require.Len(t, parts, 3)
-
-	// A 256-byte RSA signature (256 mod 3 == 1) leaves unused bits in the final
-	// base64url character; flip one without changing the decoded signature.
-	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-	last := strings.IndexByte(alphabet, parts[2][len(parts[2])-1])
-	require.GreaterOrEqual(t, last, 0)
-	require.Equal(t, 0, last&3, "unexpected canonical RSA signature encoding")
-
-	equivalentSig := parts[2][:len(parts[2])-1] + string(alphabet[last|1])
-	equivalent := parts[0] + "." + parts[1] + "." + equivalentSig
-	require.NotEqual(t, canonical, equivalent, "spellings must differ as strings")
-
-	// Same decoded signature bytes, so they verify as the same JWT.
-	canonicalSig, err := base64.RawURLEncoding.DecodeString(parts[2])
-	require.NoError(t, err)
-	altSig, err := base64.RawURLEncoding.DecodeString(equivalentSig)
-	require.NoError(t, err)
-	require.Equal(t, canonicalSig, altSig, "spellings must decode to identical signature bytes")
-
-	// The replay-cache key must be identical for both spellings.
-	assert.Equal(t, hashToken(canonical), hashToken(equivalent),
-		"noncanonical spelling must map to the same replay-cache key")
-
+func TestRejectsRawCredential(t *testing.T) {
 	s := newTestSessionStore(t)
-	ctx := context.Background()
-	exp := time.Now().Add(time.Hour)
-
-	require.NoError(t, s.RegisterToken(ctx, canonical, exp), "first claim should succeed")
-	err = s.RegisterToken(ctx, equivalent, exp)
-	require.Error(t, err, "alternate spelling must be treated as a replay")
-	assert.ErrorIs(t, err, ErrTokenAlreadyUsed)
+	require.Error(t, s.RegisterReceipt(t.Context(), "raw", receiptDigest("intent"), time.Now().Add(time.Minute)))
 }

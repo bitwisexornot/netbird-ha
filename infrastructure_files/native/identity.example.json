@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "issuer": "https://auth.example",
+  "jwksURL": "https://console.example/.well-known/jwks.json",
+  "caFile": "/etc/netbird-ha/trust/issuer.pem",
+  "dashboardOrigin": "https://console.example",
+  "clientOrigin": "https://login.example",
+  "tenant": "site-one",
+  "refreshSeconds": 240,
+  "maxStaleSeconds": 300,
+  "peerLeaseSeconds": 900
+}

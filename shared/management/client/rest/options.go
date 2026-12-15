@@ -17,15 +17,9 @@ func WithHttpClient(client HttpClient) option {
 	}
 }
 
-// WithBearerToken uses provided bearer token acquired from SSO for authentication
+// WithBearerToken uses the externally issued dashboard JWT for authentication
 func WithBearerToken(token string) option {
-	return WithAuthHeader("Bearer " + token)
-}
-
-// WithPAT uses provided Personal Access Token
-// (created from NetBird Management Dashboard) for authentication
-func WithPAT(token string) option {
-	return WithAuthHeader("Token " + token)
+	return withAuthHeader("Bearer " + token)
 }
 
 // WithManagementURL overrides target NetBird Management server
@@ -35,9 +29,7 @@ func WithManagementURL(url string) option {
 	}
 }
 
-// WithAuthHeader overrides auth header completely, this should generally not be used
-// and WithBearerToken or WithPAT should be used instead
-func WithAuthHeader(value string) option {
+func withAuthHeader(value string) option {
 	return func(c *Client) {
 		c.authHeader = value
 	}

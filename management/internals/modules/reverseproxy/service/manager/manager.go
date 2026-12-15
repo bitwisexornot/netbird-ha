@@ -708,6 +708,11 @@ func (m *Manager) executeServiceUpdate(ctx context.Context, transaction store.St
 		return err
 	}
 
+	// A legacy protected route cannot become public through a full-replace
+	// request that omitted its obsolete authentication settings.
+	if existingService.RequiresInteractiveAuth() {
+		return status.Errorf(status.PreconditionFailed, "legacy interactive proxy route is quarantined; remove it before a reviewed replacement")
+	}
 	if existingService.Terminated {
 		return status.Errorf(status.PermissionDenied, "service is terminated and cannot be updated")
 	}
@@ -776,6 +781,9 @@ func (m *Manager) validateServiceDomain(ctx context.Context, tx store.Store, acc
 }
 
 func validateTargetAccessControl(svc *service.Service) error {
+	if svc.RequiresInteractiveAuth() {
+		return status.Errorf(status.PreconditionFailed, "interactive proxy authentication is disabled")
+	}
 	if !svc.HasTargetAccessControl() {
 		return nil
 	}

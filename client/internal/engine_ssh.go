@@ -1,3 +1,4 @@
+// engine_ssh.go | client/internal/engine_ssh.go | rev 1.0.0
 package internal
 
 import (
@@ -72,35 +73,10 @@ func (e *Engine) updateSSH(sshConf *mgmProto.SSHConfig) error {
 		return e.stopSSHServer()
 	}
 
-	if e.sshServer != nil {
-		log.Debug("SSH server is already running")
-		return nil
+	if err := e.stopSSHServer(); err != nil {
+		return err
 	}
-
-	if e.config.DisableSSHAuth != nil && *e.config.DisableSSHAuth {
-		log.Info("starting SSH server without JWT authentication (authentication disabled by config)")
-		return e.startSSHServer(nil, nil)
-	}
-
-	if protoJWT := sshConf.GetJwtConfig(); protoJWT != nil {
-		audiences := protoJWT.GetAudiences()
-		if len(audiences) == 0 && protoJWT.GetAudience() != "" {
-			audiences = []string{protoJWT.GetAudience()}
-		}
-
-		log.Debugf("starting SSH server with JWT authentication: audiences=%v", audiences)
-
-		jwtConfig := &sshserver.JWTConfig{
-			Issuer:       protoJWT.GetIssuer(),
-			Audiences:    audiences,
-			KeysLocation: protoJWT.GetKeysLocation(),
-			MaxTokenAge:  protoJWT.GetMaxTokenAge(),
-		}
-
-		return e.startSSHServer(jwtConfig, nil)
-	}
-
-	return errors.New("SSH server requires valid JWT configuration")
+	return errors.New("remote shell unavailable without a dedicated identity grant")
 }
 
 // updateSSHClientConfig updates the SSH client configuration with peer information

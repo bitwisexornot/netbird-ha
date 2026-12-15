@@ -16,7 +16,6 @@ import (
 	peer "github.com/netbirdio/netbird/management/server/peer"
 	types "github.com/netbirdio/netbird/management/server/types"
 	nmdata "github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	proto "github.com/netbirdio/netbird/shared/management/proto"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -166,20 +165,6 @@ func (m *MockIntegratedValidator) ValidateExtraSettings(ctx context.Context, new
 func (mr *MockIntegratedValidatorMockRecorder) ValidateExtraSettings(ctx, newExtraSettings, oldExtraSettings, userID, accountID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ValidateExtraSettings", reflect.TypeOf((*MockIntegratedValidator)(nil).ValidateExtraSettings), ctx, newExtraSettings, oldExtraSettings, userID, accountID)
-}
-
-// ValidateFlowResponse mocks base method.
-func (m *MockIntegratedValidator) ValidateFlowResponse(ctx context.Context, peerKey string, flowResponse *proto.PKCEAuthorizationFlow) *proto.PKCEAuthorizationFlow {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ValidateFlowResponse", ctx, peerKey, flowResponse)
-	ret0, _ := ret[0].(*proto.PKCEAuthorizationFlow)
-	return ret0
-}
-
-// ValidateFlowResponse indicates an expected call of ValidateFlowResponse.
-func (mr *MockIntegratedValidatorMockRecorder) ValidateFlowResponse(ctx, peerKey, flowResponse any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ValidateFlowResponse", reflect.TypeOf((*MockIntegratedValidator)(nil).ValidateFlowResponse), ctx, peerKey, flowResponse)
 }
 
 // ValidatePeer mocks base method.

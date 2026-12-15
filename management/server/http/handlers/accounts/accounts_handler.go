@@ -280,9 +280,6 @@ func (h *handler) updateAccountRequestSettings(req api.PutApiAccountsAccountIdJS
 	if req.Settings.AutoUpdateAlways != nil {
 		returnSettings.AutoUpdateAlways = *req.Settings.AutoUpdateAlways
 	}
-	if req.Settings.LocalMfaEnabled != nil {
-		returnSettings.LocalMfaEnabled = *req.Settings.LocalMfaEnabled
-	}
 	if req.Settings.Ipv6EnabledGroups != nil {
 		returnSettings.IPv6EnabledGroups = *req.Settings.Ipv6EnabledGroups
 	}
@@ -446,9 +443,6 @@ func toAccountResponse(accountID string, settings *types.Settings, meta *types.A
 		MetricsPushEnabled:              &settings.MetricsPushEnabled,
 		PeerHostnameCollisionRejected:   &settings.PeerHostnameCollisionRejected,
 		AgentNetworkOnly:                &settings.AgentNetworkOnly,
-		EmbeddedIdpEnabled:              &settings.EmbeddedIdpEnabled,
-		LocalAuthDisabled:               &settings.LocalAuthDisabled,
-		LocalMfaEnabled:                 &settings.LocalMfaEnabled,
 		PqMlkemMode:                     toAPIPQMLKEMMode(settings.PQMLKEMMode),
 	}
 

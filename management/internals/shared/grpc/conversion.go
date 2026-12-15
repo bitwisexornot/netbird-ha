@@ -4,8 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
-	"net/url"
-	"strings"
+
 	"time"
 
 	"github.com/hashicorp/go-version"
@@ -124,7 +123,6 @@ func toPeerConfig(peer *nmdata.Peer, network *nmdata.Network, dnsName string, se
 
 	sshConfig := &proto.SSHConfig{
 		SshEnabled: peer.SSHEnabled || enableSSH,
-		JwtConfig:  buildJWTConfig(httpConfig, deviceFlowConfig),
 	}
 
 	peerConfig := &proto.PeerConfig{
@@ -199,9 +197,7 @@ func ToSyncResponse(ctx context.Context, config *nbconfig.Config, httpConfig *nb
 	if networkMap.AuthorizedUsers != nil {
 		hashedUsers, machineUsers := networkmap.BuildAuthorizedUsersProto(ctx, networkMap.AuthorizedUsers)
 		userIDClaim := auth.DefaultUserIDClaim
-		if httpConfig != nil && httpConfig.AuthUserIDClaim != "" {
-			userIDClaim = httpConfig.AuthUserIDClaim
-		}
+
 		response.NetworkMap.SshAuth = &proto.SSHAuth{AuthorizedUsers: hashedUsers, MachineUsers: machineUsers, UserIDClaim: userIDClaim}
 	}
 
@@ -278,57 +274,4 @@ func ToResponseProto(configProto nbconfig.Protocol) proto.HostConfig_Protocol {
 	default:
 		panic(fmt.Errorf("unexpected config protocol type %v", configProto))
 	}
-}
-
-// buildJWTConfig constructs JWT configuration for SSH servers from management server config
-func buildJWTConfig(config *nbconfig.HttpServerConfig, deviceFlowConfig *nbconfig.DeviceAuthorizationFlow) *proto.JWTConfig {
-	if config == nil || config.AuthAudience == "" {
-		return nil
-	}
-
-	issuer := strings.TrimSpace(config.AuthIssuer)
-	if issuer == "" && deviceFlowConfig != nil {
-		if d := deriveIssuerFromTokenEndpoint(deviceFlowConfig.ProviderConfig.TokenEndpoint); d != "" {
-			issuer = d
-		}
-	}
-	if issuer == "" {
-		return nil
-	}
-
-	keysLocation := strings.TrimSpace(config.AuthKeysLocation)
-	if keysLocation == "" {
-		keysLocation = strings.TrimSuffix(issuer, "/") + "/.well-known/jwks.json"
-	}
-
-	audience := config.AuthAudience
-	if config.CLIAuthAudience != "" {
-		audience = config.CLIAuthAudience
-	}
-
-	audiences := []string{config.AuthAudience}
-	if config.CLIAuthAudience != "" && config.CLIAuthAudience != config.AuthAudience {
-		audiences = append(audiences, config.CLIAuthAudience)
-	}
-
-	return &proto.JWTConfig{
-		Issuer:       issuer,
-		Audience:     audience, //nolint:staticcheck
-		Audiences:    audiences,
-		KeysLocation: keysLocation,
-	}
-}
-
-// deriveIssuerFromTokenEndpoint extracts the issuer URL from a token endpoint
-func deriveIssuerFromTokenEndpoint(tokenEndpoint string) string {
-	if tokenEndpoint == "" {
-		return ""
-	}
-
-	u, err := url.Parse(tokenEndpoint)
-	if err != nil {
-		return ""
-	}
-
-	return fmt.Sprintf("%s://%s/", u.Scheme, u.Host)
 }

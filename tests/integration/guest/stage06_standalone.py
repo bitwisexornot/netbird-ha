@@ -85,78 +85,7 @@ def test_protocols(source, credentials):
 
 
 def qualify(settings):
-    source = settings.resolve().parent
-    credentials = source / "credentials"
-    configure_ca({"credentials": credentials, "left": "127.0.0.1"})
-    artifacts = load_artifacts(settings)
-    require_free_ports(artifacts)
-    identity = pwd.getpwnam("nobody")
-    unprivileged = ["runuser", "-u", identity.pw_name, "--"]
-    required = (PORT, 10000, 33073, *range(18169, 18178))
-    if any(connectable("127.0.0.1", port) for port in required) or connectable("127.0.0.2", PORT):
-        raise LabError("standalone fixture ports are unavailable")
-    with tempfile.TemporaryDirectory(prefix="nbha06-standalone-", dir="/var/lib") as work_dir, ExitStack() as stack:
-        work = Path(work_dir)
-        work.chmod(0o755)
-        redis = stack.enter_context(redis_store(work, artifacts, identity, unprivileged))
-        postgres = stack.enter_context(postgres_store(work, artifacts, identity, unprivileged, ready_seconds=40))
-        config, _, _ = configure(work, source, provision_databases(work, unprivileged, postgres), redis)
-        effective = json.loads(config.read_text())
-        effective["ListenAddress"] = MANAGEMENT
-        effective["ReverseProxy"] = {"TrustedPeers": ["127.0.0.1/32"], "TrustedHTTPProxies": ["127.0.0.1/32"]}
-        effective["EmbeddedIdP"]["Issuer"] = ORIGIN + "/oauth2"
-        callback = ORIGIN + "/nb-auth"
-        effective["EmbeddedIdP"]["DashboardRedirectURIs"] = [callback]
-        config.write_text(json.dumps(effective))
-
-        management = local_file(source, "bin/netbird-management")
-        log = work / "management.log"
-        process = stack.enter_context(running([
-            str(management), "management", "--config", str(config), "--datadir", str(work / "management-data"),
-            "--metrics-port", "18169", "--disable-anonymous-metrics", "--disable-geolite-update=true",
-            "--single-account-mode-domain", "netbird.selfhosted", "--log-file", "console",
-        ], log))
-        ready("standalone Management h2c", 45, lambda: connectable("127.0.0.2", PORT), process, log)
-        if not connectable("127.0.0.2", 33073) or connectable("127.0.0.1", PORT) or connectable("127.0.0.1", 33073):
-            raise LabError("Management primary or legacy listener escaped its configured bind address")
-        emit("standalone_private_primary_and_compatibility_bind", "PASS")
-
-        signal = local_file(source, "bin/netbird-signal")
-        log = work / "signal.log"
-        process = stack.enter_context(running([
-            str(signal), "run", "--port", "18170", "--metrics-port", "18174", "--log-file", "console",
-        ], log))
-        signal_http = GuestHTTP("http://" + SIGNAL)
-        ready("standalone Signal health", 30, lambda: signal_http.call("/health/signal")[0] == 204, process, log)
-
-        relay = local_file(source, "bin/netbird-relay")
-        relay_secret = secrets.token_urlsafe(32)
-        auth_file = work / "relay-secret"
-        store_private(auth_file, relay_secret + "\n")
-        relay_log = work / "relay.log"
-        process = stack.enter_context(running([
-            str(relay), "--listen-address", RELAY, "--exposed-address", "rels://" + TLS_TARGET,
-            "--health-listen-address", f"127.0.0.1:{RELAY_HEALTH}", "--metrics-port", "18173",
-            "--trusted-proxies", "127.0.0.1/32", "--auth-secret-file", str(auth_file), "--log-file", "console",
-        ], relay_log))
-        relay_http = GuestHTTP(f"http://127.0.0.1:{RELAY_HEALTH}")
-        ready("Relay readiness before edge launch", 25, lambda: relay_http.call("/ready")[0] == 200, process, relay_log)
-        emit("standalone_relay_ready_before_public_route", "PASS")
-
-        process, log = start_edge(stack, work, source, credentials, identity)
-        outside = TLSHTTP(ORIGIN)
-
-        def discovery():
-            response = outside.json("/oauth2/.well-known/openid-configuration", "TLS OIDC discovery")
-            return response if response.get("issuer") == ORIGIN + "/oauth2" else None
-
-        issuer = ready("standalone HTTPS OIDC discovery", 35, discovery, process, log)
-        bootstrap_owner(outside, issuer, callback, "stage06-standalone")
-        emit("standalone_https_oidc_and_account_operations", "PASS")
-        test_protocols(source, credentials)
-        if relay_secret.encode() in relay_log.read_bytes():
-            raise LabError("Relay logged the protected credential")
-        emit("standalone_relay_credential_absent_from_log", "PASS")
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def main():
@@ -176,4 +105,4 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit("This pre-cutover identity suite is retired. Use the revision acceptance fixtures.")

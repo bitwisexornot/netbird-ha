@@ -5,7 +5,7 @@
     {
       "unit": "netbird-ha-traefik.service",
       "ports": [
-        {"address": "0.0.0.0", "port": 443, "protocol": "tcp"},
+        {"address": "127.0.0.1", "port": 18443, "protocol": "tcp"},
         {"address": "127.0.0.1", "port": 18081, "protocol": "tcp"}
       ],
       "readiness": {"kind": "http", "address": "127.0.0.1", "port": 18081, "path": "/ping"}

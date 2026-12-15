@@ -6,11 +6,11 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"html"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"sync"
 	"time"
 
@@ -33,9 +33,11 @@ type authenticator interface {
 	Authenticate(ctx context.Context, in *proto.AuthenticateRequest, opts ...grpc.CallOption) (*proto.AuthenticateResponse, error)
 }
 
-// SessionValidator validates session tokens and checks user access permissions.
+// A private request can spend at most five seconds asking Management for a fresh decision.
+const tunnelValidationTimeout = 5 * time.Second
+
+// SessionValidator checks current tunnel peer access with Management.
 type SessionValidator interface {
-	ValidateSession(ctx context.Context, in *proto.ValidateSessionRequest, opts ...grpc.CallOption) (*proto.ValidateSessionResponse, error)
 	ValidateTunnelPeer(ctx context.Context, in *proto.ValidateTunnelPeerRequest, opts ...grpc.CallOption) (*proto.ValidateTunnelPeerResponse, error)
 }
 
@@ -60,10 +62,8 @@ type DomainConfig struct {
 	// Private routes the domain through ValidateTunnelPeer; a refusal is
 	// 404, 403 or 401 as privateDenyStatus decides.
 	Private bool
-	// AllowedGroups holds the group ids that may reach the service through an
-	// OIDC identity. When non-empty, a session cookie is honoured only if its
-	// groups claim intersects this set. Empty means group membership does not
-	// restrict access.
+	// AllowedGroups preserves the tunnel policy snapshot. Management authorizes
+	// private peers. A public PIN or password cookie carries no group identity.
 	AllowedGroups map[string]struct{}
 	// TargetResolver pins the target and access action used by this auth snapshot.
 	TargetResolver *proxy.TargetResolver
@@ -94,8 +94,6 @@ type validationResult struct {
 	// Groups for tokens minted before names were embedded; the consumer
 	// falls back to ids for missing positions.
 	GroupNames []string
-	// MintedToken is the session token issued when a one-time code is redeemed.
-	MintedToken string
 }
 
 // Middleware applies per-domain authentication and IP restriction checks.
@@ -105,12 +103,10 @@ type Middleware struct {
 	logger           *log.Logger
 	sessionValidator SessionValidator
 	geo              restrict.GeoResolver
-	tunnelCache      *tunnelValidationCache
 	credentials      *credentialLimiter
 }
 
-// NewMiddleware creates a new authentication middleware. The sessionValidator is
-// optional; if nil, OIDC session tokens are validated locally without group access checks.
+// NewMiddleware creates a proxy guard. Private routes require a tunnel peer validator.
 func NewMiddleware(logger *log.Logger, sessionValidator SessionValidator, geo restrict.GeoResolver) *Middleware {
 	if logger == nil {
 		logger = log.StandardLogger()
@@ -120,7 +116,6 @@ func NewMiddleware(logger *log.Logger, sessionValidator SessionValidator, geo re
 		logger:           logger,
 		sessionValidator: sessionValidator,
 		geo:              geo,
-		tunnelCache:      newTunnelValidationCache(),
 		credentials:      newCredentialLimiter(),
 	}
 }
@@ -141,6 +136,10 @@ func (mw *Middleware) Protect(next http.Handler) http.Handler {
 			return
 		}
 
+		if hasOIDCScheme(config.Schemes) {
+			mw.denyForbidden(w, r, config)
+			return
+		}
 		// enforce account id for requests routed through the embedded client
 		capturedData := proxy.CapturedDataFromContext(r.Context())
 		if capturedData != nil && capturedData.GetAccountID() != "" && capturedData.GetAccountID() != config.AccountID {
@@ -180,23 +179,11 @@ func (mw *Middleware) Protect(next http.Handler) http.Handler {
 			return
 		}
 
-		if mw.handleOAuthCallbackError(w, r) {
-			return
-		}
-
 		if mw.forwardWithSessionCookie(w, r, host, config, next) {
 			return
 		}
 
 		if mw.forwardWithHeaderAuth(w, r, config, next) {
-			return
-		}
-
-		if mw.forwardWithTunnelPeer(w, r, host, config, next) {
-			return
-		}
-
-		if mw.blockOIDCOnPlainHTTP(w, r, config) {
 			return
 		}
 
@@ -265,13 +252,12 @@ func markAccessAction(r *http.Request, action proxy.AccessAction) {
 }
 
 // requestIsPlainHTTP reports whether the request arrived without TLS.
-// Used to gate cookie-on-plain warnings and the OIDC plain-HTTP block.
+// Used to gate cookie-on-plain warnings.
 func requestIsPlainHTTP(r *http.Request) bool {
 	return r.TLS == nil
 }
 
-// hasOIDCScheme reports whether any of the configured schemes requires
-// TLS to round-trip safely with an external IdP.
+// hasOIDCScheme detects a retired interactive mapping so it can be denied.
 func hasOIDCScheme(schemes []Scheme) bool {
 	for _, s := range schemes {
 		if s.Type() == auth.MethodOIDC {
@@ -279,25 +265,6 @@ func hasOIDCScheme(schemes []Scheme) bool {
 		}
 	}
 	return false
-}
-
-// blockOIDCOnPlainHTTP fails fast when an OIDC-configured domain is hit
-// over plain HTTP. Most IdPs reject http:// redirect URIs, so surfacing
-// the misconfiguration here yields a clearer error than the IdP's
-// "invalid redirect_uri" round-trip.
-func (mw *Middleware) blockOIDCOnPlainHTTP(w http.ResponseWriter, r *http.Request, config DomainConfig) bool {
-	if !requestIsPlainHTTP(r) {
-		return false
-	}
-	if !hasOIDCScheme(config.Schemes) {
-		return false
-	}
-	mw.logger.WithFields(log.Fields{
-		"host":   r.Host,
-		"remote": r.RemoteAddr,
-	}).Warn("OIDC scheme reached on plain HTTP path; rejecting with 400 — use port 443")
-	http.Error(w, "OIDC requires TLS — use port 443", http.StatusBadRequest)
-	return true
 }
 
 func (mw *Middleware) getDomainConfig(host string) (DomainConfig, bool) {
@@ -478,35 +445,8 @@ func (mw *Middleware) blockIPRestriction(r *http.Request, reason string) {
 	mw.logger.Debugf("IP restriction: %s for %s", reason, r.RemoteAddr)
 }
 
-// handleOAuthCallbackError checks for error query parameters from an OAuth
-// callback and renders the access denied page if present.
-func (mw *Middleware) handleOAuthCallbackError(w http.ResponseWriter, r *http.Request) bool {
-	errCode := r.URL.Query().Get("error")
-	if errCode == "" {
-		return false
-	}
-
-	var requestID string
-	if cd := proxy.CapturedDataFromContext(r.Context()); cd != nil {
-		cd.SetOrigin(proxy.OriginAuth)
-		cd.SetAuthMethod(auth.MethodOIDC.String())
-		requestID = cd.GetRequestID()
-	}
-	errDesc := r.URL.Query().Get("error_description")
-	if errDesc == "" {
-		errDesc = "An error occurred during authentication"
-	} else {
-		errDesc = html.EscapeString(errDesc)
-	}
-	web.ServeAccessDeniedPage(w, r, http.StatusForbidden, "Access Denied", errDesc, requestID)
-	return true
-}
-
 // forwardWithSessionCookie checks for a valid session cookie and, if found,
 // sets the user identity on the request context and forwards to the next handler.
-// A signature-valid cookie is not on its own a grant: an OIDC session must also
-// carry a group the service allows, so a token cannot be replayed past the
-// group check that gated the login it came from.
 func (mw *Middleware) forwardWithSessionCookie(w http.ResponseWriter, r *http.Request, host string, config DomainConfig, next http.Handler) bool {
 	cookie, err := r.Cookie(auth.SessionCookieName)
 	if err != nil {
@@ -520,17 +460,12 @@ func (mw *Middleware) forwardWithSessionCookie(w http.ResponseWriter, r *http.Re
 	// Header auth is checked per request against the mapping's hashes and mints
 	// no session, so a header-method token can only predate that. Honouring it
 	// would keep a rotated credential working until the token expired.
-	if method == auth.MethodHeader.String() {
-		mw.logger.WithField("host", host).
-			Debug("ignoring header-auth session cookie; the header is required on every request")
+	if method != auth.MethodPIN.String() && method != auth.MethodPassword.String() {
 		return false
 	}
-
-	if !sessionGroupsAllowed(config.AllowedGroups, auth.Method(method), groups) {
-		mw.logger.WithFields(log.Fields{
-			"host":    host,
-			"user_id": userID,
-		}).Debug("session cookie rejected: groups claim does not intersect the service's allowed groups")
+	if !slices.ContainsFunc(config.Schemes, func(s Scheme) bool { return s.Type().String() == method }) {
+		mw.logger.WithField("host", host).
+			Debug("ignoring cookie for a disabled authentication method")
 		return false
 	}
 
@@ -545,34 +480,9 @@ func (mw *Middleware) forwardWithSessionCookie(w http.ResponseWriter, r *http.Re
 	return true
 }
 
-// forwardWithTunnelPeer is the OIDC fast-path for requests originating on the
-// netbird mesh. When the source IP belongs to a private/CGNAT range the proxy
-// asks management to resolve it to a peer/user and to gate by the service's
-// distribution_groups. On success the proxy installs the freshly minted JWT
-// as a session cookie, sets UserID + Method=oidc on the captured data, and
-// forwards directly — operators see the same access-log shape as if the user
-// had completed an OIDC redirect. Any failure (private-range mismatch,
-// management unreachable, peer unknown, user not in group) returns false so
-// the caller falls back to the existing OIDC scheme dispatch.
-//
-// The fast-path is gated on TunnelLookupFromContext(r.Context()) being
-// present — that context value is attached only by the per-account
-// inbound (overlay) listener. The host listener never sets it, so a
-// public client whose source IP happens to fall inside an RFC1918 / ULA
-// / CGNAT range can't impersonate a mesh peer by colliding with a
-// tunnel-IP. Once we know the request arrived over WireGuard the
-// per-account peerstore lookup is consulted: a miss denies fast (no
-// management round-trip), a hit gates the cached ValidateTunnelPeer RPC
-// that mints the session JWT.
-func (mw *Middleware) forwardWithTunnelPeer(w http.ResponseWriter, r *http.Request, host string, config DomainConfig, next http.Handler) bool {
-	forwarded, _ := mw.tryTunnelPeer(w, r, host, config, next)
-	return forwarded
-}
-
-// tryTunnelPeer is forwardWithTunnelPeer that also returns, when it does not
-// forward, the status a private domain refuses the request with.
+// tryTunnelPeer requires the per-account inbound listener, a roster match and a positive Management decision.
 func (mw *Middleware) tryTunnelPeer(w http.ResponseWriter, r *http.Request, host string, config DomainConfig, next http.Handler) (bool, int) {
-	if mw.sessionValidator == nil {
+	if !config.Private || mw.sessionValidator == nil {
 		return false, http.StatusNotFound
 	}
 	clientIP := mw.resolveClientIP(r)
@@ -599,36 +509,36 @@ func (mw *Middleware) tryTunnelPeer(w http.ResponseWriter, r *http.Request, host
 		return false, http.StatusNotFound
 	}
 
-	resp, _, err := mw.tunnelCache.fetch(r.Context(), tunnelCacheKey{
-		accountID: config.AccountID,
-		tunnelIP:  clientIP,
-		domain:    host,
-	}, mw.validateTunnelPeer)
-	if err != nil {
-		mw.logger.WithError(err).Debug("ValidateTunnelPeer failed; falling back to OIDC")
+	// No positive decision may outlive the request that obtained it. A policy
+	// withdrawal must also take effect on the next request over a reused connection.
+	ctx, cancel := context.WithTimeout(r.Context(), tunnelValidationTimeout)
+	resp, err := mw.sessionValidator.ValidateTunnelPeer(ctx, &proto.ValidateTunnelPeerRequest{
+		Domain:   host,
+		TunnelIp: clientIP.String(),
+	})
+	if err == nil {
+		err = ctx.Err()
+	}
+	cancel()
+	if err != nil || resp == nil {
+		mw.logger.WithError(err).Debug("ValidateTunnelPeer failed")
 		return false, http.StatusServiceUnavailable
 	}
-	if !resp.GetValid() || resp.GetSessionToken() == "" {
+	if !resp.GetValid() {
 		return false, privateDenyStatus(r, resp)
 	}
 
-	setSessionCookie(w, resp.GetSessionToken(), config.SessionExpiration)
+	// Private requests require fresh evidence of the tunnel source, never a browser cookie.
 	if cd := proxy.CapturedDataFromContext(r.Context()); cd != nil {
 		cd.SetOrigin(proxy.OriginAuth)
 		cd.SetUserID(resp.GetUserId())
 		cd.SetUserEmail(resp.GetUserEmail())
 		cd.SetUserGroups(resp.GetPeerGroupIds())
 		cd.SetUserGroupNames(resp.GetPeerGroupNames())
-		cd.SetAuthMethod(auth.MethodOIDC.String())
+		cd.SetAuthMethod(auth.MethodTunnel.String())
 	}
 	next.ServeHTTP(w, r)
 	return true, 0
-}
-
-// validateTunnelPeer adapts the SessionValidator interface to the cache's
-// validateTunnelPeerFn signature.
-func (mw *Middleware) validateTunnelPeer(ctx context.Context, req *proto.ValidateTunnelPeerRequest) (*proto.ValidateTunnelPeerResponse, error) {
-	return mw.sessionValidator.ValidateTunnelPeer(ctx, req)
 }
 
 // cgnatPrefix covers RFC 6598 100.64.0.0/10, the CGNAT block NetBird
@@ -738,19 +648,13 @@ func (mw *Middleware) authenticateWithSchemes(w http.ResponseWriter, r *http.Req
 		}
 	}
 
-	if oidcURL, ok := methods[auth.MethodOIDC.String()]; ok && len(methods) == 1 && oidcURL != "" {
-		http.Redirect(w, r, oidcURL, http.StatusFound)
-		return
-	}
-
 	web.ServeHTTP(w, r, map[string]any{"methods": methods}, http.StatusUnauthorized)
 }
 
 // handleAuthenticatedToken validates the token, handles denied access, and on
 // success sets a session cookie and redirects to the original URL.
 func (mw *Middleware) handleAuthenticatedToken(w http.ResponseWriter, r *http.Request, host, token string, config DomainConfig, scheme Scheme) {
-	isCode := scheme.Type() == auth.MethodOIDC && r.URL.Query().Get(auth.SessionCodeQueryParam) != ""
-	result, err := mw.validateSessionToken(r.Context(), host, token, isCode, config.SessionPublicKey, scheme.Type())
+	result, err := validateSessionToken(host, token, config.SessionPublicKey, scheme.Type())
 	if err != nil {
 		if cd := proxy.CapturedDataFromContext(r.Context()); cd != nil {
 			cd.SetOrigin(proxy.OriginAuth)
@@ -781,13 +685,7 @@ func (mw *Middleware) handleAuthenticatedToken(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	// When a code was redeemed, the cookie must hold the durable token the
-	// server returned, not the single-use code.
-	cookieValue := token
-	if result.MintedToken != "" {
-		cookieValue = result.MintedToken
-	}
-	setSessionCookie(w, cookieValue, config.SessionExpiration)
+	setSessionCookie(w, token, config.SessionExpiration)
 
 	// Redirect instead of forwarding the auth POST to the backend.
 	// The browser will follow with a GET carrying the new session cookie.
@@ -826,8 +724,7 @@ func wasCredentialSubmitted(r *http.Request, method auth.Method) bool {
 		return credentialFormValue(r, pinFormId) != ""
 	case auth.MethodPassword:
 		return credentialFormValue(r, passwordFormId) != ""
-	case auth.MethodOIDC:
-		return r.URL.Query().Get(auth.SessionTokenQueryParam) != "" || r.URL.Query().Get(auth.SessionCodeQueryParam) != ""
+
 	}
 	return false
 }
@@ -861,6 +758,9 @@ func NewDomainConfig(domain string, schemes []Scheme, publicKeyB64 string, expir
 			return DomainConfig{}, fmt.Errorf("configure domain %s: %w", domain, err)
 		}
 	}
+	if hasOIDCScheme(config.Schemes) {
+		return DomainConfig{}, errors.New("interactive proxy authentication is disabled")
+	}
 	if config.Private && config.TargetResolver != nil && config.TargetResolver.HasBypass() {
 		return DomainConfig{}, fmt.Errorf("authentication bypass is not allowed for private domain %s", domain)
 	}
@@ -878,8 +778,8 @@ func (mw *Middleware) AddDomainConfig(domain string, config DomainConfig) {
 }
 
 // AddDomain registers authentication schemes for the given domain. With schemes a valid session public key is required.
-// private=true forces ValidateTunnelPeer enforcement (403 on failure) regardless of the schemes list.
-// allowedGroups restricts OIDC sessions to the given group ids; empty means unrestricted.
+// Private routes require a fresh tunnel decision regardless of the configured schemes.
+// Management verifies group policy when authorizing private tunnel peers.
 func (mw *Middleware) AddDomain(domain string, schemes []Scheme, publicKeyB64 string, expiration time.Duration, accountID types.AccountID, serviceID types.ServiceID, ipRestrictions *restrict.Filter, private bool, allowedGroups []string, opts ...DomainOption) error {
 	config, err := NewDomainConfig(domain, schemes, publicKeyB64, expiration, accountID, serviceID, ipRestrictions, private, allowedGroups, opts...)
 	if err != nil {
@@ -907,44 +807,12 @@ func (mw *Middleware) RemoveDomain(domain string) {
 	delete(mw.domains, domain)
 }
 
-// validateSessionToken validates a session token. OIDC tokens with a configured
-// validator go through gRPC for group access checks; other methods validate locally.
-func (mw *Middleware) validateSessionToken(ctx context.Context, host, token string, isCode bool, publicKey ed25519.PublicKey, method auth.Method) (*validationResult, error) {
-	if method == auth.MethodOIDC && mw.sessionValidator != nil {
-		req := &proto.ValidateSessionRequest{Domain: host}
-		if isCode {
-			req.SessionCode = token
-		} else {
-			req.SessionToken = token //nolint:staticcheck
-		}
-		resp, err := mw.sessionValidator.ValidateSession(ctx, req)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %w", errValidationUnavailable, err)
-		}
-		if !resp.Valid {
-			mw.logger.WithFields(log.Fields{
-				"domain":        host,
-				"denied_reason": resp.DeniedReason,
-				"user_id":       resp.UserId,
-			}).Debug("Session validation denied")
-			return &validationResult{
-				UserID:       resp.UserId,
-				UserEmail:    resp.GetUserEmail(),
-				Valid:        false,
-				DeniedReason: resp.DeniedReason,
-			}, nil
-		}
-		return &validationResult{
-			UserID:      resp.UserId,
-			UserEmail:   resp.GetUserEmail(),
-			Valid:       true,
-			Groups:      resp.GetPeerGroupIds(),
-			GroupNames:  resp.GetPeerGroupNames(),
-			MintedToken: resp.GetSessionToken(),
-		}, nil
+// validateSessionToken accepts only the configured local service credential method.
+func validateSessionToken(host, token string, publicKey ed25519.PublicKey, method auth.Method) (*validationResult, error) {
+	userID, email, signedMethod, groups, groupNames, err := auth.ValidateSessionJWT(token, host, publicKey)
+	if err == nil && (signedMethod != method.String() || (method != auth.MethodPIN && method != auth.MethodPassword)) {
+		return nil, errors.New("unsupported or mismatched session method")
 	}
-
-	userID, email, _, groups, groupNames, err := auth.ValidateSessionJWT(token, host, publicKey)
 	if err != nil {
 		return nil, err
 	}
@@ -967,32 +835,6 @@ func groupSet(groups []string) map[string]struct{} {
 		return nil
 	}
 	return set
-}
-
-// sessionGroupsAllowed reports whether a session token's groups claim satisfies
-// the service's allowed groups. Only OIDC sessions are gated: password, PIN and
-// header credentials carry no group identity and are authorised by the secret
-// itself, which mirrors how management validates them. A token minted before the
-// groups claim existed carries none and is therefore denied on a group-restricted
-// service, which sends the user back through login for a fresh decision. A method
-// this build doesn't know carries no such argument, so it is denied.
-func sessionGroupsAllowed(allowed map[string]struct{}, method auth.Method, groups []string) bool {
-	if len(allowed) == 0 {
-		return true
-	}
-	switch method {
-	case auth.MethodPassword, auth.MethodPIN, auth.MethodHeader:
-		return true
-	case auth.MethodOIDC:
-		for _, g := range groups {
-			if _, ok := allowed[g]; ok {
-				return true
-			}
-		}
-		return false
-	default:
-		return false
-	}
 }
 
 // stripSessionTokenParam returns the request URI with the session hand-off

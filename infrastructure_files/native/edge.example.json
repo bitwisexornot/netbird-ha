@@ -2,16 +2,21 @@
   "schema": 1,
   "install_root": "/opt/netbird-ha",
   "edge": {
-    "hostname": "netbird.example.com",
-    "listen": {"address": "0.0.0.0", "port": 443},
+    "hostname": "console.example",
+    "listen": {
+      "address": "127.0.0.1",
+      "port": 18443
+    },
     "readiness_port": 18081,
     "tls": {
       "certificate": "/etc/netbird-ha/certs/fullchain.pem",
       "key": "/etc/netbird-ha/certs/private.pem"
     },
-    "combined": ["172.30.55.11:33073", "172.30.55.12:33073"],
-    "signal_ha": true,
-    "dashboard": "127.0.0.1:18080",
+    "combined": [
+      "127.0.0.1:33073"
+    ],
+    "signal_ha": false,
+    "dashboard": "127.0.0.1:19647",
     "access_log": false
   }
 }

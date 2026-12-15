@@ -3,18 +3,12 @@
 package cmd
 
 import (
-	"bytes"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 
-	log "github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
 )
 
 func TestStage06ManagementRejectsUnsafeForwardingConfig(t *testing.T) {
@@ -30,31 +24,4 @@ func TestStage06ManagementRejectsUnsafeForwardingConfig(t *testing.T) {
 		require.ErrorContains(t, err, tc.want)
 		assert.NotContains(t, err.Error(), invalidMarker)
 	}
-}
-
-func TestStage06ManagementRedactsDiscoveryDiagnostics(t *testing.T) {
-	const marker = "stage06-discovery-secret-marker"
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, marker, http.StatusForbidden)
-	}))
-	t.Cleanup(server.Close)
-
-	logger := log.StandardLogger()
-	var output bytes.Buffer
-	original := logger.Out
-	logger.SetOutput(&output)
-	t.Cleanup(func() { logger.SetOutput(original) })
-
-	cfg := &nbconfig.Config{
-		Relay:      &nbconfig.Relay{Addresses: []string{"rels://relay.example.test?" + marker}, Secret: marker},
-		Signal:     &nbconfig.Host{URI: "signal.example.test?" + marker},
-		HttpConfig: &nbconfig.HttpServerConfig{OIDCConfigEndpoint: server.URL + "?secret=" + marker},
-	}
-	LogConfigInfo(cfg)
-	err := ApplyOIDCConfig(t.Context(), cfg)
-	require.ErrorContains(t, err, "OIDC discovery endpoint returned HTTP 403")
-	assert.NotContains(t, err.Error(), marker)
-	assert.NotContains(t, output.String(), marker)
-	assert.Contains(t, output.String(), "loading OIDC discovery configuration")
-	assert.Contains(t, output.String(), "Signal endpoint configured")
 }

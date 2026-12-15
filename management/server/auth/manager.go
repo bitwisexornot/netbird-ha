@@ -12,10 +12,11 @@ import (
 	"github.com/netbirdio/netbird/shared/auth"
 
 	"github.com/netbirdio/netbird/base62"
-	"github.com/netbirdio/netbird/idp/dex"
+	"github.com/netbirdio/netbird/management/server/authority"
 	"github.com/netbirdio/netbird/management/server/store"
 	"github.com/netbirdio/netbird/management/server/types"
 	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
+	"time"
 )
 
 var _ Manager = (*manager)(nil)
@@ -27,78 +28,63 @@ type Manager interface {
 	GetPATInfo(ctx context.Context, token string) (user *types.User, pat *types.PersonalAccessToken, domain string, category string, err error)
 }
 
+// PeerManager separates peer admission from Dashboard API authorization.
+type PeerManager interface {
+	Manager
+	Authority() *authority.Store
+	ValidatePeerToken(context.Context, string) (auth.UserAuth, *jwt.Token, error)
+}
 type manager struct {
-	store store.Store
-
-	validator *nbjwt.Validator
-	extractor *nbjwt.ClaimsExtractor
+	store     store.Store
+	validator *nbjwt.Verifier
+	authority *authority.Store
 }
 
-func NewManager(store store.Store, issuer, audience, keysLocation, userIdClaim string, allAudiences []string, idpRefreshKeys bool, keyFetcher nbjwt.KeyFetcher) Manager {
-	var jwtValidator *nbjwt.Validator
-	if keyFetcher != nil {
-		jwtValidator = nbjwt.NewValidatorWithKeyFetcher(issuer, allAudiences, keyFetcher)
-	} else {
-		// @note if invalid/missing parameters are sent the validator will instantiate
-		// but it will fail when validating and parsing the token
-		jwtValidator = nbjwt.NewValidator(
-			issuer,
-			allAudiences,
-			keysLocation,
-			idpRefreshKeys,
-		)
+func NewManager(ctx context.Context, st store.Store, profile nbjwt.Profile) (Manager, error) {
+	if err := profile.Validate(); err != nil {
+		return nil, err
 	}
-
-	claimsExtractor := nbjwt.NewClaimsExtractor(
-		nbjwt.WithAudience(audience),
-		nbjwt.WithUserIDClaim(userIdClaim),
-	)
-
-	return &manager{
-		store:     store,
-		validator: jwtValidator,
-		extractor: claimsExtractor,
+	sql, ok := st.(*store.SqlStore)
+	if !ok || sql.GetDB().Dialector.Name() != "postgres" {
+		return nil, fmt.Errorf("identity requires PostgreSQL")
 	}
+	bindings, err := authority.New(sql.GetDB(), profile.Tenant, profile.Issuer, time.Second*time.Duration(profile.PeerLeaseSeconds))
+	if err != nil {
+		return nil, err
+	}
+	if err = bindings.Ready(ctx); err != nil {
+		return nil, err
+	}
+	verifier, err := nbjwt.NewVerifier(profile, bindings)
+	if err != nil {
+		return nil, err
+	}
+	if err = verifier.Refresh(ctx); err != nil {
+		return nil, err
+	}
+	return &manager{store: st, validator: verifier, authority: bindings}, nil
 }
-
+func (m *manager) Authority() *authority.Store { return m.authority }
+func (m *manager) validate(ctx context.Context, value, route string) (auth.UserAuth, *jwt.Token, error) {
+	u, t, err := m.validator.Verify(ctx, value, route)
+	if err != nil {
+		return auth.UserAuth{}, nil, err
+	}
+	u, err = m.authority.Resolve(ctx, u)
+	return u, t, err
+}
+func (m *manager) ValidatePeerToken(ctx context.Context, value string) (auth.UserAuth, *jwt.Token, error) {
+	return m.validate(ctx, value, nbjwt.CLIAudience)
+}
 func (m *manager) ValidateAndParseToken(ctx context.Context, value string) (auth.UserAuth, *jwt.Token, error) {
-	token, err := m.validator.ValidateAndParse(ctx, value)
-	if err != nil {
-		return auth.UserAuth{}, nil, err
-	}
-
-	userAuth, err := m.extractor.ToUserAuth(token)
-	if err != nil {
-		return auth.UserAuth{}, nil, err
-	}
-	return userAuth, token, err
+	return m.validate(ctx, value, nbjwt.DashboardAudience)
 }
-
-func (m *manager) EnsureUserAccessByJWTGroups(ctx context.Context, userAuth auth.UserAuth, token *jwt.Token) (auth.UserAuth, error) {
-	// PAT-authenticated requests do not use JWT group access checks.
-	// Embedded-Dex local users also skip them because local password authentication
-	// does not provide external IdP group claims.
-	if userAuth.IsPAT || dex.IsLocalUserID(userAuth.UserId) {
-		return userAuth, nil
+func (m *manager) EnsureUserAccessByJWTGroups(ctx context.Context, u auth.UserAuth, token *jwt.Token) (auth.UserAuth, error) {
+	// Resolve enforces the local group policy before any handler receives the principal.
+	if token == nil || !token.Valid || u.Subject == "" || u.UserId == "" || u.AccountId == "" || u.IsPAT || !time.Now().Before(u.ExpiresAt) {
+		return auth.UserAuth{}, fmt.Errorf("unresolved principal")
 	}
-
-	settings, err := m.store.GetAccountSettings(ctx, store.LockingStrengthNone, userAuth.AccountId)
-	if err != nil {
-		return userAuth, err
-	}
-
-	// Ensures JWT group synchronization to the management is enabled before,
-	// filtering access based on the allowed groups.
-	if settings != nil && settings.JWTGroupsEnabled {
-		userAuth.Groups = m.extractor.ToGroups(token, settings.JWTGroupsClaimName)
-		if allowedGroups := settings.JWTAllowGroups; len(allowedGroups) > 0 {
-			if !userHasAllowedGroup(allowedGroups, userAuth.Groups) {
-				return userAuth, fmt.Errorf("user does not belong to any of the allowed JWT groups")
-			}
-		}
-	}
-
-	return userAuth, nil
+	return u, nil
 }
 
 // MarkPATUsed marks a personal access token as used

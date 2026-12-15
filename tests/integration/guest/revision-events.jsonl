@@ -1,0 +1,72 @@
+{"case": "guest_guard", "kernel": "6.12.121+deb13-cloud-amd64", "result": "PASS", "virtualization": "qemu"}
+{"case": "remote_postgresql_signed_offline_packages", "package_version": "17.12-0+deb13u1", "packages": 22, "release": "17.12", "result": "PASS", "signing_key": "41587F7DB8C774BCCF131416762F67A0B2C39DE4"}
+{"case": "revision_postgresql", "endpoint": "loopback", "plaintext_rejected": true, "result": "PASS", "role_count": 2, "separate_activity": true, "tls": "TLSv1.3", "version": "17.12"}
+{"case": "guest_guard", "kernel": "6.12.121+deb13-cloud-amd64", "result": "PASS", "virtualization": "qemu"}
+{"case": "revision_offline_plan", "dry_run_empty": true, "result": "PASS", "wrong_approval_rejected": true}
+{"case": "revision_migration_apply", "owner_count": 1, "replay": false, "result": "PASS"}
+{"case": "revision_migration_apply", "owner_count": 1, "replay": true, "result": "PASS"}
+{"case": "guest_guard", "kernel": "6.12.121+deb13-cloud-amd64", "result": "PASS", "virtualization": "qemu"}
+{"case": "revision_existing_owner_conversion", "cross_account_refused": true, "duplicate_refused": true, "inventory_drift_refused": true, "missing_owner_refused": true, "owner_preserved": true, "replay": true, "result": "PASS"}
+{"case": "guest_guard", "kernel": "6.12.121+deb13-cloud-amd64", "result": "PASS", "virtualization": "qemu"}
+{"case": "revision_installer_database_trust", "result": "PASS", "wrong_ca": true, "wrong_hostname": true}
+{"case": "installer_check_and_dry_run", "result": "PASS", "root_untouched": true}
+{"case": "installer_offline_source_verification", "result": "PASS"}
+{"archive_unpublished": true, "case": "installer_fetch_unavailable", "result": "PASS"}
+{"archive_verified": true, "case": "installer_offline_prepare_reuse", "prepared_twice": true, "result": "PASS"}
+{"case": "installer_missing_input", "result": "PASS"}
+{"case": "installer_tampered_input", "result": "PASS"}
+{"case": "installer_release_overwrite_refusal", "result": "PASS"}
+{"case": "installer_incompatible_binary_abi", "result": "PASS"}
+{"case": "installer_invalid_ownership", "result": "PASS"}
+{"case": "installer_occupied_port_refusal", "result": "PASS"}
+{"case": "installer_service_process_users", "packaged_root_unit_idle": true, "result": "PASS", "service_count": 2}
+{"case": "revision_loaded_services", "postgres_tls_databases": 2, "result": "PASS", "sha256": {"netbird-server": "87c27d477ede3f7072f7a49c99317a7bca35b6deb6afbf7d038051ea2c1da055", "redis-server": "6e1af1a0ca55c80426d73b8fa01dd8a4d4a97589478fb24daf02ab480d0c1cd2"}}
+{"case": "peer_guest", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_input", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_loopback", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_get_server_key", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_server_transport_key", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_wireguard", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_peer_auth", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_ssh_identity", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_ssh_public", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_unregistered_without_credential", "result": "PASS", "rpc_status": "Unauthenticated"}
+{"case": "peer_register", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_receipt_readback", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_status_registration", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_status_wrong_kind", "result": "PASS", "rpc_status": "Unauthenticated"}
+{"case": "peer_status_other_key", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_status_foreign_peer", "result": "PASS", "rpc_status": "Unauthenticated"}
+{"case": "peer_intent_conflict", "result": "PASS", "rpc_status": "Unauthenticated"}
+{"case": "peer_token_reuse", "result": "PASS", "rpc_status": "Unauthenticated"}
+{"case": "peer_identity_change", "result": "PASS", "rpc_status": "Unauthenticated"}
+{"case": "peer_reconnect_no_extension", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_extension", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_extension_readback", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_status_extension", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_status_superseded", "result": "PASS", "rpc_status": "Unauthenticated"}
+{"case": "peer_extension_replay", "result": "PASS", "rpc_status": "Unauthenticated"}
+{"case": "peer_sync", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_logout", "result": "PASS", "rpc_status": "OK"}
+{"case": "peer_stream_closed", "result": "PASS", "rpc_status": "Unauthenticated"}
+{"case": "peer_management_stream_close", "milliseconds": 104, "result": "PASS"}
+{"case": "peer_withdrawn_reconnect", "result": "PASS", "rpc_status": "Unauthenticated"}
+{"case": "peer_withdrawn_receipt", "result": "PASS", "rpc_status": "Unauthenticated"}
+{"case": "peer_status_withdrawn", "result": "PASS", "rpc_status": "Unauthenticated"}
+{"case": "peer_withdrawn_sync", "result": "PASS", "rpc_status": "Unauthenticated"}
+{"case": "revision_peer_rpc", "result": "PASS", "sha256": "880d5ed229fad9c7276633f83e27113ca5d48213bd13a7b76ca1d0147a3f5660", "transport": "sealed-loopback"}
+{"case": "revision_dashboard_binding", "denied_assertions": 9, "owner": true, "result": "PASS", "tls_publisher": true}
+{"case": "revision_retired_routes", "disabled": 6, "result": "PASS"}
+{"action": "activate", "case": "revision_installer_lifecycle", "publication_epoch": 1, "result": "PASS"}
+{"case": "installer_service_process_users", "packaged_root_unit_idle": true, "result": "PASS", "service_count": 2}
+{"case": "revision_loaded_services", "postgres_tls_databases": 2, "result": "PASS", "sha256": {"netbird-server": "87c27d477ede3f7072f7a49c99317a7bca35b6deb6afbf7d038051ea2c1da055", "redis-server": "6e1af1a0ca55c80426d73b8fa01dd8a4d4a97589478fb24daf02ab480d0c1cd2"}}
+{"case": "revision_dashboard_binding", "denied_assertions": 9, "owner": true, "result": "PASS", "tls_publisher": true}
+{"case": "revision_retired_routes", "disabled": 6, "result": "PASS"}
+{"action": "recover", "case": "revision_installer_lifecycle", "publication_epoch": 1, "result": "PASS"}
+{"case": "installer_service_process_users", "packaged_root_unit_idle": true, "result": "PASS", "service_count": 2}
+{"case": "revision_loaded_services", "postgres_tls_databases": 2, "result": "PASS", "sha256": {"netbird-server": "87c27d477ede3f7072f7a49c99317a7bca35b6deb6afbf7d038051ea2c1da055", "redis-server": "6e1af1a0ca55c80426d73b8fa01dd8a4d4a97589478fb24daf02ab480d0c1cd2"}}
+{"case": "revision_dashboard_binding", "denied_assertions": 9, "owner": true, "result": "PASS", "tls_publisher": true}
+{"case": "revision_retired_routes", "disabled": 6, "result": "PASS"}
+{"action": "restart", "case": "revision_installer_lifecycle", "publication_epoch": 1, "result": "PASS"}
+{"case": "revision_local_withdrawal", "old_session_not_restored": true, "result": "PASS", "still_signed_bearer_denied": true}
+{"case": "revision_clone_transition", "disagreement_refused": true, "independent_hosts": false, "marker_preserved": true, "replay": true, "result": "PASS", "stale_refused": true, "tool_sha256": "889b5ee3b6d53544064d696a0a5b0986ca5c5e748c15472970ecc63f5ad02a9e"}

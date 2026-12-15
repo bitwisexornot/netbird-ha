@@ -55,7 +55,7 @@ func TestAuthMiddleware_ClientIPOnContext(t *testing.T) {
 				func(ctx context.Context, userAuth nbauth.UserAuth) error { return nil },
 				func(ctx context.Context, userAuth nbauth.UserAuth) (*types.User, error) {
 					seen, found = nbcontext.GetClientIP(ctx)
-					return &types.User{}, nil
+					return &types.User{Id: userAuth.UserId, AccountID: userAuth.AccountId}, nil
 				},
 				limiter,
 				nil,

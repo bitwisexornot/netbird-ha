@@ -14,7 +14,6 @@ import (
 
 const (
 	BearerAuthScopes bearerAuthContextKey = "BearerAuth.Scopes"
-	TokenAuthScopes  tokenAuthContextKey  = "TokenAuth.Scopes"
 )
 
 // Defines values for AccessRestrictionsCrowdsecMode.
@@ -611,42 +610,6 @@ func (e GroupMinimumIssued) Valid() bool {
 	case GroupMinimumIssuedIntegration:
 		return true
 	case GroupMinimumIssuedJwt:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for IdentityProviderType.
-const (
-	IdentityProviderTypeAdfs      IdentityProviderType = "adfs"
-	IdentityProviderTypeEntra     IdentityProviderType = "entra"
-	IdentityProviderTypeGoogle    IdentityProviderType = "google"
-	IdentityProviderTypeMicrosoft IdentityProviderType = "microsoft"
-	IdentityProviderTypeOidc      IdentityProviderType = "oidc"
-	IdentityProviderTypeOkta      IdentityProviderType = "okta"
-	IdentityProviderTypePocketid  IdentityProviderType = "pocketid"
-	IdentityProviderTypeZitadel   IdentityProviderType = "zitadel"
-)
-
-// Valid indicates whether the value is a known member of the IdentityProviderType enum.
-func (e IdentityProviderType) Valid() bool {
-	switch e {
-	case IdentityProviderTypeAdfs:
-		return true
-	case IdentityProviderTypeEntra:
-		return true
-	case IdentityProviderTypeGoogle:
-		return true
-	case IdentityProviderTypeMicrosoft:
-		return true
-	case IdentityProviderTypeOidc:
-		return true
-	case IdentityProviderTypeOkta:
-		return true
-	case IdentityProviderTypePocketid:
-		return true
-	case IdentityProviderTypeZitadel:
 		return true
 	default:
 		return false
@@ -1696,11 +1659,8 @@ type AccountSettings struct {
 	DashboardFeatures *AccountDashboardFeatures `json:"dashboard_features,omitempty"`
 
 	// DnsDomain Allows to define a custom dns domain for the account
-	DnsDomain *string `json:"dns_domain,omitempty"`
-
-	// EmbeddedIdpEnabled Indicates whether the embedded identity provider (Dex) is enabled for this account. This is a read-only field.
-	EmbeddedIdpEnabled *bool                 `json:"embedded_idp_enabled,omitempty"`
-	Extra              *AccountExtraSettings `json:"extra,omitempty"`
+	DnsDomain *string               `json:"dns_domain,omitempty"`
+	Extra     *AccountExtraSettings `json:"extra,omitempty"`
 
 	// GroupsPropagationEnabled Allows propagate the new user auto groups to peers that belongs to the user
 	GroupsPropagationEnabled *bool `json:"groups_propagation_enabled,omitempty"`
@@ -1719,12 +1679,6 @@ type AccountSettings struct {
 
 	// LazyConnectionEnabled Enables or disables experimental lazy connection
 	LazyConnectionEnabled *bool `json:"lazy_connection_enabled,omitempty"`
-
-	// LocalAuthDisabled Indicates whether local (email/password) authentication is disabled. When true, users can only authenticate via external identity providers. This is a read-only field.
-	LocalAuthDisabled *bool `json:"local_auth_disabled,omitempty"`
-
-	// LocalMfaEnabled Enables or disables TOTP multi-factor authentication for local users. Only applicable when the embedded identity provider is enabled.
-	LocalMfaEnabled *bool `json:"local_mfa_enabled,omitempty"`
 
 	// MetricsPushEnabled Enables or disables client metrics push for all peers in the account
 	MetricsPushEnabled *bool `json:"metrics_push_enabled,omitempty"`
@@ -2632,9 +2586,6 @@ type AzureIntegration struct {
 	// ClientId Azure AD application (client) ID
 	ClientId string `json:"client_id"`
 
-	// ConnectorId DEX connector ID for embedded IDP setups
-	ConnectorId *string `json:"connector_id,omitempty"`
-
 	// Enabled Whether the integration is enabled
 	Enabled bool `json:"enabled"`
 
@@ -2665,7 +2616,7 @@ type BearerAuthConfig struct {
 	// DistributionGroups List of group IDs that can use bearer auth
 	DistributionGroups *[]string `json:"distribution_groups,omitempty"`
 
-	// Enabled Whether bearer auth is enabled
+	// Enabled Legacy interactive authentication is disabled. Requests with true are rejected.
 	Enabled bool `json:"enabled"`
 }
 
@@ -2792,9 +2743,6 @@ type CreateAzureIntegrationRequest struct {
 	// ClientSecret Base64-encoded Azure AD client secret
 	ClientSecret string `json:"client_secret"`
 
-	// ConnectorId DEX connector ID for embedded IDP setups
-	ConnectorId *string `json:"connector_id,omitempty"`
-
 	// GroupPrefixes List of start_with string patterns for groups to sync
 	GroupPrefixes *[]string `json:"group_prefixes,omitempty"`
 
@@ -2816,9 +2764,6 @@ type CreateAzureIntegrationRequestHost string
 
 // CreateGoogleIntegrationRequest defines model for CreateGoogleIntegrationRequest.
 type CreateGoogleIntegrationRequest struct {
-	// ConnectorId DEX connector ID for embedded IDP setups
-	ConnectorId *string `json:"connector_id,omitempty"`
-
 	// CustomerId Customer ID from Google Workspace Account Settings
 	CustomerId string `json:"customer_id"`
 
@@ -2855,9 +2800,6 @@ type CreateOktaScimIntegrationRequest struct {
 	// ConnectionName The Okta enterprise connection name on Auth0
 	ConnectionName string `json:"connection_name"`
 
-	// ConnectorId DEX connector ID for embedded IDP setups
-	ConnectorId *string `json:"connector_id,omitempty"`
-
 	// GroupPrefixes List of start_with string patterns for groups to sync
 	GroupPrefixes *[]string `json:"group_prefixes,omitempty"`
 
@@ -2867,9 +2809,6 @@ type CreateOktaScimIntegrationRequest struct {
 
 // CreateScimIntegrationRequest defines model for CreateScimIntegrationRequest.
 type CreateScimIntegrationRequest struct {
-	// ConnectorId DEX connector ID for embedded IDP setups
-	ConnectorId *string `json:"connector_id,omitempty"`
-
 	// GroupPrefixes List of start_with string patterns for groups to sync
 	GroupPrefixes *[]string `json:"group_prefixes,omitempty"`
 
@@ -3422,9 +3361,6 @@ type GetTenantsResponse = []TenantResponse
 
 // GoogleIntegration defines model for GoogleIntegration.
 type GoogleIntegration struct {
-	// ConnectorId DEX connector ID for embedded IDP setups
-	ConnectorId *string `json:"connector_id,omitempty"`
-
 	// CustomerId Customer ID from Google Workspace
 	CustomerId string `json:"customer_id"`
 
@@ -3530,45 +3466,6 @@ type HuntressMatchAttributes struct {
 	FirewallStatus *string `json:"firewall_status,omitempty"`
 }
 
-// IdentityProvider defines model for IdentityProvider.
-type IdentityProvider struct {
-	// ClientId OAuth2 client ID
-	ClientId string `json:"client_id"`
-
-	// Id Identity provider ID
-	Id *string `json:"id,omitempty"`
-
-	// Issuer OIDC issuer URL
-	Issuer string `json:"issuer"`
-
-	// Name Human-readable name for the identity provider
-	Name string `json:"name"`
-
-	// Type Type of identity provider
-	Type IdentityProviderType `json:"type"`
-}
-
-// IdentityProviderRequest defines model for IdentityProviderRequest.
-type IdentityProviderRequest struct {
-	// ClientId OAuth2 client ID
-	ClientId string `json:"client_id"`
-
-	// ClientSecret OAuth2 client secret
-	ClientSecret string `json:"client_secret"`
-
-	// Issuer OIDC issuer URL
-	Issuer string `json:"issuer"`
-
-	// Name Human-readable name for the identity provider
-	Name string `json:"name"`
-
-	// Type Type of identity provider
-	Type IdentityProviderType `json:"type"`
-}
-
-// IdentityProviderType Type of identity provider
-type IdentityProviderType string
-
 // IdpIntegrationSyncLog Represents a synchronization log entry for an integration
 type IdpIntegrationSyncLog struct {
 	// Id The unique identifier for the sync log
@@ -3582,12 +3479,6 @@ type IdpIntegrationSyncLog struct {
 
 	// Timestamp Timestamp of when the log was created
 	Timestamp time.Time `json:"timestamp"`
-}
-
-// InstanceStatus Instance status information
-type InstanceStatus struct {
-	// SetupRequired Indicates whether the instance requires initial setup
-	SetupRequired bool `json:"setup_required"`
 }
 
 // InstanceVersionInfo Version information for NetBird components
@@ -3640,9 +3531,6 @@ type IntegrationResponsePlatform string
 
 // IntegrationSyncFilters defines model for IntegrationSyncFilters.
 type IntegrationSyncFilters struct {
-	// ConnectorId DEX connector ID for embedded IDP setups
-	ConnectorId *string `json:"connector_id,omitempty"`
-
 	// GroupPrefixes List of start_with string patterns for groups to sync
 	GroupPrefixes *[]string `json:"group_prefixes,omitempty"`
 
@@ -4159,9 +4047,6 @@ type OktaScimIntegration struct {
 	// AuthToken SCIM API token (full on creation/regeneration, masked on retrieval)
 	AuthToken string `json:"auth_token"`
 
-	// ConnectorId DEX connector ID for embedded IDP setups
-	ConnectorId *string `json:"connector_id,omitempty"`
-
 	// Enabled Whether the integration is enabled
 	Enabled bool `json:"enabled"`
 
@@ -4194,15 +4079,6 @@ type PasswordAuthConfig struct {
 
 	// Password Auth password
 	Password string `json:"password"`
-}
-
-// PasswordChangeRequest defines model for PasswordChangeRequest.
-type PasswordChangeRequest struct {
-	// NewPassword The new password to set
-	NewPassword string `json:"new_password"`
-
-	// OldPassword The current password
-	OldPassword string `json:"old_password"`
 }
 
 // Peer defines model for Peer.
@@ -4529,14 +4405,6 @@ type PersonalAccessToken struct {
 
 	// Name Name of the token
 	Name string `json:"name"`
-}
-
-// PersonalAccessTokenGenerated defines model for PersonalAccessTokenGenerated.
-type PersonalAccessTokenGenerated struct {
-	PersonalAccessToken PersonalAccessToken `json:"personal_access_token"`
-
-	// PlainToken Plain text representation of the generated token
-	PlainToken string `json:"plain_token"`
 }
 
 // PersonalAccessTokenRequest defines model for PersonalAccessTokenRequest.
@@ -5134,9 +5002,6 @@ type ScimIntegration struct {
 	// AuthToken SCIM API token (full on creation, masked otherwise)
 	AuthToken string `json:"auth_token"`
 
-	// ConnectorId DEX connector ID for embedded IDP setups
-	ConnectorId *string `json:"connector_id,omitempty"`
-
 	// Enabled Whether the integration is enabled
 	Enabled bool `json:"enabled"`
 
@@ -5472,54 +5337,6 @@ type SetupKeyBase struct {
 	Valid bool `json:"valid"`
 }
 
-// SetupKeyClear defines model for SetupKeyClear.
-type SetupKeyClear struct {
-	// AllowExtraDnsLabels Allow extra DNS labels to be added to the peer
-	AllowExtraDnsLabels bool `json:"allow_extra_dns_labels"`
-
-	// AutoGroups List of group IDs to auto-assign to peers registered with this key
-	AutoGroups []string `json:"auto_groups"`
-
-	// Ephemeral Indicate that the peer will be ephemeral or not
-	Ephemeral bool `json:"ephemeral"`
-
-	// Expires Setup Key expiration date
-	Expires time.Time `json:"expires"`
-
-	// Id Setup Key ID
-	Id string `json:"id"`
-
-	// Key Setup Key as plain text
-	Key string `json:"key"`
-
-	// LastUsed Setup key last usage date
-	LastUsed time.Time `json:"last_used"`
-
-	// Name Setup key name identifier
-	Name string `json:"name"`
-
-	// Revoked Setup key revocation status
-	Revoked bool `json:"revoked"`
-
-	// State Setup key status, "valid", "overused","expired" or "revoked"
-	State string `json:"state"`
-
-	// Type Setup key type, one-off for single time usage and reusable
-	Type string `json:"type"`
-
-	// UpdatedAt Setup key last update date
-	UpdatedAt time.Time `json:"updated_at"`
-
-	// UsageLimit A number of times this key can be used. The value of 0 indicates the unlimited usage.
-	UsageLimit int `json:"usage_limit"`
-
-	// UsedTimes Usage count of setup key
-	UsedTimes int `json:"used_times"`
-
-	// Valid Setup key validity status
-	Valid bool `json:"valid"`
-}
-
 // SetupKeyRequest defines model for SetupKeyRequest.
 type SetupKeyRequest struct {
 	// AutoGroups List of group IDs to auto-assign to peers registered with this key
@@ -5527,36 +5344,6 @@ type SetupKeyRequest struct {
 
 	// Revoked Setup key revocation status
 	Revoked bool `json:"revoked"`
-}
-
-// SetupRequest Request to set up the initial admin user
-type SetupRequest struct {
-	// CreatePat If true and the server has setup-time PAT issuance enabled (NB_SETUP_PAT_ENABLED=true), create a Personal Access Token for the new owner user and return it in the response. Ignored when the server feature is disabled.
-	CreatePat *bool `json:"create_pat,omitempty"`
-
-	// Email Email address for the admin user
-	Email string `json:"email"`
-
-	// Name Display name for the admin user (defaults to email if not provided)
-	Name string `json:"name"`
-
-	// Password Password for the admin user (minimum 8 characters)
-	Password string `json:"password"`
-
-	// PatExpireIn Expiration of the Personal Access Token in days. Applies only when create_pat is true and the server feature is enabled. Defaults to 1 day when omitted.
-	PatExpireIn *int `json:"pat_expire_in,omitempty"`
-}
-
-// SetupResponse Response after successful instance setup
-type SetupResponse struct {
-	// Email Email address of the created user
-	Email string `json:"email"`
-
-	// PersonalAccessToken Plain text Personal Access Token created during setup. Present only when create_pat was requested and the NB_SETUP_PAT_ENABLED feature was enabled on the server.
-	PersonalAccessToken *string `json:"personal_access_token,omitempty"`
-
-	// UserId The ID of the created user
-	UserId string `json:"user_id"`
 }
 
 // Subscription defines model for Subscription.
@@ -5647,9 +5434,6 @@ type UpdateAzureIntegrationRequest struct {
 	// ClientSecret Base64-encoded Azure AD client secret
 	ClientSecret *string `json:"client_secret,omitempty"`
 
-	// ConnectorId DEX connector ID for embedded IDP setups
-	ConnectorId *string `json:"connector_id,omitempty"`
-
 	// Enabled Whether the integration is enabled
 	Enabled *bool `json:"enabled,omitempty"`
 
@@ -5668,9 +5452,6 @@ type UpdateAzureIntegrationRequest struct {
 
 // UpdateGoogleIntegrationRequest defines model for UpdateGoogleIntegrationRequest.
 type UpdateGoogleIntegrationRequest struct {
-	// ConnectorId DEX connector ID for embedded IDP setups
-	ConnectorId *string `json:"connector_id,omitempty"`
-
 	// CustomerId Customer ID from Google Workspace Account Settings
 	CustomerId *string `json:"customer_id,omitempty"`
 
@@ -5692,9 +5473,6 @@ type UpdateGoogleIntegrationRequest struct {
 
 // UpdateOktaScimIntegrationRequest defines model for UpdateOktaScimIntegrationRequest.
 type UpdateOktaScimIntegrationRequest struct {
-	// ConnectorId DEX connector ID for embedded IDP setups
-	ConnectorId *string `json:"connector_id,omitempty"`
-
 	// Enabled Whether the integration is enabled
 	Enabled *bool `json:"enabled,omitempty"`
 
@@ -5707,9 +5485,6 @@ type UpdateOktaScimIntegrationRequest struct {
 
 // UpdateScimIntegrationRequest defines model for UpdateScimIntegrationRequest.
 type UpdateScimIntegrationRequest struct {
-	// ConnectorId DEX connector ID for embedded IDP setups
-	ConnectorId *string `json:"connector_id,omitempty"`
-
 	// Enabled Whether the integration is enabled
 	Enabled *bool `json:"enabled,omitempty"`
 
@@ -5758,9 +5533,6 @@ type User struct {
 	// Id User ID
 	Id string `json:"id"`
 
-	// IdpId Identity provider ID (connector ID) that the user authenticated with. Only populated for users with Dex-encoded user IDs.
-	IdpId *string `json:"idp_id,omitempty"`
-
 	// IsBlocked Is true if this user is blocked. Blocked users can't use the system
 	IsBlocked bool `json:"is_blocked"`
 
@@ -5778,9 +5550,6 @@ type User struct {
 
 	// Name User's name from idp provider
 	Name string `json:"name"`
-
-	// Password User's password. Only present when user is created (create user endpoint is called) and only when IdP supports user creation with password.
-	Password *string `json:"password,omitempty"`
 
 	// PendingApproval Is true if this user requires approval before being activated. Only applicable for users joining via domain matching when user_approval_required is enabled.
 	PendingApproval bool             `json:"pending_approval"`
@@ -5801,7 +5570,7 @@ type UserCreateRequest struct {
 	// AutoGroups Group IDs to auto-assign to peers registered by this user
 	AutoGroups []string `json:"auto_groups"`
 
-	// Email User's Email to send invite to
+	// Email Optional service user email
 	Email *string `json:"email,omitempty"`
 
 	// IsServiceUser Is true if this user is a service user
@@ -5812,99 +5581,6 @@ type UserCreateRequest struct {
 
 	// Role User's NetBird account role
 	Role string `json:"role"`
-}
-
-// UserInvite A user invite
-type UserInvite struct {
-	// AutoGroups Group IDs to auto-assign to peers registered by this user
-	AutoGroups []string `json:"auto_groups"`
-
-	// CreatedAt Invite creation time
-	CreatedAt time.Time `json:"created_at"`
-
-	// Email User's email address
-	Email string `json:"email"`
-
-	// Expired Whether the invite has expired
-	Expired bool `json:"expired"`
-
-	// ExpiresAt Invite expiration time
-	ExpiresAt time.Time `json:"expires_at"`
-
-	// Id Invite ID
-	Id string `json:"id"`
-
-	// InviteToken The invite link to be shared with the user. Only returned when the invite is created or regenerated.
-	InviteToken *string `json:"invite_token,omitempty"`
-
-	// Name User's full name
-	Name string `json:"name"`
-
-	// Role User's NetBird account role
-	Role string `json:"role"`
-}
-
-// UserInviteAcceptRequest Request to accept an invite and set password
-type UserInviteAcceptRequest struct {
-	// Password The password the user wants to set. Must be at least 8 characters long and contain at least one uppercase letter, one digit, and one special character (any character that is not a letter or digit, including spaces).
-	Password string `json:"password"`
-}
-
-// UserInviteAcceptResponse Response after accepting an invite
-type UserInviteAcceptResponse struct {
-	// Success Whether the invite was accepted successfully
-	Success bool `json:"success"`
-}
-
-// UserInviteCreateRequest Request to create a user invite link
-type UserInviteCreateRequest struct {
-	// AutoGroups Group IDs to auto-assign to peers registered by this user
-	AutoGroups []string `json:"auto_groups"`
-
-	// Email User's email address
-	Email string `json:"email"`
-
-	// ExpiresIn Invite expiration time in seconds (default 72 hours)
-	ExpiresIn *int `json:"expires_in,omitempty"`
-
-	// Name User's full name
-	Name string `json:"name"`
-
-	// Role User's NetBird account role
-	Role string `json:"role"`
-}
-
-// UserInviteInfo Public information about an invite
-type UserInviteInfo struct {
-	// Email User's email address
-	Email string `json:"email"`
-
-	// ExpiresAt Invite expiration time
-	ExpiresAt time.Time `json:"expires_at"`
-
-	// InvitedBy Name of the user who sent the invite
-	InvitedBy string `json:"invited_by"`
-
-	// Name User's full name
-	Name string `json:"name"`
-
-	// Valid Whether the invite is still valid (not expired)
-	Valid bool `json:"valid"`
-}
-
-// UserInviteRegenerateRequest Request to regenerate an invite link
-type UserInviteRegenerateRequest struct {
-	// ExpiresIn Invite expiration time in seconds (default 72 hours)
-	ExpiresIn *int `json:"expires_in,omitempty"`
-}
-
-// UserInviteRegenerateResponse Response after regenerating an invite
-type UserInviteRegenerateResponse struct {
-	// InviteExpiresAt New invite expiration time
-	InviteExpiresAt time.Time `json:"invite_expires_at"`
-
-	// InviteToken The new invite token
-	InviteToken string `json:"invite_token"`
 }
 
 // UserPermissions defines model for UserPermissions.
@@ -5997,9 +5673,6 @@ type Conflict = ErrorResponse
 
 // bearerAuthContextKey is the context key for BearerAuth security scheme
 type bearerAuthContextKey string
-
-// tokenAuthContextKey is the context key for TokenAuth security scheme
-type tokenAuthContextKey string
 
 // GetApiAgentNetworkAccessLogSessionsParams defines parameters for GetApiAgentNetworkAccessLogSessions.
 type GetApiAgentNetworkAccessLogSessionsParams struct {
@@ -6400,12 +6073,6 @@ type PostApiGroupsJSONRequestBody = GroupRequest
 // PutApiGroupsGroupIdJSONRequestBody defines body for PutApiGroupsGroupId for application/json ContentType.
 type PutApiGroupsGroupIdJSONRequestBody = GroupRequest
 
-// PostApiIdentityProvidersJSONRequestBody defines body for PostApiIdentityProviders for application/json ContentType.
-type PostApiIdentityProvidersJSONRequestBody = IdentityProviderRequest
-
-// PutApiIdentityProvidersIdpIdJSONRequestBody defines body for PutApiIdentityProvidersIdpId for application/json ContentType.
-type PutApiIdentityProvidersIdpIdJSONRequestBody = IdentityProviderRequest
-
 // CreateAzureIntegrationJSONRequestBody defines body for CreateAzureIntegration for application/json ContentType.
 type CreateAzureIntegrationJSONRequestBody = CreateAzureIntegrationRequest
 
@@ -6550,9 +6217,6 @@ type PostApiRoutesJSONRequestBody = RouteRequest
 // PutApiRoutesRouteIdJSONRequestBody defines body for PutApiRoutesRouteId for application/json ContentType.
 type PutApiRoutesRouteIdJSONRequestBody = RouteRequest
 
-// PostApiSetupJSONRequestBody defines body for PostApiSetup for application/json ContentType.
-type PostApiSetupJSONRequestBody = SetupRequest
-
 // PostApiSetupKeysJSONRequestBody defines body for PostApiSetupKeys for application/json ContentType.
 type PostApiSetupKeysJSONRequestBody = CreateSetupKeyRequest
 
@@ -6562,20 +6226,8 @@ type PutApiSetupKeysKeyIdJSONRequestBody = SetupKeyRequest
 // PostApiUsersJSONRequestBody defines body for PostApiUsers for application/json ContentType.
 type PostApiUsersJSONRequestBody = UserCreateRequest
 
-// PostApiUsersInvitesJSONRequestBody defines body for PostApiUsersInvites for application/json ContentType.
-type PostApiUsersInvitesJSONRequestBody = UserInviteCreateRequest
-
-// PostApiUsersInvitesInviteIdRegenerateJSONRequestBody defines body for PostApiUsersInvitesInviteIdRegenerate for application/json ContentType.
-type PostApiUsersInvitesInviteIdRegenerateJSONRequestBody = UserInviteRegenerateRequest
-
-// PostApiUsersInvitesTokenAcceptJSONRequestBody defines body for PostApiUsersInvitesTokenAccept for application/json ContentType.
-type PostApiUsersInvitesTokenAcceptJSONRequestBody = UserInviteAcceptRequest
-
 // PutApiUsersUserIdJSONRequestBody defines body for PutApiUsersUserId for application/json ContentType.
 type PutApiUsersUserIdJSONRequestBody = UserRequest
-
-// PutApiUsersUserIdPasswordJSONRequestBody defines body for PutApiUsersUserIdPassword for application/json ContentType.
-type PutApiUsersUserIdPasswordJSONRequestBody = PasswordChangeRequest
 
 // PostApiUsersUserIdTokensJSONRequestBody defines body for PostApiUsersUserIdTokens for application/json ContentType.
 type PostApiUsersUserIdTokensJSONRequestBody = PersonalAccessTokenRequest

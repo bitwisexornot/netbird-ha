@@ -17,7 +17,7 @@ func TestLoadManagementHA(t *testing.T) {
 	valid := "clusterID: management-one\npostgresDSNFile: /tmp/main\n" +
 		"eventPostgresDSNFile: /tmp/events\nredisURLFile: /tmp/redis\n" +
 		"accessLogPostgresDSNFile: /tmp/access\n" +
-		"networkMapReplicaDSNFile: /tmp/replica\nmcpEnabled: true\nmcpTools: [list_peers]\n"
+		"networkMapReplicaDSNFile: /tmp/replica\n"
 	if err := os.WriteFile(path, []byte(valid), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -26,8 +26,7 @@ func TestLoadManagementHA(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.ClusterID != "management-one" || cfg.NetworkMapReplicaDSNFile != "/tmp/replica" ||
-		cfg.AccessLogPostgresDSNFile != "/tmp/access" ||
-		!cfg.MCPEnabled || len(cfg.MCPTools) != 1 || cfg.MCPTools[0] != "list_peers" {
+		cfg.AccessLogPostgresDSNFile != "/tmp/access" {
 		t.Fatal("protected settings were not loaded")
 	}
 

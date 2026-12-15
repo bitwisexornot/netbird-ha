@@ -4,7 +4,6 @@ get:
   tags: [ Peers ]
   security:
     - BearerAuth: [ ]
-    - TokenAuth: [ ]
   parameters:
     - in: path
       name: peerId
@@ -33,7 +32,6 @@ put:
   tags: [ Peers ]
   security:
     - BearerAuth: [ ]
-    - TokenAuth: [ ]
   parameters:
     - in: path
       name: peerId
@@ -71,7 +69,6 @@ delete:
   tags: [ Peers ]
   security:
     - BearerAuth: [ ]
-    - TokenAuth: [ ]
   parameters:
     - in: path
       name: peerId

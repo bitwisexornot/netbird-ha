@@ -323,11 +323,11 @@ func isOK(ctx context.Context, target string) bool {
 	if err != nil {
 		return false
 	}
-	client := http.Client{Timeout: time.Second}
+	client := fixtureClient()
 	resp, err := client.Do(req)
 	if err != nil {
 		return false
 	}
 	_ = resp.Body.Close()
-	return resp.StatusCode == http.StatusOK
+	return resp.StatusCode == http.StatusNoContent
 }

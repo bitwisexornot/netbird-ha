@@ -1,10 +1,13 @@
+// creds_unix.go | client/internal/ipcauth/creds_unix.go | rev 1.0.0
 //go:build linux || darwin || freebsd
 
 package ipcauth
 
 import (
 	"context"
+	"errors"
 	"net"
+	"os"
 
 	"google.golang.org/grpc/credentials"
 )
@@ -31,7 +34,11 @@ func ConnIdentity(conn net.Conn) (Identity, error) {
 type unixCreds struct{}
 
 func (unixCreds) ClientHandshake(_ context.Context, _ string, conn net.Conn) (net.Conn, credentials.AuthInfo, error) {
-	return conn, AuthInfo{}, nil
+	id, err := ConnIdentity(conn)
+	if err != nil || !id.Known() || id.UID != 0 && int(id.UID) != os.Geteuid() {
+		return nil, nil, errors.New("daemon socket is not owned by the system or the current user")
+	}
+	return conn, AuthInfo{Identity: id}, nil
 }
 
 // ServerHandshake extracts the peer identity and fails closed when it cannot

@@ -3,22 +3,16 @@ package instance
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/mail"
 	"strings"
 	"sync"
 	"time"
 
 	goversion "github.com/hashicorp/go-version"
-	"github.com/netbirdio/dex/storage"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/management/server/idp"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/shared/management/status"
 	"github.com/netbirdio/netbird/version"
 )
 
@@ -52,48 +46,15 @@ type githubRelease struct {
 	TagName string `json:"tag_name"`
 }
 
-// Manager handles instance-level operations like initial setup.
+// Manager provides version information for this installation.
 type Manager interface {
-	// IsSetupRequired checks if instance setup is required.
-	// Returns true if embedded IDP is enabled and no accounts exist.
-	IsSetupRequired(ctx context.Context) (bool, error)
-
-	// CreateOwnerUser creates the initial owner user in the embedded IDP.
-	// This should only be called when IsSetupRequired returns true.
-	CreateOwnerUser(ctx context.Context, email, password, name string) (*idp.UserData, error)
-
-	// RollbackSetup reverses a successful CreateOwnerUser by deleting the user
-	// from the embedded IDP and reloading setupRequired from persistent state, so
-	// /api/setup can be retried only when no accounts or local users remain. Used
-	// when post-user steps (account or PAT creation) fail and the caller wants a
-	// clean slate.
-	RollbackSetup(ctx context.Context, userID string) error
 
 	// GetVersionInfo returns version information for NetBird components.
 	GetVersionInfo(ctx context.Context) (*VersionInfo, error)
 }
 
-type instanceStore interface {
-	GetAccountsCounter(ctx context.Context) (int64, error)
-}
-
-type embeddedIdP interface {
-	CreateUserWithPassword(ctx context.Context, email, password, name string) (*idp.UserData, error)
-	CreateFirstPostgresUser(ctx context.Context, email, password, name string, checkAccounts func(context.Context) error) (*idp.UserData, error)
-	DeleteUser(ctx context.Context, userID string) error
-	GetAllAccounts(ctx context.Context) (map[string][]*idp.UserData, error)
-	HasPostgresLocalUsers(ctx context.Context) (bool, error)
-}
-
 // DefaultManager is the default implementation of Manager.
 type DefaultManager struct {
-	store              instanceStore
-	embeddedIdpManager embeddedIdP
-
-	setupRequired bool
-	setupMu       sync.RWMutex
-	sharedSetup   bool
-
 	// Version caching
 	httpClient       *http.Client
 	versionMu        sync.RWMutex
@@ -101,233 +62,7 @@ type DefaultManager struct {
 	lastVersionFetch time.Time
 }
 
-// Option configures instance-level behavior at startup.
-type Option func(*DefaultManager)
-
-// WithSharedSetupState reads setup status from the shared stores on every request.
-func WithSharedSetupState() Option {
-	return func(m *DefaultManager) { m.sharedSetup = true }
-}
-
-// NewManager creates a new instance manager.
-// If idpManager is not an EmbeddedIdPManager, setup-related operations will return appropriate defaults.
-func NewManager(ctx context.Context, store store.Store, idpManager idp.Manager, options ...Option) (Manager, error) {
-	embeddedIdp, ok := idpManager.(*idp.EmbeddedIdPManager)
-
-	m := &DefaultManager{
-		store:         store,
-		setupRequired: false,
-		httpClient: &http.Client{
-			Timeout: httpTimeout,
-		},
-	}
-	for _, option := range options {
-		option(m)
-	}
-
-	if ok && embeddedIdp != nil {
-		m.embeddedIdpManager = embeddedIdp
-		err := m.loadSetupRequired(ctx)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	return m, nil
-}
-
-func (m *DefaultManager) loadSetupRequired(ctx context.Context) error {
-	// Check if there are any accounts in the NetBird store
-	numAccounts, err := m.store.GetAccountsCounter(ctx)
-	if err != nil {
-		return err
-	}
-	hasAccounts := numAccounts > 0
-
-	// Check if there are any users in the embedded IdP (Dex)
-	users, err := m.embeddedIdpManager.GetAllAccounts(ctx)
-	if err != nil {
-		return err
-	}
-	hasLocalUsers := len(users) > 0
-
-	m.setupMu.Lock()
-	m.setupRequired = !(hasAccounts || hasLocalUsers)
-	m.setupMu.Unlock()
-
-	return nil
-}
-
-// IsSetupRequired checks if instance setup is required.
-// Setup is required when:
-// 1. Embedded IDP is enabled
-// 2. No accounts exist in the store
-func (m *DefaultManager) IsSetupRequired(ctx context.Context) (bool, error) {
-	if m.embeddedIdpManager == nil {
-		return false, nil
-	}
-	if m.sharedSetup {
-		ctx, cancel := context.WithTimeout(ctx, setupStatusTimeout)
-		defer cancel()
-		err := m.checkAccountsForSetup(ctx)
-		if setupAlreadyCompleted(err) {
-			return false, nil
-		}
-		if err != nil {
-			return false, err
-		}
-		hasUsers, err := m.embeddedIdpManager.HasPostgresLocalUsers(ctx)
-		return !hasUsers && err == nil, err
-	}
-
-	m.setupMu.RLock()
-	defer m.setupMu.RUnlock()
-
-	return m.setupRequired, nil
-}
-
-// CreateOwnerUser creates the initial owner user in the embedded IDP.
-func (m *DefaultManager) CreateOwnerUser(ctx context.Context, email, password, name string) (*idp.UserData, error) {
-
-	if m.embeddedIdpManager == nil {
-		return nil, errors.New("embedded IDP is not enabled")
-	}
-
-	if err := m.validateSetupInfo(email, password, name); err != nil {
-		return nil, err
-	}
-	if m.sharedSetup {
-		user, err := m.embeddedIdpManager.CreateFirstPostgresUser(ctx, email, password, name, m.checkAccountsForSetup)
-		if errors.Is(err, storage.ErrAlreadyExists) {
-			return nil, status.Errorf(status.PreconditionFailed, "setup already completed")
-		}
-		return user, err
-	}
-
-	m.setupMu.Lock()
-	defer m.setupMu.Unlock()
-
-	if !m.setupRequired {
-		return nil, status.Errorf(status.PreconditionFailed, "setup already completed")
-	}
-
-	if err := m.checkSetupRequiredFromDB(ctx); err != nil {
-		if setupAlreadyCompleted(err) {
-			m.setupRequired = false
-		}
-		return nil, err
-	}
-
-	userData, err := m.embeddedIdpManager.CreateUserWithPassword(ctx, email, password, name)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create user in embedded IdP: %w", err)
-	}
-
-	m.setupRequired = false
-
-	log.WithContext(ctx).Infof("created owner user %s in embedded IdP", email)
-
-	return userData, nil
-}
-
-func setupAlreadyCompleted(err error) bool {
-	var sErr *status.Error
-	return errors.As(err, &sErr) && sErr.Type() == status.PreconditionFailed
-}
-
-// RollbackSetup undoes a successful CreateOwnerUser: deletes the user from the
-// embedded IDP and reloads setupRequired from persistent state.
-func (m *DefaultManager) RollbackSetup(ctx context.Context, userID string) error {
-	if m.embeddedIdpManager == nil {
-		return errors.New("embedded IDP is not enabled")
-	}
-
-	var deleteErr error
-	if err := m.embeddedIdpManager.DeleteUser(ctx, userID); err != nil {
-		if isNotFoundError(err) {
-			log.WithContext(ctx).Debugf("setup rollback user %s already deleted", userID)
-		} else {
-			deleteErr = fmt.Errorf("failed to delete user from embedded IdP: %w", err)
-		}
-	}
-
-	if err := m.loadSetupRequired(ctx); err != nil {
-		reloadErr := fmt.Errorf("failed to reload setup state after rollback: %w", err)
-		if deleteErr != nil {
-			return errors.Join(deleteErr, reloadErr)
-		}
-		return reloadErr
-	}
-
-	if deleteErr != nil {
-		return deleteErr
-	}
-
-	log.WithContext(ctx).Infof("rolled back setup for user %s", userID)
-	return nil
-}
-
-func isNotFoundError(err error) bool {
-	if err == nil {
-		return false
-	}
-	if errors.Is(err, storage.ErrNotFound) {
-		return true
-	}
-	if s, ok := status.FromError(err); ok {
-		return s.Type() == status.NotFound
-	}
-	return false
-}
-
-func (m *DefaultManager) checkSetupRequiredFromDB(ctx context.Context) error {
-	if err := m.checkAccountsForSetup(ctx); err != nil {
-		return err
-	}
-
-	users, err := m.embeddedIdpManager.GetAllAccounts(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to check IdP users: %w", err)
-	}
-	if len(users) > 0 {
-		return status.Errorf(status.PreconditionFailed, "setup already completed")
-	}
-
-	return nil
-}
-
-func (m *DefaultManager) checkAccountsForSetup(ctx context.Context) error {
-	numAccounts, err := m.store.GetAccountsCounter(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to check accounts: %w", err)
-	}
-	if numAccounts > 0 {
-		return status.Errorf(status.PreconditionFailed, "setup already completed")
-	}
-	return nil
-}
-
-func (m *DefaultManager) validateSetupInfo(email, password, name string) error {
-	if email == "" {
-		return status.Errorf(status.InvalidArgument, "email is required")
-	}
-	if _, err := mail.ParseAddress(email); err != nil {
-		return status.Errorf(status.InvalidArgument, "invalid email format")
-	}
-	if name == "" {
-		return status.Errorf(status.InvalidArgument, "name is required")
-	}
-	if password == "" {
-		return status.Errorf(status.InvalidArgument, "password is required")
-	}
-	if len(password) < 8 {
-		return status.Errorf(status.InvalidArgument, "password must be at least 8 characters")
-	}
-	if len(password) > 72 {
-		return status.Errorf(status.InvalidArgument, "password must be at most 72 characters")
-	}
-	return nil
-}
+func NewManager() Manager { return &DefaultManager{httpClient: &http.Client{Timeout: httpTimeout}} }
 
 // GetVersionInfo returns version information for NetBird components.
 func (m *DefaultManager) GetVersionInfo(ctx context.Context) (*VersionInfo, error) {

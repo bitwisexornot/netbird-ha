@@ -267,7 +267,7 @@ func TestAffectedPeers_E2E_UpdateResource_DisabledSiblingRouterNotBridged(t *tes
 
 		resourcesManager, routersManager, _ := s.managers()
 
-		setupKey, err := s.manager.CreateSetupKey(ctx, s.accountID, "rs-key-disabled", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
+		setupKey, err := s.manager.seedSetupKey(ctx, s.accountID, "rs-key-disabled", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
 		require.NoError(t, err)
 		disabledRouterPeer := addPeerToAccount(t, s.manager, s.accountID, setupKey.Key)
 		_, err = routersManager.CreateRouter(ctx, userID, &routerTypes.NetworkRouter{

@@ -12,6 +12,6 @@ For a disposable QEMU lab, start a Combined executable with a private configurat
   --config /lab/config/server.yaml
 ```
 
-The configuration file requires mode `0400` or `0600`. It controls the advertised URL, listeners, TLS, identity provider, data directory and stores. See the [Combined configuration types](../combined/cmd/config.go) and the [QEMU smoke fixture](../tests/integration/guest/README.md). Management and Signal also support native standalone deployments. [Management flags](../management/README.md) · [Signal flags](../signal/README.md)
+The configuration file requires mode `0400` or `0600`. It controls the advertised URL, listeners, TLS, external identity verification profile, data directory and stores. See the [Combined configuration types](../combined/cmd/config.go) and the [QEMU smoke fixture](../tests/integration/guest/README.md). Management and Signal also support native standalone deployments. [Standalone Management](../management/README.md) · [Signal flags](../signal/README.md)
 
-When upgrading, preserve management and identity configuration, enrollment and signing keys, TLS inputs, databases and the current DNS and edge inventory. Record versions and checksums. Rehearse cutover and restore against disposable copies of existing data. [Upgrade and rollback](../docs/ha-parity/stage07-upgrade.md)
+When upgrading, back up management and verification configuration, enrollment and signing keys, TLS inputs, databases and the current DNS and edge inventory. Record versions and checksums. Rehearse cutover and restore against disposable copies of existing data. [Upgrade and rollback](../docs/ha-parity/stage07-upgrade.md)

@@ -1,3 +1,4 @@
+// client.go | client/android/client.go | rev 1.0.0
 //go:build android
 
 package android
@@ -171,7 +172,7 @@ func NewClient(androidSDKVersion int, deviceName string, uiVersion string, tunAd
 }
 
 // Run start the internal client. It is a blocker function
-func (c *Client) Run(platformFiles PlatformFiles, urlOpener URLOpener, isAndroidTV bool, dns *DNSList, dnsReadyListener DnsReadyListener, envList *EnvList) error {
+func (c *Client) Run(platformFiles PlatformFiles, input PortalInput, isAndroidTV bool, dns *DNSList, dnsReadyListener DnsReadyListener, envList *EnvList) error {
 	exportEnvList(envList)
 
 	cfgFile := platformFiles.ConfigurationFilePath()
@@ -202,7 +203,7 @@ func (c *Client) Run(platformFiles PlatformFiles, urlOpener URLOpener, isAndroid
 	c.ctxCancelLock.Unlock()
 
 	auth := NewAuthWithConfig(ctx, cfg, cfgFile)
-	err = auth.login(urlOpener, isAndroidTV)
+	err = auth.login(input, isAndroidTV)
 	if err != nil {
 		return err
 	}

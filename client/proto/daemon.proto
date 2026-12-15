@@ -1,3 +1,4 @@
+// daemon.proto | client/proto/daemon.proto | rev 1.0.0
 syntax = "proto3";
 
 import "google/protobuf/descriptor.proto";
@@ -14,8 +15,7 @@ service DaemonService {
   // Login uses setup key to prepare configuration for the daemon.
   rpc Login(LoginRequest) returns (LoginResponse) {}
 
-  // WaitSSOLogin uses the userCode to validate the TokenInfo and
-  // waits for the user to continue with the login on a browser
+  // WaitSSOLogin consumes the one-use, caller-bound native enrollment proof.
   rpc WaitSSOLogin(WaitSSOLoginRequest) returns (WaitSSOLoginResponse) {}
 
   // Up starts engine work in the daemon.
@@ -127,16 +127,10 @@ service DaemonService {
   // WaitJWTToken waits for JWT authentication completion
   rpc WaitJWTToken(WaitJWTTokenRequest) returns (WaitJWTTokenResponse) {}
 
-  // RequestExtendAuthSession initiates an SSO session-extension flow.
-  // The daemon prepares a PKCE/device-code request against the IdP and
-  // returns the verification URI; the UI is expected to open it. The flow
-  // state is kept in the daemon until WaitExtendAuthSession completes it.
+  // Issue a one-use renewal operation handle for a foreground native login.
   rpc RequestExtendAuthSession(RequestExtendAuthSessionRequest) returns (RequestExtendAuthSessionResponse) {}
 
-  // WaitExtendAuthSession blocks until the user finishes the SSO step
-  // started by RequestExtendAuthSession, then forwards the resulting JWT
-  // to the management server's ExtendAuthSession RPC. Returns the new
-  // session expiry deadline. The tunnel stays up the entire time.
+  // Consume one renewal capability without storing a rotating token.
   rpc WaitExtendAuthSession(WaitExtendAuthSessionRequest) returns (WaitExtendAuthSessionResponse) {}
 
   // DismissSessionWarning records that the user clicked "Dismiss" on the
@@ -279,6 +273,7 @@ message LoginRequest {
 }
 
 message LoginResponse {
+  string managementOrigin = 5;
   bool   needsSSOLogin = 1;
   string userCode = 2;
   string verificationURI = 3;
@@ -286,6 +281,7 @@ message LoginResponse {
 }
 
 message WaitSSOLoginRequest {
+  string accessToken = 3;
   string userCode = 1;
   string hostname = 2;
 }
@@ -1032,11 +1028,9 @@ message GetPeerSSHHostKeyResponse {
 
 // RequestJWTAuthRequest for initiating JWT authentication flow
 message RequestJWTAuthRequest {
-  // hint for OIDC login_hint parameter (typically email address)
+  // Unused placeholder for unsupported SSH.
   optional string hint = 1;
-  // hasGraphicalSession tells the daemon that the caller has a graphical session,
-  // which decides whether PKCE or the device code flow is preferred. The daemon
-  // cannot detect this itself: it does not inherit the session environment.
+  // Deprecated.
   bool hasGraphicalSession = 2;
 }
 
@@ -1076,41 +1070,22 @@ message WaitJWTTokenResponse {
   int64 expiresIn = 3;
 }
 
-// RequestExtendAuthSessionRequest kicks off the session-extension SSO flow.
+// Existing field numbers remain reserved for legacy clients.
 message RequestExtendAuthSessionRequest {
-  // Optional OIDC login_hint (typically the user's email) to pre-fill the
-  // IdP login form.
-  optional string hint = 1;
-  // hasGraphicalSession tells the daemon that the caller has a graphical session,
-  // which decides whether PKCE or the device code flow is preferred. The daemon
-  // cannot detect this itself: it does not inherit the session environment.
-  bool hasGraphicalSession = 2;
+  reserved 1, 2;
 }
 
-// RequestExtendAuthSessionResponse carries the verification URI the UI
-// should open in a browser. The daemon retains the flow state and resolves
-// it via WaitExtendAuthSession.
 message RequestExtendAuthSessionResponse {
-  // verification URI for the user to open in the browser
-  string verificationURI = 1;
-  // complete verification URI (with embedded user code)
-  string verificationURIComplete = 2;
-  // user code to enter on verification URI (for device-code flows)
-  string userCode = 3;
-  // device code for matching the WaitExtendAuthSession call to this flow
-  string deviceCode = 4;
-  // expiration time in seconds for the device code / PKCE flow
+  reserved 1, 2, 3, 4;
   int64 expiresIn = 5;
+  string operation = 6;
+  string managementOrigin = 7;
 }
 
-// WaitExtendAuthSessionRequest is sent by the UI after it opens the
-// verification URI. The daemon blocks on this call until the user
-// completes (or aborts) the SSO step.
 message WaitExtendAuthSessionRequest {
-  // device code returned by RequestExtendAuthSession
-  string deviceCode = 1;
-  // user code for verification
-  string userCode = 2;
+  reserved 1, 2;
+  string operation = 3;
+  string accessToken = 4;
 }
 
 // WaitExtendAuthSessionResponse carries the refreshed deadline returned

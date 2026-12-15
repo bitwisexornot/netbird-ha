@@ -158,13 +158,12 @@ func TestTokenHandlers(t *testing.T) {
 			expectedStatus: http.StatusNotFound,
 		},
 		{
-			name:        "POST OK",
+			name:        "Issuance disabled",
 			requestType: http.MethodPost,
 			requestPath: "/api/users/" + existingUserID + "/tokens",
 			requestBody: bytes.NewBuffer(
 				[]byte("{\"name\":\"name\",\"expires_in\":7}")),
-			expectedStatus: http.StatusOK,
-			expectedBody:   true,
+			expectedStatus: http.StatusForbidden,
 		},
 	}
 
@@ -206,13 +205,6 @@ func TestTokenHandlers(t *testing.T) {
 			}
 
 			switch tc.name {
-			case "POST OK":
-				got := &api.PersonalAccessTokenGenerated{}
-				if err = json.Unmarshal(content, &got); err != nil {
-					t.Fatalf("Sent content is not in correct json format; %v", err)
-				}
-				assert.NotEmpty(t, got.PlainToken)
-				assert.Equal(t, types.PATLength, len(got.PlainToken))
 			case "Get All Tokens":
 				expectedTokens := []api.PersonalAccessToken{
 					toTokenResponse(*testAccount.Users[existingUserID].PATs[existingTokenID]),

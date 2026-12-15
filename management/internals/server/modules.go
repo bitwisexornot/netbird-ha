@@ -23,11 +23,9 @@ import (
 	"github.com/netbirdio/netbird/management/server/account"
 	"github.com/netbirdio/netbird/management/server/geolocation"
 	"github.com/netbirdio/netbird/management/server/groups"
-	"github.com/netbirdio/netbird/management/server/idp"
 	"github.com/netbirdio/netbird/management/server/networks"
 	"github.com/netbirdio/netbird/management/server/networks/resources"
 	"github.com/netbirdio/netbird/management/server/networks/routers"
-	"github.com/netbirdio/netbird/management/server/types"
 
 	"github.com/netbirdio/netbird/management/server/permissions"
 	"github.com/netbirdio/netbird/management/server/settings"
@@ -72,13 +70,7 @@ func (s *BaseServer) SettingsManager() settings.Manager {
 	return Create(s, func() settings.Manager {
 		extraSettingsManager := integrations.NewManager(s.EventStore())
 
-		idpConfig := settings.IdpConfig{}
-		if s.Config.EmbeddedIdP != nil && s.Config.EmbeddedIdP.Enabled {
-			idpConfig.EmbeddedIdpEnabled = true
-			idpConfig.LocalAuthDisabled = s.Config.EmbeddedIdP.LocalAuthDisabled
-		}
-
-		return settings.NewManager(s.Store(), s.UsersManager(), extraSettingsManager, s.PermissionsManager(), idpConfig)
+		return settings.NewManager(s.Store(), s.UsersManager(), extraSettingsManager, s.PermissionsManager())
 	})
 }
 
@@ -96,7 +88,7 @@ func (s *BaseServer) PeersManager() peers.Manager {
 
 func (s *BaseServer) AccountManager() account.Manager {
 	return Create(s, func() account.Manager {
-		accountManager, err := server.BuildManager(context.Background(), s.Config, s.Store(), s.NetworkMapController(), s.JobManager(), s.IdpManager(), s.mgmtSingleAccModeDomain, s.EventStore(), s.GeoLocationManager(), s.userDeleteFromIDPEnabled, s.IntegratedValidator(), s.Metrics(), s.SettingsManager(), s.PermissionsManager(), s.Config.DisableDefaultPolicy, s.CacheStore(), s.PeerLiveness())
+		accountManager, err := server.BuildManager(context.Background(), s.Config, s.Store(), s.NetworkMapController(), s.JobManager(), nil, s.mgmtSingleAccModeDomain, s.EventStore(), s.GeoLocationManager(), s.userDeleteFromIDPEnabled, s.IntegratedValidator(), s.Metrics(), s.SettingsManager(), s.PermissionsManager(), s.Config.DisableDefaultPolicy, s.CacheStore(), s.PeerLiveness())
 		if err != nil {
 			log.Fatalf("failed to create account service: %v", err)
 		}
@@ -108,75 +100,6 @@ func (s *BaseServer) AccountManager() account.Manager {
 
 		return accountManager
 	})
-}
-
-func isMFAEnabledForAccount(accounts []*types.Account) bool {
-	if len(accounts) != 1 {
-		return false
-	}
-
-	settings := accounts[0].Settings
-	return settings != nil && settings.LocalMfaEnabled
-}
-
-func (s *BaseServer) IdpManager() idp.Manager {
-	return Create(s, func() idp.Manager {
-		// Use embedded IdP service if embedded Dex is configured and enabled.
-		// Legacy IdpManager won't be used anymore even if configured.
-		embeddedEnabled := s.Config.EmbeddedIdP != nil && s.Config.EmbeddedIdP.Enabled
-		if embeddedEnabled {
-			ctx := context.Background()
-			var embeddedMgr *idp.EmbeddedIdPManager
-			var err error
-			if s.managementHA != nil {
-				embeddedMgr, err = idp.NewHAEmbeddedIdPManager(ctx, s.Config.EmbeddedIdP, s.Metrics(), s.Store().GetAccountsCounter)
-			} else {
-				embeddedMgr, err = idp.NewEmbeddedIdPManager(ctx, s.Config.EmbeddedIdP, s.Metrics())
-			}
-			if err != nil {
-				log.Fatalf("failed to create embedded IDP service: %v", err)
-			}
-
-			if val := isMFAEnabledForAccount(s.Store().GetAllAccounts(ctx)); val {
-				if err := embeddedMgr.SetMFAEnabled(ctx, val); err != nil {
-					log.Errorf("failed to set MFA enabled on embedded IDP: %v", err)
-				}
-			}
-
-			return embeddedMgr
-		}
-
-		// Fall back to external IdP service
-		if s.Config.IdpManagerConfig != nil {
-			idpManager, err := idp.NewManager(context.Background(), *s.Config.IdpManagerConfig, s.Metrics())
-			if err != nil {
-				log.Fatalf("failed to create IDP service: %v", err)
-			}
-
-			return idpManager
-		}
-
-		return nil
-	})
-}
-
-// OAuthConfigProvider is only relevant when we have an embedded IdP service. Otherwise must be nil
-func (s *BaseServer) OAuthConfigProvider() idp.OAuthConfigProvider {
-	if s.Config.EmbeddedIdP == nil || !s.Config.EmbeddedIdP.Enabled {
-		return nil
-	}
-
-	idpManager := s.IdpManager()
-	if idpManager == nil {
-		return nil
-	}
-
-	// Reuse the EmbeddedIdPManager instance from IdpManager
-	// EmbeddedIdPManager implements both idp.Manager and idp.OAuthConfigProvider
-	if provider, ok := idpManager.(idp.OAuthConfigProvider); ok {
-		return provider
-	}
-	return nil
 }
 
 func (s *BaseServer) GroupsManager() groups.Manager {

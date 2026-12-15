@@ -1,3 +1,4 @@
+// profilemanager_test.go | client/internal/profilemanager/profilemanager_test.go | rev 1.0.0
 package profilemanager
 
 import (
@@ -11,13 +12,13 @@ import (
 	"github.com/netbirdio/netbird/client/internal/ipcauth"
 )
 
-func TestAccessibleByReachesUnownedProfileWhenOwnershipDisabled(t *testing.T) {
-	t.Setenv(ipcauth.EnvDisableProfileOwnership, "true")
+func TestLegacyOwnershipSwitchCannotReadUnownedProfile(t *testing.T) {
+	t.Setenv("NB_DISABLE_PROFILE_OWNERSHIP", "true")
 
 	unowned := Profile{}
 	caller := ipcauth.KnownForTest(ipcauth.Identity{UID: 4242})
 
-	assert.True(t, unowned.AccessibleBy(caller), "an unowned profile is reachable with ownership off")
+	assert.False(t, unowned.AccessibleBy(caller))
 }
 
 func withTempConfigDir(t *testing.T, testFunc func(configDir string)) {

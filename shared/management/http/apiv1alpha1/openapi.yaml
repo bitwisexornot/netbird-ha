@@ -34,8 +34,6 @@ tags:
   - name: Ingress Ports
     description: Interact with and view information about the ingress peers and ports.
     x-cloud-only: true
-  - name: Identity Providers
-    description: Interact with and view information about identity providers.
   - name: Services
     description: Interact with and view information about reverse proxy services.
   - name: Instance
@@ -233,12 +231,6 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-    TokenAuth:
-      type: apiKey
-      in: header
-      name: Authorization
-      description: >-
-        Enter the token with the `Token` prefix, e.g. "Token nbp_F3f0d.....".
 paths:
   /peers:
     $ref: './peer/peers.yaml'

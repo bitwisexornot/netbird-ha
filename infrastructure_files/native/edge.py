@@ -1,9 +1,10 @@
-# edge.py|infrastructure_files/native/edge.py|rev 1.0.0
+# edge.py|infrastructure_files/native/edge.py|rev 2.0.0
 """Render literal, file-provider Traefik configuration for the native edge."""
 
 import ipaddress
 import json
 import re
+from pathlib import PurePosixPath
 
 
 STATIC_FILE = "traefik.yml"
@@ -84,7 +85,7 @@ def encode(value):
 def render_config(profile, directory):
     check_members(
         profile, ("hostname", "listen", "readiness_port", "tls", "signal_ha"),
-        ("combined", "standalone", "dashboard", "relay", "relay_readiness_port", "access_log"),
+        ("combined", "standalone", "dashboard", "relay", "relay_readiness_port", "access_log", "backend_tls"),
     )
     hostname = profile["hostname"]
     if not isinstance(hostname, str) or not HOSTNAME.fullmatch(hostname):
@@ -96,6 +97,8 @@ def render_config(profile, directory):
     if public_port == probe_port:
         raise EdgeError("edge TLS and readiness ports must differ")
     address = listen_ip(profile["listen"]["address"])
+    if not address.is_loopback:
+        raise EdgeError("Traefik must bind loopback behind the public TLS gateway")
     if type(profile["signal_ha"]) is not bool:
         raise EdgeError("edge signal_ha must be a boolean")
     if type(profile.get("access_log", False)) is not bool:
@@ -119,20 +122,41 @@ def render_config(profile, directory):
         relay = private_backend(roles["relay"], "relay")
         relay_probe_port = profile.get("relay_readiness_port", 9000)
 
+    transports = {}
+    backend_tls = profile.get("backend_tls")
+    if "backend_tls" in profile:
+        check_members(backend_tls, ("ca_file", "management", "signal", "relay"))
+        ca_file = backend_tls["ca_file"]
+        if (not isinstance(ca_file, str) or not re.fullmatch(r"/[A-Za-z0-9_./+-]+", ca_file)
+                or str(PurePosixPath(ca_file)) != ca_file or ".." in PurePosixPath(ca_file).parts):
+            raise EdgeError("backend CA file must use a canonical absolute path")
+        for name in ("management", "signal", "relay"):
+            if not isinstance(backend_tls[name], str) or not HOSTNAME.fullmatch(backend_tls[name]):
+                raise EdgeError("backend server names must be exact lowercase DNS names")
+            transports[name] = {"serverName": backend_tls[name], "rootCAs": [ca_file]}
+
     routers = {}
     services = {}
     host_rule = f"Host(`{hostname}`)"
 
     def service(name, endpoints, scheme, probe_path, status, probe_port=None):
+        role = name.split("-")[0]
+        tls = role in transports
+        if not tls and any(not ipaddress.ip_address(ep.rsplit(":", 1)[0].strip("[]")).is_loopback
+                           for ep in endpoints):
+            raise EdgeError("cross-host services require verified backend TLS")
+        if tls:
+            scheme = "https"
         probe = {
-            "hostname": hostname, "path": probe_path, "scheme": "http",
+            "hostname": hostname, "path": probe_path, "scheme": "https" if tls else "http",
             "interval": "2s", "timeout": "1s",
             "status": status, "followRedirects": False,
         }
         if probe_port is not None:
             probe["port"] = port_number(probe_port, "relay readiness port")
         services[name] = {"loadBalancer": {
-            "healthCheck": probe,
+            "healthCheck": probe, "passHostHeader": True,
+            **({"serversTransport": role} if tls else {}),
             "servers": [{"url": f"{scheme}://{endpoint}"} for endpoint in endpoints],
         }}
 
@@ -145,23 +169,22 @@ def render_config(profile, directory):
         }
 
     signal_ready = "/health/signal-ha" if profile["signal_ha"] else "/health/signal"
-    service("management-grpc", management, "h2c", "/api/instance", 200)
-    service("management-web", management, "http", "/api/instance", 200)
+    service("management-grpc", management, "h2c", "/api/health/management", 204)
+    service("management-web", management, "http", "/api/health/management", 204)
     service("signal-grpc", signal, "h2c", signal_ready, 204)
     service("signal-web", signal, "http", signal_ready, 204)
     # One public Relay URL identifies one transport state machine. Distributing
     # WebSocket connections across independent Relay instances breaks pairing.
-    relay_probe = "/ready" if relay_probe_port is not None else "/api/instance"
-    service("relay", [relay], "http", relay_probe, 200, relay_probe_port)
+    relay_probe = "/ready" if relay_probe_port is not None else "/api/health/management"
+    service("relay", [relay], "http", relay_probe, 200 if relay_probe_port is not None else 204, relay_probe_port)
 
     router("management-grpc", "management-grpc",
-           "PathPrefix(`/management.ManagementService/`) || PathPrefix(`/management.ProxyService/`)")
-    router("management-api", "management-web", scoped_path("/api"))
+           "PathPrefix(`/management.ManagementService/`)")
+    retired_api = ("mcp", "auth", "setup", "instance", "oauth2", "identity-providers",
+                   "services", "reverse-proxies", "ssh", "users/invites")
+    allowed_api = " && ".join(f"!({scoped_path('/api/' + route)})" for route in retired_api)
+    router("management-api", "management-web", f"({scoped_path('/api')}) && {allowed_api}")
     router("management-ws", "management-web", "Path(`/ws-proxy/management`)")
-    router("management-oidc", "management-web", scoped_path("/oauth2"))
-    router("management-mcp-discovery", "management-web",
-           "Path(`/.well-known/oauth-protected-resource/api/mcp`) || "
-           "Path(`/.well-known/oauth-authorization-server/api/mcp/auth`)")
     router("signal-grpc", "signal-grpc", "PathPrefix(`/signalexchange.SignalExchange/`)")
     router("signal-ws", "signal-web", "Path(`/ws-proxy/signal`)")
     router("relay-ws", "relay", "Path(`/relay`)")
@@ -172,7 +195,13 @@ def render_config(profile, directory):
     if "dashboard" in profile:
         dashboard = private_backend(profile["dashboard"], "dashboard")
         service("dashboard", [dashboard], "http", "/", 200)
-        router("dashboard", "dashboard", "", priority=1)
+        # Session operations terminate at portalguard. Neither a prefix
+        # catch-all nor a legacy callback may reach the static Dashboard.
+        excluded = ("/session", "/api", "/.well-known", "/oauth2", "/auth",
+                    "/nb-auth", "/nb-silent-auth", "/management.ProxyService",
+                    "/mcp", "/setup", "/invite", "/install", "/reverse-proxy")
+        allowed = " && ".join(f"!({scoped_path(route)})" for route in excluded)
+        router("dashboard", "dashboard", f"(Method(`GET`) || Method(`HEAD`)) && {allowed}", priority=1)
 
     static = {
         "global": {"checkNewVersion": False, "sendAnonymousUsage": False},
@@ -200,7 +229,7 @@ def render_config(profile, directory):
     tls_path = str(directory / TLS_FILE)
     dynamic = {
         "http": {
-            "routers": routers, "services": services,
+            "routers": routers, "services": services, "serversTransports": transports,
             "middlewares": {"edge-identity": {"headers": {"customRequestHeaders": {
                 "Forwarded": "", "X-Real-Ip": "", "X-Real-Port": "",
                 "X-Forwarded-User": "", "X-Forwarded-Tls-Client-Cert": "",
@@ -208,7 +237,7 @@ def render_config(profile, directory):
             }}}},
         },
         "tls": {
-            "options": {"default": {"minVersion": "VersionTLS12", "sniStrict": True}},
+            "options": {"default": {"minVersion": "VersionTLS13", "sniStrict": True}},
             "certificates": [{"certFile": tls_path, "keyFile": tls_path}],
         },
     }

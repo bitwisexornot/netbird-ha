@@ -1,9 +1,8 @@
 package rest
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
+	"errors"
 
 	"github.com/netbirdio/netbird/shared/management/http/api"
 )
@@ -41,24 +40,6 @@ func (a *TokensAPI) Get(ctx context.Context, userID, tokenID string) (*api.Perso
 	return &ret, err
 }
 
-// Create generate new PAT for user
-// See more: https://docs.netbird.io/api/resources/tokens#create-a-token
-func (a *TokensAPI) Create(ctx context.Context, userID string, request api.PostApiUsersUserIdTokensJSONRequestBody) (*api.PersonalAccessTokenGenerated, error) {
-	requestBytes, err := json.Marshal(request)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := a.c.NewRequest(ctx, "POST", "/api/users/"+userID+"/tokens", bytes.NewReader(requestBytes), nil)
-	if err != nil {
-		return nil, err
-	}
-	if resp.Body != nil {
-		defer resp.Body.Close()
-	}
-	ret, err := parseResponse[api.PersonalAccessTokenGenerated](resp)
-	return &ret, err
-}
-
 // Delete delete user token
 // See more: https://docs.netbird.io/api/resources/tokens#delete-a-token
 func (a *TokensAPI) Delete(ctx context.Context, userID, tokenID string) error {
@@ -71,4 +52,9 @@ func (a *TokensAPI) Delete(ctx context.Context, userID, tokenID string) error {
 	}
 
 	return nil
+}
+
+// Create fails locally. This fork never issues personal tokens.
+func (*TokensAPI) Create(context.Context, string, api.PostApiUsersUserIdTokensJSONRequestBody) (*api.PersonalAccessToken, error) {
+	return nil, errors.New("personal token issuance is disabled")
 }

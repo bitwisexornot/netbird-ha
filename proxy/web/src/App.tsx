@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import {Loader2, Lock, Binary, LogIn} from "lucide-react";
+import {Loader2, Lock, Binary} from "lucide-react";
 import { getData, type Data } from "@/data";
 import Button from "@/components/Button";
 import { Input } from "@/components/Input";
@@ -9,7 +9,6 @@ import { PoweredByNetBird } from "@/components/PoweredByNetBird";
 import { Card } from "@/components/Card";
 import { Title } from "@/components/Title";
 import { Description } from "@/components/Description";
-import { Separator } from "@/components/Separator";
 import { ErrorMessage } from "@/components/ErrorMessage";
 import { Label } from "@/components/Label";
 
@@ -19,7 +18,7 @@ const data = getData();
 const methods: NonNullable<Data["methods"]> =
   data.methods && Object.keys(data.methods).length > 0
     ? data.methods
-    : {  password:"password", pin: "pin", oidc: "/auth/oidc" };
+    : {  password:"password", pin: "pin" };
 
 function App() {
   useEffect(() => {
@@ -125,21 +124,6 @@ function App() {
 
           <div className="flex flex-col gap-4 mt-7 z-10 relative">
             {error && <ErrorMessage error={error} />}
-
-            {/* SSO Button */}
-            {methods.oidc && (
-              <Button
-                variant="primary"
-                className="w-full"
-                onClick={() => { globalThis.location.href = methods.oidc!; }}
-              >
-                <LogIn size={16} />
-                Sign in with SSO
-              </Button>
-            )}
-
-            {/* Separator */}
-            {methods.oidc && hasCredentialAuth && <Separator />}
 
             {/* Credential Authentication */}
             {hasCredentialAuth && (

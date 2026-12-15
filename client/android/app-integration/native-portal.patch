@@ -1,0 +1,653 @@
+diff --git a/app/src/main/java/io/netbird/client/MainActivity.java b/app/src/main/java/io/netbird/client/MainActivity.java
+index 7b2714a7145ad59c8fe3f82257b0a3e5ddc36a69..ae8fc2511f6cdd4caa8b4bac6bee52395420595a 100644
+--- a/app/src/main/java/io/netbird/client/MainActivity.java
++++ b/app/src/main/java/io/netbird/client/MainActivity.java
+@@ -93,13 +93,9 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+     // (fragments come up first), so they are queued here and attached to the binder
+     // in onServiceConnected.
+     private final List<RouteChangeListener> routeChangeListeners = new CopyOnWriteArrayList<>();
+-    private URLOpener urlOpener;
+-    private URLOpener extendUrlOpener;
+-    private QrCodeDialog qrCodeDialog;
+-
+-    private boolean isSSOFinishedWell = false;
++    private NativeInput signIn;
+     private boolean isRunningOnTV = false;
+-    private boolean useDeviceCodeFlow = false;
++
+
+     // Set when the notification's "Extend session" action arrives before the
+     // service binding is up; executed from onServiceConnected.
+@@ -202,7 +198,7 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+         SshSessionManager.get().setClientFactory(sshClientFactory);
+
+         isRunningOnTV = PlatformUtils.isAndroidTV(this);
+-        useDeviceCodeFlow = PlatformUtils.requiresDeviceCodeFlow(this);
++
+         if (isRunningOnTV) {
+             Log.i(LOGTAG, "Running on Android TV - optimizing for D-pad navigation");
+         } else if (getResources().getBoolean(R.bool.lock_portrait)) {
+@@ -215,10 +211,6 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+             // keyboard.
+             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+         }
+-        if (useDeviceCodeFlow && !isRunningOnTV) {
+-            Log.i(LOGTAG, "Running on ChromeOS - using device code flow for authentication");
+-        }
+-
+         NavigationBarView bottomNav = (NavigationBarView) binding.bottomNav;
+
+         // All four bottom-nav destinations are top-level — no Up arrow on those.
+@@ -296,61 +288,6 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+             // Custom Tab closed; SSH device-code polling will time out if not completed.
+         });
+
+-        if (!useDeviceCodeFlow) {
+-            urlOpener = new CustomTabURLOpener(this, () -> {
+-                if (isSSOFinishedWell) {
+-                    return;
+-                }
+-                if (mBinder == null) {
+-                    return;
+-                }
+-
+-                mBinder.stopEngine();
+-            });
+-        } else {
+-            urlOpener = new URLOpener() {
+-                @Override
+-                public void open(String url, String userCode) {
+-                    runOnUiThread(() -> {
+-                        showQrCodeDialog(QrCodeDialog.newInstance(url, userCode, () -> {
+-                            if (isSSOFinishedWell) {
+-                                return;
+-                            }
+-                            if (mBinder == null) {
+-                                return;
+-                            }
+-                            mBinder.stopEngine();
+-                        }));
+-
+-                        if (!isRunningOnTV) {
+-                            try {
+-                                Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+-                                startActivity(browserIntent);
+-                            } catch (Exception e) {
+-                                Log.e(LOGTAG, "Failed to open browser for device code flow: " + e.getMessage());
+-                            }
+-                        }
+-                    });
+-                }
+-
+-                @Override
+-                public void onLoginSuccess() {
+-                    Log.d(LOGTAG, "onLoginSuccess fired for device code flow.");
+-                    runOnUiThread(() -> {
+-                        if (qrCodeDialog != null && qrCodeDialog.isVisible()) {
+-                            qrCodeDialog.dismiss();
+-                            qrCodeDialog = null;
+-                        }
+-                    });
+-                }
+-            };
+-        }
+-
+-        // CustomTabURLOpener registers an activity-result launcher, which is
+-        // only allowed before the activity is STARTED — so the extend flow's
+-        // opener must be built here, not lazily at tap time.
+-        extendUrlOpener = buildExtendURLOpener();
+-
+         // VPN permission result launcher
+         vpnActivityResultLauncher = registerForActivityResult(
+                 new ActivityResultContracts.StartActivityForResult(),
+@@ -369,12 +306,12 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+                     if (VPNService.isUsingAlwaysOnVPN(this)) {
+                         showAlwaysOnDialog(() -> {
+                             if (mBinder != null) {
+-                                mBinder.runEngine(urlOpener, useDeviceCodeFlow);
++                                mBinder.runEngine(foregroundInput(), isRunningOnTV);
+                             }
+                         });
+                     } else {
+                         if (mBinder != null) {
+-                            mBinder.runEngine(urlOpener, useDeviceCodeFlow);
++                            mBinder.runEngine(foregroundInput(), isRunningOnTV);
+                         }
+                     }
+                 });
+@@ -463,6 +400,7 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+
+     @Override
+     protected void onPause() {
++        if (signIn != null) signIn.invalidate();
+         super.onPause();
+         if (mdmPolicyReceiver != null) {
+             unregisterReceiver(mdmPolicyReceiver);
+@@ -569,15 +507,8 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+     protected void onStop() {
+         super.onStop();
+         Log.d(LOGTAG, "onStop");
+-        if (urlOpener instanceof CustomTabURLOpener && ((CustomTabURLOpener) urlOpener).isOpened()) {
+-            return; // Keep service alive for SSO custom tab
+-        }
+-        if (extendInProgress) {
+-            // Same reason, for the extend flow's own SSO surface: staying bound
+-            // lets its cancel reach the service the moment the user backs out.
+-            return;
+-        }
+-
++        cancelExtendSession();
++        if (signIn != null) signIn.invalidate();
+         if (mBinder != null) {
+             mBinder.removeConnectionStateListener();
+             mBinder.removeServiceStateListener(serviceStateListener);
+@@ -634,7 +565,7 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+
+         Intent prepareIntent = mBinder.prepareVpnIntent(this);
+         if (prepareIntent == null) {
+-            mBinder.runEngine(urlOpener, useDeviceCodeFlow);
++            mBinder.runEngine(foregroundInput(), isRunningOnTV);
+             return;
+         }
+         try {
+@@ -968,7 +899,6 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+             Log.d(LOGTAG, "GO CALLBACK onConnected()");
+             lastKnownState = ConnectionState.CONNECTED;
+
+-            isSSOFinishedWell = true;
+             for (StateListener listener : serviceStateListeners) {
+                 listener.onConnected();
+             }
+@@ -978,7 +908,6 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+             Log.d(LOGTAG, "GO CALLBACK onConnecting()");
+             lastKnownState = ConnectionState.CONNECTING;
+
+-            isSSOFinishedWell = true;
+             for (StateListener listener : serviceStateListeners) {
+                 listener.onConnecting();
+             }
+@@ -997,7 +926,6 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+             Log.d(LOGTAG, "GO CALLBACK onDisconnected()");
+             lastKnownState = ConnectionState.DISCONNECTED;
+
+-            isSSOFinishedWell = false;
+             for (StateListener listener : serviceStateListeners) {
+                 listener.onDisconnected();
+             }
+@@ -1070,7 +998,7 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+             return;
+         }
+         extendInProgress = true;
+-        mBinder.extendAuthSession(extendUrlOpener, useDeviceCodeFlow, new ErrListener() {
++        mBinder.extendAuthSession(foregroundInput(), isRunningOnTV, new ErrListener() {
+             @Override
+             public void onSuccess() {
+                 extendInProgress = false;
+@@ -1087,58 +1015,10 @@ public class MainActivity extends AppCompatActivity implements ServiceAccessor,
+         });
+     }
+
+-    private boolean showQrCodeDialog(QrCodeDialog dialog) {
+-        if (!DialogFragments.showNow(this, getSupportFragmentManager(), dialog, "QrCodeDialog")) {
+-            return false;
+-        }
+-        qrCodeDialog = dialog;
+-        return true;
+-    }
+-
+-    // The login urlOpener stops the engine when the SSO surface is dismissed
+-    // without success, which also kills its pending PKCE wait. An extend must
+-    // keep the tunnel up, so it cancels just the extend flow instead —
+-    // otherwise the abandoned wait holds its loopback port and every later
+-    // attempt fails to bind.
+-    private URLOpener buildExtendURLOpener() {
+-        if (!useDeviceCodeFlow) {
+-            return new CustomTabURLOpener(this, this::cancelExtendSession);
+-        }
+-        return new URLOpener() {
+-            @Override
+-            public void open(String url, String userCode) {
+-                runOnUiThread(() -> {
+-                    boolean dialogShown = showQrCodeDialog(QrCodeDialog.newInstance(url, userCode,
+-                            MainActivity.this::cancelExtendSession));
+-
+-                    boolean browserOpened = false;
+-                    if (!isRunningOnTV) {
+-                        try {
+-                            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+-                            browserOpened = true;
+-                        } catch (Exception e) {
+-                            Log.e(LOGTAG, "Failed to open browser for device code flow: " + e.getMessage());
+-                        }
+-                    }
+-                    // Without a dialog there is nobody to dismiss, so the extend would
+-                    // otherwise sit on its loopback port until it times out.
+-                    if (!dialogShown && !browserOpened) {
+-                        cancelExtendSession();
+-                    }
+-                });
+-            }
+-
+-            @Override
+-            public void onLoginSuccess() {
+-                extendInProgress = false;
+-                runOnUiThread(() -> {
+-                    if (qrCodeDialog != null && qrCodeDialog.isVisible()) {
+-                        qrCodeDialog.dismiss();
+-                        qrCodeDialog = null;
+-                    }
+-                });
+-            }
+-        };
++    private NativeInput foregroundInput() {
++        if (signIn != null) signIn.invalidate();
++        signIn = new NativeInput(this);
++        return signIn;
+     }
+
+     private void cancelExtendSession() {
+diff --git a/app/src/main/java/io/netbird/client/MyApplication.java b/app/src/main/java/io/netbird/client/MyApplication.java
+index ea2493c1246ca1469107b62c1d29a8049f833634..3f37e8a41739f453a5778ff5dfa9b218c63c0c61 100644
+--- a/app/src/main/java/io/netbird/client/MyApplication.java
++++ b/app/src/main/java/io/netbird/client/MyApplication.java
+@@ -10,6 +10,12 @@ public class MyApplication extends Application {
+     @Override
+     public void onCreate() {
+         super.onCreate();
++        try {
++            android.system.Os.chmod(getNoBackupFilesDir().getAbsolutePath(), 0700);
++            io.netbird.gomobile.android.Android.registerKeyProtector(new NativeKeyProtector());
++        } catch (Exception unavailable) {
++            throw new IllegalStateException("Protected peer identity storage is unavailable");
++        }
+         // Set Theme at start
+         SharedPreferences prefs = getSharedPreferences("settings", MODE_PRIVATE);
+         int themeMode = prefs.getInt("theme_mode", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
+diff --git a/app/src/main/java/io/netbird/client/NativeInput.java b/app/src/main/java/io/netbird/client/NativeInput.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..05990ce9164e4f288917c3acfc576de0b122245d
+--- /dev/null
++++ b/app/src/main/java/io/netbird/client/NativeInput.java
+@@ -0,0 +1,111 @@
++// NativeInput.java | app/src/main/java/io/netbird/client/NativeInput.java | rev 1.0.0
++package io.netbird.client;
++
++import android.app.KeyguardManager;
++import android.text.InputFilter;
++import android.text.InputType;
++import android.view.View;
++import android.view.WindowManager;
++import android.view.inputmethod.EditorInfo;
++import android.widget.EditText;
++import androidx.appcompat.app.AlertDialog;
++import java.lang.ref.WeakReference;
++import java.nio.ByteBuffer;
++import java.nio.CharBuffer;
++import java.nio.charset.StandardCharsets;
++import java.util.Arrays;
++import java.util.concurrent.CompletableFuture;
++import java.util.concurrent.TimeUnit;
++import io.netbird.client.tool.ProfileManagerWrapper;
++import io.netbird.gomobile.android.PortalInput;
++
++/** One foreground attempt. Activity recreation invalidates pending answers. */
++final class NativeInput implements PortalInput {
++    private final WeakReference<MainActivity> owner;
++    private final String directory;
++    private final long generation = ProfileManagerWrapper.enrollmentGeneration();
++    private volatile boolean canceled;
++    private volatile AlertDialog current;
++
++    NativeInput(MainActivity activity) {
++        owner = new WeakReference<>(activity);
++        directory = activity.getNoBackupFilesDir().getAbsolutePath();
++    }
++
++    @Override public String noBackupDir() { return directory; }
++
++    @Override public boolean active() {
++        MainActivity activity = owner.get();
++        if (activity == null || canceled || activity.isFinishing() || activity.isDestroyed()
++                || generation != ProfileManagerWrapper.enrollmentGeneration()) return false;
++        KeyguardManager manager = activity.getSystemService(KeyguardManager.class);
++        return manager != null && !manager.isDeviceLocked();
++    }
++
++    void invalidate() {
++        canceled = true;
++        AlertDialog dialog = current;
++        if (dialog != null) dialog.cancel();
++    }
++
++    @Override public byte[] readField(String origin, String subject, String field) throws Exception {
++        MainActivity activity = owner.get();
++        if (activity == null || !active()) throw new InterruptedException();
++        CompletableFuture<byte[]> result = new CompletableFuture<>();
++        activity.runOnUiThread(() -> {
++            if (!active() || result.isDone()) {
++                result.cancel(false);
++                return;
++            }
++            boolean factor = field.equals("totp");
++            EditText entry = new EditText(activity);
++            entry.setSingleLine();
++            entry.setSaveEnabled(false);
++            entry.setFilterTouchesWhenObscured(true);
++            entry.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
++            entry.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
++            entry.setInputType(factor ? InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD
++                    : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
++            entry.setFilters(new InputFilter[] {new InputFilter.LengthFilter(factor ? 10 : 1024)});
++            entry.setHint(factor ? "One-time code, blank if unused" : field);
++            AlertDialog dialog = new AlertDialog.Builder(activity)
++                    .setTitle("NetBird sign-in")
++                    .setMessage(origin + "\nAccount " + subject)
++                    .setView(entry)
++                    .setPositiveButton(android.R.string.ok, (d, which) -> {
++                        if (!active()) {
++                            result.cancel(false);
++                            return;
++                        }
++                        ByteBuffer encoded = StandardCharsets.UTF_8.encode(CharBuffer.wrap(entry.getText()));
++                        byte[] value = new byte[encoded.remaining()];
++                        encoded.get(value);
++                        if (encoded.hasArray()) Arrays.fill(encoded.array(), (byte) 0);
++                        entry.getText().clear();
++                        if (!result.complete(value)) Arrays.fill(value, (byte) 0);
++                    })
++                    .setNegativeButton(android.R.string.cancel, (d, which) -> result.cancel(false))
++                    .setOnCancelListener(d -> result.cancel(false))
++                    .create();
++            dialog.setOnDismissListener(d -> {
++                entry.getText().clear();
++                if (current == dialog) current = null;
++                result.cancel(false);
++            });
++            dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
++            current = dialog;
++            dialog.show();
++        });
++        try {
++            byte[] value = result.get(35, TimeUnit.SECONDS);
++            if (active()) return value;
++            Arrays.fill(value, (byte) 0);
++            throw new InterruptedException();
++        } finally {
++            if (!result.isDone()) {
++                result.cancel(false);
++                activity.runOnUiThread(this::invalidate);
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/io/netbird/client/NativeKeyProtector.java b/app/src/main/java/io/netbird/client/NativeKeyProtector.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..ccd6209217996ae14374c26215aa8b7911cdc0ba
+--- /dev/null
++++ b/app/src/main/java/io/netbird/client/NativeKeyProtector.java
+@@ -0,0 +1,56 @@
++// NativeKeyProtector.java | app/src/main/java/io/netbird/client/NativeKeyProtector.java | rev 1.0.0
++package io.netbird.client;
++
++import android.security.keystore.KeyGenParameterSpec;
++import android.security.keystore.KeyProperties;
++import java.nio.ByteBuffer;
++import java.nio.charset.StandardCharsets;
++import java.security.KeyStore;
++import java.security.GeneralSecurityException;
++import java.util.Arrays;
++import javax.crypto.Cipher;
++import javax.crypto.KeyGenerator;
++import javax.crypto.SecretKey;
++import javax.crypto.spec.GCMParameterSpec;
++import io.netbird.gomobile.android.KeyProtector;
++
++/** A per-installation, non-exportable AES key wraps locally generated keys. */
++final class NativeKeyProtector implements KeyProtector {
++    private static final String ALIAS = "netbird-ha.profile.v1";
++    private static final String STORE = "AndroidKeyStore";
++
++    @Override
++    public synchronized byte[] protect(byte[] data, boolean seal) throws Exception {
++        try {
++            KeyStore store = KeyStore.getInstance(STORE);
++            store.load(null);
++            if (!store.containsAlias(ALIAS)) {
++                if (!seal) throw new GeneralSecurityException("Profile recovery required");
++                KeyGenerator keygen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, STORE);
++                keygen.init(new KeyGenParameterSpec.Builder(ALIAS,
++                        KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
++                        .setKeySize(256)
++                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
++                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
++                        .setRandomizedEncryptionRequired(true).build());
++                keygen.generateKey();
++            }
++            SecretKey key = (SecretKey) store.getKey(ALIAS, null);
++            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
++            if (seal) {
++                cipher.init(Cipher.ENCRYPT_MODE, key);
++                cipher.updateAAD(ALIAS.getBytes(StandardCharsets.US_ASCII));
++                byte[] iv = cipher.getIV();
++                if (iv.length != 12) throw new GeneralSecurityException();
++                byte[] wrapped = cipher.doFinal(data);
++                return ByteBuffer.allocate(12 + wrapped.length).put(iv).put(wrapped).array();
++            }
++            if (data.length < 28) throw new GeneralSecurityException();
++            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, data, 0, 12));
++            cipher.updateAAD(ALIAS.getBytes(StandardCharsets.US_ASCII));
++            return cipher.doFinal(data, 12, data.length - 12);
++        } finally {
++            Arrays.fill(data, (byte) 0);
++        }
++    }
++}
+diff --git a/app/src/main/res/xml/backup_rules.xml b/app/src/main/res/xml/backup_rules.xml
+index 4df925582478cf0d469c4cff9a4bb50859f3230a..8acd663dd03c55554550f04a09f84ee3f8f946de 100644
+--- a/app/src/main/res/xml/backup_rules.xml
++++ b/app/src/main/res/xml/backup_rules.xml
+@@ -1,13 +1,12 @@
+-<?xml version="1.0" encoding="utf-8"?><!--
+-   Sample backup rules file; uncomment and customize as necessary.
+-   See https://developer.android.com/guide/topics/data/autobackup
+-   for details.
+-   Note: This file is ignored for devices older than API 31
+-   See https://developer.android.com/about/versions/12/backup-restore
+--->
++<?xml version="1.0" encoding="utf-8"?>
+ <full-backup-content>
+-    <!--
+-   <include domain="sharedpref" path="."/>
+-   <exclude domain="sharedpref" path="device.xml"/>
+--->
+-</full-backup-content>
+\ No newline at end of file
++        <exclude domain="root" path="." />
++        <exclude domain="file" path="." />
++        <exclude domain="database" path="." />
++        <exclude domain="sharedpref" path="." />
++        <exclude domain="external" path="." />
++        <exclude domain="device_root" path="." />
++        <exclude domain="device_file" path="." />
++        <exclude domain="device_database" path="." />
++        <exclude domain="device_sharedpref" path="." />
++</full-backup-content>
+diff --git a/app/src/main/res/xml/data_extraction_rules.xml b/app/src/main/res/xml/data_extraction_rules.xml
+index 9ee9997b0b4726e57c27b2f7b21462b604ff8a88..b853a8d2452fe340b2e07d1899f3437e49fb123b 100644
+--- a/app/src/main/res/xml/data_extraction_rules.xml
++++ b/app/src/main/res/xml/data_extraction_rules.xml
+@@ -1,19 +1,25 @@
+-<?xml version="1.0" encoding="utf-8"?><!--
+-   Sample data extraction rules file; uncomment and customize as necessary.
+-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
+-   for details.
+--->
++<?xml version="1.0" encoding="utf-8"?>
+ <data-extraction-rules>
+     <cloud-backup>
+-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
+-        <include .../>
+-        <exclude .../>
+-        -->
++        <exclude domain="root" path="." />
++        <exclude domain="file" path="." />
++        <exclude domain="database" path="." />
++        <exclude domain="sharedpref" path="." />
++        <exclude domain="external" path="." />
++        <exclude domain="device_root" path="." />
++        <exclude domain="device_file" path="." />
++        <exclude domain="device_database" path="." />
++        <exclude domain="device_sharedpref" path="." />
+     </cloud-backup>
+-    <!--
+     <device-transfer>
+-        <include .../>
+-        <exclude .../>
++        <exclude domain="root" path="." />
++        <exclude domain="file" path="." />
++        <exclude domain="database" path="." />
++        <exclude domain="sharedpref" path="." />
++        <exclude domain="external" path="." />
++        <exclude domain="device_root" path="." />
++        <exclude domain="device_file" path="." />
++        <exclude domain="device_database" path="." />
++        <exclude domain="device_sharedpref" path="." />
+     </device-transfer>
+-    -->
+-</data-extraction-rules>
+\ No newline at end of file
++</data-extraction-rules>
+diff --git a/tool/src/main/java/io/netbird/client/tool/EngineRunner.java b/tool/src/main/java/io/netbird/client/tool/EngineRunner.java
+index b4b0ac0b567c30bc1636c9d7e2aa27287b8a69b4..80b8b34e37de6c543124d535ebc10b36188e2626 100644
+--- a/tool/src/main/java/io/netbird/client/tool/EngineRunner.java
++++ b/tool/src/main/java/io/netbird/client/tool/EngineRunner.java
+@@ -23,7 +23,7 @@ import io.netbird.gomobile.android.SSHClient;
+ import io.netbird.gomobile.android.StateChangeListener;
+ import io.netbird.gomobile.android.TunAdapter;
+ import io.netbird.gomobile.android.TunSettings;
+-import io.netbird.gomobile.android.URLOpener;
++import io.netbird.gomobile.android.PortalInput;
+
+ class EngineRunner {
+
+@@ -98,8 +98,8 @@ class EngineRunner {
+      * management server without touching the tunnel. Async; the result
+      * arrives on the listener.
+      */
+-    public void extendAuthSession(URLOpener urlOpener, boolean isAndroidTV, ErrListener resultListener) {
+-        goClient.extendAuthSession(urlOpener, isAndroidTV, resultListener);
++    public void extendAuthSession(PortalInput foreground, boolean isAndroidTV, ErrListener resultListener) {
++        goClient.extendAuthSession(foreground, isAndroidTV, resultListener);
+     }
+
+     /** Aborts an in-flight session extend, leaving the tunnel untouched. */
+@@ -125,15 +125,15 @@ class EngineRunner {
+         goClient.notifyNetworkChange();
+     }
+
+-    public void run(@NotNull URLOpener urlOpener, boolean isAndroidTV) {
+-        runClient(urlOpener, isAndroidTV);
++    public void run(@NotNull PortalInput foreground, boolean isAndroidTV) {
++        runClient(foreground, isAndroidTV);
+     }
+
+     public void runWithoutAuth() {
+         runClient(null, false);
+     }
+
+-    private synchronized void runClient(@Nullable URLOpener urlOpener, boolean isAndroidTV) {
++    private synchronized void runClient(@Nullable PortalInput foreground, boolean isAndroidTV) {
+         Log.d(LOGTAG, "run engine");
+         if (engineIsRunning) {
+             Log.e(LOGTAG, "engine already running");
+@@ -180,10 +180,10 @@ class EngineRunner {
+
+             try {
+                 notifyServiceStateListeners(true);
+-                if (urlOpener == null) {
++                if (foreground == null) {
+                     goClient.runWithoutLogin(platformFiles, dnsWatch.dnsServers(), () -> dnsWatch.setDNSChangeListener(this::changed), envList);
+                 } else {
+-                    goClient.run(platformFiles, urlOpener, isAndroidTV, dnsWatch.dnsServers(), () -> dnsWatch.setDNSChangeListener(this::changed), envList);
++                    goClient.run(platformFiles, foreground, isAndroidTV, dnsWatch.dnsServers(), () -> dnsWatch.setDNSChangeListener(this::changed), envList);
+                 }
+             } catch (Exception e) {
+                 Log.e(LOGTAG, "goClient error", e);
+diff --git a/tool/src/main/java/io/netbird/client/tool/ProfileManagerWrapper.java b/tool/src/main/java/io/netbird/client/tool/ProfileManagerWrapper.java
+index 2efa492bc1a932b4d3a7db301186d66bc42f5a91..414bed67d1a39f21c462880fac4d3633dfc6f60c 100644
+--- a/tool/src/main/java/io/netbird/client/tool/ProfileManagerWrapper.java
++++ b/tool/src/main/java/io/netbird/client/tool/ProfileManagerWrapper.java
+@@ -16,6 +16,11 @@ import io.netbird.gomobile.android.ProfileArray;
+  * Wrapper around the gomobile ProfileManager to provide a more Java-friendly API
+  */
+ public class ProfileManagerWrapper {
++    private static final java.util.concurrent.atomic.AtomicLong generation =
++            new java.util.concurrent.atomic.AtomicLong();
++
++    public static long enrollmentGeneration() { return generation.get(); }
++
+     private static final String TAG = "ProfileManagerWrapper";
+     private final ProfileManager profileManager;
+     private final Context context;
+@@ -72,6 +77,7 @@ public class ProfileManagerWrapper {
+      * Stops the VPN service before switching
+      */
+     public void switchProfile(String id) throws Exception {
++        generation.incrementAndGet();
+         if (id == null || id.trim().isEmpty()) {
+             throw new IllegalArgumentException("ID cannot be empty");
+         }
+@@ -113,6 +119,7 @@ public class ProfileManagerWrapper {
+      * Stops the VPN service if logging out from the active profile
+      */
+     public void logoutProfile(String id) throws Exception {
++        generation.incrementAndGet();
+         if (id == null) {
+             throw new IllegalArgumentException("Profile name cannot be empty");
+         }
+@@ -146,6 +153,7 @@ public class ProfileManagerWrapper {
+      * Removes a profile
+      */
+     public void removeProfile(String id) throws Exception {
++        generation.incrementAndGet();
+         if (id == null || id.trim().isEmpty()) {
+             throw new IllegalArgumentException("Profile name cannot be empty");
+         }
+diff --git a/tool/src/main/java/io/netbird/client/tool/VPNService.java b/tool/src/main/java/io/netbird/client/tool/VPNService.java
+index 86b92e7774aea1f92e5075fec5188f13672b44ec..906fa7a2acf65fef89a0ab1581de065cc965ee5d 100644
+--- a/tool/src/main/java/io/netbird/client/tool/VPNService.java
++++ b/tool/src/main/java/io/netbird/client/tool/VPNService.java
+@@ -24,7 +24,7 @@ import io.netbird.gomobile.android.NetworkArray;
+ import io.netbird.gomobile.android.PeerInfoArray;
+ import io.netbird.gomobile.android.SSHClient;
+ import io.netbird.gomobile.android.TunSettings;
+-import io.netbird.gomobile.android.URLOpener;
++import io.netbird.gomobile.android.PortalInput;
+
+
+ public class VPNService extends android.net.VpnService {
+@@ -308,11 +308,11 @@ public class VPNService extends android.net.VpnService {
+             return VpnService.prepare(context);
+         }
+
+-        public void runEngine(URLOpener urlOpener, boolean isAndroidTV) {
++        public void runEngine(PortalInput foreground, boolean isAndroidTV) {
+             fgNotification.setState(ForegroundNotification.State.CONNECTING);
+             fgNotification.startForeground();
+             sessionNotification.cancelExpired();
+-            engineRunner.run(urlOpener, isAndroidTV);
++            engineRunner.run(foreground, isAndroidTV);
+         }
+
+         public void stopEngine() {
+@@ -366,8 +366,8 @@ public class VPNService extends android.net.VpnService {
+             sessionMonitor.removeListener(listener);
+         }
+
+-        public void extendAuthSession(URLOpener urlOpener, boolean isAndroidTV, ErrListener resultListener) {
+-            engineRunner.extendAuthSession(urlOpener, isAndroidTV, resultListener);
++        public void extendAuthSession(PortalInput foreground, boolean isAndroidTV, ErrListener resultListener) {
++            engineRunner.extendAuthSession(foreground, isAndroidTV, resultListener);
+         }
+
+         public void cancelExtendAuthSession() {

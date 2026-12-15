@@ -1,0 +1,134 @@
+// portal_test.mjs|infrastructure_files/native/dashboard/portal_test.mjs|rev 2.0.0
+
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { webcrypto } from "node:crypto";
+import test from "node:test";
+import assert from "node:assert/strict";
+
+if (!["qemu", "kvm"].includes(execFileSync("systemd-detect-virt", ["--vm"], {encoding:"utf8"}).trim()) ||
+    !readFileSync("/etc/os-release", "utf8").includes("VERSION_CODENAME=trixie"))
+  throw new Error("Requires Debian Trixie QEMU");
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
+const {Portal} = await import(pathToFileURL(process.argv[2]));
+const origin = "https://console.example";
+globalThis.window = { location: { origin } };
+const response = (object, status = 200) =>
+  new Response(JSON.stringify(object), {status, headers: {"Content-Type":"application/json"}});
+const issue = (serial, claims = {}) => {
+  const data = {sub:"operator", aud:"netbird-dashboard", jti:serial,
+    exp:Math.floor(Date.now()/1000)+70, ...claims};
+  return {access_token:"fixture." + Buffer.from(JSON.stringify(data)).toString("base64url") + ".fixture",
+    token_type:"Bearer", expires_in:90};
+};
+
+function setup(t, handle) {
+  let ended = [];
+  let calls = [];
+  const owner = new Portal(origin, reason => ended.push(reason));
+  t.after(() => owner.clear("test cleanup"));
+  globalThis.fetch = async (url, init) => {
+    const destination = new URL(url);
+    assert.equal(destination.origin, origin);
+    assert.equal(init.redirect, "error");
+    assert.equal(init.credentials, "omit");
+    assert.equal(init.cache, "no-store");
+    assert.equal(init.mode, "same-origin");
+    calls.push(destination.pathname);
+    return handle(destination.pathname, init);
+  };
+  return {owner, calls, ended};
+}
+
+test("entry rejection, UTF-8 size and leading zeroes", async t => {
+  const {owner,calls} = setup(t, (path, init) => {
+    assert.equal(init.headers.Authorization, undefined);
+    assert.equal(JSON.parse(init.body).totp, "001");
+    return response({error:"mfa_invalid"},401);
+  });
+  await assert.rejects(owner.login("é".repeat(129),"x","001"));
+  await assert.rejects(owner.login("x","é".repeat(513),"001"));
+  await assert.rejects(owner.login("x","x","1X"));
+  await assert.rejects(owner.login("x","x","001"), /Verification failed/);
+  assert.deepEqual(calls, ["/session"]);
+});
+
+test("expiry and wrong-audience replies fail closed", async t => {
+  for (const claims of [{aud:"netbird-cli"}, {exp:1}]) {
+    const {owner} = setup(t, () => response(issue("one",claims)));
+    await assert.rejects(owner.login("x","x",""));
+    await assert.rejects(owner.api(origin+"/api/users/current"));
+  }
+});
+
+test("coalesced renewal, late read, no API credential on unapproved routes", async t => {
+  const first=issue("one"), next=issue("two");
+  let unblock;
+  const {owner,calls} = setup(t, (path,init) => {
+    switch (path) {
+    case "/session": return response(first);
+    case "/session/token":
+      assert.equal(init.body, undefined);
+      assert.ok(init.headers.Authorization === "Bearer " + first.access_token);
+      return new Promise(resolve => {unblock=()=>resolve(response(next))});
+    default:
+      if (init.headers.Authorization === "Bearer " + first.access_token) return response({},401);
+      assert.ok(init.headers.Authorization === "Bearer " + next.access_token);
+      return response({});
+    }
+  });
+  await owner.login("x","x","");
+  assert.ok(owner.remaining() > 0 && owner.remaining() < 70000);
+  for (const url of ["https://other.example/api/users",origin+"/session",origin+"/api/../session",
+                     origin+"/api/mcp",origin+"/api/identity-providers"])
+    await assert.rejects(owner.api(url));
+  const crossing=owner.api(origin+"/api/users");
+  const pending=owner.rotate();
+  assert.equal(owner.rotate(),pending);
+  const later=owner.api(origin+"/api/peers");
+  unblock();
+  await pending;
+  assert.equal((await crossing).status,200);
+  assert.equal((await later).status,200);
+  assert.equal(calls.filter(p=>p==="/session/token").length,1);
+  assert.equal(calls.filter(p=>p==="/api/users").length,2);
+});
+
+test("write uncertainty retains operation identity without automatic replay", async t => {
+  let id;
+  const {owner,calls}=setup(t,(path,init)=>{
+    if(path==="/session") return response(issue("one"));
+    id=init.headers["X-Request-ID"];
+    return response({},503);
+  });
+  await owner.login("x","x","");
+  await assert.rejects(owner.api(origin+"/api/peers",{method:"PUT",body:"{}"}),
+    error=>Boolean(id) && error.message.includes(id));
+  assert.deepEqual(calls,["/session","/api/peers"]);
+});
+
+test("lost rotation followed by sign-out never writes the previous bearer", async t => {
+  const {owner,calls,ended}=setup(t,path=>
+    path==="/session" ? response(issue("one")) : response({error:"outcome_unknown"},503));
+  await owner.login("x","x","");
+  const pending=owner.rotate();
+  const exiting=owner.logout();
+  await assert.rejects(pending);
+  await exiting;
+  assert.deepEqual(calls,["/session","/session/token"]);
+  assert.equal(ended.length,1);
+  assert.match(ended[0],/unconfirmed/);
+});
+
+test("late replies cannot restore a closed owner", async t => {
+  let unblock;
+  const {owner,calls,ended}=setup(t,()=>new Promise(resolve=>{unblock=()=>resolve(response(issue("one")))}));
+  const pending=owner.login("x","x","");
+  owner.clear("closed");
+  unblock();
+  await assert.rejects(pending);
+  await assert.rejects(owner.api(origin+"/api/peers"));
+  assert.deepEqual(calls,["/session"]);
+  assert.deepEqual(ended,["closed"]);
+});

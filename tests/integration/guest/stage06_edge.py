@@ -204,67 +204,11 @@ def start_edge(cfg, identity, profile=None):
 
 
 def start_dashboard(cfg):
-    if cfg["dashboard"] is None:
-        return
-    profile = cfg["dashboard"]
-    if not isinstance(profile, dict) or profile.keys() not in ({"runtime", "site"}, {"runtime", "site", "browser", "tools"}):
-        raise LabError("invalid Dashboard fixture artifact paths")
-    runtime = artifact(cfg, "dashboard runtime", profile["runtime"])
-    site = artifact(cfg, "dashboard out", profile["site"], directory=True)
-    checked_command(["useradd", "--system", "--user-group", "--no-create-home", "--shell", "/usr/sbin/nologin", DASHUSER],
-                    "create a distinct native Dashboard service identity", timeout=12)
-    identity = pwd.getpwnam(DASHUSER)
-    installed = INSTALL / "dashboard"
-    installed.mkdir(mode=0o755)
-    installed.chmod(0o755)
-    work_site = installed / "site"
-    shutil.copytree(site, work_site)
-    for item in work_site.rglob("*"):
-        item.chmod(0o755 if item.is_dir() else 0o644)
-    work_site.chmod(0o755)
-    server = installed / "serve.py"
-    shutil.copyfile(runtime, server)
-    server.chmod(0o644)
-    public = put(installed / "public.json", json.dumps({
-        "publicOrigin": cfg["origin"], "oidcAuthority": cfg["origin"] + "/oauth2",
-    }))
-    os.chown(public, 0, identity.pw_gid)
-    public.chmod(0o640)
-    management.unit(DASHSVC, ["/usr/bin/python3", server, "--site", work_site, "--config", public,
-                             "--port", cfg["dashboard_port"]], user=DASHUSER)
-    direct = GuestHTTP(f"http://127.0.0.1:{cfg['dashboard_port']}")
-    management.retry(lambda: direct.call("/")[0] == 200, "native Dashboard runtime readiness expired", seconds=15)
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def paired_config(cfg, role):
-    command = management.management_cmd(cfg, role, "normal")
-    file = Path(command[-1])
-    value = json.loads(file.read_text(encoding="utf-8"))
-    pki = cfg["credentials"] / "pki"
-    envelope = put(WORK / "signal-envelope", (pki / "signal-envelope").read_text(encoding="ascii"))
-    issuer_key = put(WORK / "issuer.pem", (pki / "issuer.pem").read_text(encoding="ascii"))
-    signal = put(WORK / "signal-ha.yml", json.dumps({
-        "redisAddress": f"{cfg['left']}:{cfg['redis_port']}", "redisUsername": "stage05",
-        "redisPasswordFile": str(put(WORK / "redis-credential", cfg["secrets"]["redis"] + "\n")),
-        "namespace": "stage06-signal", "instanceID": role, "leaseTTL": "15s", "timeout": "1s",
-        "signingKeyFile": str(envelope),
-    }))
-    settings = value["server"]
-    settings["exposedAddress"] = cfg["origin"]
-    settings.pop("signalUri", None)
-    settings.pop("authSecret", None)
-    settings["auth"].update({
-        "issuer": cfg["origin"] + "/oauth2",
-        "dashboardRedirectURIs": [cfg["origin"] + path for path in ("/nb-auth", "/nb-silent-auth")],
-    })
-    settings["signalHAConfigFile"] = str(signal)
-    settings["peerAuth"] = {"required": True, "checkTime": True, "signingKeyFile": str(issuer_key), "hostnames": [HOSTNAME]}
-    settings["reverseProxy"] = {"trustedPeers": [cfg["left"] + "/32"],
-                                "trustedHTTPProxies": [cfg["left"] + "/32"]}
-    settings["relays"] = {"addresses": [cfg["origin"].replace("https:", "rels:", 1)]}
-    settings["stuns"] = [{"uri": f"stun:{HOSTNAME}:{cfg['stun_port']}"}]
-    put(file, json.dumps(value))
-    return command
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def start_backend(cfg, role):
@@ -617,54 +561,11 @@ def public_ready(cfg, http):
 
 
 def bootstrap_pair(cfg, http, discovery, callback):
-    barrier = Barrier(2, timeout=10)
-    backends = {role: GuestHTTP(management.base(cfg, role)) for role in ("left", "right")}
-    for role, backend in backends.items():
-        if backend.json("/api/instance", "replica initial setup status").get("setup_required") is not True:
-            raise LabError(f"{role} replica did not start in the setup-required state")
-
-    def attempt(role):
-        owner = {"email": f"stage06-{role}-owner@example.test", "name": "Lab owner",
-                 "password": "Aa!7-" + secrets.token_urlsafe(24)}
-        barrier.wait()
-        code, _, body = backends[role].call("/api/setup", owner)
-        return code, owner, body
-
-    with ThreadPoolExecutor(max_workers=2) as executor:
-        results = list(executor.map(attempt, ("left", "right")))
-    if sorted(result[0] for result in results) != [200, 412]:
-        raise LabError("concurrent owner setup on both real replicas did not admit exactly one owner")
-    _, winner, payload = next(item for item in results if item[0] == 200)
-    created = json.loads(payload)
-    owner = created.get("user_id")
-    if not owner or created.get("email") != winner["email"]:
-        raise LabError("the actual owner setup response did not identify the winning credentials")
-    for role in ("left", "right"):
-        status = GuestHTTP(management.base(cfg, role)).json("/api/instance", "replica owner setup status")
-        if status.get("setup_required") is not False:
-            raise LabError(f"{role} replica did not recognize the new shared owner")
-    token = authenticate(http, discovery, callback, winner["email"], winner["password"])
-    validate_fresh_account(cfg, http, owner, token, "owner_setup")
-    rejected = next(item[1]["password"] for item in results if item[0] == 412)
-    emit("edge_one_owner_across_two_live_management_replicas", "PASS", public_oidc=True)
-    return winner["email"], winner["password"], owner, token, rejected
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def front_door(cfg):
-    http = TLSHTTP(cfg["origin"])
-    public_ready(cfg, http)
-    callback = cfg["origin"] + "/nb-auth"
-    discovered = http.json("/oauth2/.well-known/openid-configuration", "TLS OIDC discovery")
-    if discovered.get("issuer") != cfg["origin"] + "/oauth2":
-        raise LabError("edge advertised a different or insecure OIDC issuer")
-    email, password, owner, token, rejected = bootstrap_pair(cfg, http, discovered, callback)
-    canary = assert_header_boundary(http)
-    for _ in range(8):
-        if http.json("/api/users/current", "TLS owner's account", token=token).get("id") != owner:
-            raise LabError("native TLS edge routed an unexpected Management owner")
-    management.retry(lambda: backing_nodes(cfg), "TLS Management REST did not reach both configured back ends", seconds=18)
-    emit("edge_tls_h2_oidc_and_balanced_rest", "PASS", both_management_backends=True, forwarded_identity_denied=True)
-    return http, discovered, callback, email, password, owner, token, canary, rejected
+    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
 
 
 def exercise_paths(cfg, left, right, transport):
@@ -874,4 +775,4 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit("This pre-cutover identity suite is retired. Use the revision acceptance fixtures.")
