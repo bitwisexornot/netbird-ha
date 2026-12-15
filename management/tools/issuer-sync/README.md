@@ -1,4 +1,4 @@
-<!-- README.md|tools/issuer-sync/README.md|rev 2.0.0 -->
+<!-- README.md|management/tools/issuer-sync/README.md|rev 2.0.0 -->
 # Private issuer reader
 
 Use one reader identity, client certificate and configuration for each of CLI, dashboard and every resource audience. The command opens an outbound TLS 1.3 connection to the independently enrolled private service and a separate connection to the **Management PostgreSQL writer**. It never opens an HTTP listener or connects to the issuer database. Do not reuse a public JWT trust file, a resource decision certificate or a credential decision signing key. The configured endpoint and source address are literal IPs. The Host value supplies the independent TLS DNS name and includes the same numeric port.

@@ -1,4 +1,4 @@
-// review.go|tools/principal-migrate/review.go|rev 1.0.0
+// review.go|management/tools/principal-migrate/review.go|rev 1.0.0
 
 //go:build linux
 

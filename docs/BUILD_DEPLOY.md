@@ -26,11 +26,13 @@ CGO_ENABLED=1 CC=gcc CGO_CFLAGS=-O2 CGO_CXXFLAGS=-O2 \
 CGO_ENABLED=0 go build -mod=readonly -p 8 -trimpath \
   -ldflags '-X github.com/netbirdio/netbird/version.version=2.0.0' \
   -o /srv/netbird-ha-build/bin/netbird ./client
+# These tools import Management code and live under management/LICENSE.
 for tool in principal-migrate identity-cutover authority-upgrade authority-maintain \
-            issuer-sync credential-agent credential-gateway; do
+            credential-agent credential-gateway; do
   CGO_ENABLED=1 CGO_CFLAGS=-O2 CGO_CXXFLAGS=-O2 go build -mod=readonly -p 8 -trimpath \
-    -o "/srv/netbird-ha-build/bin/$tool" "./tools/$tool"
+    -o "/srv/netbird-ha-build/bin/$tool" "./management/tools/$tool"
 done
+CGO_ENABLED=0 go build -mod=readonly -p 8 -trimpath -o /srv/netbird-ha-build/bin/issuer-sync ./management/tools/issuer-sync
 CGO_ENABLED=1 CGO_CFLAGS=-O2 CGO_CXXFLAGS=-O2 go build -mod=readonly -p 8 -trimpath \
   -o /srv/netbird-ha-build/bin/netbird-proxy ./proxy/cmd/proxy
 go build -mod=readonly -buildvcs=false -p 8 -trimpath \

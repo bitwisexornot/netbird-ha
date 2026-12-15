@@ -1,4 +1,4 @@
-// main.go|tools/identity-cutover/main.go|rev 1.0.0
+// main.go|management/tools/identity-cutover/main.go|rev 1.0.0
 
 package main
 

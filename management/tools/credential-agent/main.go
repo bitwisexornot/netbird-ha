@@ -1,4 +1,4 @@
-// main.go|tools/credential-agent/main.go|rev 2.0.0
+// main.go|management/tools/credential-agent/main.go|rev 2.0.0
 package main
 
 import (

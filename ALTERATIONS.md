@@ -19,7 +19,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | --- | ---: | ---: | ---: | ---: | ---: |
 | .devcontainer | 0 | 0 | 2 | 0 | 2 |
 | .github | 3 | 8 | 31 | 0 | 42 |
-| Project root | 2 | 11 | 2 | 0 | 15 |
+| Project root | 2 | 12 | 2 | 0 | 16 |
 | client | 37 | 71 | 33 | 0 | 141 |
 | combined | 1 | 7 | 3 | 0 | 11 |
 | docs | 40 | 1 | 0 | 0 | 41 |
@@ -28,17 +28,17 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | idp | 0 | 0 | 29 | 0 | 29 |
 | infrastructure_files | 44 | 1 | 15 | 0 | 60 |
 | integration_tests | 0 | 3 | 0 | 0 | 3 |
-| management | 85 | 136 | 69 | 0 | 290 |
+| management | 97 | 136 | 69 | 0 | 302 |
 | proxy | 11 | 20 | 6 | 0 | 37 |
 | relay | 3 | 5 | 2 | 0 | 10 |
 | release_files | 0 | 1 | 0 | 0 | 1 |
 | shared | 23 | 36 | 4 | 0 | 63 |
 | signal | 4 | 7 | 2 | 0 | 13 |
 | tests | 110 | 0 | 0 | 0 | 110 |
-| tools | 12 | 0 | 4 | 0 | 16 |
+| tools | 0 | 0 | 4 | 0 | 4 |
 | trustedproxy | 0 | 1 | 0 | 0 | 1 |
 | upload-server | 0 | 1 | 2 | 0 | 3 |
-| **All paths** | 379 | 354 | 212 | 0 | 945 |
+| **All paths** | 379 | 355 | 212 | 0 | 946 |
 
 ## .devcontainer
 
@@ -100,6 +100,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | --- | --- |
 | `D` | `.dockerignore` |
 | `D` | `.dockerignore-client` |
+| `M` | `.golangci.yaml` |
 | `M` | `.goreleaser.yaml` |
 | `M` | `.goreleaser_ui.yaml` |
 | `M` | `.goreleaser_ui_darwin.yaml` |
@@ -790,6 +791,18 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `management/server/workload/schema.sql` |
 | `A` | `management/server/workload/store.go` |
 | `A` | `management/server/workload/vectors_test.go` |
+| `A` | `management/tools/authority-maintain/main.go` |
+| `A` | `management/tools/authority-maintain/main_test.go` |
+| `A` | `management/tools/authority-upgrade/main.go` |
+| `A` | `management/tools/credential-agent/main.go` |
+| `A` | `management/tools/credential-gateway/main.go` |
+| `A` | `management/tools/identity-cutover/main.go` |
+| `A` | `management/tools/issuer-sync/README.md` |
+| `A` | `management/tools/issuer-sync/access.sql` |
+| `A` | `management/tools/issuer-sync/main.go` |
+| `A` | `management/tools/principal-migrate/README.md` |
+| `A` | `management/tools/principal-migrate/main.go` |
+| `A` | `management/tools/principal-migrate/review.go` |
 
 ## proxy
 
@@ -1059,22 +1072,10 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 
 | Change | Path |
 | --- | --- |
-| `A` | `tools/authority-maintain/main.go` |
-| `A` | `tools/authority-maintain/main_test.go` |
-| `A` | `tools/authority-upgrade/main.go` |
-| `A` | `tools/credential-agent/main.go` |
-| `A` | `tools/credential-gateway/main.go` |
-| `A` | `tools/identity-cutover/main.go` |
 | `D` | `tools/idp-migrate/DEVELOPMENT.md` |
 | `D` | `tools/idp-migrate/config.go` |
 | `D` | `tools/idp-migrate/main.go` |
 | `D` | `tools/idp-migrate/main_test.go` |
-| `A` | `tools/issuer-sync/README.md` |
-| `A` | `tools/issuer-sync/access.sql` |
-| `A` | `tools/issuer-sync/main.go` |
-| `A` | `tools/principal-migrate/README.md` |
-| `A` | `tools/principal-migrate/main.go` |
-| `A` | `tools/principal-migrate/review.go` |
 
 ## trustedproxy
 

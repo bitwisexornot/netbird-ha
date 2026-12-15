@@ -1,4 +1,4 @@
-// main.go|tools/issuer-sync/main.go|rev 2.0.0
+// main.go|management/tools/issuer-sync/main.go|rev 2.0.0
 //go:build unix
 
 package main

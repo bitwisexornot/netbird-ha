@@ -1,4 +1,4 @@
--- access.sql|tools/issuer-sync/access.sql|rev 2.0.0
+-- access.sql|management/tools/issuer-sync/access.sql|rev 2.0.0
 -- Optional one-time capability roles. Apply as database owner with CREATEROLE
 -- on a dedicated Management cluster, after the authority upgrade. Grant these
 -- NOLOGIN roles only to the separate service identities in the operator guide.

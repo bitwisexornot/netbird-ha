@@ -1,4 +1,4 @@
-// main.go|tools/authority-upgrade/main.go|rev 2.0.0
+// main.go|management/tools/authority-upgrade/main.go|rev 2.0.0
 
 // Command authority-upgrade installs the feed generation on a frozen primary.
 // It never connects to a third party database. Use external independent signers.

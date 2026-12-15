@@ -1,4 +1,4 @@
-// main.go|tools/authority-maintain/main.go|rev 2.0.0
+// main.go|management/tools/authority-maintain/main.go|rev 2.0.0
 
 // Command authority-maintain performs frozen, reviewed binding changes.
 // All server writers must be drained before planning. There is no online

@@ -1,4 +1,4 @@
-// main_test.go|tools/authority-maintain/main_test.go|rev 2.0.0
+// main_test.go|management/tools/authority-maintain/main_test.go|rev 2.0.0
 
 package main
 

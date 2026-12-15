@@ -1,4 +1,4 @@
-// main.go|tools/principal-migrate/main.go|rev 1.0.0
+// main.go|management/tools/principal-migrate/main.go|rev 1.0.0
 
 //go:build linux
 

@@ -65,9 +65,9 @@ func (d duty) valid(v scope) bool {
 	g := d.Grant
 	a, err := netip.ParseAddrPort(d.Listen)
 	source, se := netip.ParseAddr(d.Source)
-	u, ue := url.Parse(g.Origin)
+	u, originErr := url.Parse(g.Origin)
 	address, ae := netip.ParseAddrPort(d.Transport.Address)
-	if !opaque(d.Executor) || len(d.Executor) > 63 || !pin(d.Posture) || err != nil || se != nil || ue != nil || ae != nil || !g.valid(time.Now().UnixMilli()) || g.Family != v.Family ||
+	if !opaque(d.Executor) || len(d.Executor) > 63 || !pin(d.Posture) || err != nil || se != nil || originErr != nil || ae != nil || !g.valid(time.Now().UnixMilli()) || g.Family != v.Family ||
 		!a.Addr().IsPrivate() || !source.IsPrivate() || !address.Addr().IsPrivate() || a.Addr().Zone() != "" || source.Zone() != "" ||
 		u.Port() != dec(int64(a.Port())) || int(address.Port()) != v.Port ||
 		v.Grant != d.IssuerGrant || v.Policy != d.Policy || g.Account != v.Account || v.Client != d.Transport.ClientSHA256 || v.Server != d.Transport.ServerSHA256 ||
