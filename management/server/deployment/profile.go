@@ -1,4 +1,4 @@
-// profile.go|management/server/deployment/profile.go|rev 2.0.0
+// profile.go|management/server/deployment/profile.go|rev 3.0.0
 
 // Package deployment binds reviewed installations to immutable, local inputs.
 package deployment
@@ -34,6 +34,7 @@ type Profile struct {
 	AdmissionWaitMS  int    `json:"admissionWaitMS"`
 	EndpointPolicy   uint32 `json:"endpointPolicy,omitempty"`
 	Generation       int64  `json:"generation,omitempty"`
+	MCPSHA256        string `json:"mcpSHA256,omitempty"`
 	ResourceFile     string `json:"resourceFile,omitempty"`
 	ResourceSHA256   string `json:"resourceSHA256,omitempty"`
 	CredentialFile   string `json:"credentialFile,omitempty"`
@@ -117,7 +118,7 @@ func Decode(raw []byte, dst any) error {
 func Load(path string) (Profile, error) {
 	var p Profile
 	raw, err := Read(path)
-	if err != nil || Decode(raw, &p) != nil || p.Version != 2 || p.Tenant == "" || !strings.HasPrefix(p.Issuer, "https://") || !ValidHash(p.PublicSHA256) || !ValidHash(p.MinimumKeyset) || p.MinimumEpoch < 1 || p.AdmissionWaitMS < 0 || p.AdmissionWaitMS > 3000 || p.EndpointPolicy > 1 || p.Generation < 0 {
+	if err != nil || Decode(raw, &p) != nil || p.Version != 2 || p.Tenant == "" || !strings.HasPrefix(p.Issuer, "https://") || !ValidHash(p.PublicSHA256) || !ValidHash(p.MinimumKeyset) || p.MinimumEpoch < 1 || p.AdmissionWaitMS < 0 || p.AdmissionWaitMS > 3000 || p.EndpointPolicy > 1 || p.Generation < 0 || p.MCPSHA256 != "" && !ValidHash(p.MCPSHA256) {
 		return Profile{}, ErrInvalid
 	}
 	seen := map[string]bool{}
@@ -166,11 +167,24 @@ func (p Profile) Placed() bool {
 	if p.PlacementFile == "" {
 		return p.PlacementWitness == "" && p.PlacementSHA256 == ""
 	}
+	_, _, ok := p.PlacementObservation()
+	return ok
+}
+
+// PlacementObservation returns only the validity interval of a verified,
+// currently healthy local witness, in UTC Unix milliseconds.
+func (p Profile) PlacementObservation() (int64, int64, bool) {
+	if p.PlacementFile == "" || p.PlacementWitness == "" || !ValidHash(p.PlacementSHA256) {
+		return 0, 0, false
+	}
 	raw, e := Read(p.PlacementWitness)
 	var w witness
 	if e != nil || Decode(raw, &w) != nil || !w.Healthy || w.Digest != p.PlacementSHA256 {
-		return false
+		return 0, 0, false
 	}
 	now := time.Now().UnixMilli()
-	return w.Observed <= now && w.Observed > now-5000 && w.Expires > now && w.Expires <= w.Observed+5000
+	if w.Observed > now || w.Observed <= now-5000 || w.Expires <= now || w.Expires > w.Observed+5000 {
+		return 0, 0, false
+	}
+	return w.Observed, w.Expires, true
 }

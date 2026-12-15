@@ -1,8 +1,8 @@
-<!-- ALTERATIONS.md|ALTERATIONS.md|rev 2.1.0 -->
+<!-- ALTERATIONS.md|ALTERATIONS.md|rev 3.0.0 -->
 
 # NetBird HA alterations
 
-This inventory compares the complete fork with the tagged NetBird source, including earlier changes to HA, distribution, tests and licensing. The [identity cutover](docs/IDENTITY_CUTOVER.md) describes the breaking transition. The [qualification report](docs/QUALIFICATION-261215-v3.md) distinguishes observed behavior from release work. See the [inherited fork reconciliation](docs/ha-parity/fork-path-disposition.md) and [license inventory](docs/ha-parity/licenses-v0.85.1.md) for historical context.
+This inventory compares the complete fork with the tagged NetBird source, including earlier changes to HA, distribution, tests and licensing. The [identity cutover](docs/IDENTITY_CUTOVER.md) describes the breaking transition. The [qualification report](docs/QUALIFICATION-261215-v4.md) distinguishes observed behavior from release work. See the [inherited fork reconciliation](docs/ha-parity/fork-path-disposition.md) and [license inventory](docs/ha-parity/licenses-v0.85.1.md) for historical context.
 
 ## Comparison basis
 
@@ -18,17 +18,17 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | Scope | Added | Modified | Deleted | Type change | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | .devcontainer | 0 | 0 | 2 | 0 | 2 |
-| .github | 3 | 8 | 31 | 0 | 42 |
+| .github | 5 | 8 | 31 | 0 | 44 |
 | Project root | 2 | 12 | 2 | 0 | 16 |
 | client | 41 | 72 | 33 | 0 | 146 |
 | combined | 1 | 7 | 3 | 0 | 11 |
-| docs | 42 | 1 | 0 | 0 | 43 |
+| docs | 44 | 1 | 0 | 0 | 45 |
 | e2e | 4 | 44 | 8 | 0 | 56 |
 | formatter | 0 | 1 | 0 | 0 | 1 |
 | idp | 0 | 0 | 29 | 0 | 29 |
-| infrastructure_files | 47 | 1 | 15 | 0 | 63 |
+| infrastructure_files | 58 | 1 | 15 | 0 | 74 |
 | integration_tests | 0 | 3 | 0 | 0 | 3 |
-| management | 126 | 137 | 69 | 0 | 332 |
+| management | 150 | 143 | 63 | 0 | 356 |
 | proxy | 20 | 20 | 6 | 0 | 46 |
 | relay | 3 | 5 | 2 | 0 | 10 |
 | release_files | 0 | 1 | 0 | 0 | 1 |
@@ -38,7 +38,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | tools | 0 | 0 | 4 | 0 | 4 |
 | trustedproxy | 0 | 1 | 0 | 0 | 1 |
 | upload-server | 0 | 1 | 2 | 0 | 3 |
-| **All paths** | 429 | 358 | 212 | 0 | 999 |
+| **All paths** | 468 | 364 | 206 | 0 | 1038 |
 
 ## .devcontainer
 
@@ -61,6 +61,8 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `.github/WORKFLOWS.md` |
 | `D` | `.github/dependabot.yml` |
 | `M` | `.github/pull_request_template.md` |
+| `A` | `.github/scripts/desktop-bundle.sh` |
+| `A` | `.github/scripts/desktop-headers.sh` |
 | `D` | `.github/scripts/test-homebrew-cask.sh` |
 | `D` | `.github/workflows/agent-network-e2e.yml` |
 | `D` | `.github/workflows/buf.yml` |
@@ -290,8 +292,10 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `docs/IDENTITY_CUTOVER.md` |
 | `A` | `docs/IDENTITY_TRUST.md` |
 | `A` | `docs/ISSUER_STATE.md` |
+| `A` | `docs/MCP.md` |
 | `A` | `docs/QUALIFICATION-261215-v2.md` |
 | `A` | `docs/QUALIFICATION-261215-v3.md` |
+| `A` | `docs/QUALIFICATION-261215-v4.md` |
 | `A` | `docs/QUALIFICATION-261215.md` |
 | `A` | `docs/REBASE_GUIDE.md` |
 | `A` | `docs/SITE_OBSERVATION_V1.md` |
@@ -451,9 +455,13 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `infrastructure_files/native/TURN.md` |
 | `A` | `infrastructure_files/native/activation.py` |
 | `A` | `infrastructure_files/native/convert_identity.py` |
+| `A` | `infrastructure_files/native/dashboard/MCPAdmin.tsx` |
 | `A` | `infrastructure_files/native/dashboard/README.md` |
+| `A` | `infrastructure_files/native/dashboard/admin_browser.py` |
+| `A` | `infrastructure_files/native/dashboard/admin_test.tsx` |
 | `A` | `infrastructure_files/native/dashboard/browser-debian-lock.json` |
 | `A` | `infrastructure_files/native/dashboard/build.py` |
+| `A` | `infrastructure_files/native/dashboard/mcp-admin.patch` |
 | `A` | `infrastructure_files/native/dashboard/netbird-dashboard.service` |
 | `A` | `infrastructure_files/native/dashboard/netbird-portalguard.service` |
 | `A` | `infrastructure_files/native/dashboard/portal_smoke.py` |
@@ -477,9 +485,14 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `infrastructure_files/native/install.py` |
 | `A` | `infrastructure_files/native/management-ha.example.yaml` |
 | `A` | `infrastructure_files/native/management.example.json` |
+| `A` | `infrastructure_files/native/mcp-listener.example.json` |
+| `A` | `infrastructure_files/native/mcp-receiver.example.json` |
+| `A` | `infrastructure_files/native/mcp-trust.example.json` |
+| `A` | `infrastructure_files/native/placement-pull.service` |
 | `A` | `infrastructure_files/native/placement.md` |
 | `A` | `infrastructure_files/native/placement.py` |
 | `A` | `infrastructure_files/native/placement.service` |
+| `A` | `infrastructure_files/native/placement_pull.py` |
 | `A` | `infrastructure_files/native/placement_test.py` |
 | `A` | `infrastructure_files/native/postgresql.example.json` |
 | `A` | `infrastructure_files/native/postgresql.py` |
@@ -489,10 +502,12 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `infrastructure_files/native/services.py` |
 | `A` | `infrastructure_files/native/sources.lock.json` |
 | `A` | `infrastructure_files/native/systemd/native.service.in` |
+| `A` | `infrastructure_files/native/systemd/netbird-ha-mcp-bridge.service` |
 | `A` | `infrastructure_files/native/test_convert_identity.py` |
 | `A` | `infrastructure_files/native/test_deployment_tools.py` |
 | `A` | `infrastructure_files/native/test_export_boundary.py` |
 | `A` | `infrastructure_files/native/test_observation.py` |
+| `A` | `infrastructure_files/native/test_placement_pull.py` |
 | `D` | `infrastructure_files/setup.env.example` |
 | `D` | `infrastructure_files/tests/setup.env` |
 | `D` | `infrastructure_files/tests/test-getting-started-enterprise.sh` |
@@ -531,18 +546,21 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `management/internals/controllers/network_map/controller/ha_map_view_test.go` |
 | `A` | `management/internals/controllers/network_map/controller/ha_updates.go` |
 | `M` | `management/internals/controllers/network_map/update_channel/updatechannel.go` |
-| `D` | `management/internals/modules/mcpapi/README.md` |
+| `A` | `management/internals/modules/mcpadmin/admin.go` |
+| `A` | `management/internals/modules/mcpadmin/admin_test.go` |
+| `M` | `management/internals/modules/mcpapi/README.md` |
 | `D` | `management/internals/modules/mcpapi/broker.go` |
 | `D` | `management/internals/modules/mcpapi/broker_sdk_test.go` |
 | `D` | `management/internals/modules/mcpapi/broker_test.go` |
-| `D` | `management/internals/modules/mcpapi/catalog.go` |
+| `A` | `management/internals/modules/mcpapi/catalog-review.json` |
+| `M` | `management/internals/modules/mcpapi/catalog.go` |
 | `D` | `management/internals/modules/mcpapi/challenge.go` |
 | `D` | `management/internals/modules/mcpapi/challenge_test.go` |
 | `D` | `management/internals/modules/mcpapi/consent.go` |
 | `D` | `management/internals/modules/mcpapi/consent_test.go` |
 | `D` | `management/internals/modules/mcpapi/discovery.go` |
 | `D` | `management/internals/modules/mcpapi/discovery_test.go` |
-| `D` | `management/internals/modules/mcpapi/dispatch.go` |
+| `M` | `management/internals/modules/mcpapi/dispatch.go` |
 | `D` | `management/internals/modules/mcpapi/events.go` |
 | `D` | `management/internals/modules/mcpapi/events_test.go` |
 | `D` | `management/internals/modules/mcpapi/grants.go` |
@@ -550,20 +568,26 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `D` | `management/internals/modules/mcpapi/grants_redis.go` |
 | `D` | `management/internals/modules/mcpapi/grants_store_test.go` |
 | `D` | `management/internals/modules/mcpapi/grants_test.go` |
+| `A` | `management/internals/modules/mcpapi/listener.go` |
 | `D` | `management/internals/modules/mcpapi/mcpapi.go` |
 | `D` | `management/internals/modules/mcpapi/mcpapi_test.go` |
 | `D` | `management/internals/modules/mcpapi/openapi_test.go` |
+| `A` | `management/internals/modules/mcpapi/review.py` |
 | `D` | `management/internals/modules/mcpapi/schema.go` |
 | `D` | `management/internals/modules/mcpapi/seal.go` |
-| `D` | `management/internals/modules/mcpapi/server.go` |
+| `M` | `management/internals/modules/mcpapi/server.go` |
+| `A` | `management/internals/modules/mcpapi/server_test.go` |
 | `D` | `management/internals/modules/mcpapi/source_test.go` |
 | `D` | `management/internals/modules/mcpapi/templates/consent.html` |
 | `D` | `management/internals/modules/mcpapi/templates/error.html` |
 | `D` | `management/internals/modules/mcpapi/templates/layout.html` |
 | `D` | `management/internals/modules/mcpapi/tenant.go` |
+| `A` | `management/internals/modules/mcpapi/testdata/fixture/main.go` |
 | `D` | `management/internals/modules/mcpapi/tokenauth.go` |
 | `D` | `management/internals/modules/mcpapi/usage.go` |
 | `D` | `management/internals/modules/mcpapi/usage_test.go` |
+| `A` | `management/internals/modules/mcpobserve/observe.go` |
+| `A` | `management/internals/modules/mcpobserve/observe_test.go` |
 | `M` | `management/internals/modules/peers/ephemeral/manager/ephemeral.go` |
 | `M` | `management/internals/modules/peers/ephemeral/manager/ephemeral_test.go` |
 | `M` | `management/internals/modules/peers/manager.go` |
@@ -591,8 +615,11 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `management/internals/server/identity_cutover.go` |
 | `A` | `management/internals/server/management_ha.go` |
 | `A` | `management/internals/server/management_transport_key_test.go` |
-| `D` | `management/internals/server/mcp.go` |
-| `D` | `management/internals/server/mcp_test.go` |
+| `M` | `management/internals/server/mcp.go` |
+| `A` | `management/internals/server/mcp_admin.go` |
+| `A` | `management/internals/server/mcp_observer.go` |
+| `A` | `management/internals/server/mcp_suspensions.sql` |
+| `M` | `management/internals/server/mcp_test.go` |
 | `M` | `management/internals/server/modules.go` |
 | `M` | `management/internals/server/realip_test.go` |
 | `A` | `management/internals/server/rotation.go` |
@@ -676,6 +703,8 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `management/server/credentials_retired_test.go` |
 | `A` | `management/server/deployment/approval.go` |
 | `A` | `management/server/deployment/files.go` |
+| `A` | `management/server/deployment/mcp.go` |
+| `A` | `management/server/deployment/mcp_test.go` |
 | `A` | `management/server/deployment/migration.go` |
 | `A` | `management/server/deployment/owner_linux.go` |
 | `A` | `management/server/deployment/owner_other.go` |
@@ -755,6 +784,14 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `management/server/issuerstate/transport/wire_test.go` |
 | `M` | `management/server/management_proto_test.go` |
 | `M` | `management/server/management_test.go` |
+| `A` | `management/server/mcptrust/bridge.go` |
+| `A` | `management/server/mcptrust/effect.go` |
+| `A` | `management/server/mcptrust/lineage.go` |
+| `A` | `management/server/mcptrust/secure_linux.go` |
+| `A` | `management/server/mcptrust/secure_other.go` |
+| `A` | `management/server/mcptrust/state.go` |
+| `A` | `management/server/mcptrust/trust.go` |
+| `A` | `management/server/mcptrust/trust_test.go` |
 | `M` | `management/server/metrics/selfhosted.go` |
 | `M` | `management/server/metrics/selfhosted_test.go` |
 | `M` | `management/server/migration/migration_test.go` |
@@ -840,6 +877,8 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `management/tools/issuer-sync/ready.go` |
 | `A` | `management/tools/issuer-sync/writer_isolation.sql` |
 | `A` | `management/tools/issuer-sync/writer_isolation_test.sql` |
+| `A` | `management/tools/mcp-bridge/label.sql` |
+| `A` | `management/tools/mcp-bridge/main.go` |
 | `A` | `management/tools/principal-migrate/README.md` |
 | `A` | `management/tools/principal-migrate/main.go` |
 | `A` | `management/tools/principal-migrate/review.go` |

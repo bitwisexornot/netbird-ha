@@ -1,4 +1,4 @@
-// transition.go|management/server/deployment/transition.go|rev 2.1.0
+// transition.go|management/server/deployment/transition.go|rev 3.0.0
 package deployment
 
 import (
@@ -31,6 +31,7 @@ type TransitionInputs struct {
 	// Parses the approved public signing profile without loading private seeds.
 	// The successor must remain valid through the complete approval window.
 	Resources func(Profile, int64) ([]RotationResource, error)
+	MCP       *MCPScope
 }
 
 // RotationResource is the exact issuer enrollment shared across proxy arms.
@@ -120,6 +121,7 @@ type transitionPlan struct {
 	Assignments    string             `json:"assignmentsSHA256"`
 	Expires        int64              `json:"expires"`
 	ResourceScopes []RotationResource `json:"resourceScopes,omitempty"`
+	MCP            *MCPScope          `json:"mcpScope,omitempty"`
 }
 
 const rotateDDL = `CREATE TABLE IF NOT EXISTS authority_rotations(
@@ -283,6 +285,9 @@ func Rotate(ctx context.Context, db *pgx.Conn, in TransitionInputs, r Transition
 	if e != nil {
 		return nil, e
 	}
+	if !rotationMCP(in, resources, r.Expires) {
+		return nil, ErrInvalid
+	}
 	resourceJSON, e := json.Marshal(resources)
 	if e != nil {
 		return nil, e
@@ -291,7 +296,7 @@ func Rotate(ctx context.Context, db *pgx.Conn, in TransitionInputs, r Transition
 	if err = tx.QueryRow(ctx, rotationInventory, old.Digest, in.TrustDigest, old.DeploymentID, old.OrganizationID, old.DashboardStream, old.CLIStream, in.Trust.Cluster, in.RedisID, in.CurrentMarker, old.Issuer, old.Tenant, next.MinimumEpoch, next.MinimumKeyset, r.Operation, string(resourceJSON)).Scan(&dbid, &inventory); err != nil {
 		return nil, ErrInvalid
 	}
-	plan := transitionPlan{1, r.Operation, next.DeploymentID, old.Digest, next.Digest, next.Generation, in.CurrentMarker, in.NextMarker, dbid, inventory, in.TrustDigest, r.Backup, r.Release, r.Assignments, r.Expires, resources}
+	plan := transitionPlan{1, r.Operation, next.DeploymentID, old.Digest, next.Digest, next.Generation, in.CurrentMarker, in.NextMarker, dbid, inventory, in.TrustDigest, r.Backup, r.Release, r.Assignments, r.Expires, resources, in.MCP}
 	raw, err := json.Marshal(plan)
 	if err != nil {
 		return nil, err

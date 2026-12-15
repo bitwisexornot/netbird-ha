@@ -1,4 +1,4 @@
-# activation.py|infrastructure_files/native/activation.py|rev 2.1.0
+# activation.py|infrastructure_files/native/activation.py|rev 3.0.0
 
 """Publish verified native releases and manage their systemd activation."""
 
@@ -31,6 +31,7 @@ class SystemdTimeout(InstallerError):
 
 
 GENERATION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,79}\Z")
+ISSUER_ROLE = re.compile(r"issuer-(?:cli|dashboard|resource-[a-z][a-z0-9]{0,9})\Z")
 UNIT = re.compile(r"netbird-ha-[a-z0-9][a-z0-9-]*\.service\Z")
 RELEASE_MANIFEST = ".release.json"
 PENDING = ".activation-pending.json"
@@ -351,7 +352,9 @@ def validate_runtime(value):
         if not isinstance(unit, str) or not UNIT.fullmatch(unit) or unit in validated:
             raise InstallerError("service names must be unique netbird-ha-*.service unit names")
         ports = service["ports"]
-        reader = re.fullmatch(r"netbird-ha-issuer-(cli|dashboard|resource)\.service", unit)
+        reader = ISSUER_ROLE.fullmatch(unit.removeprefix("netbird-ha-").removesuffix(".service"))
+        if not reader and unit.startswith("netbird-ha-issuer-"):
+            raise InstallerError("issuer service requires an enrolled reader role")
         if reader or unit == "netbird-ha-roster.service":
             required = {"kind": "issuer" if reader else "roster"}
             if service["readiness"] != required or ports != []:
@@ -544,7 +547,7 @@ def local_ready(unit, pid, uid, timeout):
                 sock.connect("/run/netbird-ha-roster/peer.sock")
                 peer = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
                 return struct.unpack("3i", peer)[:2] == (pid, uid)
-        if role not in {"issuer-dashboard", "issuer-cli", "issuer-resource"}:
+        if not ISSUER_ROLE.fullmatch(role):
             return False
         args = Path(f"/proc/{pid}/cmdline").read_bytes().rstrip(b"\0").decode("ascii").split("\0")
         if len(args) != 5 or args[1:4] != ["--action", "run", "--config"]:

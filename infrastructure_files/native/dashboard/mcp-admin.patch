@@ -1,0 +1,62 @@
+diff --git a/src/app/(dashboard)/settings/page.tsx b/src/app/(dashboard)/settings/page.tsx
+index bdf0d5e..bba7506 100644
+--- a/src/app/(dashboard)/settings/page.tsx
++++ b/src/app/(dashboard)/settings/page.tsx
+@@ -30,0 +31 @@ import GroupsSettings from "@/modules/settings/GroupsSettings";
++import MCPAdmin from "@/modules/settings/MCPAdmin";
+@@ -50,0 +52 @@ export default function NetBirdSettings() {
++  const { isOwner } = useLoggedInUser();
+@@ -104,0 +107,6 @@ export default function NetBirdSettings() {
++              {isOwner && account && (
++                <VerticalTabs.Trigger value="mcp-admin">
++                  <ShieldIcon size={14} />
++                  MCP access
++                </VerticalTabs.Trigger>
++              )}
+@@ -124,0 +133,3 @@ export default function NetBirdSettings() {
++            {permission.settings.read && isOwner && account && (
++              <MCPAdmin key={account.id} accountID={account.id} />
++            )}
+diff --git a/src/auth/Session.tsx b/src/auth/Session.tsx
+index a31c321..c0de0a9 100644
+--- a/src/auth/Session.tsx
++++ b/src/auth/Session.tsx
+@@ -25,0 +26 @@ type SessionContext = {
++  confirm: Portal["confirm"];
+@@ -129,0 +131 @@ export default function Session({ children }: { children: React.ReactNode }) {
++        confirm: session.confirm,
+diff --git a/src/auth/portal.ts b/src/auth/portal.ts
+index cfd2408..39fd204 100644
+--- a/src/auth/portal.ts
++++ b/src/auth/portal.ts
+@@ -140,0 +141,26 @@ export class Portal {
++  // A destructive owner action requires an interactive replacement session.
++  // Retire the original session first and refuse a change of subject. A
++  // failed or ambiguous exchange always closes the local session.
++  confirm = async (username: string, password: string, totp: string) => {
++    if (
++      this.signingOut || this.starting || this.rotating || this.pendingWrite ||
++      this.uncertainWrite || !this.current || !this.remaining() ||
++      !username || !password || bytes(username) > 256 || bytes(password) > 1024 ||
++      !/^[0-9]{6,10}$/.test(totp)
++    ) throw new SessionIssue("Interactive confirmation unavailable.");
++    const body = JSON.stringify({ username, password, totp });
++    if (bytes(body) > 8192) throw new SessionIssue("Confirmation too long.");
++    clearTimeout(this.renewal);
++    this.rotating = this.exchange("/session/logout")
++      .then(() => {
++        if (this.signingOut || document.hidden) throw new SessionIssue(EXPIRED);
++        return this.exchange("/session", body);
++      })
++      .catch((error) => {
++        this.clear(this.signingOut ? LOGOUT_UNKNOWN : issueMessage(error));
++        throw error;
++      })
++      .finally(() => { this.rotating = undefined; });
++    return this.rotating;
++  };
++
+@@ -267,0 +294,3 @@ export class Portal {
++      (/^\/api\/mcp-admin/i.test(url.pathname) &&
++        (url.pathname !== "/api/mcp-admin" || url.search ||
++         !["GET", "POST"].includes(method))) ||

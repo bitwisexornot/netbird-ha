@@ -1,4 +1,4 @@
-// portal_test.mjs|infrastructure_files/native/dashboard/portal_test.mjs|rev 2.0.0
+// portal_test.mjs|infrastructure_files/native/dashboard/portal_test.mjs|rev 3.0.0
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -143,4 +143,48 @@ test("concurrent login cannot start a second generation", async t => {
   resolve(response(issue("one")));
   await attempt;
   assert.deepEqual(calls,["/session"]);
+});
+
+test("owner confirmation retires the prior session and limits administration", async t => {
+  globalThis.document = { hidden: false };
+  t.after(() => { delete globalThis.document; });
+  const before = issue("operator-1");
+  const after = issue("operator-2");
+  let logins = 0;
+  const {owner,calls}=setup(t,(path,init)=>{
+    if(path==="/session") return response(++logins === 1 ? before : after);
+    if(path==="/session/logout"){
+      assert.equal(init.headers.Authorization, "Bearer "+before.access_token);
+      return response({revoked:true});
+    }
+    assert.equal(path,"/api/mcp-admin");
+    assert.equal(init.headers.Authorization,"Bearer "+after.access_token);
+    assert.ok(init.headers["X-Request-ID"]);
+    return new Response(null,{status:204});
+  });
+  await owner.login("user","pw","001234");
+  await assert.rejects(owner.confirm("user","pw",""));
+  const pending = owner.confirm("user","pw","002345");
+  await assert.rejects(owner.confirm("user","pw","002345"));
+  await pending;
+  for(const path of ["/api/mcp", "/api/mcp-admin/export", "/api/mcp-admin?op=export"])
+    await assert.rejects(owner.api(origin+path));
+  await assert.rejects(owner.api(origin+"/api/mcp-admin",{method:"DELETE"}));
+  await owner.api(origin+"/api/mcp-admin",{method:"POST",body:"{}"});
+  assert.deepEqual(calls,["/session","/session/logout","/session","/api/mcp-admin"]);
+});
+
+test("owner mismatch or hidden reauthentication clears the local authority", async t => {
+  t.after(() => { delete globalThis.document; });
+  for(const hidden of [false,true]){
+    globalThis.document = {hidden};
+    let n=0;
+    const {owner,calls,ended}=setup(t,path=>path==="/session/logout"?
+      response({revoked:true}):response(issue(String(++n),{sub:String(n)})));
+    await owner.login("user","pw","123456");
+    await assert.rejects(owner.confirm("user","pw","123456"));
+    await assert.rejects(owner.api(origin+"/api/mcp-admin"));
+    assert.equal(ended.length,1);
+    assert.equal(calls.length,hidden?2:3);
+  }
 });

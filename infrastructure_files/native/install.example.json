@@ -3,7 +3,7 @@
   "install_root": "/opt/netbird-ha",
   "source_dir": "/srv/netbird-ha-sources",
   "artifact_dir": "/srv/netbird-ha-build",
-  "release": "2.1.0",
+  "release": "3.0.0",
   "payloads": {
     "bin/netbird-server": {
       "path": "bin/netbird-server",

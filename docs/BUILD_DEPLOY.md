@@ -1,4 +1,4 @@
-<!-- BUILD_DEPLOY.md|docs/BUILD_DEPLOY.md|rev 2.0.0 -->
+<!-- BUILD_DEPLOY.md|docs/BUILD_DEPLOY.md|rev 3.0.0 -->
 
 # Native build and deployment
 
@@ -32,6 +32,7 @@ for tool in principal-migrate identity-cutover authority-upgrade authority-maint
   CGO_ENABLED=1 CGO_CFLAGS=-O2 CGO_CXXFLAGS=-O2 go build -mod=readonly -p 8 -trimpath \
     -o "/srv/netbird-ha-build/bin/$tool" "./management/tools/$tool"
 done
+CGO_ENABLED=0 go build -mod=readonly -p 8 -trimpath -o /srv/netbird-ha-build/bin/mcp-bridge ./management/tools/mcp-bridge
 CGO_ENABLED=0 go build -mod=readonly -p 8 -trimpath -o /srv/netbird-ha-build/bin/issuer-sync ./management/tools/issuer-sync
 CGO_ENABLED=1 CGO_CFLAGS=-O2 CGO_CXXFLAGS=-O2 go build -mod=readonly -p 8 -trimpath \
   -o /srv/netbird-ha-build/bin/netbird-proxy ./proxy/cmd/proxy

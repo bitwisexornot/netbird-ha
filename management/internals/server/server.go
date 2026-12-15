@@ -1,3 +1,4 @@
+// server.go|management/internals/server/server.go|rev 3.0.0
 package server
 
 import (
@@ -342,6 +343,13 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 
 	log.WithContext(ctx).Infof("management server version %s", version.NetbirdVersion())
 	log.WithContext(ctx).Infof("running HTTP server and gRPC server on the same port: %s", s.listener.Addr().String())
+	if err = s.startMCP(srvCtx); err != nil {
+		_ = s.listener.Close()
+		if compatListener != nil {
+			_ = compatListener.Close()
+		}
+		return err
+	}
 	s.serveGRPCWithHTTP(ctx, s.listener, rootHandler, tlsEnabled)
 
 	s.update = version.NewUpdateAndStart("nb/management")
@@ -413,6 +421,9 @@ func (s *BaseServer) Stop() error {
 	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	defer s.RunStopHandlers()
+	if h := s.managementHA; h != nil && h.mcpServer != nil {
+		_ = h.mcpServer.Close()
+	}
 	if s.domainCleanupStop != nil {
 		s.domainCleanupStop()
 	}

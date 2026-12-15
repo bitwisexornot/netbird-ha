@@ -1,4 +1,4 @@
-# build.py|infrastructure_files/native/dashboard/build.py|rev 2.0.0
+# build.py|infrastructure_files/native/dashboard/build.py|rev 3.0.0
 
 """Build the pinned Dashboard export with integrity-checked npm dependencies."""
 
@@ -58,6 +58,9 @@ def materialize_source(source, work):
             raise ValueError("could not export the pinned Dashboard donor")
     subprocess.run(["git", "apply", "--unidiff-zero", "--whitespace=error", str(HERE / "upstream.patch")],
                    cwd=work, check=True, env=dict(os.environ, GIT_CEILING_DIRECTORIES=str(work.parent)))
+    subprocess.run(["git", "apply", "--unidiff-zero", "--whitespace=error", str(HERE / "mcp-admin.patch")],
+                   cwd=work, check=True, env=dict(os.environ, GIT_CEILING_DIRECTORIES=str(work.parent)))
+    shutil.copyfile(HERE / "MCPAdmin.tsx", work / "src/modules/settings/MCPAdmin.tsx")
     package = json.loads((work / "package.json").read_text(encoding="utf-8"))
     lock = json.loads(checked_input(work, "package-lock.json", LOCK_SHA).read_text(encoding="utf-8"))
     entry = lock["packages"]["node_modules/next"]
@@ -107,6 +110,16 @@ def build(args, work):
                            cwd=work, stdout=stream, check=True)
     subprocess.run([str(npm), "ci", "--prefer-offline", "--ignore-scripts", "--no-fund", "--no-audit"],
                    cwd=work, env=environment, check=True)
+    if args.admin_fixture:
+        # Compile the component for an isolated test harness. Never copy
+        # test code or test-only authentication into the deployed site.
+        shutil.copyfile(HERE / "admin_test.tsx", work / "admin_test.tsx")
+        compiler = work / "node_modules/@esbuild/linux-x64/bin/esbuild"
+        with args.admin_fixture.open("xb") as stream:
+            subprocess.run([str(compiler), "admin_test.tsx", "--bundle", "--minify",
+                            "--alias:@/auth/Session=./admin_test.tsx"], cwd=work, env=environment,
+                           stdout=stream, check=True)
+        (work / "admin_test.tsx").unlink()
     subprocess.run([str(npm), "run", "build"], cwd=work, env=environment, check=True)
     checked_input(work, "package-lock.json", LOCK_SHA)
     out = work / "out"
@@ -133,6 +146,8 @@ def build(args, work):
         "node": NODE,
         "npm": NPM,
         "npmLockSHA256": LOCK_SHA,
+        "mcpAdminPatchSHA256": digest(HERE / "mcp-admin.patch"),
+        "mcpAdminSourceSHA256": digest(HERE / "MCPAdmin.tsx"),
         "dashboardPatchSHA256": digest(HERE / "upstream.patch"),
         "excludedAssetsSHA256": {**ASSETS, "wasm_exec.js": GO_WASM_RUNTIME_SHA,
                                   **{"ironrdp-notices/" + k: v for k, v in IRONRDP_NOTICES.items()}},
@@ -149,6 +164,7 @@ def main():
     for flag in ("source", "node-bin", "output"):
         parser.add_argument("--" + flag, type=Path, required=True)
     parser.add_argument("--session-module", type=Path, help="new .mjs file for guest tests, outside the export")
+    parser.add_argument("--admin-fixture", type=Path, help="new guest-only JS fixture outside the export")
     parser.add_argument("--jobs", type=int, choices=range(1, 5), default=2)
     args = parser.parse_args()
     for field, value in vars(args).items():

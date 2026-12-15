@@ -1,4 +1,4 @@
-// rotation.go|management/internals/server/rotation.go|rev 2.1.0
+// rotation.go|management/internals/server/rotation.go|rev 3.0.0
 package server
 
 import (
@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/netbirdio/netbird/management/internals/modules/mcpapi"
 	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
 	d "github.com/netbirdio/netbird/management/server/deployment"
 	"github.com/netbirdio/netbird/management/server/resourcegate"
@@ -49,6 +50,22 @@ func DeploymentTransition(parent context.Context, cfg *nbconfig.Config, action, 
 	if err != nil || next.Match(cfg.Identity) != nil {
 		return nil, d.ErrInvalid
 	}
+	var mcp *d.MCPScope
+	if action != "status" {
+		if (ha.MCPConfigFile == "") != (next.MCPSHA256 == "") {
+			return nil, d.ErrInvalid
+		}
+		if ha.MCPConfigFile != "" {
+			listener, e := mcpapi.Load(ha.MCPConfigFile)
+			if e != nil {
+				return nil, d.ErrInvalid
+			}
+			_, mcp, e = enrolledMCP(listener.TrustFile, next, r.Expires)
+			if e != nil {
+				return nil, d.ErrInvalid
+			}
+		}
+	}
 	// Compute both fingerprints over the same public profile and infrastructure.
 	// These transitions never replace storage, realm or network peer ownership.
 	orig := cfg.DeploymentFile
@@ -75,7 +92,7 @@ func DeploymentTransition(parent context.Context, cfg *nbconfig.Config, action, 
 	}
 	defer db.Close(ctx)
 	return d.Rotate(ctx, db, d.TransitionInputs{
-		Resources: resourcegate.RotationResources, Old: old, Next: next, Trust: trust, TrustDigest: td, RedisID: id, Lock: managementHABootstrapLock,
+		MCP: mcp, Resources: resourcegate.RotationResources, Old: old, Next: next, Trust: trust, TrustDigest: td, RedisID: id, Lock: managementHABootstrapLock,
 		CurrentMarker: digest("management-ha-v3", marker, old.Digest), NextMarker: digest("management-ha-v3", marker, next.Digest),
 	}, r, action, sig)
 }

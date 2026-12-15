@@ -1,4 +1,4 @@
-// transition_test.go|management/server/deployment/transition_test.go|rev 2.1.0
+// transition_test.go|management/server/deployment/transition_test.go|rev 3.0.0
 package deployment
 
 import (
@@ -62,7 +62,7 @@ func TestTransitionWriter(t *testing.T) {
 	b.Digest = h("b")
 	b.Generation = 1
 	b.EndpointPolicy = 1
-	in := TransitionInputs{a, b, tr, h("trust"), h("old"), h("new"), "redis", 12345, nil}
+	in := TransitionInputs{a, b, tr, h("trust"), h("old"), h("new"), "redis", 12345, nil, nil}
 	r := TransitionRequest{uuid.NewString(), "prev", h("backup"), h("release"), h("arms"), time.Now().Unix() + 600}
 	exec(`INSERT INTO authority_deployment VALUES(true,true,$1,$2,$3,$4,$5,$6,gen_random_uuid())`, a.Digest, in.TrustDigest, a.DeploymentID, a.OrganizationID, a.DashboardStream, a.CLIStream)
 	exec(`INSERT INTO authority_site VALUES(true,2,$1,$2,gen_random_uuid(),1,$3)`, a.Tenant, a.Issuer, a.MinimumKeyset)

@@ -1,4 +1,4 @@
-# test_convert_identity.py|infrastructure_files/native/test_convert_identity.py|rev 1.0.0
+# test_convert_identity.py|infrastructure_files/native/test_convert_identity.py|rev 3.0.0
 
 """Guest-only tests for the offline identity configuration planner."""
 
@@ -73,6 +73,13 @@ class Conversion(unittest.TestCase):
         self.assertFalse(report["activationApproved"])
         self.assertFalse(report["automaticMappings"])
         return report
+
+    def test_mcp_private_listener_reference(self):
+        initial = self.ha.read_text()
+        for value, expected in (("/private/mcp.json", True), ("/private/cache", False),
+                                ("relative.json", False), ("/a/../b", False)):
+            self.put(self.ha, initial + f"mcpConfigFile: {value}\n")
+            self.run_cli(success=expected)
 
     def test_combined_dry_run_and_exclusive_candidate(self):
         self.run_cli()

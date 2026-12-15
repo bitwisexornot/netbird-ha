@@ -2,9 +2,9 @@
   "schema": 1,
   "install_root": "/opt/netbird-ha",
   "artifact_dir": "/srv/netbird-ha-build",
-  "release": "2.1.0",
+  "release": "3.0.0",
   "tools": [
     "principal-migrate", "identity-cutover", "authority-upgrade", "authority-maintain",
-    "issuer-sync", "credential-agent", "credential-gateway", "netbird", "netbird-proxy", "netbird-roster", "resource-client", "resource-status", "portalguard"
+    "issuer-sync", "mcp-bridge", "credential-agent", "credential-gateway", "netbird", "netbird-proxy", "netbird-roster", "resource-client", "resource-status", "portalguard"
   ]
 }

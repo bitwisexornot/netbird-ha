@@ -1,4 +1,4 @@
-<!-- README.md|infrastructure_files/native/dashboard/README.md|rev 2.1.0 -->
+<!-- README.md|infrastructure_files/native/dashboard/README.md|rev 3.0.0 -->
 
 # Dashboard and public TLS gateway
 
@@ -107,11 +107,34 @@ Enter the username, password and optional numeric code only on the reviewed orig
 
 The browser accepts one sign-in at a time and blocks further writes after an uncertain mutation. If a Management mutation has an unknown outcome, reconcile the request ID against the original service and read current state before attempting another write. There is no generic server-side result receipt for every existing Management mutation. The browser never automatically repeats those writes. Keep high-risk workflows that require exactly-once recovery gated until the target API has a durable receipt.
 
+## Owner administration
+
+Under **Settings → MCP access**, an enrolled account owner can inspect the current read policy, approved tools, catalog digest, profile and state deadlines, checkpoint, limits and stop record. The account and role are checked again in Management. An expired feed, changed account, loss of access or hidden tab clears the current view. A sibling view can signal invalidation using an origin-local broadcast channel. The message carries no state or credentials. Open other tenants in their own authenticated session.
+
+Emergency suspension is the only supported change. The form clears on submission. The browser retires the old session and requests fresh interactive credentials with a numeric factor from the existing portal. It rejects a replacement for a different subject. Management separately requires a current owner and a Dashboard token issued within 60 seconds, the enrolled origin, matching account and exact profile digest. Token age alone cannot prove a fresh factor. This control can only deny service. Grant issuance, changes to scope, reactivation and administrative tool mutations are unavailable from this panel. Independent review remains with the identity authority.
+
+The stop applies to the account on all replicas sharing the primary. If the response is lost, do not repeat the operation or assume a failure. Check the latest account stop record against the database receipt and investigate the operation ID with the operator. Preserve the stop across promotion and restoration. A stale or unavailable panel requires out-of-band fencing at the private listener. Follow the [private tool deployment and recovery procedure](../INSTALLER.md#private-management-tools).
+
+The build applies [the owner settings patch](mcp-admin.patch) after the pinned donor changes, replaces the retired settings component with [MCPAdmin.tsx](MCPAdmin.tsx) and records both SHA-256 digests in the exported notices. It never enables the donor's MCP login or account management flows. The public gateway rejects all paths beginning with `/api/mcp` except the precise authenticated owner path `/api/mcp-admin`. The separate machine listener accepts no Dashboard credential.
+
+### Component qualification
+
+Use `--admin-fixture /srv/netbird-ha-build/admin-fixture.js` with the host build above to prepare the isolated browser exercise using the locked Linux amd64 esbuild binary. Keep this generated test module outside the deployed export. Copy it and [admin_browser.py](admin_browser.py) into a disposable Debian Trixie QEMU guest. Run the following as an unprivileged guest user.
+
+```sh
+python3 admin_browser.py chromium /usr/bin/chromium /srv/netbird-ha-build/admin-fixture.js
+python3 admin_browser.py firefox /usr/bin/firefox-esr /srv/netbird-ha-build/admin-fixture.js
+```
+
+This exercises the real settings component against an in-memory session double. It covers form focus and clearing, concurrent submissions, uncertain writes, cross-context invalidation, withdrawal of read access, expired state, account mismatch and credential redaction. A successful fixture cannot establish end-to-end issuer, browser keyboard, multi-tab or production TLS behavior. Run those gates separately before opening ingress.
+
 ## QEMU checks
 
-For this release, the Trixie QEMU guest ran the installed gateway against a synthetic HTTPS portal and routing fixture. Health, TLS 1.3, publication freshness, static policy, exact paths, header filtering, framing, login quotas, renewal and logout passed. The CLI gateway fixture also verified origin and factor refusal plus aggregate local quotas across one through five declared replicas. A real upstream portal, a running Traefik cluster, persistent shared throttling and restart behavior require independent site tests.
+For 3.0.0 the Trixie guest ran nine tests against the compiled session module including fresh owner confirmation, hidden-tab cancellation and subject changes. Four gateway tests covered the precise owner route, CLI isolation, quota and lifecycle. Two owner handler tests covered request boundaries and transactional checks on an isolated PostgreSQL primary. These checks used synthetic principals.
 
-The current patch SHA-256 is `1e29e62ebcd9565e37a95e7e1b37f1a923cd4784be8fb39d8da67cd2bfd6421f`. The unchanged production export contains 42 HTML pages. In the Debian Trixie guest the production session module passed seven Node checks. Chromium 156.0.8078.79 passed the 1280 and 1440 desktop layout, keyboard, numeric factor, API header, storage, renewal and sign-out checks against the installed gateway. Firefox ESR 153.5.1 passed both desktop layouts, keyboard input, factor denial and acceptance, credential-field clearing, authenticated API access, foreground renewal, separate tabs, storage and logout using a test CA and BiDi. These use isolated fixtures. They cannot certify a site's real issuer, stream liveness or grant state.
+For the 2.1.0 baseline, the Trixie QEMU guest ran the installed gateway against a synthetic HTTPS portal and routing fixture. Health, TLS 1.3, publication freshness, static policy, exact paths, header filtering, framing, login quotas, renewal and logout passed. The CLI gateway fixture also verified origin and factor refusal plus aggregate local quotas across one through five declared replicas. A real upstream portal, a running Traefik cluster, persistent shared throttling and restart behavior require independent site tests.
+
+The baseline donor patch SHA-256 is `1e29e62ebcd9565e37a95e7e1b37f1a923cd4784be8fb39d8da67cd2bfd6421f`. The baseline production export contained 42 HTML pages. In the Debian Trixie guest the production session module passed seven Node checks. Chromium 156.0.8078.79 passed the 1280 and 1440 desktop layout, keyboard, numeric factor, API header, storage, renewal and sign-out checks against the installed gateway. Firefox ESR 153.5.1 passed both desktop layouts, keyboard input, factor denial and acceptance, credential-field clearing, authenticated API access, foreground renewal, separate tabs, storage and logout using a test CA and BiDi. These use isolated fixtures. They cannot certify a site's real issuer, stream liveness or grant state.
 
 
 Run the following as an unprivileged user in a fresh Debian Trixie amd64 QEMU guest with Python 3, OpenSSL, Node 20.19 or newer, Chromium and a matching ChromeDriver. Supply a copy of this source tree, the compiled gateway, the complete export and the optional guest-only module emitted by the build command. Keep that module outside the production document root. Use an isolated test subnet with no external credentials. Keep ports 19441–19445, 19448 and 19647 free. Do not run a live Dashboard service on these ports during the fixture. For the Firefox run, also install Firefox ESR, `python3-websocket` and `libnss3-tools`. Bind the fixture name `console.example` exclusively to `127.0.0.1` in this disposable guest. Use a separate browser profile and run one browser at a time. The fixture limits speculative processes and cache memory while keeping TLS verification and browser isolation enabled.

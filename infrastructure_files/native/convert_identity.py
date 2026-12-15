@@ -1,4 +1,4 @@
-# convert_identity.py|infrastructure_files/native/convert_identity.py|rev 1.0.0
+# convert_identity.py|infrastructure_files/native/convert_identity.py|rev 3.0.0
 
 """Plan an offline identity migration. Never emit a copy of a service configuration."""
 
@@ -148,9 +148,13 @@ def check_ha(value):
     require(value, "management_ha_required")
     ha = document(value, 16 << 10)
     required = {"clusterID", "postgresDSNFile", "eventPostgresDSNFile", "redisURLFile"}
-    optional = {"accessLogPostgresDSNFile", "networkMapPrimaryDSNFile", "networkMapReplicaDSNFile"}
+    optional = {"accessLogPostgresDSNFile", "networkMapPrimaryDSNFile", "networkMapReplicaDSNFile", "mcpConfigFile"}
     require(required <= ha.keys() <= required | optional and
             re.fullmatch("[a-z0-9][a-z0-9._-]{0,63}", ha["clusterID"]), "ha_fields")
+    if "mcpConfigFile" in ha:
+        path(ha["mcpConfigFile"])
+        require(all(ha["mcpConfigFile"] != ref for key, ref in ha.items() if key != "mcpConfigFile"),
+                "distinct_listener_reference")
     for field in ha.keys() - {"clusterID"}:
         if field in required or ha[field]:
             path(ha[field])

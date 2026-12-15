@@ -1,3 +1,4 @@
+// boot.go|management/internals/server/boot.go|rev 3.0.0
 package server
 
 // @note this file includes all the lower level dependencies, db, http and grpc BaseServer, metrics, logger, etc.
@@ -252,6 +253,7 @@ func (s *BaseServer) APIHandler() http.Handler {
 		if err != nil {
 			log.Fatalf("failed to create API handler: %v", err)
 		}
+		s.registerMCPAdmin(apiRouter)
 		return apiRouter
 	})
 

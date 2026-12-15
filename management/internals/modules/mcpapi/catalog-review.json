@@ -1,0 +1,1866 @@
+{
+  "version": 1,
+  "donor": "47f81fd216715c028b701cb7dc6b7e21a0ebbb38",
+  "donorSHA256": {
+    "go.mod": "b5def9de039dc833043a37d1fc714b532273ef85bed0feb153eb7a07e5362d35",
+    "go.sum": "c1f12ef77c27480039ec930511fb0718770a9f2135c2491cf94243559ca98c64",
+    "management/internals/modules/mcpapi/README.md": "b0867b5517dc82267f8cf8863f701344c4075392f0df39cfd10fbb02fab0dfec",
+    "management/internals/modules/mcpapi/broker.go": "fa8710d5c28ce24156fdb80ad79eb1638da6bd0c9a4d7f0415804994b712fae1",
+    "management/internals/modules/mcpapi/broker_sdk_test.go": "28d624ae74b652df88dba866ae87171958f2ad6cba9fc5425b49e3381c2665fa",
+    "management/internals/modules/mcpapi/broker_test.go": "cd564b8e01bff577d70e26e41f7f13d916210ca338080f9871278653822e4952",
+    "management/internals/modules/mcpapi/catalog.go": "b2221305cbf69199d9c446da6f06b928512ed86308bf8a919ad3bbca4916f01b",
+    "management/internals/modules/mcpapi/challenge.go": "6d89b7ce2e9c4668aee9a06450a4752feb633ecef5275b8faffe672ddff96fb1",
+    "management/internals/modules/mcpapi/challenge_test.go": "28b8a77fd8c32958eebc506f278ecaada0eb0ebf881df1561b0200a6b9e2a296",
+    "management/internals/modules/mcpapi/consent.go": "b4353aadd8dd1e5dc962fe8e511cbaa6ba34268ab5f6f6db46397a8f781bac91",
+    "management/internals/modules/mcpapi/consent_test.go": "ce599748ba66d45a0bd0258eb007095f3d3a82cbdb1b1319e9b406a56b944d11",
+    "management/internals/modules/mcpapi/discovery.go": "3567a44d629f1d3e3b908df56be1fdae68ebaf0e5afaa5dad24e98590bde1ef2",
+    "management/internals/modules/mcpapi/discovery_test.go": "df2ca85d5646fed4489b563012e05ce0e751243364b937dd924bea8219e8a483",
+    "management/internals/modules/mcpapi/dispatch.go": "dca668c5a903bb0cb944e2f283c3743a3ff9f263702e74a9190dc7229f505a8a",
+    "management/internals/modules/mcpapi/events.go": "7cf96e8faf845616cece282dff47cedc4c0f04d9016133570dae3b2ddcafa98a",
+    "management/internals/modules/mcpapi/events_test.go": "75fb3ba32d852b3cdf3c983a0a98d900d3269380c3835df7e8487ea373687267",
+    "management/internals/modules/mcpapi/grants.go": "f21cba421d2c2ea5c8b28996f79887faa7dd640917b859192e9e539c9161a1d0",
+    "management/internals/modules/mcpapi/grants_ha_test.go": "da227ef735a7c319dd949cf967b7ea55dc3cadc71bf40c0049c006d5912212ba",
+    "management/internals/modules/mcpapi/grants_memory.go": "556e906611e677c7ba8ebe7787871a99c98048e5ec509cc85c8707a90b29528c",
+    "management/internals/modules/mcpapi/grants_redis.go": "4161fba9265cf6a02561a20a25205570484bf45f0bd28aa6fada47726ce765d6",
+    "management/internals/modules/mcpapi/grants_store_test.go": "e2b279858eb54e30b81f12980f52a7f26d5e4efac43a0036d71e93f4f2a177cd",
+    "management/internals/modules/mcpapi/grants_test.go": "372a0f48490446d22225f5416ac3cee21da47cba71cd9ba1439998c2a506faa9",
+    "management/internals/modules/mcpapi/mcpapi.go": "3480b643c718d0c56591754c697e1fbb0eea6f582049861d44bb7c86d5bde94f",
+    "management/internals/modules/mcpapi/mcpapi_test.go": "4b46ddbea97042e63d8d312122f25409625c7dc95b63975131c5ff964d16a515",
+    "management/internals/modules/mcpapi/openapi_test.go": "d21f77beb6d68810bbd700f7a70c5593025a8aff7bd22e50ba8132f02642837a",
+    "management/internals/modules/mcpapi/schema.go": "b0756678c20ccef4ca53e042bc5e131a8f9cd91ad13f2221906ffb0299a97374",
+    "management/internals/modules/mcpapi/seal.go": "2ffab86003c6f8754d65b467d62c91c3f1b95b3d94d28d07ba703c9c293e2e68",
+    "management/internals/modules/mcpapi/server.go": "b69424ce11b3417bc1d8ee1ab9e4e874a8328f54c7bde483dfe2d49a25f3e30f",
+    "management/internals/modules/mcpapi/source_test.go": "54f0845f9d22fb19088033feb1af3592c4cd0f4031dc74aedb29126ffda9f60c",
+    "management/internals/modules/mcpapi/templates/consent.html": "18384bea94f7d645f07f0e2b7b1430e2fdde5b43d0308c8291ce97e67464214d",
+    "management/internals/modules/mcpapi/templates/error.html": "c5dd889fa8213f6d5aa8287d5d5ac7d8e635b24dbddb84c66981459c1f36a430",
+    "management/internals/modules/mcpapi/templates/layout.html": "e9e36d665bef49ad29d77d40679771578f55f8596c1d8548b209ff7611dd49db",
+    "management/internals/modules/mcpapi/tenant.go": "b0f6c460405bdf196be81afbf4392e7ff2217e9997a7aa760a63305e83d48281",
+    "management/internals/modules/mcpapi/tokenauth.go": "740911db50439135686656b45454537f1b08c024a5393fa6ee26afc9ab4fcd3a",
+    "management/internals/modules/mcpapi/usage.go": "d5ec35fe317ec8c3c11c891395c38ccd0741e43b833a4fc3ee1c2420aa1c974f",
+    "management/internals/modules/mcpapi/usage_test.go": "b29b9afac1a73a061fc76062c8a5ba1536d5247f1ca64c9988734f20d89d0949"
+  },
+  "reviewedSHA256": {
+    "shared/management/http/api/openapi.yml": "1ed6c693df7eb780f7ecae860a19f0dc60dc943b1a9a8f71e3fe3f80b03d75af",
+    "shared/management/http/api/types.gen.go": "ec5d15e5cfd860158910d76f718a510a5ba0e6339714b8d4df405c95da614905",
+    "management/server/http/handlers/peers/peers_handler.go": "fbe6a3854623faed125f7c864221ba79424dcff4ac7834af8f30e154a1891c76",
+    "management/server/http/handlers/policies/policies_handler.go": "02ce435b52981772b7b4c923af6dce8092d15741343c5faf54fabdc423eb2b08",
+    "management/server/http/handlers/groups/groups_handler.go": "9442fd4d5d722fa7412d6dc9739de9ba944e7997c72b68769dabea67e6181ff7",
+    "management/server/http/handlers/routes/routes_handler.go": "093d221ed35070ad21d8389569f59ea300e530c7a54741de1e8758f38e1a9d37"
+  },
+  "counts": {
+    "read": 33,
+    "update": 15,
+    "create": 13,
+    "remove": 14
+  },
+  "operations": [
+    {
+      "oldName": "get_account",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/accounts",
+      "schema": {
+        "parameters": [],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/accounts",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Unscoped account, identity or role administration",
+      "test": "TestCatalogReview/get_account"
+    },
+    {
+      "oldName": "update_account",
+      "kind": "update",
+      "method": "PUT",
+      "route": "/api/accounts/{accountId}",
+      "schema": {
+        "parameters": [
+          "accountId"
+        ],
+        "requestBody": "#/components/schemas/AccountRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/accounts",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Unscoped account, identity or role administration",
+      "test": "TestCatalogReview/update_account"
+    },
+    {
+      "oldName": "list_users",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/users",
+      "schema": {
+        "parameters": [],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/users",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Unscoped account, identity or role administration",
+      "test": "TestCatalogReview/list_users"
+    },
+    {
+      "oldName": "get_current_user",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/users/current",
+      "schema": {
+        "parameters": [],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/users",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Unscoped account, identity or role administration",
+      "test": "TestCatalogReview/get_current_user"
+    },
+    {
+      "oldName": "create_user",
+      "kind": "create",
+      "method": "POST",
+      "route": "/api/users",
+      "schema": {
+        "parameters": [],
+        "requestBody": "#/components/schemas/UserCreateRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/users",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Unscoped account, identity or role administration",
+      "test": "TestCatalogReview/create_user"
+    },
+    {
+      "oldName": "update_user",
+      "kind": "update",
+      "method": "PUT",
+      "route": "/api/users/{userId}",
+      "schema": {
+        "parameters": [
+          "userId"
+        ],
+        "requestBody": "#/components/schemas/UserRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/users",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Unscoped account, identity or role administration",
+      "test": "TestCatalogReview/update_user"
+    },
+    {
+      "oldName": "delete_user",
+      "kind": "remove",
+      "method": "DELETE",
+      "route": "/api/users/{userId}",
+      "schema": {
+        "parameters": [
+          "userId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/users",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Unscoped account, identity or role administration",
+      "test": "TestCatalogReview/delete_user"
+    },
+    {
+      "oldName": "approve_user",
+      "kind": "create",
+      "method": "POST",
+      "route": "/api/users/{userId}/approve",
+      "schema": {
+        "parameters": [
+          "userId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/users",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Unscoped account, identity or role administration",
+      "test": "TestCatalogReview/approve_user"
+    },
+    {
+      "oldName": "reject_user",
+      "kind": "remove",
+      "method": "DELETE",
+      "route": "/api/users/{userId}/reject",
+      "schema": {
+        "parameters": [
+          "userId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/users",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Unscoped account, identity or role administration",
+      "test": "TestCatalogReview/reject_user"
+    },
+    {
+      "oldName": "list_peers",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/peers",
+      "schema": {
+        "parameters": [],
+        "requestBody": null,
+        "mcpInput": {
+          "additionalProperties": false,
+          "properties": {
+            "after": {
+              "maxLength": 128,
+              "pattern": "^[a-zA-Z0-9_:-][a-zA-Z0-9_.:-]{0,127}$",
+              "type": "string"
+            },
+            "limit": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "owner": "Management/peers",
+      "permission": "Active local owner or admin and authenticated account-scoped REST read",
+      "maxMode": 2,
+      "minMode": 1,
+      "sensitivity": "private inventory",
+      "allowlist": [
+        "id",
+        "name",
+        "connected"
+      ],
+      "timeoutMS": 5000,
+      "decision": "projected read",
+      "reason": "Enrolled inventory projection only",
+      "test": "TestCatalogReview/list_peers"
+    },
+    {
+      "oldName": "get_peer",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/peers/{peerId}",
+      "schema": {
+        "parameters": [
+          "peerId"
+        ],
+        "requestBody": null,
+        "mcpInput": {
+          "additionalProperties": false,
+          "properties": {
+            "peer_id": {
+              "maxLength": 128,
+              "pattern": "^[a-zA-Z0-9_:-][a-zA-Z0-9_.:-]{0,127}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "peer_id"
+          ],
+          "type": "object"
+        }
+      },
+      "owner": "Management/peers",
+      "permission": "Active local owner or admin and authenticated account-scoped REST read",
+      "maxMode": 2,
+      "minMode": 1,
+      "sensitivity": "private inventory",
+      "allowlist": [
+        "id",
+        "name",
+        "connected"
+      ],
+      "timeoutMS": 5000,
+      "decision": "projected read",
+      "reason": "Enrolled inventory projection only",
+      "test": "TestCatalogReview/get_peer"
+    },
+    {
+      "oldName": "update_peer",
+      "kind": "update",
+      "method": "PUT",
+      "route": "/api/peers/{peerId}",
+      "schema": {
+        "parameters": [
+          "peerId"
+        ],
+        "requestBody": "#/components/schemas/PeerRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/peers",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/update_peer"
+    },
+    {
+      "oldName": "delete_peer",
+      "kind": "remove",
+      "method": "DELETE",
+      "route": "/api/peers/{peerId}",
+      "schema": {
+        "parameters": [
+          "peerId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/peers",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/delete_peer"
+    },
+    {
+      "oldName": "list_accessible_peers",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/peers/{peerId}/accessible-peers",
+      "schema": {
+        "parameters": [
+          "peerId"
+        ],
+        "requestBody": null,
+        "mcpInput": {
+          "additionalProperties": false,
+          "properties": {
+            "after": {
+              "maxLength": 128,
+              "pattern": "^[a-zA-Z0-9_:-][a-zA-Z0-9_.:-]{0,127}$",
+              "type": "string"
+            },
+            "limit": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "peer_id": {
+              "maxLength": 128,
+              "pattern": "^[a-zA-Z0-9_:-][a-zA-Z0-9_.:-]{0,127}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "peer_id"
+          ],
+          "type": "object"
+        }
+      },
+      "owner": "Management/peers",
+      "permission": "Active local owner or admin and authenticated account-scoped REST read",
+      "maxMode": 2,
+      "minMode": 2,
+      "sensitivity": "private inventory",
+      "allowlist": [
+        "id",
+        "name",
+        "connected"
+      ],
+      "timeoutMS": 5000,
+      "decision": "projected read",
+      "reason": "Enrolled inventory projection only",
+      "test": "TestCatalogReview/list_accessible_peers"
+    },
+    {
+      "oldName": "list_setup_keys",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/setup-keys",
+      "schema": {
+        "parameters": [],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/setup-keys",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Credential management or disclosure",
+      "test": "TestCatalogReview/list_setup_keys"
+    },
+    {
+      "oldName": "get_setup_key",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/setup-keys/{keyId}",
+      "schema": {
+        "parameters": [
+          "keyId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/setup-keys",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Credential management or disclosure",
+      "test": "TestCatalogReview/get_setup_key"
+    },
+    {
+      "oldName": "create_setup_key",
+      "kind": "create",
+      "method": "POST",
+      "route": "/api/setup-keys",
+      "schema": {
+        "parameters": [],
+        "requestBody": "#/components/schemas/CreateSetupKeyRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/setup-keys",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Credential management or disclosure",
+      "test": "TestCatalogReview/create_setup_key"
+    },
+    {
+      "oldName": "update_setup_key",
+      "kind": "update",
+      "method": "PUT",
+      "route": "/api/setup-keys/{keyId}",
+      "schema": {
+        "parameters": [
+          "keyId"
+        ],
+        "requestBody": "#/components/schemas/SetupKeyRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/setup-keys",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Credential management or disclosure",
+      "test": "TestCatalogReview/update_setup_key"
+    },
+    {
+      "oldName": "delete_setup_key",
+      "kind": "remove",
+      "method": "DELETE",
+      "route": "/api/setup-keys/{keyId}",
+      "schema": {
+        "parameters": [
+          "keyId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/setup-keys",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Credential management or disclosure",
+      "test": "TestCatalogReview/delete_setup_key"
+    },
+    {
+      "oldName": "list_groups",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/groups",
+      "schema": {
+        "parameters": [],
+        "requestBody": null,
+        "mcpInput": {
+          "additionalProperties": false,
+          "properties": {
+            "after": {
+              "maxLength": 128,
+              "pattern": "^[a-zA-Z0-9_:-][a-zA-Z0-9_.:-]{0,127}$",
+              "type": "string"
+            },
+            "limit": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "owner": "Management/groups",
+      "permission": "Active local owner or admin and authenticated account-scoped REST read",
+      "maxMode": 2,
+      "minMode": 1,
+      "sensitivity": "private inventory",
+      "allowlist": [
+        "id",
+        "name",
+        "peers_count",
+        "resources_count"
+      ],
+      "timeoutMS": 5000,
+      "decision": "projected read",
+      "reason": "Enrolled inventory projection only",
+      "test": "TestCatalogReview/list_groups"
+    },
+    {
+      "oldName": "get_group",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/groups/{groupId}",
+      "schema": {
+        "parameters": [
+          "groupId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/groups",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/get_group"
+    },
+    {
+      "oldName": "create_group",
+      "kind": "create",
+      "method": "POST",
+      "route": "/api/groups",
+      "schema": {
+        "parameters": [],
+        "requestBody": "#/components/schemas/GroupRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/groups",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/create_group"
+    },
+    {
+      "oldName": "update_group",
+      "kind": "update",
+      "method": "PUT",
+      "route": "/api/groups/{groupId}",
+      "schema": {
+        "parameters": [
+          "groupId"
+        ],
+        "requestBody": "#/components/schemas/GroupRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/groups",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/update_group"
+    },
+    {
+      "oldName": "delete_group",
+      "kind": "remove",
+      "method": "DELETE",
+      "route": "/api/groups/{groupId}",
+      "schema": {
+        "parameters": [
+          "groupId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/groups",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/delete_group"
+    },
+    {
+      "oldName": "list_policies",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/policies",
+      "schema": {
+        "parameters": [],
+        "requestBody": null,
+        "mcpInput": {
+          "additionalProperties": false,
+          "properties": {
+            "after": {
+              "maxLength": 128,
+              "pattern": "^[a-zA-Z0-9_:-][a-zA-Z0-9_.:-]{0,127}$",
+              "type": "string"
+            },
+            "limit": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "owner": "Management/policies",
+      "permission": "Active local owner or admin and authenticated account-scoped REST read",
+      "maxMode": 2,
+      "minMode": 1,
+      "sensitivity": "private inventory",
+      "allowlist": [
+        "id",
+        "name",
+        "enabled"
+      ],
+      "timeoutMS": 5000,
+      "decision": "projected read",
+      "reason": "Enrolled inventory projection only",
+      "test": "TestCatalogReview/list_policies"
+    },
+    {
+      "oldName": "get_policy",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/policies/{policyId}",
+      "schema": {
+        "parameters": [
+          "policyId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/policies",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/get_policy"
+    },
+    {
+      "oldName": "create_policy",
+      "kind": "create",
+      "method": "POST",
+      "route": "/api/policies",
+      "schema": {
+        "parameters": [],
+        "requestBody": "#/components/schemas/PolicyUpdate",
+        "mcpInput": null
+      },
+      "owner": "Management/policies",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/create_policy"
+    },
+    {
+      "oldName": "update_policy",
+      "kind": "update",
+      "method": "PUT",
+      "route": "/api/policies/{policyId}",
+      "schema": {
+        "parameters": [
+          "policyId"
+        ],
+        "requestBody": "#/components/schemas/PolicyCreate",
+        "mcpInput": null
+      },
+      "owner": "Management/policies",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/update_policy"
+    },
+    {
+      "oldName": "delete_policy",
+      "kind": "remove",
+      "method": "DELETE",
+      "route": "/api/policies/{policyId}",
+      "schema": {
+        "parameters": [
+          "policyId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/policies",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/delete_policy"
+    },
+    {
+      "oldName": "list_posture_checks",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/posture-checks",
+      "schema": {
+        "parameters": [],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/posture-checks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/list_posture_checks"
+    },
+    {
+      "oldName": "get_posture_check",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/posture-checks/{postureCheckId}",
+      "schema": {
+        "parameters": [
+          "postureCheckId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/posture-checks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/get_posture_check"
+    },
+    {
+      "oldName": "create_posture_check",
+      "kind": "create",
+      "method": "POST",
+      "route": "/api/posture-checks",
+      "schema": {
+        "parameters": [],
+        "requestBody": "#/components/schemas/PostureCheckUpdate",
+        "mcpInput": null
+      },
+      "owner": "Management/posture-checks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/create_posture_check"
+    },
+    {
+      "oldName": "update_posture_check",
+      "kind": "update",
+      "method": "PUT",
+      "route": "/api/posture-checks/{postureCheckId}",
+      "schema": {
+        "parameters": [
+          "postureCheckId"
+        ],
+        "requestBody": "#/components/schemas/PostureCheckUpdate",
+        "mcpInput": null
+      },
+      "owner": "Management/posture-checks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/update_posture_check"
+    },
+    {
+      "oldName": "delete_posture_check",
+      "kind": "remove",
+      "method": "DELETE",
+      "route": "/api/posture-checks/{postureCheckId}",
+      "schema": {
+        "parameters": [
+          "postureCheckId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/posture-checks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/delete_posture_check"
+    },
+    {
+      "oldName": "list_countries",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/locations/countries",
+      "schema": {
+        "parameters": [],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/locations",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Geographic data outside the commissioned profile",
+      "test": "TestCatalogReview/list_countries"
+    },
+    {
+      "oldName": "list_country_cities",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/locations/countries/{country}/cities",
+      "schema": {
+        "parameters": [
+          "country"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/locations",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Geographic data outside the commissioned profile",
+      "test": "TestCatalogReview/list_country_cities"
+    },
+    {
+      "oldName": "list_routes",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/routes",
+      "schema": {
+        "parameters": [],
+        "requestBody": null,
+        "mcpInput": {
+          "additionalProperties": false,
+          "properties": {
+            "after": {
+              "maxLength": 128,
+              "pattern": "^[a-zA-Z0-9_:-][a-zA-Z0-9_.:-]{0,127}$",
+              "type": "string"
+            },
+            "limit": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "owner": "Management/routes",
+      "permission": "Active local owner or admin and authenticated account-scoped REST read",
+      "maxMode": 2,
+      "minMode": 1,
+      "sensitivity": "private inventory",
+      "allowlist": [
+        "id",
+        "enabled",
+        "metric"
+      ],
+      "timeoutMS": 5000,
+      "decision": "projected read",
+      "reason": "Enrolled inventory projection only",
+      "test": "TestCatalogReview/list_routes"
+    },
+    {
+      "oldName": "get_route",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/routes/{routeId}",
+      "schema": {
+        "parameters": [
+          "routeId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/routes",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/get_route"
+    },
+    {
+      "oldName": "create_route",
+      "kind": "create",
+      "method": "POST",
+      "route": "/api/routes",
+      "schema": {
+        "parameters": [],
+        "requestBody": "#/components/schemas/RouteRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/routes",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/create_route"
+    },
+    {
+      "oldName": "update_route",
+      "kind": "update",
+      "method": "PUT",
+      "route": "/api/routes/{routeId}",
+      "schema": {
+        "parameters": [
+          "routeId"
+        ],
+        "requestBody": "#/components/schemas/RouteRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/routes",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/update_route"
+    },
+    {
+      "oldName": "delete_route",
+      "kind": "remove",
+      "method": "DELETE",
+      "route": "/api/routes/{routeId}",
+      "schema": {
+        "parameters": [
+          "routeId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/routes",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/delete_route"
+    },
+    {
+      "oldName": "list_networks",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/networks",
+      "schema": {
+        "parameters": [],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/networks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/list_networks"
+    },
+    {
+      "oldName": "get_network",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/networks/{networkId}",
+      "schema": {
+        "parameters": [
+          "networkId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/networks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/get_network"
+    },
+    {
+      "oldName": "create_network",
+      "kind": "create",
+      "method": "POST",
+      "route": "/api/networks",
+      "schema": {
+        "parameters": [],
+        "requestBody": "#/components/schemas/NetworkRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/networks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/create_network"
+    },
+    {
+      "oldName": "update_network",
+      "kind": "update",
+      "method": "PUT",
+      "route": "/api/networks/{networkId}",
+      "schema": {
+        "parameters": [
+          "networkId"
+        ],
+        "requestBody": "#/components/schemas/NetworkRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/networks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/update_network"
+    },
+    {
+      "oldName": "delete_network",
+      "kind": "remove",
+      "method": "DELETE",
+      "route": "/api/networks/{networkId}",
+      "schema": {
+        "parameters": [
+          "networkId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/networks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/delete_network"
+    },
+    {
+      "oldName": "list_network_resources",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/networks/{networkId}/resources",
+      "schema": {
+        "parameters": [
+          "networkId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/networks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/list_network_resources"
+    },
+    {
+      "oldName": "get_network_resource",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/networks/{networkId}/resources/{resourceId}",
+      "schema": {
+        "parameters": [
+          "networkId",
+          "resourceId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/networks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/get_network_resource"
+    },
+    {
+      "oldName": "create_network_resource",
+      "kind": "create",
+      "method": "POST",
+      "route": "/api/networks/{networkId}/resources",
+      "schema": {
+        "parameters": [
+          "networkId"
+        ],
+        "requestBody": "#/components/schemas/NetworkResourceRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/networks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/create_network_resource"
+    },
+    {
+      "oldName": "update_network_resource",
+      "kind": "update",
+      "method": "PUT",
+      "route": "/api/networks/{networkId}/resources/{resourceId}",
+      "schema": {
+        "parameters": [
+          "networkId",
+          "resourceId"
+        ],
+        "requestBody": "#/components/schemas/NetworkResourceRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/networks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/update_network_resource"
+    },
+    {
+      "oldName": "delete_network_resource",
+      "kind": "remove",
+      "method": "DELETE",
+      "route": "/api/networks/{networkId}/resources/{resourceId}",
+      "schema": {
+        "parameters": [
+          "networkId",
+          "resourceId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/networks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/delete_network_resource"
+    },
+    {
+      "oldName": "list_network_routers",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/networks/{networkId}/routers",
+      "schema": {
+        "parameters": [
+          "networkId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/networks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/list_network_routers"
+    },
+    {
+      "oldName": "get_network_router",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/networks/{networkId}/routers/{routerId}",
+      "schema": {
+        "parameters": [
+          "networkId",
+          "routerId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/networks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/get_network_router"
+    },
+    {
+      "oldName": "create_network_router",
+      "kind": "create",
+      "method": "POST",
+      "route": "/api/networks/{networkId}/routers",
+      "schema": {
+        "parameters": [
+          "networkId"
+        ],
+        "requestBody": "#/components/schemas/NetworkRouterRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/networks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/create_network_router"
+    },
+    {
+      "oldName": "update_network_router",
+      "kind": "update",
+      "method": "PUT",
+      "route": "/api/networks/{networkId}/routers/{routerId}",
+      "schema": {
+        "parameters": [
+          "networkId",
+          "routerId"
+        ],
+        "requestBody": "#/components/schemas/NetworkRouterRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/networks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/update_network_router"
+    },
+    {
+      "oldName": "delete_network_router",
+      "kind": "remove",
+      "method": "DELETE",
+      "route": "/api/networks/{networkId}/routers/{routerId}",
+      "schema": {
+        "parameters": [
+          "networkId",
+          "routerId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/networks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/delete_network_router"
+    },
+    {
+      "oldName": "list_all_network_routers",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/networks/routers",
+      "schema": {
+        "parameters": [],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/networks",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/list_all_network_routers"
+    },
+    {
+      "oldName": "list_nameserver_groups",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/dns/nameservers",
+      "schema": {
+        "parameters": [],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/dns",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/list_nameserver_groups"
+    },
+    {
+      "oldName": "get_nameserver_group",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/dns/nameservers/{nsgroupId}",
+      "schema": {
+        "parameters": [
+          "nsgroupId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/dns",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/get_nameserver_group"
+    },
+    {
+      "oldName": "create_nameserver_group",
+      "kind": "create",
+      "method": "POST",
+      "route": "/api/dns/nameservers",
+      "schema": {
+        "parameters": [],
+        "requestBody": "#/components/schemas/NameserverGroupRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/dns",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/create_nameserver_group"
+    },
+    {
+      "oldName": "update_nameserver_group",
+      "kind": "update",
+      "method": "PUT",
+      "route": "/api/dns/nameservers/{nsgroupId}",
+      "schema": {
+        "parameters": [
+          "nsgroupId"
+        ],
+        "requestBody": "#/components/schemas/NameserverGroupRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/dns",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/update_nameserver_group"
+    },
+    {
+      "oldName": "delete_nameserver_group",
+      "kind": "remove",
+      "method": "DELETE",
+      "route": "/api/dns/nameservers/{nsgroupId}",
+      "schema": {
+        "parameters": [
+          "nsgroupId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/dns",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/delete_nameserver_group"
+    },
+    {
+      "oldName": "get_dns_settings",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/dns/settings",
+      "schema": {
+        "parameters": [],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/dns",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/get_dns_settings"
+    },
+    {
+      "oldName": "update_dns_settings",
+      "kind": "update",
+      "method": "PUT",
+      "route": "/api/dns/settings",
+      "schema": {
+        "parameters": [],
+        "requestBody": "#/components/schemas/DNSSettings",
+        "mcpInput": null
+      },
+      "owner": "Management/dns",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/update_dns_settings"
+    },
+    {
+      "oldName": "list_dns_zones",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/dns/zones",
+      "schema": {
+        "parameters": [],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/dns",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/list_dns_zones"
+    },
+    {
+      "oldName": "get_dns_zone",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/dns/zones/{zoneId}",
+      "schema": {
+        "parameters": [
+          "zoneId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/dns",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/get_dns_zone"
+    },
+    {
+      "oldName": "create_dns_zone",
+      "kind": "create",
+      "method": "POST",
+      "route": "/api/dns/zones",
+      "schema": {
+        "parameters": [],
+        "requestBody": "#/components/schemas/ZoneRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/dns",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/create_dns_zone"
+    },
+    {
+      "oldName": "update_dns_zone",
+      "kind": "update",
+      "method": "PUT",
+      "route": "/api/dns/zones/{zoneId}",
+      "schema": {
+        "parameters": [
+          "zoneId"
+        ],
+        "requestBody": "#/components/schemas/ZoneRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/dns",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/update_dns_zone"
+    },
+    {
+      "oldName": "delete_dns_zone",
+      "kind": "remove",
+      "method": "DELETE",
+      "route": "/api/dns/zones/{zoneId}",
+      "schema": {
+        "parameters": [
+          "zoneId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/dns",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/delete_dns_zone"
+    },
+    {
+      "oldName": "list_dns_records",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/dns/zones/{zoneId}/records",
+      "schema": {
+        "parameters": [
+          "zoneId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/dns",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/list_dns_records"
+    },
+    {
+      "oldName": "get_dns_record",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/dns/zones/{zoneId}/records/{recordId}",
+      "schema": {
+        "parameters": [
+          "zoneId",
+          "recordId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/dns",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Full policy, relationship or topology data outside the projection",
+      "test": "TestCatalogReview/get_dns_record"
+    },
+    {
+      "oldName": "create_dns_record",
+      "kind": "create",
+      "method": "POST",
+      "route": "/api/dns/zones/{zoneId}/records",
+      "schema": {
+        "parameters": [
+          "zoneId"
+        ],
+        "requestBody": "#/components/schemas/DNSRecordRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/dns",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/create_dns_record"
+    },
+    {
+      "oldName": "update_dns_record",
+      "kind": "update",
+      "method": "PUT",
+      "route": "/api/dns/zones/{zoneId}/records/{recordId}",
+      "schema": {
+        "parameters": [
+          "zoneId",
+          "recordId"
+        ],
+        "requestBody": "#/components/schemas/DNSRecordRequest",
+        "mcpInput": null
+      },
+      "owner": "Management/dns",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/update_dns_record"
+    },
+    {
+      "oldName": "delete_dns_record",
+      "kind": "remove",
+      "method": "DELETE",
+      "route": "/api/dns/zones/{zoneId}/records/{recordId}",
+      "schema": {
+        "parameters": [
+          "zoneId",
+          "recordId"
+        ],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/dns",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Direct mutations prohibited",
+      "test": "TestCatalogReview/delete_dns_record"
+    },
+    {
+      "oldName": "list_audit_events",
+      "kind": "read",
+      "method": "GET",
+      "route": "/api/events/audit",
+      "schema": {
+        "parameters": [],
+        "requestBody": null,
+        "mcpInput": null
+      },
+      "owner": "Management/events",
+      "permission": "None via MCP",
+      "maxMode": 0,
+      "minMode": 0,
+      "sensitivity": "restricted",
+      "allowlist": [],
+      "timeoutMS": 0,
+      "decision": "deny",
+      "reason": "Privileged audit data",
+      "test": "TestCatalogReview/list_audit_events"
+    }
+  ]
+}

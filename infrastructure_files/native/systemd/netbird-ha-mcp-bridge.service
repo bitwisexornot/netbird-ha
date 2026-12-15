@@ -1,0 +1,32 @@
+# netbird-ha-mcp-bridge.service|infrastructure_files/native/systemd/netbird-ha-mcp-bridge.service|rev 3.0.0
+[Unit]
+Description=NetBird HA private checkpoint receiver
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=nbha-mcp
+Group=nbha-mcp
+SupplementaryGroups=nbha-delivery
+UMask=0027
+ExecStart=/opt/netbird-ha/current/bin/mcp-bridge serve /etc/netbird-ha/mcp-delivery/receiver.json
+WorkingDirectory=/var/lib/netbird-ha-mcp/ledger
+ReadWritePaths=/var/lib/netbird-ha-mcp/ledger /var/lib/netbird-ha-mcp/feed
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=true
+CapabilityBoundingSet=
+LimitCORE=0
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

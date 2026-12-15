@@ -1,4 +1,4 @@
-// management_ha.go|management/internals/server/management_ha.go|rev 0.85.1
+// management_ha.go|management/internals/server/management_ha.go|rev 3.0.0
 
 package server
 
@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/netbirdio/netbird/management/server/deployment"
+	"github.com/netbirdio/netbird/management/server/mcptrust"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -41,6 +43,9 @@ const (
 )
 
 type managementHAState struct {
+	mcpConfigFile  string
+	mcp            *mcptrust.Verifier
+	mcpServer      *http.Server
 	cluster        string
 	authority      *db.Conn
 	activity       activity.Store
@@ -136,7 +141,7 @@ func (s *BaseServer) prepareManagementHA(parent context.Context) (_ func(), resu
 	ctx, cancel := context.WithTimeout(parent, managementHABootstrapWait)
 	defer cancel()
 	h := &managementHAState{
-		cluster: cfg.ClusterID, networkMapDSN: inputs.mapDSN,
+		cluster: cfg.ClusterID, networkMapDSN: inputs.mapDSN, mcpConfigFile: cfg.MCPConfigFile,
 	}
 	defer func() {
 		if resultErr != nil {
