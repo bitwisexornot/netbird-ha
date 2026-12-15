@@ -30,14 +30,14 @@ func init() {
 	addLoginFlags(loginCmd)
 	loginCmd.PersistentFlags().StringVar(&profileName, profileNameFlag, "", profileNameDesc)
 	loginCmd.PersistentFlags().BoolVar(&extendSessionFlag, "extend", false,
-		"refresh the SSO session expiry without tearing down the tunnel (requires an active connection). Cannot be used with --setup-key or --setup-key-file.")
+		"Request fresh foreground approval for an active peer using a new, unused authenticator code.")
 }
 
 // validateExtendFlags rejects a setup key together with --extend. It checks the
-// value of --extend, so --extend=false still allows a setup key.
+// extension flag independently of the unconditional legacy-key refusal.
 func validateExtendFlags(extend bool, setupKey, setupKeyPath string) error {
 	if extend && (setupKey != "" || setupKeyPath != "") {
-		return fmt.Errorf("--extend cannot be used with --setup-key or --setup-key-file because setup keys can only enroll new peers")
+		return fmt.Errorf("--extend cannot be used with --setup-key or --setup-key-file because renewal requires fresh foreground approval")
 	}
 	return nil
 }
@@ -45,7 +45,7 @@ func validateExtendFlags(extend bool, setupKey, setupKeyPath string) error {
 var loginCmd = &cobra.Command{
 	Use:   "login",
 	Short: "Log in to the NetBird network",
-	Long:  "Log in to the NetBird network using a setup key or SSO",
+	Long:  "Log in using the paired local daemon and protected portal. Fresh approval requires a controlling terminal and a current, unused authenticator code.",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := setEnvAndFlags(cmd); err != nil {
 			return fmt.Errorf("set env and flags: %v", err)
@@ -178,7 +178,7 @@ func doExtendSession(ctx context.Context, cmd *cobra.Command, activeProf *profil
 		return err
 	}
 	var waitResp *proto.WaitExtendAuthSessionResponse
-	err = daemonEnrollment(ctx, startResp.GetManagementOrigin(), func(ctx context.Context, proof string) error {
+	err = daemonEnrollment(ctx, startResp.GetManagementOrigin(), startResp.GetOperation(), true, func(ctx context.Context, proof string) error {
 		var err error
 		waitResp, err = client.WaitExtendAuthSession(ctx, &proto.WaitExtendAuthSessionRequest{Operation: startResp.GetOperation(), AccessToken: proof})
 		return err
@@ -193,7 +193,7 @@ func doExtendSession(ctx context.Context, cmd *cobra.Command, activeProf *profil
 		// Management reported the peer is not eligible (e.g. login
 		// expiration disabled on the account). Surface that fact
 		// instead of pretending the call succeeded.
-		cmd.Println("Session extension call completed, but the management server did not return a new deadline (peer may not be SSO-tracked or login expiration is disabled).")
+		cmd.Println("Management did not confirm a renewed lease. Reconcile the original operation before retrying.")
 	}
 	return nil
 }
@@ -338,7 +338,7 @@ func doForegroundLogin(ctx context.Context, cmd *cobra.Command, setupKey string,
 }
 
 func handleSSOLogin(ctx context.Context, cmd *cobra.Command, loginResp *proto.LoginResponse, client proto.DaemonServiceClient, pm *profilemanager.ProfileManager) error {
-	return daemonEnrollment(ctx, loginResp.GetManagementOrigin(), func(ctx context.Context, proof string) error {
+	return daemonEnrollment(ctx, loginResp.GetManagementOrigin(), loginResp.GetUserCode(), false, func(ctx context.Context, proof string) error {
 		_, err := client.WaitSSOLogin(ctx, &proto.WaitSSOLoginRequest{UserCode: loginResp.UserCode, Hostname: hostName, AccessToken: proof})
 		return err
 	})

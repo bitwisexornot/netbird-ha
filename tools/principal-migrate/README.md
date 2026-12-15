@@ -1,4 +1,4 @@
-<!-- README.md|tools/principal-migrate/README.md|rev 1.0.0 -->
+<!-- README.md|tools/principal-migrate/README.md|rev 2.0.0 -->
 
 # Approve a Management principal migration
 
@@ -75,10 +75,11 @@ install -d -o root -g root -m 0700 /var/lib/netbird-ha/migration
   > /var/lib/netbird-ha/migration/review.json
 ```
 
-After sign-off, substitute the exact approved `approvalSHA256`. Do not generate approval automatically from a fresh plan.
+First collect [independent signoffs and the custodian readback](../../docs/ISSUER_STATE.md) for the exact dry run. After sign-off, substitute the exact approved `approvalSHA256`. Do not generate approval automatically from a fresh plan.
 
 ```sh
 ./principal-migrate -config /etc/netbird-ha/migration/plan.json -action apply \
+  -trust /etc/netbird-ha/reviewers.json -review /var/lib/netbird-ha/migration/principal-review.json \
   -approval APPROVED_64_CHARACTER_LOWERCASE_SHA256 \
   > /var/lib/netbird-ha/migration/receipt.json
 ```

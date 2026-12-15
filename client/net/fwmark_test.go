@@ -100,7 +100,7 @@ func TestDefaultMarksAreUnchanged(t *testing.T) {
 	}
 
 	if fwmarkBase != defaultFwmarkBase {
-		t.Skipf("%s is set, the defaults do not apply", envFwmarkBase)
+		t.Fatal("unexpected change to the managed mark range")
 	}
 
 	for name, tc := range tests {

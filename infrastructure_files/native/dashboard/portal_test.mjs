@@ -105,6 +105,8 @@ test("write uncertainty retains operation identity without automatic replay", as
   await owner.login("x","x","");
   await assert.rejects(owner.api(origin+"/api/peers",{method:"PUT",body:"{}"}),
     error=>Boolean(id) && error.message.includes(id));
+  await assert.rejects(owner.api(origin+"/api/other",{method:"POST",body:"{}"}),
+    error=>Boolean(id) && error.message.includes(id));
   assert.deepEqual(calls,["/session","/api/peers"]);
 });
 
@@ -131,4 +133,14 @@ test("late replies cannot restore a closed owner", async t => {
   await assert.rejects(owner.api(origin+"/api/peers"));
   assert.deepEqual(calls,["/session"]);
   assert.deepEqual(ended,["closed"]);
+});
+
+test("concurrent login cannot start a second generation", async t => {
+  let resolve;
+  const {owner,calls}=setup(t,()=>new Promise(done=>{resolve=done}));
+  const attempt=owner.login("a","b","000000");
+  await assert.rejects(owner.login("a","b","000000"));
+  resolve(response(issue("one")));
+  await attempt;
+  assert.deepEqual(calls,["/session"]);
 });

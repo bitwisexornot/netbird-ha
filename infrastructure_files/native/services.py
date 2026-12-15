@@ -1,7 +1,9 @@
-# services.py|infrastructure_files/native/services.py|rev 1.0.0
+# services.py|infrastructure_files/native/services.py|rev 2.0.0
 """Prepare the native NetBird HA systemd services."""
 
 import argparse
+import grp
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,6 +15,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import uuid
 
 from activation import InstallerError, PENDING, host_abi, locked_root
 from postgresql import verify_postgresql
@@ -27,6 +30,20 @@ UNITS = {
     "coturn": ("coturn", "nbha-coturn", "NetBird HA TURN", "turnserver", "-c", True),
     "traefik": ("traefik", "nbha-traefik", "NetBird HA Traefik", "traefik", "--configFile=", True),
 }
+# Preparation writes disabled units only. No import, grant, bootstrap,
+# migration, operator approval or initial synchronization command is a unit.
+READERS = {"issuer-cli", "issuer-dashboard", "issuer-resource"}
+GATEWAYS = {"credential-setup", "credential-machine", "credential-pat"}
+for role in READERS:
+    UNITS[role] = (role, f"nbha-{role}", f"NetBird HA {role}", "issuer-sync", "--action run --config", False)
+for role in GATEWAYS:
+    family = role.removeprefix("credential-")
+    UNITS[role] = (role, f"nbha-{role}", f"NetBird HA {role}", "credential-gateway",
+                   f"--family {family} --config", False)
+UNITS["roster"] = ("roster", "nbha-roster", "NetBird HA local roster", "netbird-roster", "", False)
+UNITS["proxy"] = ("proxy", "nbha-proxy", "NetBird HA private resource proxy", "netbird-proxy",
+                  "--private --health-addr 127.0.0.1:18446 "
+                  "--cert-dir /etc/netbird-ha/proxy-tls --private-config", False)
 PATH_PATTERN = re.compile(r"/[a-zA-Z0-9_.+/-]+\Z")
 NATIVE_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"}
 
@@ -216,9 +233,154 @@ def managed_edge_files(root, profile):
     return files
 
 
+def shared_reference(profile, key):
+    path = checked_path(profile.get(key + "File"))
+    data = protected_read(path, private=False)
+    info = path.lstat()
+    if stat.S_IMODE(info.st_mode) not in {0o400, 0o440, 0o600, 0o640}:
+        raise ServiceError("deployment references must be root-protected")
+    if hashlib.sha256(data).hexdigest() != profile.get(key + "SHA256"):
+        raise ServiceError("deployment reference digest mismatch")
+    return parse_json(data, "deployment reference")
+
+
+def deployment_profile(data):
+    profile = parse_json(data, "deployment profile")
+    if type(profile.get("version")) is not int or profile["version"] != 2:
+        raise ServiceError("expected a version 2 deployment profile")
+    required = {"version", "organizationID", "deploymentID", "dashboardStream", "cliStream",
+                "issuer", "tenant", "minimumKeyset", "minimumEpoch", "publicSHA256", "admissionWaitMS"}
+    optional = {"resourceFile", "resourceSHA256", "credentialFile", "credentialSHA256",
+                "placementFile", "placementSHA256", "placementWitness"}
+    if not required <= profile.keys() <= (required | optional):
+        raise ServiceError("deployment fields incomplete or unknown")
+    ids = [profile[name] for name in ("organizationID", "deploymentID", "dashboardStream", "cliStream")]
+    try:
+        if any(not isinstance(v, str) or not uuid.UUID(v).int or str(uuid.UUID(v)) != v for v in ids) or len(set(ids)) != 4:
+            raise ValueError
+    except ValueError as exc:
+        raise ServiceError("deployment identifiers must be distinct canonical UUIDs") from exc
+    if (not isinstance(profile["tenant"], str) or not profile["tenant"] or
+            not isinstance(profile["issuer"], str) or not profile["issuer"].startswith("https://") or
+            type(profile["minimumEpoch"]) is not int or profile["minimumEpoch"] <= 0 or
+            type(profile["admissionWaitMS"]) is not int or not 0 <= profile["admissionWaitMS"] <= 3000):
+        raise ServiceError("invalid deployment scope or deadlines")
+    for name in ("minimumKeyset", "publicSHA256"):
+        digest = profile[name]
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or digest == "0" * 64:
+            raise ServiceError("invalid deployment digest")
+    if {"placementFile", "placementSHA256", "placementWitness"} & profile.keys():
+        allocation = checked_path(profile.get("placementFile"))
+        witness = checked_path(profile.get("placementWitness"))
+        if allocation == witness:
+            raise ServiceError("placement inputs must be separate")
+        try:
+            gid = grp.getgrnam("netbird-placement").gr_gid
+        except KeyError as exc:
+            raise ServiceError("provision the dedicated netbird-placement group first") from exc
+        document = protected_read(allocation, private=False)
+        if hashlib.sha256(document).hexdigest() != profile.get("placementSHA256"):
+            raise ServiceError("placement allocation digest mismatch")
+        for path in (allocation, witness):
+            check_parents(path)
+            # Cold preparation precedes the first short-lived observation.
+            if path == witness and not path.exists() and not path.is_symlink():
+                continue
+            info = path.lstat()
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_gid != gid
+                    or stat.S_IMODE(info.st_mode) not in {0o440, 0o640}):
+                raise ServiceError("placement inputs require read-only netbird-placement group access")
+    for key in ("resource", "credential"):
+        if key + "File" in profile or key + "SHA256" in profile:
+            shared_reference(profile, key)
+    return profile
+
+
+def configure_identity(root, controls, configs):
+    # Validate role separation before creating any accounts or writing units.
+    deployment = None
+    if "deployment" in controls:
+        if "netbird" not in configs:
+            raise ServiceError("a deployment sidecar requires the NetBird service")
+        raw = private_read(checked_path(controls["deployment"]))
+        deployment = deployment_profile(raw)
+        destination = str(root / "service-config" / "deployment.json")
+        server = configs["netbird"]["netbird.conf"]
+        # Require the explicit Combined YAML path instead of adding authority
+        # settings implicitly to a previous-generation server configuration.
+        locations = re.findall(rb"(?m)^[ \t]+deploymentFile:[ \t]*([^\n]+)$", server)
+        if (len(locations) != 1 or locations[0].strip() != destination.encode() or
+                not re.search(rb"(?m)^server:[ \t]*\n(?:  [^\n]*\n)*?  deploymentFile: ", server)):
+            raise ServiceError("set server.deploymentFile to the exact installed deployment.json path")
+        configs["netbird"]["deployment.json"] = raw
+
+    for name in configs.keys() & READERS:
+        reader = parse_json(configs[name][name + ".conf"], "issuer reader")
+        scope = reader.get("scope")
+        audience = scope.get("audience") if isinstance(scope, dict) else None
+        expected = "netbird-" + name.removeprefix("issuer-")
+        if name == "issuer-resource":
+            if not isinstance(audience, str) or not re.fullmatch("netbird-proxy-[a-z0-9][a-z0-9-]{0,44}", audience):
+                raise ServiceError("expected a dedicated private resource audience")
+        elif audience != expected:
+            raise ServiceError("issuer reader audience differs from the service role")
+        if not isinstance(reader.get("transport"), dict):
+            raise ServiceError("issuer reader requires dedicated private transport")
+        if checked_path(reader.get("dsnFile")) == checked_path(reader.get("floorFile")):
+            raise ServiceError("issuer connection and floor must use distinct files")
+        if deployment is not None:
+            for left, right in (("org_id", "organizationID"), ("deployment_id", "deploymentID"), ("issuer", "issuer")):
+                if not scope.get(left) or scope[left] != deployment.get(right):
+                    raise ServiceError("reader scope differs from deployment")
+            if name != "issuer-resource":
+                stream = "cliStream" if name == "issuer-cli" else "dashboardStream"
+                if not scope.get("stream_id") or scope["stream_id"] != deployment.get(stream):
+                    raise ServiceError("reader stream differs from deployment")
+
+    for name in configs.keys() & GATEWAYS:
+        raw = configs[name][name + ".conf"]
+        profile = deployment_profile(raw)
+        if deployment is not None and raw != configs["netbird"]["deployment.json"]:
+            raise ServiceError("credential gateway requires the identical deployment bytes")
+        enrollment = shared_reference(profile, "credential")
+        duties = enrollment.get("duties")
+        family = name.removeprefix("credential-")
+        if not isinstance(duties, dict) or not isinstance(duties.get(family), dict):
+            raise ServiceError("credential service lacks an enrolled duty")
+        try:
+            group = grp.getgrnam("nbha-credentials")
+        except KeyError as exc:
+            raise ServiceError("provision the dedicated nbha-credentials system group first") from exc
+        for key in ("credentialFile", "resourceFile"):
+            if key in profile:
+                info = checked_path(profile[key]).lstat()
+                if not info.st_mode & 0o040 or info.st_gid != group.gr_gid:
+                    raise ServiceError("allow the credential group read-only access to deployment references")
+
+    if "proxy" in configs:
+        if configs.keys() & ({"netbird", "traefik"} | READERS | GATEWAYS) or "edge" in controls:
+            raise ServiceError("keep the private resource proxy in an independent service profile")
+        proxy = parse_json(configs["proxy"]["proxy.conf"], "private proxy profile")
+        targets = proxy.get("targets")
+        if (type(proxy.get("version")) is not int or proxy["version"] != 2
+                or not isinstance(targets, list) or not 1 <= len(targets) <= 256
+                or not isinstance(proxy.get("management"), str) or not proxy["management"].startswith("https://")):
+            raise ServiceError("expected an enrolled private proxy with verified management TLS")
+        devices = []
+        for target in targets:
+            policy = target.get("policy") if isinstance(target, dict) else None
+            name = policy.get("listenerDevice") if isinstance(policy, dict) else None
+            if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,15}", name):
+                raise ServiceError("expected a protected kernel interface name")
+            devices.append(name)
+        if len(set(devices)) != 1:
+            raise ServiceError("one private proxy can serve only one enrolled interface")
+        configs["roster"] = {"roster.conf": devices[0].encode()}
+
+
 def load_profile(path):
     profile = parse_json(private_read(checked_path(path)), "service profile")
-    if not set(profile) <= {"schema", "install_root", "services", "postgresql", "edge"} or type(profile.get("schema")) is not int or profile["schema"] != 1:
+    if not set(profile) <= {"schema", "install_root", "services", "postgresql", "edge", "deployment"} or type(profile.get("schema")) is not int or profile["schema"] != 1:
         raise ServiceError("service profile requires schema 1 and only recognized settings")
 
     root = checked_path(profile.get("install_root"))
@@ -228,14 +390,17 @@ def load_profile(path):
     services = profile.get("services", {})
     if not isinstance(services, dict) or not set(services) <= UNITS.keys():
         raise ServiceError("services must be a map of supported service names to configuration files")
+    if "roster" in services:
+        raise ServiceError("roster helper requires an approved private proxy profile")
     if "traefik" in services:
         raise ServiceError("configure Traefik through the checked edge settings")
     configs = {name: {f"{name}.conf": private_read(checked_path(path))} for name, path in services.items()}
+    configure_identity(root, profile, configs)
     if "edge" in profile:
         configs["traefik"] = managed_edge_files(root, profile["edge"])
 
     pg = checked_path(profile["postgresql"]) if "postgresql" in profile else None
-    if "netbird" in configs and pg is None:
+    if configs.keys() & ({"netbird"} | READERS | GATEWAYS) and pg is None:
         raise ServiceError("NetBird requires a protected profile for the existing PostgreSQL server")
     if not configs:
         raise ServiceError("no native services are configured")
@@ -273,6 +438,24 @@ def native_layout(root, name, files):
     capability = "CapabilityBoundingSet="
     if bind:
         capability = "AmbientCapabilities=CAP_NET_BIND_SERVICE\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE"
+    if name == "roster":
+        device = files["roster.conf"].decode("ascii")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,15}", device):
+            raise ServiceError("invalid roster device")
+        arguments = f"--device {device}"
+        capability = ("AmbientCapabilities=CAP_NET_ADMIN\nCapabilityBoundingSet=CAP_NET_ADMIN\n"
+                      "RuntimeDirectory=netbird-ha-roster\nRuntimeDirectoryMode=0750\n"
+                      "RestrictAddressFamilies=AF_UNIX AF_NETLINK\nLimitCORE=0\n"
+                      "ProtectKernelTunables=yes\nProtectKernelModules=yes\nRestrictNamespaces=yes")
+    if name == "proxy":
+        capability += "\nSupplementaryGroups=nbha-roster\nLimitCORE=0"
+    if name in GATEWAYS or ("deployment.json" in files and
+                           "credentialFile" in parse_json(files["deployment.json"], "deployment")):
+        capability += "\nSupplementaryGroups=nbha-credentials"
+    role_profile = files.get("deployment.json" if name == "netbird" else filename)
+    if role_profile and (name in GATEWAYS or name == "netbird"):
+        if "placementFile" in parse_json(role_profile, "deployment"):
+            capability += "\nSupplementaryGroups=netbird-placement"
     data = render("native.service.in", {
         "DESCRIPTION": description,
         "USER": account,
@@ -280,6 +463,9 @@ def native_layout(root, name, files):
         "EXEC": f"{root}/current/bin/{executable} {arguments}",
         "CAPABILITIES": capability,
     })
+    if name == "proxy":
+        data = data.replace(b"After=network.target\n",
+                            b"After=network.target netbird-ha-roster.service\nRequires=netbird-ha-roster.service\n")
     return f"netbird-ha-{suffix}.service", account, state, config, data
 
 
@@ -289,7 +475,10 @@ def prepare_native(root, configs):
         user = get_user(account)
         verify_directory(state, 0o700, user.pw_uid, user.pw_gid)
         for filename, contents in files.items():
-            publish(config.parent / filename, contents, 0o640, gid=user.pw_gid)
+            if name in READERS:
+                publish(config.parent / filename, contents, 0o600, uid=user.pw_uid, gid=user.pw_gid)
+            else:
+                publish(config.parent / filename, contents, 0o640, gid=user.pw_gid)
         install_unit(unit, data)
 
 

@@ -1,0 +1,460 @@
+// gateway.go|management/server/workload/gateway.go|rev 2.0.0
+package workload
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/tls"
+	"crypto/x509"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/netbirdio/netbird/management/server/deployment"
+	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"golang.org/x/net/netutil"
+)
+
+type duty struct {
+	IssuerGrant   string           `json:"issuerGrantSHA256"`
+	RightsFile    string           `json:"rightsFile"`
+	Executor      string           `json:"executor"`
+	Posture       string           `json:"postureSHA256"`
+	Grant         Grant            `json:"grant"`
+	Arm           string           `json:"arm"`
+	Policy        string           `json:"issuerPolicySHA256"`
+	ReviewA       string           `json:"reviewOperationA"`
+	ReviewB       string           `json:"reviewOperationB"`
+	StepUp        string           `json:"ownerStepUpSHA256"`
+	Verifier      string           `json:"verifier"`
+	KeyID         string           `json:"keyID"`
+	PepperFile    string           `json:"pepperFile"`
+	ChallengeFile string           `json:"challengeFile"`
+	SignerFile    string           `json:"signerFile"`
+	Transport     transport.Config `json:"transport"`
+	Listen        string           `json:"listen"`
+	Source        string           `json:"source"`
+	CertFile      string           `json:"certFile"`
+	KeyFile       string           `json:"keyFile"`
+	ClientCAFile  string           `json:"clientCAFile"`
+	Leaf          string           `json:"leafSHA256"`
+	ExecutionDSN  string           `json:"executionDSN"`
+	ImportDSN     string           `json:"importDSN"`
+}
+
+func peerText(g Grant) string { return base64.StdEncoding.EncodeToString(bytes64(g.PeerKey, 32)) }
+func read32(file string) ([]byte, error) {
+	b, e := transport.ReadFile(file, true)
+	if e != nil || len(b) != 32 || allZero(b) {
+		return nil, denied
+	}
+	return b, nil
+}
+func (d duty) valid(v scope) bool {
+	g := d.Grant
+	a, err := netip.ParseAddrPort(d.Listen)
+	source, se := netip.ParseAddr(d.Source)
+	u, ue := url.Parse(g.Origin)
+	address, ae := netip.ParseAddrPort(d.Transport.Address)
+	if !opaque(d.Executor) || len(d.Executor) > 63 || !pin(d.Posture) || err != nil || se != nil || ue != nil || ae != nil || !g.valid(time.Now().UnixMilli()) || g.Family != v.Family ||
+		!a.Addr().IsPrivate() || !source.IsPrivate() || !address.Addr().IsPrivate() || a.Addr().Zone() != "" || source.Zone() != "" ||
+		u.Port() != dec(int64(a.Port())) || int(address.Port()) != v.Port ||
+		v.Grant != d.IssuerGrant || v.Policy != d.Policy || g.Account != v.Account || v.Client != d.Transport.ClientSHA256 || v.Server != d.Transport.ServerSHA256 ||
+		v.Response != d.Transport.SigningSHA256 || !id(d.ReviewA) || !id(d.ReviewB) || !pin(d.StepUp) || !pin(d.Leaf) ||
+		!unique(d.ReviewA, d.ReviewB, g.Subject, g.ID) || !unique(d.Posture, d.Leaf, g.DeviceLeaf, v.Client, v.Server, v.Signer, v.Response, d.StepUp, d.Policy) ||
+		!unique(d.ChallengeFile, d.SignerFile, d.KeyFile, d.Transport.KeyFile, d.ExecutionDSN, d.ImportDSN) {
+		return false
+	}
+	if g.Family == "machine" {
+		return d.Verifier == "" && d.KeyID == "" && d.PepperFile == ""
+	}
+	return id(d.KeyID) && pin(d.Verifier) && d.PepperFile != "" && unique(d.PepperFile, d.ChallengeFile, d.SignerFile, d.KeyFile, d.Transport.KeyFile) && d.Verifier != g.VerifierBinding
+}
+
+func (d duty) rightsApproved() bool {
+	data, e := transport.ReadFile(d.RightsFile, false)
+	return e == nil && digest(data) == rightsDigest(d.Grant)
+}
+func database(ctx context.Context, file string) (*sql.DB, error) {
+	for _, v := range os.Environ() {
+		if strings.HasPrefix(v, "PG") {
+			return nil, denied
+		}
+	}
+	data, e := transport.ReadFile(file, true)
+	if e != nil {
+		return nil, denied
+	}
+	defer clear(data)
+	dsn := strings.TrimSpace(string(data))
+	if !strings.HasPrefix(dsn, "postgresql://") {
+		return nil, denied
+	}
+	u, e := url.Parse(dsn)
+	if e != nil || u.User == nil || u.User.Username() == "" || u.Hostname() == "" || u.Port() == "" || u.Path == "" || u.Query().Get("sslmode") != "verify-full" || u.Query().Get("sslrootcert") == "" {
+		return nil, denied
+	}
+	for k, v := range u.Query() {
+		switch k {
+		case "sslmode", "sslrootcert", "sslcert", "sslkey", "passfile":
+		default:
+			return nil, denied
+		}
+		if len(v) != 1 {
+			return nil, denied
+		}
+	}
+	cfg, e := pgx.ParseConfig(dsn)
+	if e != nil || cfg.TLSConfig == nil || cfg.TLSConfig.InsecureSkipVerify || cfg.TLSConfig.ServerName == "" || len(cfg.Fallbacks) > 0 {
+		return nil, denied
+	}
+	cfg.ConnectTimeout = 2 * time.Second
+	cfg.TLSConfig.MinVersion = tls.VersionTLS13
+	cfg.RuntimeParams = map[string]string{"search_path": "pg_catalog", "statement_timeout": "1600", "lock_timeout": "400", "transaction_timeout": "3000"}
+	db := stdlib.OpenDB(*cfg)
+	db.SetMaxOpenConns(4)
+	db.SetMaxIdleConns(2)
+	var ok bool
+	if db.QueryRowContext(ctx, `SELECT NOT pg_is_in_recovery() AND current_user=session_user
+  AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)
+  FROM pg_roles WHERE rolname=current_user`).Scan(&ok) != nil || !ok {
+		db.Close()
+		return nil, denied
+	}
+	return db, nil
+}
+
+func open(ctx context.Context, path, f string, importing bool) (*Gateway, error) {
+	p, e := deployment.Load(path)
+	if e != nil || p.CredentialFile == "" || (!importing && !p.Placed()) {
+		return nil, denied
+	}
+	doc, ref, e := loadEnrollment(p, f)
+	if e != nil {
+		return nil, denied
+	}
+	a := doc.Activation
+	v := a.Scopes[f]
+	var d duty
+	body, e := transport.ReadFile(ref.File, true)
+	if e != nil || digest(body) != ref.Digest || transport.Decode(body, &d) != nil || d.Arm != ref.Arm || !d.valid(v) || !d.rightsApproved() {
+		return nil, denied
+	}
+	s := &Gateway{binding: Binding{p.DeploymentID, p.OrganizationID, p.Issuer, p.CLIStream, a.Epoch},
+		cfg: d, packetHash: ref.Digest, profileHash: p.Digest, validUntil: a.ValidUntil * 1000}
+	if !s.binding.valid() {
+		return nil, denied
+	}
+	if importing {
+		s.db, e = database(ctx, d.ImportDSN)
+		if e != nil {
+			return nil, denied
+		}
+		return s, nil
+	}
+	seed, e := read32(d.SignerFile)
+	if e != nil {
+		return nil, denied
+	}
+	defer clear(seed)
+	key := ed25519.NewKeyFromSeed(seed)
+	if digest(key.Public().(ed25519.PublicKey)) != v.Signer {
+		return nil, denied
+	}
+	s.signer = signer{key, v.Client, v.ProofSeconds * 1000, v.DecisionSeconds * 1000}
+	s.challengeKey, e = read32(d.ChallengeFile)
+	if e != nil || digest(seed) == digest(s.challengeKey) {
+		return nil, denied
+	}
+	if f != "machine" {
+		s.pepper, e = read32(d.PepperFile)
+		if e != nil || !unique(digest(s.pepper), digest(seed), digest(s.challengeKey)) {
+			return nil, denied
+		}
+	}
+	s.remote, e = transport.New(d.Transport)
+	if e != nil {
+		return nil, denied
+	}
+	s.db, e = database(ctx, d.ExecutionDSN)
+	if e != nil {
+		return nil, denied
+	}
+	var matches bool
+	if s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM credential_v2.grants g WHERE
+   g.credential=$1 AND g.envelope=$2 AND g.executor=session_user AND g.valid_until>clock_timestamp() AND NOT EXISTS
+   (SELECT FROM credential_v2.retired r WHERE r.credential=g.credential))
+   AND NOT has_table_privilege(current_user,'credential_v2.grants','INSERT, UPDATE, DELETE')`, d.Grant.ID, s.packetHash).Scan(&matches) != nil || !matches {
+		s.db.Close()
+		return nil, denied
+	}
+	s.current = func() bool {
+		now := time.Now().UnixMilli()
+		if now >= min(d.Grant.Expires, s.validUntil) {
+			return false
+		}
+		next, e := deployment.Load(path)
+		if e != nil || next.Digest != p.Digest || !next.Placed() {
+			return false
+		}
+		_, r, e := loadEnrollment(next, f)
+		if e != nil || r != ref {
+			return false
+		}
+		b, e := transport.ReadFile(r.File, true)
+		return e == nil && digest(b) == ref.Digest && d.rightsApproved()
+	}
+	return s, nil
+}
+
+func (s *Gateway) tlsConfig() (*tls.Config, error) {
+	d := s.cfg
+	cert, err := transport.ReadFile(d.CertFile, false)
+	if err != nil {
+		return nil, denied
+	}
+	key, err := transport.ReadFile(d.KeyFile, true)
+	if err != nil {
+		return nil, denied
+	}
+	defer clear(key)
+	pair, e := tls.X509KeyPair(cert, key)
+	if e != nil || digest(pair.Certificate[0]) != d.Leaf {
+		return nil, denied
+	}
+	u, _ := url.Parse(d.Grant.Origin)
+	leaf, e := x509.ParseCertificate(pair.Certificate[0])
+	if e != nil || leaf.VerifyHostname(u.Hostname()) != nil || time.Now().Before(leaf.NotBefore) || time.Until(leaf.NotAfter) < time.Second*5 {
+		return nil, denied
+	}
+	ca, e := transport.ReadFile(d.ClientCAFile, false)
+	pool := x509.NewCertPool()
+	if e != nil || !pool.AppendCertsFromPEM(ca) {
+		return nil, denied
+	}
+	return &tls.Config{MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, SessionTicketsDisabled: true, NextProtos: []string{"http/1.1"},
+		Certificates: []tls.Certificate{pair}, ClientCAs: pool, ClientAuth: tls.RequireAndVerifyClientCert, VerifyConnection: func(c tls.ConnectionState) error {
+			if len(c.VerifiedChains) == 0 || c.ServerName != u.Hostname() || time.Until(leaf.NotAfter) < 5*time.Second {
+				return denied
+			}
+			device := c.PeerCertificates[0]
+			k, ok := device.PublicKey.(ed25519.PublicKey)
+			if !ok || time.Until(device.NotAfter) < 5*time.Second || digest(device.Raw) != d.Grant.DeviceLeaf || !k.Equal(d.Grant.device()) {
+				return denied
+			}
+			return nil
+		}}, nil
+}
+
+type challengeRequest struct {
+	ID         string `json:"operation"`
+	Action     string `json:"action"`
+	Credential string `json:"credential"`
+	Revision   int64  `json:"revision"`
+}
+
+func (s *Gateway) handle(r *http.Request) (any, error) {
+	g := s.cfg.Grant
+	ctx := r.Context()
+	ip, e := netip.ParseAddrPort(r.RemoteAddr)
+	if e != nil || ip.Addr().String() != s.cfg.Source || r.TLS == nil || len(r.TLS.VerifiedChains) == 0 ||
+		r.Proto != "HTTP/1.1" || "https://"+r.Host != g.Origin || r.URL.RawQuery != "" || r.RequestURI != r.URL.Path ||
+		len(r.TransferEncoding) != 0 || len(r.Trailer) != 0 || r.ContentLength < 0 || r.ContentLength > 4096 ||
+		!s.limit(ctx, ip.Addr().String()) || !s.current() {
+		return nil, denied
+	}
+	for k, v := range r.Header {
+		switch k {
+		case "Authorization", "X-Device-Proof", "User-Agent", "Accept", "Content-Type", "Content-Length", "Connection":
+		default:
+			return nil, denied
+		}
+		if len(v) != 1 {
+			return nil, denied
+		}
+	}
+	buf, e := io.ReadAll(io.LimitReader(r.Body, 4097))
+	defer clear(buf)
+	if e != nil || int64(len(buf)) != r.ContentLength {
+		return nil, denied
+	}
+	path := r.URL.Path
+	if path == challengePath || path == statusPath {
+		if r.Method != "POST" || r.Header.Get("Content-Type") != "application/json" || r.Header.Get("Authorization") != "" || r.Header.Get("X-Device-Proof") != "" {
+			return nil, denied
+		}
+		var a challengeRequest
+		if transport.Decode(buf, &a) != nil || a.Credential != g.ID || a.Revision != g.Revision {
+			return nil, denied
+		}
+		if path == statusPath {
+			result, e := s.status(ctx, a.ID)
+			if e != nil || a.Action != result.Action {
+				return nil, denied
+			}
+			return result, nil
+		}
+		return s.challenge(ctx, Operation{ID: a.ID, Credential: a.Credential, Revision: a.Revision, Action: a.Action})
+	}
+	if r.Method != g.Method || path != g.Path {
+		return nil, denied
+	}
+	var secret []byte
+	switch g.Family {
+	case "pat", "setup":
+		scheme := "NBHA-PAT2 "
+		if g.Family == "setup" {
+			scheme = "NBHA-Setup2 "
+		}
+		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), scheme)
+		if !ok {
+			return nil, denied
+		}
+		secret = bytes64(token, 32)
+		defer clear(secret)
+	case "machine":
+		if r.Header.Get("Authorization") != "" {
+			return nil, denied
+		}
+	default:
+		return nil, denied
+	}
+	if g.Family == "pat" {
+		if len(buf) != 0 || r.Header.Get("Content-Type") != "" {
+			return nil, denied
+		}
+		buf, e = raw.DecodeString(r.Header.Get("X-Device-Proof"))
+		if e != nil || raw.EncodeToString(buf) != r.Header.Get("X-Device-Proof") {
+			return nil, denied
+		}
+	} else if r.Header.Get("Content-Type") != "application/json" || r.Header.Get("X-Device-Proof") != "" {
+		return nil, denied
+	}
+	var p Proof
+	if transport.Decode(buf, &p) != nil {
+		return nil, denied
+	}
+	return s.use(ctx, p, secret)
+}
+
+// disclosure binds the one permitted read to its committed operation. The
+// scope and account locks cover the final short, deadline-bounded flush.
+// Neither a retry nor a lookup is a second chance to retrieve protected data.
+func (s *Gateway) disclosure(ctx context.Context, w http.ResponseWriter, r Result) error {
+	if r.Online == nil || !s.current() {
+		return denied
+	}
+	data, e := json.Marshal(r)
+	if e != nil {
+		return denied
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		head, online, e := s.guard(ctx, tx, "pat_access")
+		if e != nil || *r.Online != online || head.Expires < r.Until {
+			return denied
+		}
+		var ok bool
+		if e := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM credential_v2.operations
+   WHERE credential=$1 AND operation=$2 AND outcome='committed' AND action='pat_access'
+    AND until_utc=$3 AND until_utc>clock_timestamp())`, s.cfg.Grant.ID, r.Operation, time.UnixMilli(r.Until)).Scan(&ok); e != nil || !ok {
+			return denied
+		}
+		limit := min(r.Until, time.Now().UnixMilli()+250)
+		ctl := http.NewResponseController(w)
+		if ctl.SetWriteDeadline(time.UnixMilli(limit)) != nil || time.Now().UnixMilli() >= limit {
+			return denied
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Length", dec(int64(len(data))))
+		if _, err := w.Write(data); err != nil {
+			return denied
+		}
+		return ctl.Flush()
+	})
+}
+
+func (s *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Connection", "close")
+	r.Close = true
+	answer, err := s.handle(r)
+	if err != nil {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	if result, ok := answer.(Result); ok && result.Until != 0 {
+		if !s.current() {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		if result.Action == "pat_access" {
+			if s.disclosure(r.Context(), w, result) != nil && w.Header().Get("Content-Length") == "" {
+				w.WriteHeader(http.StatusForbidden)
+			}
+			return
+		}
+		deadline := time.UnixMilli(result.Until)
+		if !time.Now().Before(deadline) || http.NewResponseController(w).SetWriteDeadline(deadline) != nil {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(answer)
+}
+
+// Run starts exactly one family. A disabled profile creates no listener.
+func Run(ctx context.Context, path, family string, commission bool) error {
+	s, e := open(ctx, path, family, commission)
+	if e != nil {
+		return denied
+	}
+	defer s.db.Close()
+	if commission {
+		return s.Import(ctx)
+	}
+	defer clear(s.challengeKey)
+	defer clear(s.pepper)
+	defer clear(s.signer.Key)
+	config, e := s.tlsConfig()
+	if e != nil {
+		return denied
+	}
+	server := &http.Server{Handler: s, TLSConfig: config, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 4 * time.Second,
+		WriteTimeout: 6 * time.Second, MaxHeaderBytes: 4096, ErrorLog: log.New(io.Discard, "", 0)}
+	server.SetKeepAlivesEnabled(false)
+	l, e := net.Listen("tcp", s.cfg.Listen)
+	if e != nil {
+		return denied
+	}
+	defer l.Close()
+	serveCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(tls.NewListener(netutil.LimitListener(l, 4), config)) }()
+	select {
+	case <-serveCtx.Done():
+		closing, cancel := context.WithTimeout(context.Background(), 7*time.Second)
+		defer cancel()
+		if server.Shutdown(closing) != nil {
+			return denied
+		}
+		if <-done == http.ErrServerClosed {
+			return nil
+		}
+	case <-done:
+		_ = server.Close()
+	}
+	return denied
+}

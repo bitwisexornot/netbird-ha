@@ -1,4 +1,4 @@
-<!-- INSTALLER.md|infrastructure_files/native/INSTALLER.md|rev 1.1.0 -->
+<!-- INSTALLER.md|infrastructure_files/native/INSTALLER.md|rev 2.0.0 -->
 
 # Native installer for Debian and Ubuntu
 
@@ -6,7 +6,7 @@ Use Debian or Ubuntu amd64 with glibc, Python 3.11 or later, systemd, trusted HT
 
 ## Before activation
 
-The user-only deployment uses exactly two preflight database records, `management` and `events`. Remove any old identity database entry from this profile and keep its backup offline. Both single-node and replicated service profiles must reference a protected Management HA YAML file. [Approve principal bindings and transition the deployment](../../docs/IDENTITY_CUTOVER.md) before the first start. Install the TLS gateway and matching browser export as described in the [Dashboard guide](dashboard/README.md). Runtime readiness is the exact anonymous `GET /api/health/management` route. It returns 204 and exposes no account status.
+The Management installation uses exactly two preflight database records, `management` and `events`. Remove any old identity database entry from this profile and keep its backup offline. Both single-node and replicated service profiles must reference a protected Management HA YAML file. [Approve principal bindings and transition the deployment](../../docs/IDENTITY_CUTOVER.md) before the first start. Install the TLS gateway and matching browser export as described in the [Dashboard guide](dashboard/README.md). Runtime readiness is the exact anonymous `GET /api/health/management` route. It returns 204 and exposes no account status.
 
 ## Prepare the profiles
 
@@ -30,9 +30,10 @@ Set the selected source names, versioned release identifier and actual payload S
 | `artifact_dir` | Absolute directory holding locally built, reviewed payloads. |
 | `source_dir` | Absolute directory for the selected, verified GitHub downloads. |
 | `sources` | Selected basenames in [sources.lock.json](sources.lock.json). |
-| `release` | Release identifier, for example `0.85.1-ha.1`. |
+| `release` | Release identifier, for example `2.0.0`. |
 | `payloads` | Map relative destinations under `bin/` and `share/` to relative paths in `artifact_dir`, exact SHA-256 digests and `executable` or `data` modes. The server payload is `bin/netbird-server`. Executables use Linux amd64 ELF. |
 | `postgresql` | Absolute path to the private PostgreSQL preflight profile. |
+| `tools` | Optional unique list of reviewed executable names in `bin/`. An entry requires its own pinned executable payload for installation. |
 | `runtime` | Absolute path to the private activation profile used by `activate` and `recover`. |
 
 Keep `install_root`, `artifact_dir` and `source_dir` disjoint. When you select NetBird in the service profile, use the same PostgreSQL preflight profile that the installer checks. Set the database credentials and connection settings in the actual Combined or Management service configuration. The preflight profile references the root-owned `/etc/netbird-ha/postgresql.pgpass`. Management may use its own `/etc/netbird-ha/secrets/postgresql.pgpass`, readable only by the service user. The two files can carry the same database credentials with separate ownership. [Database role and connection settings](../../docs/IDENTITY_CUTOVER.md#database-and-trust)
@@ -82,7 +83,7 @@ Save the following source-only profile as `$HOME/.config/netbird-ha/sources.json
   "install_root": "/opt/netbird-ha",
   "artifact_dir": "/srv/netbird-ha-build",
   "source_dir": "/srv/netbird-ha-sources",
-  "release": "0.85.1-ha.1",
+  "release": "2.0.0",
   "sources": ["go-redis-9.24.1.zip"]
 }
 ```
@@ -92,6 +93,49 @@ python3 infrastructure_files/native/install.py --config "$HOME/.config/netbird-h
 ```
 
 Use the same protected download location and selected sources in the full installer profile. `check`, `dry-run` and `prepare` verify these downloads alongside the release and database inputs.
+
+## Optional tools and protected services
+
+Build the selected [release programs](../../docs/BUILD_DEPLOY.md) from one reviewed checkout. The [inventory template](install-tools.example.json) enumerates every optional program. Remove names that the host does not require. Run `inventory` as the build user with a private copy of the template. This reads `artifact_dir/bin/<name>` and `bin/netbird-server` and prints candidate payloads to standard output. It never installs or starts a component. Compare the hashes against the review records from a separate build before adding the approved `payloads` and matching `tools` array to your private installer profile. Keep the chosen GitHub source entries and both the PostgreSQL and runtime profiles in that final file.
+
+```sh
+install -m 0600 infrastructure_files/native/install-tools.example.json "$HOME/.config/netbird-ha/inventory.json"
+python3 infrastructure_files/native/install.py --config "$HOME/.config/netbird-ha/inventory.json" inventory
+```
+
+With a nonempty `tools` list the installer checks ELF architecture and expected payload hashes. Activation compares the entire installed file inventory with the approved payloads. The server-only profile remains available. Keep `principal-migrate`, `identity-cutover`, `authority-upgrade` and `authority-maintain` in offline operator custody. Neither the offline workflows nor `credential-agent`, the native client or the Dashboard are launched by the installer. The credential agent belongs on a separately commissioned host. Copy its reviewed executable directly to that host without provisioning a Management release.
+
+### Commission a deployment
+
+1. Keep the new services stopped, including all copies on another replica. Prepare a signed backup and the preflight PostgreSQL profile. Complete the [principal and HA transition](../../docs/IDENTITY_CUTOVER.md) and follow the [issuer-state runbook](../../docs/ISSUER_STATE.md) for offline upgrade, reader bootstrap, reader health and recovery. The generic installer only verifies the two application databases. It does not create roles or authorize a new identity generation.
+2. Start with [deployment.example.json](deployment.example.json). Replace **every** placeholder using independently approved digests, UUIDs and the key-publication floor. The `publicSHA256` must cover the exact Go-encoded public profile. Redeploying an older public or private profile can strand the authority state. The private `resourceFile` and `credentialFile` references are optional. Add the corresponding `resourceSHA256` and `credentialSHA256` computed over the exact bytes of each referenced file. Keep secret material in separate files owned by the process that actually uses it.
+   For colocated nodes follow [placement commissioning](placement.md). Set `placementFile`, `placementSHA256` and `placementWitness` together. The preparer validates the allocation digest and adds `SupplementaryGroups=netbird-placement` to Management and the configured credential gateways. Use `root:netbird-placement 0640` for each published file. The initial cold preparation can precede the first witness. A missing or expired witness blocks runtime admission.
+3. Use [services-v2.example.json](services-v2.example.json). Root controls each JSON or YAML source, mode `0400` or `0600`. With the optional `deployment` sidecar the preparer checks a direct Combined YAML value and copies the reviewed input to `/opt/netbird-ha/service-config/deployment.json` as `root:nbha-server 0640`. Put the following two lines at the beginning of the existing server block with two spaces of indentation and no quotes or inline comment on the path. Adapt the absolute path for a custom root.
+
+   ```yaml
+   server:
+     deploymentFile: /opt/netbird-ha/service-config/deployment.json
+   ```
+
+   For independent Management JSON set `DeploymentFile` to its own protected, service-readable copy. The Combined unit preparer handles Combined YAML. Both launch paths require the exact approved public identity configuration. A profile without this sidecar cannot commission the new services by itself. Preserve the deployment reference in every later release.
+4. Prepare only the optional service names appropriate to this host, as additional entries of `services`. Review the generated units and owner permissions. The preparer creates accounts and writes configurations and units during `prepare`. It performs no initial synchronization, duty import, machine enrollment or grant approval.
+
+| Service key | User and effective configuration | Scope |
+| --- | --- | --- |
+| `issuer-cli`, `issuer-dashboard`, `issuer-resource` | `nbha-<key>` owns `service-config/<key>.conf`, mode `0600` | `issuer-sync --action run` for one exact audience per unit. The resource unit supports one approved resource audience. For further streams use separate independently reviewed instances, users and state. |
+| `credential-machine`, `credential-setup`, `credential-pat` | `root:nbha-<key> 0640` on `service-config/<key>.conf`, containing the same protected deployment bytes | `credential-gateway` runs only its own family. No import flag is set. Supply the deployment JSON as each service's source. |
+| `proxy` | `root:nbha-proxy 0640` on `service-config/proxy.conf` | A separate [private proxy profile](../../proxy/README.md) supplies its cluster and TLS pins. Keep it out of the Management and edge profile. The listener binds only the approved WireGuard device and address. Its health probe binds loopback `18446`. Preparation also emits the restricted `netbird-ha-roster.service` helper, required by this unit. Install both `netbird-proxy` and `netbird-roster` for this role. |
+
+5. Keep reader keys and DSN files `0600` under the corresponding reader UID, with reader floor file `0640 root:<reader-group>`. A reader uses its own database role. Follow the [reader instructions](../../tools/issuer-sync/README.md) before enabling `run`. In particular, Unix peer authentication requires a dedicated protected PostgreSQL socket directory below `/run`. A group-writable default socket directory fails the reader's custody checks. Keep production network connections at verified TLS.
+6. For a credential gateway, provision `nbha-credentials` as a system group before preparing services. Give it only read access to the common enrollment index, paired verification files and any referenced public resource policy, mode `0640 root:nbha-credentials`. The service preparer adds that supplementary group to the relevant units. Put each duty under `/etc/netbird-ha/credentials/<family>/` as `0600`, owned by `nbha-credential-<family>`, with service-specific access to its private keys and runtime DSN. Keep offline importer credentials off gateway hosts. Review credential authorization and revocation independently for each family.
+7. Keep the optional units outside the automatic activation profile until independently qualified. Install the candidate generation and prepare service definitions while traffic is closed. Perform offline operations using absolute, reviewed generation paths. Publish the matching generation, explicitly start the required readers after initialization and confirm the live acknowledged heads. Do not expose an endpoint until its trust and failure tests pass. Unit names follow `netbird-ha-<key>.service` for these optional services. A reader has no HTTP readiness socket. Use its authenticated stream evidence, never an unrelated open port. A systemd reload does not disable a previously enabled unit. Disable obsolete units before cutover.
+
+When rolling back, stop the affected gateways and readers before restoring a generation. Recover the coordinated database, authority, configuration and service set under the issuer-state runbook. Never downgrade the recorded key floor, journal or revocation cursor. A binary pointer rollback cannot undo a committed authorization operation.
+
+### Isolated installer checks
+
+Inside a disposable Debian Trixie QEMU guest, copy the native source directory and run `sudo python3 -B infrastructure_files/native/test_deployment_tools.py -v`. The tests use temporary synthetic profiles under `/root` and a harmless system ELF fixture. They check input hashes, executable substitution, unknown and missing components, role-specific rendering, swapped stream identifiers and changed deployment references without starting a service. Follow this with a rehearsal against the site's approved candidate binaries and isolated PostgreSQL copy.
+
 
 ## Prepare and activate
 

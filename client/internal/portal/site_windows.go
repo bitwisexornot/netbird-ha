@@ -8,6 +8,7 @@ import (
 	"golang.org/x/sys/windows"
 	"os"
 	"path/filepath"
+	"strings"
 	"unsafe"
 )
 
@@ -62,9 +63,36 @@ func trustedACL(path string, private bool) bool {
 	}
 	return true
 }
+
+// Known folders may be redirected. Reject UNC paths, alternate data
+// streams, mount points, symbolic links and any other reparse ancestor.
+func unredirected(path string) bool {
+	volume := filepath.VolumeName(path)
+	if len(volume) != 2 || !filepath.IsAbs(path) || filepath.Clean(path) != path || strings.Contains(path[len(volume):], ":") {
+		return false
+	}
+	drive, err := windows.UTF16PtrFromString(volume + "\\")
+	if err != nil || windows.GetDriveType(drive) != windows.DRIVE_FIXED {
+		return false
+	}
+	for dir := path; ; dir = filepath.Dir(dir) {
+		p, err := windows.UTF16PtrFromString(dir)
+		if err != nil {
+			return false
+		}
+		attrs, err := windows.GetFileAttributes(p)
+		if err != nil || attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+			return false
+		}
+		if dir == filepath.Dir(dir) {
+			return true
+		}
+	}
+}
+
 func protected(file string) bool {
 	path, _, err := paths(context.Background())
-	if err != nil || filepath.Dir(file) != filepath.Dir(path) {
+	if err != nil || !unredirected(file) || filepath.Dir(file) != filepath.Dir(path) {
 		return false
 	}
 	info, err := os.Lstat(file)
@@ -72,5 +100,5 @@ func protected(file string) bool {
 }
 func privateDirectory(path string) bool {
 	st, err := os.Lstat(path)
-	return err == nil && st.IsDir() && trustedACL(path, true)
+	return err == nil && st.IsDir() && unredirected(path) && trustedACL(path, true)
 }

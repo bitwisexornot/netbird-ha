@@ -35,14 +35,9 @@ type ProxyServiceClient interface {
 	// ValidateSession validates a session token and checks user access permissions.
 	// Called by the proxy after receiving a session token from OIDC callback.
 	ValidateSession(ctx context.Context, in *ValidateSessionRequest, opts ...grpc.CallOption) (*ValidateSessionResponse, error)
-	// ValidateTunnelPeer resolves an inbound peer by its WireGuard tunnel IP and
-	// checks the resolved user's access against the service's access_groups.
-	// Acts as a fast-path equivalent of OIDC for requests originating on the
-	// netbird mesh: when the source IP maps to a known peer in the calling
-	// account and that peer is in the service's access_groups, the proxy can
-	// issue a session cookie without redirecting through the OIDC flow.
-	// Mirrors ValidateSession's response shape.
-	ValidateTunnelPeer(ctx context.Context, in *ValidateTunnelPeerRequest, opts ...grpc.CallOption) (*ValidateTunnelPeerResponse, error)
+	// Protected requests require both live tunnel evidence and an exact resource intent.
+	// The retired ValidateTunnelPeer RPC is never exposed, including during upgrade.
+	AuthorizeResource(ctx context.Context, in *ResourceIntent, opts ...grpc.CallOption) (*ResourceProof, error)
 	// CheckLLMPolicyLimits is the pre-flight RPC the proxy calls before each
 	// LLM request. Management runs the per-policy headroom selection across
 	// every policy authorising the caller's user / groups for the resolved
@@ -180,9 +175,9 @@ func (c *proxyServiceClient) ValidateSession(ctx context.Context, in *ValidateSe
 	return out, nil
 }
 
-func (c *proxyServiceClient) ValidateTunnelPeer(ctx context.Context, in *ValidateTunnelPeerRequest, opts ...grpc.CallOption) (*ValidateTunnelPeerResponse, error) {
-	out := new(ValidateTunnelPeerResponse)
-	err := c.cc.Invoke(ctx, "/management.ProxyService/ValidateTunnelPeer", in, out, opts...)
+func (c *proxyServiceClient) AuthorizeResource(ctx context.Context, in *ResourceIntent, opts ...grpc.CallOption) (*ResourceProof, error) {
+	out := new(ResourceProof)
+	err := c.cc.Invoke(ctx, "/management.ProxyService/AuthorizeResource", in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -228,14 +223,9 @@ type ProxyServiceServer interface {
 	// ValidateSession validates a session token and checks user access permissions.
 	// Called by the proxy after receiving a session token from OIDC callback.
 	ValidateSession(context.Context, *ValidateSessionRequest) (*ValidateSessionResponse, error)
-	// ValidateTunnelPeer resolves an inbound peer by its WireGuard tunnel IP and
-	// checks the resolved user's access against the service's access_groups.
-	// Acts as a fast-path equivalent of OIDC for requests originating on the
-	// netbird mesh: when the source IP maps to a known peer in the calling
-	// account and that peer is in the service's access_groups, the proxy can
-	// issue a session cookie without redirecting through the OIDC flow.
-	// Mirrors ValidateSession's response shape.
-	ValidateTunnelPeer(context.Context, *ValidateTunnelPeerRequest) (*ValidateTunnelPeerResponse, error)
+	// Protected requests require both live tunnel evidence and an exact resource intent.
+	// The retired ValidateTunnelPeer RPC is never exposed, including during upgrade.
+	AuthorizeResource(context.Context, *ResourceIntent) (*ResourceProof, error)
 	// CheckLLMPolicyLimits is the pre-flight RPC the proxy calls before each
 	// LLM request. Management runs the per-policy headroom selection across
 	// every policy authorising the caller's user / groups for the resolved
@@ -277,8 +267,8 @@ func (UnimplementedProxyServiceServer) GetOIDCURL(context.Context, *GetOIDCURLRe
 func (UnimplementedProxyServiceServer) ValidateSession(context.Context, *ValidateSessionRequest) (*ValidateSessionResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ValidateSession not implemented")
 }
-func (UnimplementedProxyServiceServer) ValidateTunnelPeer(context.Context, *ValidateTunnelPeerRequest) (*ValidateTunnelPeerResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ValidateTunnelPeer not implemented")
+func (UnimplementedProxyServiceServer) AuthorizeResource(context.Context, *ResourceIntent) (*ResourceProof, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AuthorizeResource not implemented")
 }
 func (UnimplementedProxyServiceServer) CheckLLMPolicyLimits(context.Context, *CheckLLMPolicyLimitsRequest) (*CheckLLMPolicyLimitsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CheckLLMPolicyLimits not implemented")
@@ -454,20 +444,20 @@ func _ProxyService_ValidateSession_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
-func _ProxyService_ValidateTunnelPeer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ValidateTunnelPeerRequest)
+func _ProxyService_AuthorizeResource_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResourceIntent)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(ProxyServiceServer).ValidateTunnelPeer(ctx, in)
+		return srv.(ProxyServiceServer).AuthorizeResource(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: "/management.ProxyService/ValidateTunnelPeer",
+		FullMethod: "/management.ProxyService/AuthorizeResource",
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(ProxyServiceServer).ValidateTunnelPeer(ctx, req.(*ValidateTunnelPeerRequest))
+		return srv.(ProxyServiceServer).AuthorizeResource(ctx, req.(*ResourceIntent))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -540,8 +530,8 @@ var ProxyService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _ProxyService_ValidateSession_Handler,
 		},
 		{
-			MethodName: "ValidateTunnelPeer",
-			Handler:    _ProxyService_ValidateTunnelPeer_Handler,
+			MethodName: "AuthorizeResource",
+			Handler:    _ProxyService_AuthorizeResource_Handler,
 		},
 		{
 			MethodName: "CheckLLMPolicyLimits",

@@ -60,6 +60,7 @@ import (
 	mwbuiltin "github.com/netbirdio/netbird/proxy/internal/middleware/builtin"
 	"github.com/netbirdio/netbird/proxy/internal/netutil"
 	"github.com/netbirdio/netbird/proxy/internal/proxy"
+	"github.com/netbirdio/netbird/proxy/internal/resource"
 	"github.com/netbirdio/netbird/proxy/internal/restrict"
 	"github.com/netbirdio/netbird/proxy/internal/roundtrip"
 	nbtcp "github.com/netbirdio/netbird/proxy/internal/tcp"
@@ -80,6 +81,8 @@ type portRouter struct {
 }
 
 type Server struct {
+	resident          *resource.Listener
+	privateTLS        *tls.Config
 	ctx               context.Context
 	mgmtClient        proto.ProxyServiceClient
 	proxy             *proxy.ReverseProxy
@@ -229,7 +232,8 @@ type Server struct {
 	// listeners on each embedded client's netstack: every account that
 	// registers a service exposes :80 + :443 inside its own WG tunnel,
 	// scoped to that account's services only.
-	Private bool
+	Private           bool
+	PrivateConfigFile string
 	// MaxDialTimeout caps the per-service backend dial timeout.
 	// When the API sends a timeout, it is clamped to this value.
 	// When the API sends no timeout, this value is used as the default.
@@ -322,6 +326,9 @@ func (s *Server) NotifyCertificateIssued(ctx context.Context, accountID types.Ac
 // or the account has no live listener so management treats the field as
 // absent.
 func (s *Server) inboundListenerProto(accountID types.AccountID) *proto.ProxyInboundListener {
+	if s.resident != nil && string(accountID) == s.resident.Account {
+		return &proto.ProxyInboundListener{TunnelIp: s.resident.Address.Addr().String(), HttpsPort: uint32(s.resident.Address.Port())}
+	}
 	if s.inbound == nil {
 		return nil
 	}
@@ -361,6 +368,17 @@ func (s *Server) Start(ctx context.Context) error {
 	s.started = true
 	s.startMu.Unlock()
 
+	if s.Private {
+		if s.PrivateConfigFile == "" {
+			s.PrivateConfigFile = resource.ProfilePath
+		}
+		id, cluster, management, tlsConfig, err := resource.Bootstrap(s.PrivateConfigFile)
+		if err != nil || s.ProxyProtocol || s.DebugEndpointEnabled || s.ID != "" && s.ID != id {
+			return errors.New("invalid private proxy enrollment")
+		}
+		s.ID, s.ProxyURL, s.ManagementAddress, s.privateTLS = id, cluster, management, tlsConfig
+		s.SupportsCustomPorts = false
+	}
 	s.initLifecycleState()
 	if err := s.initMetrics(ctx); err != nil {
 		return err
@@ -399,8 +417,6 @@ func (s *Server) Start(ctx context.Context) error {
 	s.crowdsecRegistry = crowdsec.NewRegistry(s.CrowdSecAPIURL, s.CrowdSecAPIKey, log.NewEntry(s.Logger))
 	s.crowdsecServices = make(map[types.ServiceID]bool)
 
-	go s.newManagementMappingWorker(runCtx, s.mgmtClient)
-
 	tlsConfig, err := s.configureTLS(runCtx)
 	if err != nil {
 		return err
@@ -412,7 +428,20 @@ func (s *Server) Start(ctx context.Context) error {
 		return err
 	}
 
-	s.auth = auth.NewMiddleware(s.Logger, s.mgmtClient, s.geo)
+	s.auth = auth.NewMiddleware(s.Logger, nil, s.geo)
+	if s.Private {
+		gateway, err := resource.Load(s.PrivateConfigFile, s.ID, s.ProxyURL, s.mgmtClient)
+		if err != nil {
+			return fmt.Errorf("open private resource profile: %w", err)
+		}
+		s.resident, err = gateway.Listener()
+		if err != nil {
+			return errors.New("private listener enrollment inconsistent")
+		}
+		s.ListenAddr = s.resident.Address.String()
+		s.auth.SetResourceGateway(gateway)
+	}
+	go s.newManagementMappingWorker(runCtx, s.mgmtClient)
 	s.accessLog = accesslog.NewLogger(s.mgmtClient, s.Logger, s.TrustedProxies)
 
 	s.startDebugEndpoint()
@@ -422,7 +451,14 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 
 	handler := s.buildHandlerChain()
-	s.initPrivateInbound(handler, tlsConfig)
+	if s.resident != nil {
+		handler = withCapturedData(withTunnelLookup(handler, func(ip netip.Addr) (auth.PeerIdentity, bool) {
+			key, ok := s.resident.Lookup(ip)
+			return auth.PeerIdentity{PubKey: key, TunnelIP: ip}, ok
+		}), types.AccountID(s.resident.Account))
+	} else {
+		s.initPrivateInbound(handler, tlsConfig)
+	}
 
 	ln, err := s.bindMainListener(ctx)
 	if err != nil {
@@ -638,6 +674,11 @@ func (s *Server) initGeoLookup() error {
 // buildHandlerChain wires the request middlewares from inside out.
 func (s *Server) buildHandlerChain() http.Handler {
 	handler := http.Handler(s.proxy)
+	if s.Private {
+		// Unknown domains and mapping-churn windows may never reach a second
+		// forwarding path, including the general-purpose upstream transport.
+		return s.auth.Protect(http.NotFoundHandler())
+	}
 	handler = s.auth.Protect(handler)
 	handler = web.AssetHandler(handler)
 	handler = s.accessLog.Middleware(handler)
@@ -648,6 +689,14 @@ func (s *Server) buildHandlerChain() http.Handler {
 // bindMainListener binds the main TCP listener and wraps it with PROXY
 // protocol when configured.
 func (s *Server) bindMainListener(ctx context.Context) (net.Listener, error) {
+	if s.resident != nil {
+		ln, err := s.resident.Listen(ctx)
+		if err != nil {
+			return nil, err
+		}
+		s.mainPort = s.resident.Address.Port()
+		return ln, nil
+	}
 	lc := net.ListenConfig{}
 	ln, err := lc.Listen(ctx, "tcp", s.ListenAddr)
 	if err != nil {
@@ -807,7 +856,12 @@ func (s *Server) dialManagement() (*grpc.ClientConn, error) {
 	}
 	creds := insecure.NewCredentials()
 	// Assume management TLS is enabled for gRPC as well if using HTTPS for the API.
-	if mgmtURL.Scheme == "https" {
+	if s.Private {
+		if s.privateTLS == nil || mgmtURL.Scheme != "https" {
+			return nil, errors.New("private Management TLS required")
+		}
+		creds = credentials.NewTLS(s.privateTLS)
+	} else if mgmtURL.Scheme == "https" {
 		certPool, err := x509.SystemCertPool()
 		if err != nil || certPool == nil {
 			// Fall back to embedded CAs if no OS-provided ones are available.
@@ -1298,7 +1352,7 @@ func (s *Server) proxyCapabilities() *proto.ProxyCapabilities {
 	supportsCrowdSec := s.crowdsecRegistry.Available()
 	privateCapability := s.Private
 	// Always true: this build enforces ProxyMapping.private via the auth middleware.
-	supportsPrivateService := true
+	supportsPrivateService := s.Private
 	return &proto.ProxyCapabilities{
 		SupportsCustomPorts:    &s.SupportsCustomPorts,
 		RequireSubdomain:       &s.RequireSubdomain,
@@ -1648,6 +1702,17 @@ func (s *Server) addMapping(ctx context.Context, mapping *proto.ProxyMapping) er
 	svcID := types.ServiceID(mapping.GetId())
 	authToken := mapping.GetAuthToken()
 
+	if s.resident != nil {
+		if string(accountID) != s.resident.Account || !mapping.GetPrivate() {
+			return errors.New("private account mismatch")
+		}
+		if err := s.setupMappingRoutes(ctx, mapping); err != nil {
+			s.cleanupMappingRoutes(mapping)
+			return err
+		}
+		s.storeMapping(mapping)
+		return nil
+	}
 	svcKey := s.serviceKeyForMapping(mapping)
 	if err := s.netbird.AddPeer(ctx, accountID, svcKey, authToken, svcID); err != nil {
 		return fmt.Errorf("create peer for service %s: %w", svcID, err)
@@ -1703,6 +1768,9 @@ func (s *Server) modifyMapping(ctx context.Context, mapping *proto.ProxyMapping)
 // setupMappingRoutes configures the appropriate routes or relays for the given
 // service mapping based on its mode. The NetBird peer must already exist.
 func (s *Server) setupMappingRoutes(ctx context.Context, mapping *proto.ProxyMapping) error {
+	if s.Private != mapping.GetPrivate() || s.resident != nil && mapping.GetAccountId() != s.resident.Account || mapping.GetPrivate() && types.ServiceMode(mapping.GetMode()).IsL4() {
+		return errors.New("service outside proxy role")
+	}
 	switch types.ServiceMode(mapping.GetMode()) {
 	case types.ServiceModeTCP:
 		return s.setupTCPMapping(ctx, mapping)
@@ -2116,6 +2184,9 @@ func (s *Server) addUDPRelay(ctx context.Context, mapping *proto.ProxyMapping, t
 }
 
 func (s *Server) updateMapping(ctx context.Context, mapping *proto.ProxyMapping) error {
+	if s.Private != mapping.GetPrivate() || s.resident != nil && mapping.GetAccountId() != s.resident.Account {
+		return errors.New("service outside proxy role")
+	}
 	if mapping.GetAuth().GetOidc() {
 		return errors.New("interactive proxy authentication is disabled")
 	}
@@ -2278,16 +2349,18 @@ func buildMiddlewareBindings(svcID types.ServiceID, m proxy.Mapping) []middlewar
 func (s *Server) removeMapping(ctx context.Context, mapping *proto.ProxyMapping) {
 	accountID := types.AccountID(mapping.GetAccountId())
 	svcKey := s.serviceKeyForMapping(mapping)
-	removePeer := s.removePeer
-	if removePeer == nil {
-		removePeer = s.netbird.RemovePeer
-	}
-	if err := removePeer(ctx, accountID, svcKey); err != nil {
-		s.Logger.WithFields(log.Fields{
-			"account_id": accountID,
-			"service_id": mapping.GetId(),
-			"error":      err,
-		}).Error("failed to remove NetBird peer, continuing cleanup")
+	if s.resident == nil {
+		removePeer := s.removePeer
+		if removePeer == nil {
+			removePeer = s.netbird.RemovePeer
+		}
+		if err := removePeer(ctx, accountID, svcKey); err != nil {
+			s.Logger.WithFields(log.Fields{
+				"account_id": accountID,
+				"service_id": mapping.GetId(),
+				"error":      err,
+			}).Error("failed to remove NetBird peer, continuing cleanup")
+		}
 	}
 
 	if old := s.deleteMapping(types.ServiceID(mapping.GetId())); old != nil {

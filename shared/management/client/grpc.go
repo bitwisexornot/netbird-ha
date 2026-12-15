@@ -602,10 +602,10 @@ func (c *GrpcClient) login(ctx context.Context, req *proto.LoginRequest) (*proto
 		return nil, err
 	}
 
-	req.IdentityProtocol = 1
+	req.IdentityProtocol = nativeProtocol
 	var op *pendingMutation
 	if req.JwtToken != "" {
-		op, err = c.beginMutation(ctx, "register", *serverKey)
+		op, err = c.beginMutation(ctx, "register", *serverKey, req)
 		if err != nil {
 			return nil, err
 		}
@@ -627,7 +627,7 @@ func (c *GrpcClient) login(ctx context.Context, req *proto.LoginRequest) (*proto
 				return nil, readErr
 			}
 			// A registration is followed by a proof-only Login for the map.
-			return &proto.LoginResponse{SessionExpiresAt: deadline}, nil
+			return &proto.LoginResponse{SessionExpiresAt: deadline.SessionExpiresAt, PolicyExpiresAt: deadline.PolicyExpiresAt}, nil
 		}
 		// PermissionDenied is how management asks an unknown peer to register,
 		// which the caller does next, so it is not an error worth reporting.
@@ -646,7 +646,7 @@ func (c *GrpcClient) login(ctx context.Context, req *proto.LoginRequest) (*proto
 		return nil, err
 	}
 
-	if op != nil && (ctx.Err() != nil || op.finish(loginResp.SessionExpiresAt) != nil) {
+	if op != nil && (ctx.Err() != nil || op.finish(c.key, loginResp.SessionExpiresAt, loginResp.PolicyExpiresAt) != nil) {
 		return nil, errUnresolved
 	}
 	if !validPeerLease(loginResp.SessionExpiresAt) {
@@ -704,14 +704,13 @@ func (c *GrpcClient) ExtendAuthSessionContext(ctx context.Context, sysInfo *syst
 	if jwtToken == "" {
 		return nil, gstatus.Error(codes.PermissionDenied, "native user enrollment required")
 	}
-	op, err := c.beginMutation(ctx, "extend", *serverKey)
+	request := &proto.ExtendAuthSessionRequest{IdentityProtocol: nativeProtocol, JwtToken: jwtToken, Meta: infoToMetaData(sysInfo)}
+	op, err := c.beginMutation(ctx, "extend", *serverKey, request)
 	if err != nil {
 		return nil, err
 	}
-	reqBody, err := encryption.EncryptMessage(*serverKey, c.key, &proto.ExtendAuthSessionRequest{IdentityProtocol: 1, OperationId: op.Operation,
-		JwtToken: jwtToken,
-		Meta:     infoToMetaData(sysInfo),
-	})
+	request.OperationId = op.Operation
+	reqBody, err := encryption.EncryptMessage(*serverKey, c.key, request)
 	if err != nil {
 		log.Errorf("failed to encrypt extend auth session message: %s", err)
 		return nil, err
@@ -729,7 +728,7 @@ func (c *GrpcClient) ExtendAuthSessionContext(ctx context.Context, sysInfo *syst
 		if readErr != nil {
 			return nil, readErr
 		}
-		return &proto.ExtendAuthSessionResponse{SessionExpiresAt: deadline}, nil
+		return &proto.ExtendAuthSessionResponse{SessionExpiresAt: deadline.SessionExpiresAt, PolicyExpiresAt: deadline.PolicyExpiresAt}, nil
 	}
 
 	out := &proto.ExtendAuthSessionResponse{}
@@ -737,7 +736,7 @@ func (c *GrpcClient) ExtendAuthSessionContext(ctx context.Context, sysInfo *syst
 		log.Errorf("failed to decrypt extend auth session response: %s", err)
 		return nil, err
 	}
-	if ctx.Err() != nil || op.finish(out.SessionExpiresAt) != nil {
+	if ctx.Err() != nil || op.finish(c.key, out.SessionExpiresAt, out.PolicyExpiresAt) != nil {
 		return nil, errUnresolved
 	}
 	return out, nil

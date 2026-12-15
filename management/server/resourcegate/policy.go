@@ -1,0 +1,248 @@
+// policy.go|management/server/resourcegate/policy.go|rev 2.0.0
+
+// Package resourcegate implements the one-request authorization protocol for
+// enrolled private HTTP targets. It does not handle portal credentials.
+package resourcegate
+
+import (
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/netip"
+	"net/url"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/netbirdio/netbird/management/server/deployment"
+	pb "github.com/netbirdio/netbird/shared/management/proto"
+	"google.golang.org/protobuf/proto"
+)
+
+var (
+	ErrDenied    = errors.New("resource authorization unavailable")
+	pathForm     = regexp.MustCompile(`^/(?:[A-Za-z0-9_~-][A-Za-z0-9_~.-]*(?:/[A-Za-z0-9_~-][A-Za-z0-9_~.-]*)*)?$`)
+	audienceForm = regexp.MustCompile(`^netbird-proxy-[a-z0-9][a-z0-9-]{0,44}$`)
+	labelForm    = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+	ascii        = regexp.MustCompile(`^[!-~]{1,512}$`)
+	deviceForm   = regexp.MustCompile("^[a-zA-Z0-9_-]{1,15}$")
+	overlay      = netip.MustParsePrefix("100.64.0.0/10")
+	reserved     = netip.MustParsePrefix("10.240.0.0/20")
+)
+
+type Policy struct {
+	ListenerAddress string  `json:"listenerAddress"`
+	ListenerDevice  string  `json:"listenerDevice"`
+	ListenerKey     string  `json:"listenerKey"`
+	Mode            string  `json:"mode"`
+	Account         string  `json:"account"`
+	Service         string  `json:"service"`
+	Cluster         string  `json:"cluster"`
+	Proxy           string  `json:"proxy"`
+	ProxyTokenID    string  `json:"proxyTokenID"`
+	ClientLeaf      string  `json:"clientLeafSHA256"`
+	ManagementKey   string  `json:"managementKeyHex"`
+	Origin          string  `json:"origin"`
+	Deployment      string  `json:"deploymentID"`
+	Org             string  `json:"orgID"`
+	Resource        string  `json:"resourceID"`
+	Stream          string  `json:"streamID"`
+	Epoch           int64   `json:"epoch"`
+	Issuer          string  `json:"issuer"`
+	Audience        string  `json:"audience"`
+	Revision        int64   `json:"policyRevision"`
+	Until           int64   `json:"expiresMS"`
+	BackendIP       string  `json:"backendIP"`
+	BackendPort     uint16  `json:"backendPort"`
+	SAN             string  `json:"backendSAN"`
+	Leaf            string  `json:"backendLeafSHA256"`
+	Routes          []Route `json:"routes"`
+}
+type Route struct {
+	Method string `json:"method"`
+	Path   string `json:"path"`
+}
+
+func (p Policy) Integrated() bool             { return p.Mode == "resource" }
+func (p Policy) Authority() string            { return strings.TrimPrefix(p.Origin, "https://") }
+func (p Policy) Domain() string               { return strings.Split(p.Authority(), ":")[0] }
+func (p Policy) PublicKey() ed25519.PublicKey { b, _ := hex.DecodeString(p.ManagementKey); return b }
+func (p Policy) Address() string              { return p.BackendIP + ":" + strconv.Itoa(int(p.BackendPort)) }
+func (p Policy) Allows(method, path string) bool {
+	for _, r := range p.Routes {
+		if r.Method == method && r.Path == path {
+			return true
+		}
+	}
+	return false
+}
+func validDNS(s string) bool {
+	labels := strings.Split(s, ".")
+	if len(s) > 253 || len(labels) < 2 || len(labels[len(labels)-1]) == 0 || labels[len(labels)-1][0] < 'a' {
+		return false
+	}
+	for _, part := range labels {
+		if !labelForm.MatchString(part) {
+			return false
+		}
+	}
+	return true
+}
+func (p Policy) Validate() error {
+	u, e := url.Parse(p.Origin)
+	if e != nil || u.Scheme != "https" || u.User != nil || "https://"+u.Host != p.Origin || !validDNS(u.Hostname()) || strings.HasSuffix(p.Origin, ":") {
+		return ErrDenied
+	}
+	if port := u.Port(); port != "" {
+		n, err := strconv.ParseUint(port, 10, 16)
+		if err != nil || n == 0 || n == 443 || strconv.FormatUint(n, 10) != port {
+			return ErrDenied
+		}
+	}
+	listener, e := netip.ParseAddrPort(p.ListenerAddress)
+	if e != nil || !listener.Addr().Is4() || !overlay.Contains(listener.Addr()) || listener.Port() < 1024 || u.Port() != strconv.Itoa(int(listener.Port())) || !deviceForm.MatchString(p.ListenerDevice) {
+		return ErrDenied
+	}
+	if _, e := PeerHash(p.ListenerKey); e != nil {
+		return ErrDenied
+	}
+	a, e := netip.ParseAddr(p.BackendIP)
+	if e != nil || !a.Is4() || !a.IsPrivate() || reserved.Contains(a) || a.String() != p.BackendIP || p.BackendPort == 0 || !validDNS(p.SAN) || !validDNS(p.Cluster) {
+		return ErrDenied
+	}
+	switch p.BackendIP {
+	case "10.0.0.0", "10.255.255.255", "172.16.0.0", "172.31.255.255", "192.168.0.0", "192.168.255.255":
+		return ErrDenied
+	}
+	for _, s := range []string{p.Proxy, p.ProxyTokenID, p.Account, p.Service, p.Issuer} {
+		if !ascii.MatchString(s) {
+			return ErrDenied
+		}
+	}
+	for _, id := range []string{p.Resource, p.Deployment, p.Org} {
+		if !deployment.ID(id) {
+			return ErrDenied
+		}
+	}
+	if !deployment.ValidHash(p.ManagementKey) || !deployment.ValidHash(p.ClientLeaf) || !deployment.ValidHash(p.Leaf) || p.ClientLeaf == p.Leaf || p.ClientLeaf == deployment.SHA(p.PublicKey()) || p.Revision < 1 || p.Until <= time.Now().UnixMilli() {
+		return ErrDenied
+	}
+	if p.Integrated() {
+		if !audienceForm.MatchString(p.Audience) || !deployment.ID(p.Stream) || p.Epoch < 1 {
+			return ErrDenied
+		}
+	} else if p.Mode != "private" || p.Audience != "" || p.Stream != "" || p.Epoch != 0 {
+		return ErrDenied
+	}
+	if len(p.Routes) == 0 || len(p.Routes) > 256 {
+		return ErrDenied
+	}
+	routes := map[Route]bool{}
+	for _, r := range p.Routes {
+		switch r.Method {
+		case "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE":
+		default:
+			return ErrDenied
+		}
+		if routes[r] || len(r.Path) > 1024 || !pathForm.MatchString(r.Path) || strings.Contains(r.Path, "./") || strings.HasSuffix(r.Path, ".") || r.Path == "/private" || r.Path == "/session" || strings.HasPrefix(r.Path, "/session/") || strings.HasPrefix(r.Path, "/private/") {
+			return ErrDenied
+		}
+		routes[r] = true
+	}
+	return nil
+}
+func PeerHash(key string) (string, error) {
+	b, e := base64.StdEncoding.Strict().DecodeString(key)
+	if e != nil || len(b) != 32 || base64.StdEncoding.EncodeToString(b) != key || !deployment.ValidHash(hex.EncodeToString(b)) {
+		return "", ErrDenied
+	}
+	return deployment.SHA(append([]byte("netbird-ha/v1/resource-peer\x00"), b...)), nil
+}
+
+// Digest binds every reviewed setting in order, including the private
+// backend IP, port, SAN, caller leaf, role, routes and expiration.
+func (p Policy) Digest() string {
+	b, err := json.Marshal(p)
+	if err != nil {
+		return ""
+	}
+	return deployment.SHA(b)
+}
+
+func (p Policy) Matches(i *pb.ResourceIntent) bool {
+	if i == nil || i.PolicySha256 != p.Digest() || !deployment.ID(i.OperationId) || i.Origin != p.Origin || i.Cluster != p.Cluster || i.AccountId != p.Account || i.ProxyId != p.Proxy || i.ServiceId != p.Service || i.ResourceId != p.Resource || i.PolicyRevision != p.Revision ||
+		i.BackendLeafSha256 != p.Leaf || i.ClientLeafSha256 != p.ClientLeaf || p.Until <= time.Now().UnixMilli() || !p.Allows(i.Method, i.Path) || len(i.ProtoReflect().GetUnknown()) > 0 {
+		return false
+	}
+	ip, err := netip.ParseAddr(i.TunnelIp)
+	if err != nil || !overlay.Contains(ip) || ip.String() != i.TunnelIp || ip.Zone() != "" || ip.Is4In6() || ip.IsMulticast() || ip.IsUnspecified() || !deployment.ValidHash(i.PeerSha256) {
+		return false
+	}
+	if i.BodyBytes < 0 || i.BodyBytes > 32768 || !deployment.ValidHash(i.BodySha256) || (i.BodyBytes == 0) != (i.BodySha256 == deployment.SHA(nil)) || ((i.Method == "HEAD" || i.Method == "GET") && i.BodyBytes != 0) {
+		return false
+	}
+	if p.Integrated() {
+		return deployment.ValidHash(i.CompactSha256) && deployment.ID(i.Subject)
+	}
+	return i.CompactSha256 == "" && i.Subject == ""
+}
+
+func intentDigest(i *pb.ResourceIntent) string {
+	stable := proto.Clone(i).(*pb.ResourceIntent)
+	stable.Phase = pb.ResourceIntent_RESERVE
+	stable.ProofSha256 = ""
+	stable.DecisionSha256 = ""
+	stable.ObservedStatus = 0
+	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(stable)
+	if err != nil {
+		return ""
+	}
+	return deployment.SHA(data)
+}
+func dec(v int64) string { return strconv.FormatInt(v, 10) }
+func (p Policy) fields(i *pb.ResourceIntent, g *pb.ResourceProof) map[string]any {
+	return map[string]any{"protocol": int64(1), "stream_id": p.Stream, "deployment_id": p.Deployment, "org_id": p.Org, "issuer": p.Issuer, "audience": p.Audience, "epoch": p.Epoch,
+		"resource_id": p.Resource, "subject": i.Subject, "operation_id": i.OperationId, "revision": g.Revision, "policy_revision": p.Revision, "origin": p.Origin, "method": i.Method, "path": i.Path,
+		"backend_ip": p.BackendIP, "backend_port": int64(p.BackendPort), "backend_san": p.SAN, "backend_leaf_sha256": p.Leaf,
+		"body_bytes": int64(i.BodyBytes), "body_sha256": i.BodySha256, "peer_sha256": i.PeerSha256, "management_issued_ms": g.IssuedMs, "management_expires_ms": g.ExpiresMs,
+		"management_cursor": g.Cursor, "management_digest": g.Digest}
+}
+func (p Policy) transcript(i *pb.ResourceIntent, g *pb.ResourceProof) []byte {
+	if !p.Integrated() {
+		return []byte("netbird-ha/private-target/2\n" + p.Deployment + "\n" + intentDigest(i) + "\n" + dec(g.IssuedMs) + "\n" + dec(g.ExpiresMs) + "\n")
+	}
+	attrs := p.fields(i, g)
+	attrs["compact_sha256"] = i.CompactSha256
+	attrs["management_key_sha256"] = deployment.SHA(p.PublicKey())
+	keys := make([]string, 0, len(attrs))
+	for k := range attrs {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	b.WriteString("WAVE-RESOURCE-MANAGEMENT/1\n" + p.ClientLeaf + "\n")
+	for _, k := range keys {
+		b.WriteString(k + "=")
+		switch v := attrs[k].(type) {
+		case string:
+			b.WriteString(v)
+		case int64:
+			b.WriteString(dec(v))
+		}
+		b.WriteByte('\n')
+	}
+	return []byte(b.String())
+}
+func (p Policy) Verify(i *pb.ResourceIntent, g *pb.ResourceProof, now int64) bool {
+	if g == nil || !p.Matches(i) || g.OperationId != i.OperationId || g.IssuedMs <= 0 || g.IssuedMs > now || g.ExpiresMs <= now || g.ExpiresMs-g.IssuedMs > 5000 || g.ExpiresMs > p.Until || len(g.Signature) != 64 || deployment.SHA(g.Signature) != g.ProofSha256 {
+		return false
+	}
+	if p.Integrated() && (g.Cursor <= 0 || g.Revision <= 0 || !deployment.ValidHash(g.Digest)) {
+		return false
+	}
+	return len(p.PublicKey()) == 32 && ed25519.Verify(p.PublicKey(), p.transcript(i, g), g.Signature)
+}

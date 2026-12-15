@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/netip"
-	"os"
 	"strings"
 	"sync"
 
@@ -25,19 +24,11 @@ import (
 const (
 	// tableNameNetbird is the default name of the table that is used for filtering by the Netbird client
 	tableNameNetbird = "netbird"
-	// envTableName is the environment variable to override the table name
-	envTableName = "NB_NFTABLES_TABLE"
-
-	tableNameFilter = "filter"
-	chainNameInput  = "INPUT"
+	tableNameFilter  = "filter"
+	chainNameInput   = "INPUT"
 )
 
-func getTableName() string {
-	if name := os.Getenv(envTableName); name != "" {
-		return name
-	}
-	return tableNameNetbird
-}
+func getTableName() string { return tableNameNetbird }
 
 // probeTablePrefix starts the name of the throwaway table probeIPv6Filtering creates.
 const probeTablePrefix = "netbird-ipv6-probe-"

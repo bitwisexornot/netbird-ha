@@ -2,6 +2,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"net"
 	"os"
@@ -42,7 +43,7 @@ func (s *receiptFixture) encrypted(reply *rpc.LoginResponse) (*rpc.EncryptedMess
 }
 func (s *receiptFixture) Login(ctx context.Context, in *rpc.EncryptedMessage) (*rpc.EncryptedMessage, error) {
 	req := new(rpc.LoginRequest)
-	if encryption.DecryptMessage(s.peer, s.server, in.Body, req) != nil || req.IdentityProtocol != 1 || req.SetupKey != "" || in.WgPubKey != s.peer.String() {
+	if encryption.DecryptMessage(s.peer, s.server, in.Body, req) != nil || req.IdentityProtocol != 2 || req.SetupKey != "" || in.WgPubKey != s.peer.String() {
 		return nil, status.Error(codes.PermissionDenied, "invalid envelope")
 	}
 	if req.JwtToken == "" {
@@ -64,7 +65,7 @@ func (s *receiptFixture) ReceiptStatus(ctx context.Context, in *rpc.EncryptedMes
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	req := new(rpc.ReceiptStatusRequest)
-	if encryption.DecryptMessage(s.peer, s.server, in.Body, req) != nil || req.IdentityProtocol != 1 || req.OperationId != s.operation || req.Kind != "register" || in.WgPubKey != s.peer.String() {
+	if encryption.DecryptMessage(s.peer, s.server, in.Body, req) != nil || req.IdentityProtocol != 2 || req.OperationId != s.operation || req.Kind != "register" || in.WgPubKey != s.peer.String() {
 		return nil, status.Error(codes.PermissionDenied, "unexpected receipt request")
 	}
 	s.reads++
@@ -117,6 +118,19 @@ func TestMutationRecovery(t *testing.T) {
 	if err != nil || strings.Contains(string(data), "fixture-proof") || strings.Contains(string(data), peer.String()) {
 		t.Fatal("journal contains private data")
 	}
+	if !bytes.Contains(data, []byte(`"requestDigest"`)) || !bytes.Contains(data, []byte(`"localProof"`)) {
+		t.Fatal("unbound mutation journal")
+	}
+	modified := bytes.Replace(data, []byte(`"register"`), []byte(`"extend"`), 1)
+	if err = os.WriteFile(paths[0], modified, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = c.ReconcileMutation(ctx); status.Code(err) != codes.Aborted {
+		t.Fatal("tampered mutation accepted")
+	}
+	if err = os.WriteFile(paths[0], data, 0600); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = c.RegisterContext(ctx, "", "replacement-proof", info, nil, nil); status.Code(err) != codes.Aborted {
 		t.Fatal("uncertain registration replayed", err)
 	}
@@ -128,6 +142,23 @@ func TestMutationRecovery(t *testing.T) {
 	}
 	if _, err = os.Stat(paths[0]); !os.IsNotExist(err) {
 		t.Fatal("recovered operation remains pending")
+	}
+	terminal, err := os.ReadFile(filepath.Dir(paths[0]) + ".committed")
+	if err != nil || !bytes.Contains(terminal, []byte(`"leaseDeadline"`)) || bytes.Contains(terminal, []byte("fixture-proof")) {
+		t.Fatal("no durable secret-free terminal record")
+	}
+	path := filepath.Dir(paths[0]) + ".committed"
+	if err = os.WriteFile(path, bytes.Replace(terminal, []byte(`"register"`), []byte(`"extend"`), 1), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = c.ReconcileMutation(ctx); status.Code(err) != codes.Aborted {
+		t.Fatal("tampered committed receipt accepted")
+	}
+	if err = os.WriteFile(path, terminal, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = c.ReconcileMutation(ctx); err != nil {
+		t.Fatal(err)
 	}
 	if _, err = c.RegisterContext(ctx, "", "deliberate-proof", info, nil, nil); err != nil {
 		t.Fatal("inline recovery failed", err)

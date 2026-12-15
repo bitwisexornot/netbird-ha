@@ -1173,7 +1173,7 @@ func (e *Engine) phase(name string) func() {
 	}
 }
 
-func (e *Engine) handleSync(update *mgmProto.SyncResponse) error {
+func (e *Engine) handleSync(update *mgmProto.SyncResponse) (syncErr error) {
 	started := time.Now()
 	defer func() {
 		duration := time.Since(started)
@@ -1188,9 +1188,17 @@ func (e *Engine) handleSync(update *mgmProto.SyncResponse) error {
 		return e.ctx.Err()
 	}
 
-	if e.lease != nil && !e.lease.update(update.GetSessionExpiresAt(), false, time.Now()) {
+	if e.lease != nil && !e.lease.authorize(update.GetSessionExpiresAt(), update.GetPolicyExpiresAt(), false, time.Now()) {
 		e.clientCancel()
 		return errors.New("peer lease withdrawn")
+	}
+	if e.lease.managed() {
+		defer func() {
+			if syncErr != nil {
+				e.lease.close()
+				e.clientCancel()
+			}
+		}()
 	}
 	e.ApplySessionDeadline(update.GetSessionExpiresAt())
 
@@ -1255,7 +1263,16 @@ func (e *Engine) handleSync(update *mgmProto.SyncResponse) error {
 	//   NetworkMap == nil                 -> config-only update (e.g. relay token rotation),
 	//                                        leave the previously applied checks untouched
 	if nm == nil {
+		if e.lease != nil && !e.lease.publish(false) {
+			e.clientCancel()
+			return errors.New("policy heartbeat unavailable")
+		}
 		return nil
+	}
+	if e.lease.managed() && (nm.GetSerial() < e.networkSerial || !e.lease.beginMap(nm)) {
+		e.lease.close()
+		e.clientCancel()
+		return errors.New("stale online network policy")
 	}
 
 	done = e.phase("checks")
@@ -1274,12 +1291,22 @@ func (e *Engine) handleSync(update *mgmProto.SyncResponse) error {
 		e.latestComponents = components
 	}
 
-	e.persistSyncResponse(update)
+	if !e.lease.managed() {
+		e.persistSyncResponse(update)
+	}
 	done()
 
 	// only apply new changes and ignore old ones
 	if err := e.updateNetworkMap(nm); err != nil {
+		if e.lease != nil && update.GetPolicyExpiresAt() != 0 {
+			e.lease.close()
+			e.clientCancel()
+		}
 		return err
+	}
+	if e.lease != nil && !e.lease.publish(true) {
+		e.clientCancel()
+		return errors.New("cannot enforce current network policy")
 	}
 
 	e.statusRecorder.PublishEvent(cProto.SystemEvent_INFO, cProto.SystemEvent_SYSTEM, "Network map updated", "", nil)
@@ -1795,6 +1822,10 @@ func (e *Engine) updateTURNs(turns []*mgmProto.ProtectedHostConfig) error {
 }
 
 func (e *Engine) updateNetworkMap(networkMap *mgmProto.NetworkMap) error {
+	managed := e.lease.managed()
+	if managed && (e.firewall == nil || e.acl == nil || e.config.DisableFirewall) {
+		return errors.New("managed policy requires a local firewall")
+	}
 	// intentionally leave it before checking serial because for now it can happen that peer IP changed but serial didn't
 	if networkMap.GetPeerConfig() != nil {
 		err := e.updateConfig(networkMap.GetPeerConfig())
@@ -1813,6 +1844,9 @@ func (e *Engine) updateNetworkMap(networkMap *mgmProto.NetworkMap) error {
 	// (e.g. a partial update) must not reset the cached flag to false.
 	if peerConfig := networkMap.GetPeerConfig(); peerConfig != nil {
 		if err := e.connMgr.UpdatedRemoteFeatureFlag(e.ctx, peerConfig.GetLazyConnectionEnabled()); err != nil {
+			if managed {
+				return err
+			}
 			log.Errorf("failed to update lazy connection feature flag: %v", err)
 		}
 	}
@@ -1820,6 +1854,9 @@ func (e *Engine) updateNetworkMap(networkMap *mgmProto.NetworkMap) error {
 	if e.firewall != nil {
 		if localipfw, ok := e.firewall.(localIpUpdater); ok {
 			if err := localipfw.UpdateLocalIPs(); err != nil {
+				if managed {
+					return err
+				}
 				log.Errorf("failed to update local IPs: %v", err)
 			}
 		}
@@ -1829,6 +1866,9 @@ func (e *Engine) updateNetworkMap(networkMap *mgmProto.NetworkMap) error {
 		// This needs to be toggled before applying routes.
 		isLegacy := len(networkMap.RoutesFirewallRules) == 0 && !networkMap.RoutesFirewallRulesIsEmpty
 		if err := e.firewall.SetLegacyManagement(isLegacy); err != nil {
+			if managed {
+				return err
+			}
 			log.Errorf("failed to set legacy management flag: %v", err)
 		}
 	}
@@ -1842,6 +1882,9 @@ func (e *Engine) updateNetworkMap(networkMap *mgmProto.NetworkMap) error {
 
 	done := e.phase("dns_server")
 	if err := e.dnsServer.UpdateDNSServer(serial, dnsConfig); err != nil {
+		if managed {
+			return err
+		}
 		log.Errorf("failed to update dns server, err: %v", err)
 	}
 	done()
@@ -1863,12 +1906,23 @@ func (e *Engine) updateNetworkMap(networkMap *mgmProto.NetworkMap) error {
 	done = e.phase("routes_apply")
 	dnsRouteFeatureFlag := toDNSFeatureFlag(networkMap)
 	if err := e.routeManager.UpdateRoutes(serial, serverRoutes, clientRoutes, dnsRouteFeatureFlag); err != nil {
+		if managed {
+			return err
+		}
 		log.Errorf("failed to update routes: %v", err)
 	}
 	done()
 
 	done = e.phase("filtering")
-	if e.acl != nil {
+	if managed {
+		checker, ok := e.acl.(*acl.DefaultManager)
+		if !ok {
+			return errors.New("managed policy cannot verify ACL publication")
+		}
+		if err := checker.ApplyChecked(networkMap, dnsRouteFeatureFlag); err != nil {
+			return err
+		}
+	} else if e.acl != nil {
 		e.acl.ApplyFiltering(networkMap, dnsRouteFeatureFlag)
 	}
 	done()

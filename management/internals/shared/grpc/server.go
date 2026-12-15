@@ -433,7 +433,7 @@ func (s *Server) Sync(req *proto.EncryptedMessage, srv proto.ManagementService_S
 	return PeerUpdateHandlerFactory(peerKey, updates, s.secretsManager, s.challenger,
 		trackChallenge,
 		srv, func() { s.cancelPeerRoutines(ctx, accountID, peer, syncStart, updates) }).
-		withSyncSessionCheck(ownerCheck).withLease(s.liveLease).
+		withSyncSessionCheck(ownerCheck).withLease(s.liveLease).withPolicy(s, initialSnapshot).
 		WithMetrics(s.appMetrics).HandleUpdates(ctx)
 }
 
@@ -804,8 +804,8 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 		return nil, msg
 	}
 
-	if loginReq.IdentityProtocol != 1 {
-		return nil, status.Error(codes.FailedPrecondition, "identity protocol 1 required")
+	if !s.protocolAllowed(loginReq.IdentityProtocol) {
+		return nil, status.Error(codes.FailedPrecondition, "unsupported identity protocol")
 	}
 	if loginReq.SetupKey != "" || string(loginReq.GetPeerKeys().GetWgPubKey()) != peerKey.String() {
 		return nil, deniedPeer()
@@ -885,6 +885,10 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 		return nil, err
 	}
 	loginResp.SessionExpiresAt = encodeSessionExpiresAt(deadline)
+	loginResp.PolicyExpiresAt, err = s.policyHorizon(ctx, peerKey.String())
+	if err != nil {
+		return nil, err
+	}
 	stampCertificateChallenges(loginResp.Checks, s.challenger, peerKey)
 	encryptedResp, err := encryption.EncryptMessage(peerKey, key, loginResp)
 	if err != nil {
@@ -921,8 +925,8 @@ func (s *Server) ExtendAuthSession(ctx context.Context, req *proto.EncryptedMess
 		ctx = context.WithValue(ctx, nbContext.AccountIDKey, accountID)
 	}
 
-	if extendReq.IdentityProtocol != 1 {
-		return nil, status.Error(codes.FailedPrecondition, "identity protocol 1 required")
+	if !s.protocolAllowed(extendReq.IdentityProtocol) {
+		return nil, status.Error(codes.FailedPrecondition, "unsupported identity protocol")
 	}
 	token := extendReq.JwtToken
 	extendReq.JwtToken = ""
@@ -942,8 +946,15 @@ func (s *Server) ExtendAuthSession(ctx context.Context, req *proto.EncryptedMess
 	if claim.Commit(ctx, peer.ID) != nil {
 		return nil, deniedPeer()
 	}
-	deadline := claim.Deadline
-	resp := &proto.ExtendAuthSessionResponse{
+	deadline, err := s.liveLease(ctx, peerKey.String())
+	if err != nil {
+		return nil, err
+	}
+	policy, err := s.policyHorizon(ctx, peerKey.String())
+	if err != nil {
+		return nil, err
+	}
+	resp := &proto.ExtendAuthSessionResponse{PolicyExpiresAt: policy,
 		SessionExpiresAt: encodeSessionExpiresAt(deadline),
 	}
 
@@ -1056,6 +1067,16 @@ func (s *Server) sendInitialSync(ctx context.Context, peerKey wgtypes.Key, peer 
 		return nil, err
 	}
 	plainResp.SessionExpiresAt = encodeSessionExpiresAt(deadline)
+	if s.requiresPolicy() {
+		serial, ok := mapRevision(plainResp)
+		if !ok {
+			return nil, deniedPeer()
+		}
+		plainResp.PolicyExpiresAt, err = s.mapHorizon(ctx, peerKey.String(), serial)
+	}
+	if err != nil {
+		return nil, err
+	}
 	setAuthToken(plainResp.NetbirdConfig, authToken)
 
 	key, err := s.secretsManager.GetWGKey()

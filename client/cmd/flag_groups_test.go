@@ -60,3 +60,19 @@ func TestValidateExtendFlags(t *testing.T) {
 		})
 	}
 }
+
+func TestNativeLoginRejectsLegacySetup(t *testing.T) {
+	previous, path := setupKey, setupKeyPath
+	defer func() { setupKey, setupKeyPath = previous, path }()
+	for _, fields := range [][2]string{{"deprecated", ""}, {"", "/unopened"}} {
+		setupKey, setupKeyPath = fields[0], fields[1]
+		if raw, err := getSetupKey(); err == nil || raw != "" {
+			t.Fatal("retired setup input reached native authentication")
+		}
+	}
+	for _, flag := range []string{"setup-key", "setup-key-file"} {
+		if !loginCmd.PersistentFlags().Lookup(flag).Hidden || !upCmd.PersistentFlags().Lookup(flag).Hidden {
+			t.Fatal("legacy input advertised")
+		}
+	}
+}

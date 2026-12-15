@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/netbirdio/netbird/management/server/deployment"
 	"gorm.io/gorm"
 )
 
@@ -27,6 +28,7 @@ var (
 const SchemaVersion = 1
 
 type Store struct {
+	profile        deployment.Profile
 	db             *gorm.DB
 	tenant, issuer string
 	maxLease       time.Duration
@@ -59,11 +61,11 @@ func (s *Store) Ready(ctx context.Context) error {
              AND tgname='authority_user_fence' AND tgenabled IN ('O','A'))
            AND EXISTS(SELECT FROM pg_trigger WHERE tgrelid='authority_bindings'::regclass
              AND tgname='authority_binding_fence' AND tgenabled IN ('O','A'))`,
-		SchemaVersion, s.tenant, s.issuer).Scan(&ready)
+		s.Version(), s.tenant, s.issuer).Scan(&ready)
 	if err != nil || !ready {
 		return ErrUnavailable
 	}
-	return nil
+	return s.readyDeployment(ctx)
 }
 
 // AcceptEpoch linearizes a higher epoch at the conditional UPDATE. PostgreSQL
@@ -71,6 +73,9 @@ func (s *Store) Ready(ctx context.Context) error {
 // equality is read-only to avoid rewriting the site row for every request.
 func (s *Store) AcceptEpoch(ctx context.Context, issuer string, epoch int64, digest string) error {
 	raw, err := hex.DecodeString(digest)
+	if s.Version() == 2 && (epoch < s.profile.MinimumEpoch || (epoch == s.profile.MinimumEpoch && digest != s.profile.MinimumKeyset)) {
+		return ErrDenied
+	}
 	if issuer != s.issuer || epoch <= 0 || err != nil || len(raw) != sha256.Size || strings.ToLower(digest) != digest {
 		return ErrDenied
 	}
@@ -79,7 +84,7 @@ func (s *Store) AcceptEpoch(ctx context.Context, issuer string, epoch int64, dig
 		var current int64
 		var stored string
 		if err := db.QueryRowContext(ctx, `SELECT jwks_epoch,jwks_sha256 FROM authority_site
-            WHERE version=$1 AND tenant=$2 AND issuer=$3`, SchemaVersion, s.tenant, issuer).Scan(&current, &stored); err != nil {
+            WHERE version=$1 AND tenant=$2 AND issuer=$3`, s.Version(), s.tenant, issuer).Scan(&current, &stored); err != nil {
 			return ErrUnavailable
 		}
 		if epoch == current && digest == stored {
@@ -89,7 +94,7 @@ func (s *Store) AcceptEpoch(ctx context.Context, issuer string, epoch int64, dig
 			return ErrDenied
 		}
 		result, err := db.ExecContext(ctx, `UPDATE authority_site SET jwks_epoch=$1,jwks_sha256=$2
-            WHERE version=$3 AND tenant=$4 AND issuer=$5 AND jwks_epoch<$1`, epoch, digest, SchemaVersion, s.tenant, issuer)
+            WHERE version=$3 AND tenant=$4 AND issuer=$5 AND jwks_epoch<$1`, epoch, digest, s.Version(), s.tenant, issuer)
 		if err != nil {
 			return ErrUnavailable
 		}

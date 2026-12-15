@@ -40,7 +40,7 @@ type manager struct {
 	authority *authority.Store
 }
 
-func NewManager(ctx context.Context, st store.Store, profile nbjwt.Profile) (Manager, error) {
+func NewManager(ctx context.Context, st store.Store, profile nbjwt.Profile, deploymentFile ...string) (Manager, error) {
 	if err := profile.Validate(); err != nil {
 		return nil, err
 	}
@@ -52,8 +52,17 @@ func NewManager(ctx context.Context, st store.Store, profile nbjwt.Profile) (Man
 	if err != nil {
 		return nil, err
 	}
-	if err = bindings.Ready(ctx); err != nil {
-		return nil, err
+	if len(deploymentFile) > 0 && deploymentFile[0] != "" {
+		if err = bindings.Enroll(deploymentFile[0], profile); err != nil {
+			return nil, err
+		}
+	}
+	// A new database may have no publication epoch. The reader needs a
+	// verified minimum before it can make either stream current.
+	if bindings.Version() == 1 {
+		if err = bindings.Ready(ctx); err != nil {
+			return nil, err
+		}
 	}
 	verifier, err := nbjwt.NewVerifier(profile, bindings)
 	if err != nil {
@@ -61,6 +70,11 @@ func NewManager(ctx context.Context, st store.Store, profile nbjwt.Profile) (Man
 	}
 	if err = verifier.Refresh(ctx); err != nil {
 		return nil, err
+	}
+	if bindings.Version() == 2 {
+		if err = bindings.Ready(ctx); err != nil {
+			return nil, err
+		}
 	}
 	return &manager{store: st, validator: verifier, authority: bindings}, nil
 }

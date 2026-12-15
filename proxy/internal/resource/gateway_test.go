@@ -1,0 +1,180 @@
+// gateway_test.go|proxy/internal/resource/gateway_test.go|rev 2.0.0
+package resource
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/netbirdio/netbird/management/server/deployment"
+	"github.com/netbirdio/netbird/management/server/resourcegate"
+	pb "github.com/netbirdio/netbird/shared/management/proto"
+	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
+)
+
+func apiRequest() *http.Request {
+	r := httptest.NewRequest("POST", "/approved", strings.NewReader("{}"))
+	r.Host = "service.example.test"
+	r.TLS = &tls.ConnectionState{Version: tls.VersionTLS13, ServerName: r.Host}
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("X-Request-ID", uuid.NewString())
+	return r
+}
+func TestResourceInput(t *testing.T) {
+	p := resourcegate.Policy{Origin: "https://service.example.test", Mode: "resource", Routes: []resourcegate.Route{{Method: "POST", Path: "/approved"}}}
+	r := apiRequest()
+	body, id, ok := readRequest(r, p)
+	if !ok || string(body) != "{}" || id != r.Header.Get("X-Request-ID") {
+		t.Fatal("valid metadata refused")
+	}
+	for n, bad := range []func(*http.Request){
+		func(r *http.Request) { r.URL.RawQuery = "a=b" }, func(r *http.Request) { r.URL.ForceQuery = true },
+		func(r *http.Request) { r.Header.Set("X-Netbird-User-Id", "text") }, func(r *http.Request) { r.Header.Set("X-Forwarded-For", "text") },
+		func(r *http.Request) { r.Header.Set("Cookie", "identity=bad") }, func(r *http.Request) { r.Header.Set("X-NetBird-Operation-ID", uuid.NewString()) }, func(r *http.Request) { r.Header.Set("Forwarded", "for=1.2.3.4") },
+		func(r *http.Request) { r.Header.Set("X-Original-URL", "/other") }, func(r *http.Request) { r.Header.Set("Upgrade", "websocket") },
+		func(r *http.Request) { r.Host = "other.test" }, func(r *http.Request) { r.TLS.ServerName = "other.test" },
+		func(r *http.Request) { r.TLS = nil }, func(r *http.Request) { r.TLS.Version = tls.VersionTLS12 },
+		func(r *http.Request) { r.Header.Add("X-Request-ID", uuid.NewString()) }, func(r *http.Request) { r.Header.Del("X-Request-ID") },
+		func(r *http.Request) { r.URL.RawPath = "/%61pproved" }, func(r *http.Request) { r.RequestURI = "/other" },
+		func(r *http.Request) { r.ContentLength = -1 }, func(r *http.Request) { r.TransferEncoding = []string{"chunked"} },
+		func(r *http.Request) { r.ContentLength = 3 }, func(r *http.Request) { r.ContentLength = 32769 },
+		func(r *http.Request) { r.Trailer = http.Header{"Late": []string{"x"}} }, func(r *http.Request) { r.Header.Set("Content-Encoding", "gzip") },
+	} {
+		r = apiRequest()
+		bad(r)
+		if _, _, ok = readRequest(r, p); ok {
+			t.Fatalf("request %d accepted", n)
+		}
+	}
+}
+
+// Management is a separate trust domain. This fixture signs a private route
+// using the public wire protocol and nothing from the local gateway state.
+type rpcFixture struct {
+	policy resourcegate.Policy
+	key    ed25519.PrivateKey
+	phase  int
+	proof  *pb.ResourceProof
+}
+
+func (f *rpcFixture) AuthorizeResource(_ context.Context, i *pb.ResourceIntent, _ ...grpc.CallOption) (*pb.ResourceProof, error) {
+	f.phase++
+	if f.phase == 1 && i.Phase == pb.ResourceIntent_RESERVE {
+		now := time.Now().UnixMilli()
+		g := &pb.ResourceProof{OperationId: i.OperationId, IssuedMs: now, ExpiresMs: now + 4900}
+		raw, e := proto.MarshalOptions{Deterministic: true}.Marshal(i)
+		if e != nil {
+			return nil, e
+		}
+		g.Signature = ed25519.Sign(f.key, []byte(fmt.Sprintf("netbird-ha/private-target/2\n%s\n%s\n%d\n%d\n", f.policy.Deployment, deployment.SHA(raw), now, g.ExpiresMs)))
+		g.ProofSha256 = deployment.SHA(g.Signature)
+		f.proof = g
+		return g, nil
+	}
+	if i.ProofSha256 != f.proof.ProofSha256 {
+		return nil, resourcegate.ErrDenied
+	}
+	if f.phase == 2 && i.Phase == pb.ResourceIntent_DISPATCH || f.phase == 3 && i.Phase == pb.ResourceIntent_OBSERVED && i.ObservedStatus == 200 {
+		return f.proof, nil
+	}
+	return nil, resourcegate.ErrDenied
+}
+
+type boundedRecorder struct {
+	*httptest.ResponseRecorder
+	until time.Time
+}
+
+func (r *boundedRecorder) SetWriteDeadline(t time.Time) error {
+	r.until = t
+	return nil
+}
+
+func TestPrivateResourceTLS(t *testing.T) {
+	pub, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := base64.StdEncoding.EncodeToString(pub)
+	client := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour), ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}
+	clientDER, err := x509.CreateCertificate(rand.Reader, client, client, pub, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := x509.ParseCertificate(clientDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pair := tls.Certificate{Certificate: [][]byte{clientDER}, PrivateKey: key, Leaf: parsed}
+	trusted := x509.NewCertPool()
+	trusted.AddCert(parsed)
+	var calls atomic.Int32
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || r.TLS.Version != tls.VersionTLS13 || r.Header.Get("X-Application-Authorization") != "independent" || r.Header.Get("X-Request-ID") != "" || !deployment.ID(r.Header.Get("X-NetBird-Operation-ID")) || r.Header.Get("Authorization") != "" || r.Header.Get("X-Custom") != "" || r.Host != "example.com" || r.RequestURI != "/approved" {
+			t.Error("credential isolation or endpoint")
+		}
+		w.Header().Set("Set-Cookie", "ignored")
+		w.Header().Set("Location", "https://other.test")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, "{}")
+	})
+	server := httptest.NewUnstartedServer(handler)
+	server.TLS = &tls.Config{MinVersion: tls.VersionTLS13, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: trusted}
+	server.StartTLS()
+	defer server.Close()
+	cert := server.Certificate()
+	roots := x509.NewCertPool()
+	roots.AddCert(cert)
+	address := server.Listener.Addr().(*net.TCPAddr)
+	p := resourcegate.Policy{Origin: "https://service.example.test", Mode: "private", Routes: []resourcegate.Route{{Method: "GET", Path: "/approved"}}, BackendIP: address.IP.String(), BackendPort: uint16(address.Port), SAN: "example.com", Leaf: deployment.SHA(cert.Raw), Account: "acct", Service: "svc", Deployment: uuid.NewString(), Resource: uuid.NewString(), Revision: 1, Until: time.Now().Add(time.Minute).UnixMilli(), Proxy: "node", Cluster: "proxy.example.test", ClientLeaf: deployment.SHA(clientDER), ManagementKey: hex.EncodeToString(pub)}
+	// Only the fixture dials loopback. A production enrollment rejects loopback.
+	target := &gatewayTarget{policy: p, tls: &tls.Config{RootCAs: roots, ServerName: p.SAN, MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair}}}
+	rpc := &rpcFixture{policy: p, key: key}
+	g := Gateway{rpc: rpc, targets: map[string]*gatewayTarget{"svc": target}}
+	send := func(current func() bool) (bool, int) {
+		r := apiRequest()
+		r.Body = http.NoBody
+		r.Method = "GET"
+		r.ContentLength = 0
+		r.Header.Set("X-Application-Authorization", "independent")
+		r.Header.Set("X-Custom", "do-not-send")
+		w := &boundedRecorder{ResponseRecorder: httptest.NewRecorder()}
+		ok, status := g.Serve(w, r, "acct", "svc", netip.MustParseAddr("100.89.1.2"), id, current)
+		if ok && (!w.Flushed || !w.until.IsZero() || w.Code != 200 || w.Body.String() != "{}" || w.Header().Get("Set-Cookie") != "" || w.Header().Get("Location") != "") {
+			t.Fatal("unsafe response")
+		}
+		return ok, status
+	}
+	live := func() bool { return true }
+	if ok, status := send(live); !ok || calls.Load() != 1 || rpc.phase != 3 {
+		t.Fatalf("forwarding failed: %d, %d, %d", status, calls.Load(), rpc.phase)
+	}
+	rpc.phase = 0
+	checks := 0
+	if ok, _ := send(func() bool { checks++; return checks < 3 }); ok || calls.Load() != 1 {
+		t.Fatal("roster withdrawal ignored")
+	}
+	rpc.phase = 0
+	target.policy.Leaf = deployment.SHA([]byte("wrong"))
+	if ok, _ := send(live); ok || calls.Load() != 1 || rpc.phase != 0 {
+		t.Fatal("wrong pin reached dispatch")
+	}
+}

@@ -1066,10 +1066,10 @@ index 0000000..a31c321
 +}
 diff --git a/src/auth/portal.ts b/src/auth/portal.ts
 new file mode 100644
-index 0000000..e876f4e
+index 0000000..cfd2408
 --- /dev/null
 +++ b/src/auth/portal.ts
-@@ -0,0 +1,339 @@
+@@ -0,0 +1,372 @@
 +// portal.ts|src/auth/portal.ts|rev 2.0.0
 +
 +const MAX_RESPONSE = 32768;
@@ -1170,6 +1170,9 @@ index 0000000..e876f4e
 +  private signedDeadline = 0;
 +  private rotating?: Promise<void>;
 +  private signingOut = false;
++  private starting = false;
++  private pendingWrite = "";
++  private uncertainWrite = "";
 +  private renewal?: ReturnType<typeof setTimeout>;
 +  private expiry?: ReturnType<typeof setTimeout>;
 +
@@ -1182,6 +1185,9 @@ index 0000000..e876f4e
 +
 +  async login(username: string, password: string, totp: string) {
 +    if (
++      this.starting ||
++      this.stop.signal.aborted ||
++      this.signingOut ||
 +      this.current ||
 +      !username ||
 +      !password ||
@@ -1194,9 +1200,14 @@ index 0000000..e876f4e
 +      );
 +    }
 +    const body = JSON.stringify({ username, password, totp });
-+    if (bytes(body) > 4096)
++    if (bytes(body) > 8192)
 +      throw new SessionIssue("The encoded sign-in request is too long.");
-+    return this.exchange("/session", body);
++    this.starting = true;
++    try {
++      return await this.exchange("/session", body);
++    } finally {
++      this.starting = false;
++    }
 +  }
 +
 +  private async exchange(path: Operation, body?: string) {
@@ -1338,6 +1349,12 @@ index 0000000..e876f4e
 +    if (this.signingOut || !this.current) throw new SessionIssue(EXPIRED);
 +    const serial = this.serial;
 +    const read = method === "GET";
++    if (!read && (this.pendingWrite || this.uncertainWrite))
++      throw new SessionIssue(
++        this.uncertainWrite
++          ? "Write outcome unknown. Reconcile request " + this.uncertainWrite + " before making changes."
++          : "Wait for the current change to finish.",
++      );
 +    const operation = read ? "" : crypto.randomUUID();
 +    const headers: Record<string, string> = {
 +      Authorization: "Bearer " + this.current,
@@ -1347,6 +1364,7 @@ index 0000000..e876f4e
 +    if (operation) headers["X-Request-ID"] = operation;
 +    const signals = [this.stop.signal, AbortSignal.timeout(30000)];
 +    if (init.signal) signals.push(init.signal);
++    if (!read) this.pendingWrite = operation;
 +    const response = await fetch(url, {
 +      ...requestPolicy,
 +      method,
@@ -1354,6 +1372,10 @@ index 0000000..e876f4e
 +      body: init.body,
 +      signal: AbortSignal.any(signals),
 +    }).catch(() => {
++      if (!read) {
++        this.pendingWrite = "";
++        this.uncertainWrite = operation;
++      }
 +      throw new SessionIssue(
 +        read
 +          ? "Cannot reach Management."
@@ -1362,7 +1384,16 @@ index 0000000..e876f4e
 +            ".",
 +      );
 +    });
++    if (!read) {
++      this.pendingWrite = "";
++      if (response.status >= 500 || response.status === 408)
++        this.uncertainWrite = operation;
++    }
 +    this.stop.signal.throwIfAborted();
++    if (!this.remaining()) {
++      this.clear(EXPIRED);
++      throw new SessionIssue(EXPIRED);
++    }
 +    if (response.status === 401) {
 +      // A request might have crossed an already running renewal. Never
 +      // initiate renewal on a refusal or repeat a mutating request.
@@ -1373,12 +1404,14 @@ index 0000000..e876f4e
 +      }
 +      if (this.serial === serial && !this.rotating) this.clear(REVOKED);
 +    }
-+    if (!read && response.status >= 500)
++    if (!read && this.uncertainWrite)
 +      throw new SessionIssue(
 +        "Write outcome unknown. Reconcile request " +
 +          operation +
 +          " before retrying.",
 +      );
++    if (response.status === 403)
++      throw new SessionIssue("Access denied. Check current permissions.");
 +    return response;
 +  }
 +

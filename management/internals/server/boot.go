@@ -5,6 +5,7 @@ package server
 import (
 	"context"
 	"crypto/tls"
+	"github.com/netbirdio/netbird/management/server/resourcegate"
 	"net/http"
 	"os"
 	"time"
@@ -367,6 +368,21 @@ func (s *BaseServer) ReverseProxyGRPCServer() *nbgrpc.ProxyServiceServer {
 		s.AfterInit(func(s *BaseServer) {
 			if manager, ok := s.AuthManager().(peerAuth.PeerManager); ok && manager.Authority() != nil {
 				proxyService.SetTunnelLease(manager.Authority().Lease)
+			}
+			if s.Config.DeploymentFile != "" {
+				sqlStore, ok := s.Store().(*store.SqlStore)
+				if !ok {
+					log.Fatal("resource authorization requires PostgreSQL")
+				}
+				db, err := sqlStore.GetDB().DB()
+				if err != nil {
+					log.Fatal("resource database unavailable")
+				}
+				gate, err := resourcegate.Open(db, s.Config.DeploymentFile)
+				if err != nil {
+					log.Fatal("protected resource enrollment invalid")
+				}
+				proxyService.SetResourceAuthority(gate)
 			}
 			proxyService.SetServiceManager(s.ServiceManager())
 			proxyService.SetActivityManager(s.ProxyActivityManager())

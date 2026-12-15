@@ -42,6 +42,13 @@ func lockPrincipal(ctx context.Context, tx gorm.ConnPool, user auth.UserAuth) (p
 		user.IssuedAt.After(time.Now()) || !user.ExpiresAt.After(time.Now()) {
 		return p, ErrDenied
 	}
+	version := SchemaVersion
+	if user.AuthorityVersion == 2 {
+		version = 2
+		if err := confirmRevision(ctx, tx, user); err != nil {
+			return p, ErrDenied
+		}
+	}
 	var allowed string
 	err := tx.QueryRowContext(ctx, `SELECT s.tenant,s.issuer,a.id,b.user_id,
         COALESCE(a.settings_jwt_groups_enabled,false),
@@ -50,7 +57,7 @@ func lockPrincipal(ctx context.Context, tx gorm.ConnPool, user auth.UserAuth) (p
         CASE WHEN a.settings_peer_login_expiration_enabled THEN a.settings_peer_login_expiration ELSE 0 END
         FROM authority_bindings b JOIN accounts a ON a.id=b.account_id CROSS JOIN authority_site s
         WHERE b.subject=$1 AND s.version=$2 AND s.issuer=$3
-        FOR UPDATE OF a`, user.Subject, SchemaVersion, user.Issuer).
+        FOR UPDATE OF a`, user.Subject, version, user.Issuer).
 		Scan(&p.tenant, &p.issuer, &p.account, &p.user, &p.enabled, &p.claim, &allowed, &p.loginLimit)
 	if err != nil {
 		return p, lookupError(err)
@@ -67,7 +74,7 @@ func lockPrincipal(ctx context.Context, tx gorm.ConnPool, user auth.UserAuth) (p
 	if err != nil {
 		return p, lookupError(err)
 	}
-	if p.asserted > user.IssuedAt.Unix() {
+	if p.asserted > ordering(user) {
 		return p, ErrDenied
 	}
 	if json.Unmarshal([]byte(allowed), &p.allow) != nil {
@@ -130,6 +137,13 @@ func (s *Store) Resolve(ctx context.Context, user auth.UserAuth) (auth.UserAuth,
 		!validID(user.TokenID) || user.UserId != "" || user.AccountId != "" {
 		return auth.UserAuth{}, ErrDenied
 	}
+	user.AuthorityVersion = s.Version()
+	if user.AuthorityVersion == 2 {
+		user.IssuerGroups = slices.Clone(user.Groups)
+		if err := s.waitForBearer(ctx, &user); err != nil {
+			return auth.UserAuth{}, err
+		}
+	}
 	denied := false
 	err := s.transaction(ctx, func(tx gorm.ConnPool) error {
 		p, err := lockPrincipal(ctx, tx, user)
@@ -140,6 +154,13 @@ func (s *Store) Resolve(ctx context.Context, user auth.UserAuth) (auth.UserAuth,
 			return ErrDenied
 		}
 		user.UserId, user.AccountId = p.user, p.account
+		if user.AuthorityVersion == 2 && p.enabled {
+			names, err := reviewedNames(ctx, tx, user)
+			if err != nil {
+				return err
+			}
+			user.Groups = names
+		}
 		if !p.enabled {
 			user.Groups = nil
 			return nil
@@ -148,7 +169,7 @@ func (s *Store) Resolve(ctx context.Context, user auth.UserAuth) (auth.UserAuth,
 		user.Groups = nil
 		allowed := len(p.allow) == 0
 		digest := fingerprint("directory", raw...)
-		denied = len(raw) >= 64
+		denied = len(raw) > 64 || user.AuthorityVersion != 2 && len(raw) == 64
 		for i, label := range raw {
 			if strings.TrimSpace(label) == "" || (i > 0 && raw[i-1] >= label) {
 				denied = true
@@ -162,7 +183,7 @@ func (s *Store) Resolve(ctx context.Context, user auth.UserAuth) (auth.UserAuth,
 		}
 		// Equal signed seconds have no ordering. Retain a denial even if
 		// another node subsequently receives the first assertion again.
-		issued := user.IssuedAt.Unix()
+		issued := ordering(user)
 		conflict := p.asserted == issued && (p.conflicted || p.snapshot != digest)
 		denied = denied || conflict || !allowed
 		if denied {
@@ -212,7 +233,7 @@ func (p principal) matches(user auth.UserAuth) bool {
 	if !p.enabled {
 		return len(user.Groups) == 0
 	}
-	if p.asserted != user.IssuedAt.Unix() || p.mapped != fingerprint("local-groups", user.Groups...) {
+	if p.asserted != ordering(user) || p.mapped != fingerprint("local-groups", user.Groups...) {
 		return false
 	}
 	allowed := len(p.allow) == 0

@@ -147,6 +147,8 @@ message SyncResponse {
   //                              SSO-registered; client clears its anchor
   //   set, valid timestamp     → new absolute UTC deadline
   google.protobuf.Timestamp sessionExpiresAt = 7;
+  // Current online authorization horizon in Unix seconds. Zero only for generation one.
+  int64 policy_expires_at = 10;
 
   // NetworkMapEnvelope carries the component-based wire format for peers that
   // advertise PeerCapabilityComponentNetworkMap. When set, NetworkMap (field 5)
@@ -299,6 +301,7 @@ message LoginResponse {
   //   set, seconds=0 nanos=0   → explicit "expiry disabled" / non-SSO peer
   //   set, valid timestamp     → new absolute UTC deadline
   google.protobuf.Timestamp sessionExpiresAt = 4;
+  int64 policy_expires_at = 5;
 }
 
 // ExtendAuthSessionRequest carries a fresh JWT to refresh the peer's session deadline.
@@ -321,6 +324,7 @@ message ExtendAuthSessionResponse {
   // enabled, so this carries a valid timestamp on the success path. The
   // 3-state encoding is documented here for symmetry with Login/Sync.
   google.protobuf.Timestamp sessionExpiresAt = 1;
+  int64 policy_expires_at = 2;
 }
 
 message ServerKeyResponse {
@@ -1327,4 +1331,5 @@ message ReceiptStatusRequest {
 message ReceiptStatusResponse {
   bool committed = 1;
   google.protobuf.Timestamp sessionExpiresAt = 2;
+  int64 policy_expires_at = 3;
 }

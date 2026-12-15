@@ -32,19 +32,15 @@ func dialPipePaths(ctx context.Context, paths []string) (net.Conn, error) {
 			continue
 		}
 
-		// A pipe in the protected namespace could only have been created by an
-		// administrator or LocalSystem, so its name is the guarantee. Any other
-		// name has to be checked, because any local user can create one.
-		if !IsProtectedPipePath(path) {
-			if err := ipcauth.PipeServerTrusted(conn); err != nil {
-				if closeErr := conn.Close(); closeErr != nil {
-					log.Debugf("close untrusted pipe %s: %v", path, closeErr)
-				}
-				lastErr = fmt.Errorf("%s: %w", path, err)
-				continue
+		// Check the owner and serving process on the actual connected pipe,
+		// even for the protected namespace. Never trust an earlier probe.
+		if err := ipcauth.PipeServerTrusted(conn); err != nil {
+			if closeErr := conn.Close(); closeErr != nil {
+				log.Debugf("close untrusted pipe %s: %v", path, closeErr)
 			}
+			lastErr = fmt.Errorf("%s: %w", path, err)
+			continue
 		}
-
 		return conn, nil
 	}
 

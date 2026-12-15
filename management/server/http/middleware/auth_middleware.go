@@ -1,8 +1,11 @@
+// auth_middleware.go|management/server/http/middleware/auth_middleware.go|rev 2.0.0
+
 package middleware
 
 import (
 	"context"
 	"errors"
+	"github.com/netbirdio/netbird/management/internals/shared/db"
 	"github.com/netbirdio/netbird/management/server/authority"
 	"net/http"
 	"strings"
@@ -78,6 +81,28 @@ func (m *AuthMiddleware) Handler(h http.Handler) http.Handler {
 		ctx, cancel := context.WithDeadline(r.Context(), u.ExpiresAt)
 		defer cancel()
 		r.Header.Del("Authorization")
+		if u.AuthorityVersion == 2 {
+			manager, ok := m.authManager.(serverauth.PeerManager)
+			if !ok || manager.Authority() == nil {
+				http.Error(w, "authorization unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			check := func() bool {
+				q, stop := context.WithTimeout(ctx, 1500*time.Millisecond)
+				defer stop()
+				return manager.Authority().CheckAccess(q, u) == nil
+			}
+			guard := &checkedResponse{ResponseWriter: w, check: check, cancel: cancel}
+			if !guard.valid() {
+				return
+			}
+			bound := db.WithWriteAuthority(ctx, manager.Authority().Writer(u))
+			h.ServeHTTP(guard, r.WithContext(bound))
+			if !guard.sent {
+				guard.WriteHeader(http.StatusOK)
+			}
+			return
+		}
 		h.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -122,4 +147,53 @@ func (m *AuthMiddleware) checkJWTFromRequest(r *http.Request, parts []string) er
 	}
 	*r = *nbcontext.SetUserAuthInRequest(r.WithContext(ctx), u)
 	return nil
+}
+
+// checkedResponse gates the first header and each subsequent protected write.
+// Do not expose Hijack or an unguarded writer for an unbounded upgrade.
+type checkedResponse struct {
+	http.ResponseWriter
+	check        func() bool
+	cancel       context.CancelFunc
+	sent, denied bool
+}
+
+func (w *checkedResponse) valid() bool {
+	if w.denied {
+		return false
+	}
+	if w.check() {
+		return true
+	}
+	w.denied = true
+	w.cancel()
+	if !w.sent {
+		clear(w.Header())
+		w.Header().Set("Cache-Control", "no-store")
+		w.ResponseWriter.WriteHeader(http.StatusUnauthorized)
+		w.sent = true
+	}
+	return false
+}
+func (w *checkedResponse) WriteHeader(status int) {
+	if !w.sent && w.valid() {
+		w.ResponseWriter.WriteHeader(status)
+		w.sent = true
+	}
+}
+func (w *checkedResponse) Write(data []byte) (int, error) {
+	if !w.valid() {
+		return 0, context.Canceled
+	}
+	w.sent = true
+	return w.ResponseWriter.Write(data)
+}
+func (w *checkedResponse) Flush() {
+	if !w.valid() {
+		return
+	}
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		w.sent = true
+		f.Flush()
+	}
 }

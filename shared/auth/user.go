@@ -9,12 +9,16 @@ import (
 type UserAuth struct {
 	// Verified external identity. UserId and AccountId remain unset until
 	// Management resolves an approved local binding.
-	Issuer    string
-	Subject   string
-	Audience  string
-	TokenID   string
-	IssuedAt  time.Time
-	ExpiresAt time.Time
+	Issuer           string
+	Subject          string
+	Audience         string
+	TokenID          string
+	SigningKeyID     string
+	IssuerRevision   int64
+	IssuerGroups     []string
+	AuthorityVersion int
+	IssuedAt         time.Time
+	ExpiresAt        time.Time
 
 	// The account id the user is accessing
 	AccountId string

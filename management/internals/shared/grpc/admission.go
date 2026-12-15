@@ -82,8 +82,8 @@ func (s *Server) ReceiptStatus(ctx context.Context, req *rpc.EncryptedMessage) (
 	if err != nil {
 		return nil, deniedPeer()
 	}
-	if message.IdentityProtocol != 1 {
-		return nil, status.Error(codes.FailedPrecondition, "identity protocol 1 required")
+	if !s.protocolAllowed(message.IdentityProtocol) {
+		return nil, status.Error(codes.FailedPrecondition, "unsupported identity protocol")
 	}
 	m, ok := s.authManager.(auth.PeerManager)
 	if !ok {
@@ -99,9 +99,43 @@ func (s *Server) ReceiptStatus(ctx context.Context, req *rpc.EncryptedMessage) (
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "receipt unavailable")
 	}
-	body, err := encryption.EncryptMessage(key, serverKey, &rpc.ReceiptStatusResponse{Committed: true, SessionExpiresAt: encodeSessionExpiresAt(deadline)})
+	horizon, err := s.policyHorizon(query, key.String())
+	if err != nil {
+		return nil, err
+	}
+	body, err := encryption.EncryptMessage(key, serverKey, &rpc.ReceiptStatusResponse{PolicyExpiresAt: horizon, Committed: true, SessionExpiresAt: encodeSessionExpiresAt(deadline)})
 	if err != nil {
 		return nil, status.Error(codes.Internal, "receipt unavailable")
 	}
 	return &rpc.EncryptedMessage{WgPubKey: serverKey.PublicKey().String(), Body: body}, nil
+}
+
+func (s *Server) requiresPolicy() bool {
+	m, ok := s.authManager.(auth.PeerManager)
+	return ok && m.Authority() != nil && m.Authority().Version() == 2
+}
+func (s *Server) protocolAllowed(version uint32) bool {
+	return version == 2 || version == 1 && !s.requiresPolicy()
+}
+func (s *Server) mapHorizon(ctx context.Context, key string, serial uint64) (int64, error) {
+	q, cancel := context.WithTimeout(ctx, syncSessionCheckTimeout)
+	defer cancel()
+	h, e := s.authManager.(auth.PeerManager).Authority().MapHorizon(q, key, serial)
+	if e != nil || h <= time.Now().Unix() {
+		return 0, deniedPeer()
+	}
+	return h, nil
+}
+
+func (s *Server) policyHorizon(ctx context.Context, key string) (int64, error) {
+	if !s.requiresPolicy() {
+		return 0, nil
+	}
+	q, cancel := context.WithTimeout(ctx, syncSessionCheckTimeout)
+	defer cancel()
+	end, err := s.authManager.(auth.PeerManager).Authority().PolicyHorizon(q, key)
+	if err != nil || end <= time.Now().Unix() {
+		return 0, deniedPeer()
+	}
+	return end, nil
 }

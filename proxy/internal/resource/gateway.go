@@ -1,0 +1,403 @@
+// gateway.go|proxy/internal/resource/gateway.go|rev 2.0.0
+
+// Package resource handles private HTTP requests on a verified tunnel listener.
+// It intentionally bypasses the general reverse proxy transport, which can
+// rewrite paths, retry requests and select a different backend after admission.
+package resource
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/netbirdio/netbird/management/server/deployment"
+	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"github.com/netbirdio/netbird/management/server/resourcegate"
+	jwt "github.com/netbirdio/netbird/shared/auth/jwt"
+	pb "github.com/netbirdio/netbird/shared/management/proto"
+	"google.golang.org/grpc"
+)
+
+type management interface {
+	AuthorizeResource(context.Context, *pb.ResourceIntent, ...grpc.CallOption) (*pb.ResourceProof, error)
+}
+type Vendor struct {
+	Identity  jwt.Profile      `json:"identity"`
+	EpochFile string           `json:"epochFile"`
+	Floor     int64            `json:"minimumEpoch"`
+	Keyset    string           `json:"minimumKeyset"`
+	Decision  transport.Config `json:"decision"`
+}
+type Target struct {
+	Policy             resourcegate.Policy `json:"policy"`
+	BackendCA          string              `json:"backendCA"`
+	BackendCertificate string              `json:"backendCertificate"`
+	BackendKey         string              `json:"backendKey"`
+	BackendClientLeaf  string              `json:"backendClientSHA256"`
+	Vendor             *Vendor             `json:"vendor,omitempty"`
+}
+
+const ProfilePath = "/etc/netbird-ha/proxy-resource.json"
+
+type Profile struct {
+	Management     string   `json:"management"`
+	ManagementCA   string   `json:"managementCA"`
+	ManagementLeaf string   `json:"managementLeafSHA256"`
+	Version        int      `json:"version"`
+	Targets        []Target `json:"targets"`
+}
+type gatewayTarget struct {
+	policy    resourcegate.Policy
+	tls       *tls.Config
+	validator *jwt.Verifier
+	decisions *transport.Client
+}
+type Gateway struct {
+	rpc     management
+	targets map[string]*gatewayTarget
+}
+type floor struct {
+	next   jwt.EpochStore
+	min    int64
+	digest string
+}
+
+func (f floor) AcceptEpoch(ctx context.Context, issuer string, epoch int64, digest string) error {
+	if epoch < f.min || epoch == f.min && digest != f.digest {
+		return resourcegate.ErrDenied
+	}
+	return f.next.AcceptEpoch(ctx, issuer, epoch, digest)
+}
+func profile(path string) (Profile, error) {
+	raw, err := deployment.Read(path)
+	var cfg Profile
+	if err != nil || transport.Decode(raw, &cfg) != nil || cfg.Version != 2 || len(cfg.Targets) < 1 || len(cfg.Targets) > 256 || !deployment.ValidHash(cfg.ManagementLeaf) {
+		return Profile{}, resourcegate.ErrDenied
+	}
+	return cfg, nil
+}
+
+// Bootstrap reads identity before any Management connection or token use.
+func Bootstrap(path string) (string, string, string, *tls.Config, error) {
+	cfg, e := profile(path)
+	u, err := url.Parse(cfg.Management)
+	if e != nil || err != nil || u.User != nil || u.Scheme != "https" || u.Hostname() == "" || "https://"+u.Host != cfg.Management {
+		return "", "", "", nil, resourcegate.ErrDenied
+	}
+	ca, e := deployment.Read(cfg.ManagementCA)
+	roots := x509.NewCertPool()
+	if e != nil || !roots.AppendCertsFromPEM(ca) {
+		return "", "", "", nil, resourcegate.ErrDenied
+	}
+	id, cluster := cfg.Targets[0].Policy.Proxy, cfg.Targets[0].Policy.Cluster
+	for _, target := range cfg.Targets {
+		if target.Policy.Validate() != nil || target.Policy.Cluster != cluster || target.Policy.Proxy != id || target.Policy.Leaf == cfg.ManagementLeaf || target.BackendCA == cfg.ManagementCA {
+			return "", "", "", nil, resourcegate.ErrDenied
+		}
+	}
+	pin := cfg.ManagementLeaf
+	c := &tls.Config{MinVersion: tls.VersionTLS13, ServerName: u.Hostname(), RootCAs: roots, SessionTicketsDisabled: true,
+		VerifyConnection: func(s tls.ConnectionState) error {
+			if len(s.VerifiedChains) == 0 || len(s.PeerCertificates) == 0 || s.DidResume || deployment.SHA(s.PeerCertificates[0].Raw) != pin {
+				return resourcegate.ErrDenied
+			}
+			return nil
+		}}
+	return id, cluster, cfg.Management, c, nil
+}
+
+func Load(path, proxyID, cluster string, m management) (*Gateway, error) {
+	cfg, err := profile(path)
+	if err != nil || m == nil {
+		return nil, resourcegate.ErrDenied
+	}
+	g := &Gateway{rpc: m, targets: make(map[string]*gatewayTarget)}
+	for _, t := range cfg.Targets {
+		p := t.Policy
+		if p.Validate() != nil || p.Proxy != proxyID || p.Cluster != cluster || p.Integrated() != (t.Vendor != nil) || g.targets[p.Service] != nil {
+			return nil, resourcegate.ErrDenied
+		}
+		ca, err := deployment.Read(t.BackendCA)
+		roots := x509.NewCertPool()
+		if err != nil || !roots.AppendCertsFromPEM(ca) {
+			return nil, resourcegate.ErrDenied
+		}
+		cert, err := deployment.Read(t.BackendCertificate)
+		if err != nil {
+			return nil, resourcegate.ErrDenied
+		}
+		key, err := deployment.ReadSecret(t.BackendKey)
+		if err != nil {
+			return nil, resourcegate.ErrDenied
+		}
+		pair, err := tls.X509KeyPair(cert, key)
+		clear(key)
+		if err != nil || pair.Leaf == nil || pair.Leaf.IsCA || deployment.SHA(pair.Leaf.Raw) != t.BackendClientLeaf || t.BackendClientLeaf == p.Leaf {
+			return nil, resourcegate.ErrDenied
+		}
+		gate := &gatewayTarget{policy: p, tls: &tls.Config{
+			MinVersion: tls.VersionTLS13, ServerName: p.SAN, RootCAs: roots, SessionTicketsDisabled: true,
+			NextProtos: []string{"http/1.1"}, Certificates: []tls.Certificate{pair},
+		}}
+		if v := t.Vendor; v != nil {
+			if p.ClientLeaf != v.Decision.ClientSHA256 || v.Identity.Issuer != p.Issuer || v.Identity.ClientOrigin == p.Origin || v.Identity.DashboardOrigin == p.Origin ||
+				v.Decision.SigningSHA256 == deployment.SHA(p.PublicKey()) || v.Floor < 1 || !deployment.ValidHash(v.Keyset) ||
+				t.BackendClientLeaf == p.ClientLeaf || v.Decision.CAFile == t.BackendCA || v.Decision.CAFile == v.Identity.CAFile {
+				return nil, resourcegate.ErrDenied
+			}
+			gate.decisions, err = transport.New(v.Decision)
+			if err != nil {
+				return nil, resourcegate.ErrDenied
+			}
+			gate.validator, err = jwt.NewVerifier(v.Identity, floor{jwt.NewFileEpochStore(v.EpochFile), v.Floor, v.Keyset})
+			if err != nil {
+				return nil, resourcegate.ErrDenied
+			}
+		} else if p.ClientLeaf != t.BackendClientLeaf {
+			return nil, resourcegate.ErrDenied
+		}
+		g.targets[p.Service] = gate
+	}
+	return g, nil
+}
+
+// Submitted metadata is never used to choose identity, listener or target.
+// Only the configured application credential can go to an upstream.
+func readRequest(r *http.Request, p resourcegate.Policy) ([]byte, string, bool) {
+	if r.TLS == nil || r.TLS.ServerName != p.Domain() || r.TLS.Version < tls.VersionTLS13 || r.Host != p.Authority() ||
+		r.URL == nil || r.URL.IsAbs() || r.URL.User != nil || r.URL.Host != "" || r.URL.RawPath != "" || r.URL.RawQuery != "" || r.URL.ForceQuery ||
+		r.URL.Fragment != "" || r.RequestURI != r.URL.Path || !p.Allows(r.Method, r.URL.Path) || r.ContentLength < 0 || r.ContentLength > 32768 ||
+		len(r.TransferEncoding) > 0 || len(r.Trailer) > 0 || r.Header.Get("Origin") != "" && r.Header.Get("Origin") != p.Origin {
+		return nil, "", false
+	}
+	for k, v := range r.Header {
+		name := strings.ToLower(k)
+		if len(v) != 1 || strings.HasPrefix(name, "x-netbird-") || strings.HasPrefix(name, "x-forwarded-") || strings.HasPrefix(name, "x-auth-") || strings.HasPrefix(name, "x-remote-") {
+			return nil, "", false
+		}
+		switch name {
+		case "forwarded", "proxy-authorization", "x-real-ip", "cookie", "upgrade", "trailer", "content-encoding", "transfer-encoding", "expect", "te", "x-original-url", "x-rewrite-url", "x-http-method-override":
+			return nil, "", false
+		case "connection":
+			if !strings.EqualFold(v[0], "close") {
+				return nil, "", false
+			}
+		}
+	}
+	id := r.Header.Get("X-Request-ID")
+	if id == "" && !p.Integrated() && (r.Method == "GET" || r.Method == "HEAD") {
+		id = uuid.NewString()
+	}
+	if !deployment.ID(id) || ((r.Method == "GET" || r.Method == "HEAD") && r.ContentLength > 0) {
+		return nil, "", false
+	}
+	if p.Integrated() && r.ContentLength != 0 && r.Header.Get("Content-Type") != "application/json" {
+		return nil, "", false
+	}
+	if !p.Integrated() && len(r.Header.Values("Authorization")) != 0 {
+		return nil, "", false
+	}
+	b, e := io.ReadAll(io.LimitReader(r.Body, 32769))
+	if e != nil || int64(len(b)) != r.ContentLength {
+		clear(b)
+		return nil, "", false
+	}
+	return b, id, true
+}
+func (t *gatewayTarget) check(conn *tls.Conn) bool {
+	state := conn.ConnectionState()
+	now := time.Now()
+	client := t.tls.Certificates[0].Leaf
+	if client == nil || now.Before(client.NotBefore) || !now.Add(5*time.Second).Before(client.NotAfter) ||
+		!state.HandshakeComplete || state.DidResume || len(state.PeerCertificates) == 0 || len(state.VerifiedChains) == 0 ||
+		state.Version != tls.VersionTLS13 || (state.NegotiatedProtocol != "" && state.NegotiatedProtocol != "http/1.1") {
+		return false
+	}
+	leaf := state.PeerCertificates[0]
+	if deployment.SHA(leaf.Raw) != t.policy.Leaf || !now.Add(5*time.Second).Before(leaf.NotAfter) {
+		return false
+	}
+	for _, san := range leaf.DNSNames {
+		if san == t.policy.SAN {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *gatewayTarget) dial(ctx context.Context) (*tls.Conn, error) {
+	dial := tls.Dialer{Config: t.tls, NetDialer: &net.Dialer{Timeout: 1500 * time.Millisecond}}
+	c, err := dial.DialContext(ctx, "tcp4", t.policy.Address())
+	if err != nil {
+		return nil, resourcegate.ErrDenied
+	}
+	conn, ok := c.(*tls.Conn)
+	if !ok || !t.check(conn) {
+		_ = c.Close()
+		return nil, resourcegate.ErrDenied
+	}
+	return conn, nil
+}
+
+// Serve is called only on the authenticated account listener. current checks
+// the live local roster again immediately before the first application byte.
+func (g *Gateway) Serve(w http.ResponseWriter, r *http.Request, account, service string, ip netip.Addr, key string, current func() bool) (bool, int) {
+	t := g.targets[service]
+	if t == nil || t.policy.Account != account || !current() {
+		return false, 404
+	}
+	p := t.policy
+	until := time.Now().Add(5 * time.Second)
+	ctx, cancel := context.WithDeadline(r.Context(), until)
+	defer cancel()
+	rc := http.NewResponseController(w)
+	if r.ContentLength > 0 {
+		if rc.SetReadDeadline(until) != nil {
+			return false, 503
+		}
+		defer rc.SetReadDeadline(time.Time{})
+	}
+	b, id, ok := readRequest(r, p)
+	if !ok {
+		return false, 400
+	}
+	defer clear(b)
+	hash, err := resourcegate.PeerHash(key)
+	if err != nil {
+		return false, 403
+	}
+	i := &pb.ResourceIntent{PolicySha256: p.Digest(), OperationId: id, ProxyId: p.Proxy, Cluster: p.Cluster, AccountId: account, ServiceId: service,
+		TunnelIp: ip.String(), PeerSha256: hash, Origin: p.Origin, Method: r.Method, Path: r.URL.Path, BodyBytes: int32(len(b)),
+		BodySha256: deployment.SHA(b), BackendLeafSha256: p.Leaf, ClientLeafSha256: p.ClientLeaf, ResourceId: p.Resource,
+		PolicyRevision: p.Revision, Phase: pb.ResourceIntent_RESERVE}
+	var token string
+	if p.Integrated() {
+		compact, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || len(compact) == 0 || strings.Contains(r.Header.Get("X-Application-Authorization"), compact) {
+			return false, 401
+		}
+		u, e := t.validator.VerifyResource(ctx, compact, p.Audience)
+		if e != nil {
+			return false, 403
+		}
+		token = compact
+		i.Subject = u.Subject
+		i.CompactSha256 = deployment.SHA([]byte(token))
+		if until.After(u.ExpiresAt) {
+			until = u.ExpiresAt
+		}
+	}
+	if !p.Matches(i) {
+		return false, 403
+	}
+	conn, e := t.dial(ctx)
+	if e != nil {
+		return false, 503
+	}
+	defer conn.Close()
+	closeConn := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer closeConn()
+	proof, e := g.rpc.AuthorizeResource(ctx, i)
+	if e != nil || !p.Verify(i, proof, time.Now().UnixMilli()) {
+		return false, 403
+	}
+	cutoff := min(until.UnixMilli(), proof.ExpiresMs)
+	i.ProofSha256 = proof.ProofSha256
+	if p.Integrated() {
+		d, e := p.Decide(ctx, t.decisions, i, proof, token)
+		if e != nil {
+			return false, 403
+		}
+		cutoff = min(cutoff, d.Expires)
+		i.DecisionSha256 = d.Evidence
+	}
+	deadline := time.UnixMilli(cutoff - 75)
+	if !current() || !t.check(conn) || !time.Now().Before(deadline) {
+		return false, 403
+	}
+	i.Phase = pb.ResourceIntent_DISPATCH
+	allowed, e := g.rpc.AuthorizeResource(ctx, i)
+	if e != nil || allowed == nil || allowed.OperationId != id || allowed.ProofSha256 != proof.ProofSha256 {
+		return false, 403
+	}
+	deadline = time.UnixMilli(min(cutoff, allowed.ExpiresMs) - 75)
+	if !current() || !t.check(conn) || ctx.Err() != nil || !time.Now().Before(deadline) || conn.SetDeadline(deadline) != nil {
+		return false, 503
+	}
+	if rc.SetWriteDeadline(deadline) != nil {
+		return false, 503
+	}
+	defer rc.SetWriteDeadline(time.Time{})
+	status, content, media, e := forward(conn, r, b, p, id)
+	if e != nil || time.Now().After(deadline) || ctx.Err() != nil {
+		return false, 502
+	}
+	defer clear(content)
+	i.Phase = pb.ResourceIntent_OBSERVED
+	i.ObservedStatus = int32(status)
+	if _, e := g.rpc.AuthorizeResource(ctx, i); e != nil || !current() || time.Now().After(deadline) {
+		return false, 502
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Type", media)
+	w.WriteHeader(status)
+	if n, err := w.Write(content); err != nil || n != len(content) || rc.Flush() != nil {
+		panic(http.ErrAbortHandler)
+	}
+	return true, 0
+}
+
+func forward(conn *tls.Conn, in *http.Request, body []byte, p resourcegate.Policy, operationID string) (int, []byte, string, error) {
+	// Write exactly once to the already authenticated channel. No HTTP transport,
+	// implicit proxy, cookie jar, automatic redial or redirect handling.
+	req := &http.Request{Method: in.Method, URL: &url.URL{Path: in.URL.Path}, Host: p.SAN, Header: make(http.Header), ContentLength: int64(len(body)), Close: true}
+	if len(body) > 0 {
+		req.Body = io.NopCloser(bytes.NewReader(body))
+	}
+	for _, key := range []string{"Content-Type", "Accept", "X-Application-Authorization"} {
+		if v := in.Header.Get(key); v != "" {
+			req.Header.Set(key, v)
+		}
+	}
+	// Never copy a caller-supplied internal header. Supply exactly the ID
+	// reserved by Management and bound to this request and destination.
+	if !deployment.ID(operationID) {
+		return 0, nil, "", resourcegate.ErrDenied
+	}
+	req.Header.Set("X-NetBird-Operation-ID", operationID)
+	if req.Write(conn) != nil {
+		return 0, nil, "", resourcegate.ErrDenied
+	}
+	const limit = 1 << 20
+	res, e := http.ReadResponse(bufio.NewReader(io.LimitReader(conn, limit+32768)), req)
+	if e != nil {
+		return 0, nil, "", resourcegate.ErrDenied
+	}
+	defer res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode >= 300 && res.StatusCode < 400 || res.StatusCode > 599 || res.ContentLength < 0 ||
+		res.ContentLength > limit || len(res.TransferEncoding) > 0 || len(res.Trailer) > 0 || res.Header.Get("Content-Encoding") != "" || res.Header.Get("Upgrade") != "" {
+		return 0, nil, "", resourcegate.ErrDenied
+	}
+	media := res.Header.Get("Content-Type")
+	if p.Integrated() && res.StatusCode != 204 && media != "application/json" && media != "application/json; charset=utf-8" {
+		return 0, nil, "", resourcegate.ErrDenied
+	}
+	data, e := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if e != nil || len(data) > limit || in.Method != "HEAD" && int64(len(data)) != res.ContentLength {
+		clear(data)
+		return 0, nil, "", resourcegate.ErrDenied
+	}
+	return res.StatusCode, data, media, nil
+}

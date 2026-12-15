@@ -43,6 +43,8 @@ func main() {
 	action := flag.String("action", "plan", "plan or apply")
 	approval := flag.String("approval", "", "approved plan digest")
 	peer := flag.String("peer-approval", "", "independently compared peer plan digest")
+	trust := flag.String("trust", "", "independent reviewer public keys")
+	reviewPath := flag.String("review", "", "protected HA transition review for apply")
 	flag.Parse()
 	if flag.NArg() != 0 || *path == "" || (*action != "plan" && *action != "apply") {
 		flag.Usage()
@@ -53,7 +55,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "invalid service profile")
 		os.Exit(1)
 	}
-	digest, err := server.IdentityCutover(context.Background(), cfg, *action == "apply", *approval, *peer)
+	digest, err := server.IdentityCutover(context.Background(), cfg, *action == "apply", *approval, *peer, *trust, *reviewPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "transition refused or unconfirmed, verify profiles, approvals and deployment identity")
 		os.Exit(1)

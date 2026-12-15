@@ -1,4 +1,4 @@
-<!-- README.md|README.md|rev 1.0.0-ha.1 -->
+<!-- README.md|README.md|rev 2.0.0 -->
 
 <div align="center">
   <img width="234" src="docs/media/logo-full.png" alt="NetBird logo"/>
@@ -6,9 +6,25 @@
 
 # NetBird HA
 
-**A dockerless implementation of self-hosted NetBird for sites with a third party vendor identity service.** This fork combines the [NetBird v0.85.1 network stack](https://github.com/netbirdio/netbird/tree/v0.85.1) with native systemd deployment, active-active Management and Signal, and a new user-only identity protocol. Administrators approve existing accounts before users sign in. The network stores no portal passwords or TOTP seeds.
+**A dockerless implementation of self-hosted NetBird for sites with a third party vendor identity service.** This fork combines the [NetBird v0.85.1 network stack](https://github.com/netbirdio/netbird/tree/v0.85.1) with native systemd deployment, active-active Management and Signal, and separate human and private service authorization paths. Administrators approve existing accounts before users sign in. The network stores no portal passwords or TOTP seeds.
 
-**Breaking change.** This revision is incompatible with stock NetBird and with the parent NetBird HA deployment. Deploy the matching Management server, browser application, CLI and daemon together. An old client cannot negotiate the new peer lease. An old server cannot enforce it. Block mixed traffic and complete the [offline transition](docs/IDENTITY_CUTOVER.md) before opening ingress. The project is an engineering build for controlled qualification. See the [test record and release limits](docs/QUALIFICATION-261215.md).
+**Breaking change.** This revision is incompatible with stock NetBird and with the parent NetBird HA deployment. Deploy the matching Management server, browser application, CLI and daemon together. An old client cannot negotiate the new peer lease. An old server cannot enforce it. Block mixed traffic and complete the [offline transition](docs/IDENTITY_CUTOVER.md) before opening ingress. Version 2.0.0 is an engineering release for controlled qualification. Its version number denotes a breaking change. [Current results and limitations](docs/QUALIFICATION-261215-v2.md) · [Previous user-only results](docs/QUALIFICATION-261215.md).
+
+## What changed in 2.0.0
+
+The public identity profile stays at version 1. A separate [generation-two deployment](docs/ISSUER_STATE.md) binds each Management installation to its own issuer streams and external recovery floors. Generation-one sites retain their original human-only path until an offline conversion. Generation two requires new client and daemon protocol support. After conversion, an older Management binary cannot use the upgraded authority schema. The new sync path checks full map markers and compares the last delivered serial with the writable database before renewing access. A serial check alone cannot attest that a remote device installed the policy. Keep optional credential families closed until the installation proves current sponsor import and withdrawal independently of a human CLI session.
+
+| Capability | What an operator can rely on |
+| --- | --- |
+| Human login | Management matches the signed bearer to an imported generation, the enrolled audience, a complete entitlement revision and the reviewed local user. The Dashboard and CLI use different origins. |
+| Native renewal | Each extension requires foreground sign-in and a fresh TOTP. Reconnection preserves the original deadline. Linux uses a separate packet deadline. Windows has a cross-build and Android has a companion source patch. Neither has device acceptance. |
+| Distributed withdrawal | A private reader verifies and commits signed events, checks continuity, acknowledges committed work and bounds policy freshness. Retiring a bearer leaves a valid peer lease intact. Withdrawing the peer targets its key. |
+| Setup, machines and personal tokens | An optional private gateway implements proof-bound single-use setup, separate machine enrollment and connection decisions, and a restricted personal-token read. Legacy credentials remain unusable. A machine decision alone cannot create an operating tunnel. |
+| Private services | Management checks private peer access for each request. An enrolled Linux listener checks both resident and caller leases. An integrated API can additionally require a signed single-request decision. The full cross-service path still requires commissioning and end-to-end acceptance. |
+| Browser access | Dashboard login and renewal are supported. Browser SSH, desktop, generic application SSO and anonymous fallback remain disabled. |
+| Shared sites | Use [separate guest allocations and live observations](infrastructure_files/native/placement.md). Prepare the public projection locally, then have an independent operator review and sign it. |
+
+Keep public ingress closed until both streams, peer policy, deployment identity and each required runtime observer are current. Never mix these builds with unmodified upstream clients or the parent HA configuration.
 
 ## How peers connect
 
@@ -32,6 +48,10 @@ flowchart TD
   M -->|Wakeups and coordination| Cache["Redis"]
   S --> Cache
   M -->|Key publication request| Guard
+  Feed["Private issuer reader"] -->|Mutually authenticated read and receipt| Issuer["Third party vendor"]
+  Feed -->|Bounded policy and withdrawal| PG
+  M -->|Lease and policy deadlines| Daemon
+  Daemon -->|Time-limited access| Kernel["Linux packet filter"]
 ```
 
 | Boundary | Behavior |
@@ -40,17 +60,19 @@ flowchart TD
 | Native client | A separately enrolled origin issues `netbird-cli` credentials. A verified token and proof of the peer key are required for enrollment or extension. Reconnecting with the same key cannot extend a lease. |
 | Authorization | Management checks the exact issuer and route audience, the enrolled tenant, local account, approved subject binding, blocked state and configured group policy. Named groups must already exist. |
 | Persistence | PostgreSQL retains local ownership, replay receipts, key publication epochs, network revisions and session deadlines. Redis supports HA notification, login throttling and Signal ownership. A cache miss grants no rights. |
-| Withdrawal | An acknowledged peer logout at Management withdraws that peer lease. Portal or Dashboard logout alone cannot revoke an existing peer lease. An offline verifier may accept an externally retired token until its signed expiration. An isolated tunnel requires independent endpoint enforcement. |
+| Withdrawal | An acknowledged peer logout at Management withdraws that peer lease. Portal or Dashboard logout alone cannot revoke an existing peer lease. In generation one, a bearer may remain usable until its expiry. Generation two also checks the imported retirement state and a separate short policy deadline. Verify endpoint coverage on every supported platform. |
 
-This release removes embedded Dex, discovery, browser callbacks, password administration, device and PKCE grants and the Model Context Protocol service. It disables personal-token authentication and setup-key enrollment in the user-only profile. Existing local administrator rights come only from the reviewed migration. A Dashboard bearer cannot authorize a tunnel, SSH, browser RDP, or reverse-proxy single sign-on. Keep protected reverse-proxy applications offline until a dedicated resource grant is available. Never change them to anonymous access as a workaround.
+This release removes embedded Dex, discovery, browser callbacks, password administration, device and PKCE grants and the Model Context Protocol service. It disables personal-token authentication and setup-key enrollment in the user-only profile. Existing local administrator rights come only from the reviewed migration. A Dashboard bearer cannot authorize a tunnel, SSH, browser RDP, or reverse-proxy single sign-on. Keep protected applications offline until the target, backend, proxy, reader and one-request authority are enrolled and tested together. Never change them to anonymous access as a workaround.
 
-[Private reverse proxy](proxy/README.md) requests require the account's tunnel listener, a roster match, an enabled private service, allowed groups and a current peer lease. Each new request goes back to Management. A timeout or unavailable authority closes access. The five-second limit applies to the decision. An established stream needs a separate expiry policy. This path still requires an independently qualified proxy deployment.
+[Private reverse proxy](proxy/README.md) requests require the account's tunnel listener, a roster match, an enabled private service, allowed groups and a current peer lease. Each new request goes back to Management. A timeout or unavailable authority closes access. The five-second limit applies to the decision. The dedicated route checks its protected deadlines and refuses upgrades and unbounded application streams. This path still requires an independently qualified proxy deployment.
+
+For the [private credential gateway](management/server/workload/README.md) provision each family independently of the human endpoints. The default deployment has no automation listener. Setup redemption authorizes only its linked enrollment. The personal-token operation discloses one approved peer status. Machine tunnel activation remains blocked.
 
 ## Install on Debian or Ubuntu
 
 1. Use systemd on amd64, Python 3.11 or later and the [native build prerequisites](docs/BUILD_DEPLOY.md). Install PostgreSQL 17.11 or later beforehand. Create separate UTF-8 Management and activity databases with dedicated SCRAM logins and `READ COMMITTED` isolation. Use `verify-full` with the database DNS name and a private CA for remote connections. Prepare a protected, persistent Redis instance.
 2. Enroll both HTTPS origins and a trusted signing-key endpoint. Prepare [protected profiles](infrastructure_files/native/INSTALLER.md), the [Dashboard and TLS gateway](infrastructure_files/native/dashboard/README.md), and [client trust](client/PORTAL.md). The [identity profile](docs/IDENTITY_TRUST.md) describes the verification limits. Bind local backends to loopback. Restrict management metrics and health ports at the firewall.
-3. Fetch selected [pinned GitHub sources](infrastructure_files/native/sources.lock.json), verify their hashes and build this checkout and the selected services using the native build guide. Compile C, C++ and CGO at `-O2`. Record payload SHA-256 digests in the release profile. Complete [principal migration](tools/principal-migrate/README.md) and, for a previously bound HA installation, approve the fingerprint transition while all writers are stopped.
+3. Fetch selected [pinned GitHub sources](infrastructure_files/native/sources.lock.json), verify their hashes and build this checkout and the selected services using the native build guide. Compile C, C++ and CGO at `-O2`. Record payload SHA-256 digests in the release profile. Follow the [signed conversion order](docs/ISSUER_STATE.md). Drain all writers before principal migration, a generation upgrade or an HA fingerprint change.
 4. Check and publish the prepared release, install units and activate through the [installer](infrastructure_files/native/INSTALLER.md). Prepare all prerequisites and service accounts before activation. Ensure the runtime port inventory matches the configured listeners.
 
 ```sh
@@ -83,6 +105,8 @@ server:
   logFile: console
   logLevel: info
   dataDir: /opt/netbird-ha/service-state/netbird
+  # Add only for a reviewed and upgraded generation-two site
+  # deploymentFile: /etc/netbird-ha/deployment.json
   disableAnonymousMetrics: true
   disableGeoliteUpdate: true
   authSecret: REPLACE_WITH_PRIVATE_RELAY_SECRET

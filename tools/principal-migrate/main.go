@@ -29,6 +29,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/netbirdio/netbird/management/server/authority"
+	d "github.com/netbirdio/netbird/management/server/deployment"
 	"github.com/netbirdio/netbird/management/server/store"
 )
 
@@ -95,12 +96,14 @@ func main() {
 	path := flag.String("config", "", "absolute path to root-owned mode 0600 JSON")
 	action := flag.String("action", "plan", "plan or apply")
 	approval := flag.String("approval", "", "SHA-256 from the signed-off dry run")
+	trust := flag.String("trust", "", "independent reviewer public keys")
+	reviewPath := flag.String("review", "", "protected principal review for apply")
 	flag.Parse()
 	os.Clearenv()
 	log.SetOutput(io.Discard)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	if err := run(ctx, *path, *action, *approval); err != nil {
+	if err := run(ctx, *path, *action, *approval, *trust, *reviewPath); err != nil {
 		var pgErr *pgconn.PgError
 		switch {
 		case errors.As(err, &pgErr):
@@ -114,7 +117,7 @@ func main() {
 	}
 }
 
-func run(ctx context.Context, path, action, approval string) error {
+func run(ctx context.Context, path, action, approval, trust, reviewPath string) error {
 	if os.Geteuid() != 0 || flag.NArg() != 0 || (action != "plan" && action != "apply") ||
 		(action == "apply") != (len(approval) == 64) || action == "plan" && approval != "" {
 		return denied
@@ -180,6 +183,34 @@ func run(ctx context.Context, path, action, approval string) error {
 	if len(report.Blockers) > 0 || report.Approval != approval {
 		return denied
 	}
+	verify := func(tx *gorm.DB, r review) (d.Evidence, error) {
+		b, e := json.Marshal(r)
+		if e != nil {
+			return d.Evidence{}, e
+		}
+		b = append(b, '\n')
+		if len(b) > 16<<20 {
+			return d.Evidence{}, denied
+		}
+		target, e := digest(cfg)
+		if e != nil {
+			return d.Evidence{}, e
+		}
+		purpose := "principal-existing"
+		if cfg.NewSite != nil {
+			purpose = "principal-new"
+		}
+		scope := d.Scope{Purpose: purpose, Operation: cfg.Operation, Issuer: cfg.Issuer, Tenant: cfg.Tenant, Source: d.SHA(b), Target: target}
+		return d.CheckMigration(ctx, trust, reviewPath, scope, b, func(ctx context.Context, raw string) (string, error) {
+			var result string
+			err := tx.Statement.ConnPool.QueryRowContext(ctx, d.PacketSQL, raw).Scan(&result)
+			return result, err
+		})
+	}
+	first, err := verify(db, report)
+	if err != nil {
+		return denied
+	}
 	if cfg.NewSite != nil {
 		fresh, err := store.NewPostgresqlStore(ctx, dsn, nil, false)
 		if err != nil {
@@ -195,6 +226,16 @@ func run(ctx context.Context, path, action, approval string) error {
 		}
 		if r.Applied || len(r.Blockers) > 0 || r.Approval != approval {
 			return denied
+		}
+		proof, e := verify(tx, r)
+		if e != nil || proof != first {
+			return denied
+		}
+		if _, e = tx.Statement.ConnPool.ExecContext(ctx, d.EvidenceDDL); e != nil {
+			return e
+		}
+		if _, e = tx.Statement.ConnPool.ExecContext(ctx, d.EvidenceInsert, proof.Args()...); e != nil {
+			return e
 		}
 		if err := authority.CreateSchema(ctx, tx); err != nil {
 			return err

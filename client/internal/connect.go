@@ -413,10 +413,14 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 			return wrapErr(err)
 		}
 		lease := newPeerLease()
-		if !lease.update(loginResp.GetSessionExpiresAt(), true, time.Now()) {
+		if !lease.authorize(loginResp.GetSessionExpiresAt(), loginResp.GetPolicyExpiresAt(), true, time.Now()) {
 			state.Set(StatusNeedsLogin)
 			return backoff.Permanent(gstatus.Error(codes.PermissionDenied, "missing or invalid peer lease"))
 		}
+		if err := lease.openGuard(c.config.WgIface, netstack.IsEnabled() || c.config.DisableFirewall); err != nil {
+			return backoff.Permanent(fmt.Errorf("protect online peer policy: %w", err))
+		}
+		defer lease.close()
 		go lease.watch(engineCtx, cancel)
 		c.clientMetrics.RecordLoginDuration(engineCtx, time.Since(loginStarted), true)
 		c.statusRecorder.MarkManagementConnected()

@@ -1,6 +1,8 @@
-<!-- IDENTITY_CUTOVER.md|docs/IDENTITY_CUTOVER.md|rev 1.0.0 -->
+<!-- IDENTITY_CUTOVER.md|docs/IDENTITY_CUTOVER.md|rev 2.0.0 -->
 
 # Commission or replace a Management authority
+
+Read [the signed migration order](ISSUER_STATE.md) before using these commands. Apply requires protected reviewer keys and the corresponding countersigned receipt. For generation two run the authority upgrade before switching an existing HA marker.
 
 This is an offline protocol change. Assign a network owner, database owner and independent identity approver. Store their dated signatures over the plan digests and restoration inventory separately. A digest detects changes. It cannot identify an approver. Neither installer activation nor a server restart authorizes a migration.
 
@@ -59,6 +61,7 @@ Run `identity-cutover` as the trusted service account on each node using the loc
 ```sh
 identity-cutover -config /etc/netbird-ha/server.yaml -action plan
 identity-cutover -config /etc/netbird-ha/server.yaml -action apply \
+  -trust /etc/netbird-ha/reviewers.json -review /var/lib/netbird-ha/migration/cutover-review.json \
   -approval APPROVED_PLAN_DIGEST -peer-approval INDEPENDENTLY_VERIFIED_DIGEST
 ```
 

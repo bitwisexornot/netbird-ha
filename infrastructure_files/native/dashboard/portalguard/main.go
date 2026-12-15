@@ -61,6 +61,8 @@ type endpoint struct {
 }
 type config struct {
 	Version     int      `json:"version"`
+	Role        string   `json:"role"`
+	Replicas    int      `json:"replicas"`
 	Origin      string   `json:"publicOrigin"`
 	Listen      string   `json:"listen"`
 	Readiness   string   `json:"readiness"`
@@ -121,8 +123,8 @@ func load(name string) (config, error) {
 	if err != nil {
 		return cfg, invalid
 	}
-	fields, err := parseObject(b, "version", "publicOrigin", "listen", "readiness", "certificate", "portal", "traefik")
-	if err != nil || json.Unmarshal(b, &cfg) != nil || cfg.Version != 1 {
+	fields, err := parseObject(b, "version", "role", "replicas", "publicOrigin", "listen", "readiness", "certificate", "portal", "traefik")
+	if err != nil || json.Unmarshal(b, &cfg) != nil || cfg.Version != 2 || (cfg.Role != "dashboard" && cfg.Role != "cli") || cfg.Replicas < 1 || cfg.Replicas > 5 {
 		return cfg, invalid
 	}
 	for _, key := range []string{"portal", "traefik"} {
@@ -192,7 +194,7 @@ func recent(list []time.Time, now time.Time) []time.Time {
 	return list
 }
 
-func (b *budget) admit(remote string) bool {
+func (b *budget) admit(remote string, replicas int) bool {
 	ip, _, err := net.SplitHostPort(remote)
 	if err != nil {
 		return false
@@ -213,7 +215,7 @@ func (b *budget) admit(remote string) bool {
 	b.all = recent(b.all, now)
 	// One downstream portal sees the gateway TCP peer. Leave headroom
 	// beneath its aggregate 30-attempt budget even with many clients.
-	if len(b.byIP[ip]) >= 5 || len(b.all) >= 25 {
+	if len(b.byIP[ip]) >= 5/replicas || len(b.all) >= 25/replicas {
 		return false
 	}
 	b.byIP[ip] = append(b.byIP[ip], now)
@@ -275,6 +277,8 @@ func newGateway(cfg config) (*gateway, error) {
 func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Strict-Transport-Security", "max-age=31536000")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Frame-Options", "DENY")
 	h := r.Header
 	p := r.URL.Path
 	if r.Host != strings.TrimPrefix(g.cfg.Origin, "https://") || r.TLS == nil ||
@@ -294,6 +298,10 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if strings.HasPrefix(strings.ToLower(p), "/private") || (g.cfg.Role == "cli" && p != jwks && p != login && p != logout) {
+		problem(w, 404, "not_found")
+		return
+	}
 	if p == jwks || strings.HasPrefix(strings.ToLower(p), "/session") {
 		g.portal(w, r)
 		return
@@ -312,6 +320,13 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g.backend.ServeHTTP(w, r)
+}
+
+func hasFactor(body []byte) bool {
+	var form struct {
+		Code string `json:"totp"`
+	}
+	return json.Unmarshal(body, &form) == nil && form.Code != ""
 }
 
 func credentials(b []byte) bool {
@@ -368,14 +383,14 @@ func (g *gateway) portal(w http.ResponseWriter, r *http.Request) {
 			problem(w, 415, "unsupported_media_type")
 			return
 		}
-		if !g.attempts.admit(r.RemoteAddr) {
+		if !g.attempts.admit(r.RemoteAddr, g.cfg.Replicas) {
 			problem(w, 429, "rate_limited")
 			return
 		}
 		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(5 * time.Second))
 		var err error
 		body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, 8192))
-		if err != nil || !credentials(body) {
+		if err != nil || !credentials(body) || (g.cfg.Role == "cli" && !hasFactor(body)) {
 			problem(w, 400, "invalid_request")
 			return
 		}

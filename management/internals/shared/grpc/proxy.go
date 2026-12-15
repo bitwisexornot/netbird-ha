@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/netbirdio/netbird/management/server/resourcegate"
 	"io"
 	"math"
 	"net"
@@ -71,6 +72,7 @@ type AgentNetworkLimitsService interface {
 }
 
 type ProxyServiceServer struct {
+	resources   *resourcegate.Manager
 	tunnelLease func(context.Context, string) (time.Time, error)
 	proto.UnimplementedProxyServiceServer
 

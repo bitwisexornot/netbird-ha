@@ -631,7 +631,7 @@ func TestClient_LoginSendsAuthKey(t *testing.T) {
 				if err := encryption.DecryptMessage(peerKey, serverKey, msg.Body, req); err != nil {
 					return nil, status.Error(codes.InvalidArgument, err.Error())
 				}
-				if _, err := uuid.Parse(req.GetOperationId()); req.GetIdentityProtocol() != 1 || req.GetJwtToken() != "" && err != nil || req.GetJwtToken() == "" && req.GetOperationId() != "" {
+				if _, err := uuid.Parse(req.GetOperationId()); req.GetIdentityProtocol() != 2 || req.GetJwtToken() != "" && err != nil || req.GetJwtToken() == "" && req.GetOperationId() != "" {
 					return nil, status.Error(codes.InvalidArgument, "missing enrollment protocol or operation ID")
 				}
 				got <- req.GetPeerKeys()

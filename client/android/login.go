@@ -159,7 +159,7 @@ func foreground(ctx context.Context, input PortalInput, tv bool, management stri
 				return portal.Credentials{}, portal.ErrStale
 			}
 			b, err := input.ReadField(origin, subject, []string{"username", "password", "totp"}[i])
-			if err != nil {
+			if err != nil || ctx.Err() != nil || !input.Active() {
 				clear(b)
 				return portal.Credentials{}, portal.ErrStale
 			}

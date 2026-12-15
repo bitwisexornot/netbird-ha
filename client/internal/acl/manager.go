@@ -86,12 +86,18 @@ func NewDefaultManager(fm firewall.Manager) *DefaultManager {
 //
 // If allowByDefault is true it appends allow ALL traffic rules to input and output chains.
 func (d *DefaultManager) ApplyFiltering(networkMap *mgmProto.NetworkMap, dnsRouteFeatureFlag bool) {
+	_ = d.ApplyChecked(networkMap, dnsRouteFeatureFlag)
+}
+
+// ApplyChecked makes lack of enforcement observable before opening a managed
+// tunnel. Other clients retain their existing logging and retry behavior.
+func (d *DefaultManager) ApplyChecked(networkMap *mgmProto.NetworkMap, dnsRouteFeatureFlag bool) error {
 	d.mutex.Lock()
 	defer d.mutex.Unlock()
 
 	if d.firewall == nil {
 		log.Debug("firewall manager is not supported, skipping firewall rules")
-		return
+		return errors.New("firewall manager unavailable")
 	}
 
 	// Skip the full rebuild + flush when the inputs that drive the firewall
@@ -108,7 +114,7 @@ func (d *DefaultManager) ApplyFiltering(networkMap *mgmProto.NetworkMap, dnsRout
 		log.Errorf("unable to hash firewall configuration, applying unconditionally: %v", err)
 	} else if d.hasAppliedConfig && d.previousConfigHash == hash {
 		log.Debugf("not applying the firewall configuration update as there is nothing new (hash: %d)", hash)
-		return
+		return nil
 	}
 
 	start := time.Now()
@@ -147,6 +153,7 @@ func (d *DefaultManager) ApplyFiltering(networkMap *mgmProto.NetworkMap, dnsRout
 	} else {
 		d.hasAppliedConfig = false
 	}
+	return errors.Join(err, peerErr, routeErr, flushErr)
 }
 
 // firewallConfigHash hashes exactly the inputs ApplyFiltering uses to build the

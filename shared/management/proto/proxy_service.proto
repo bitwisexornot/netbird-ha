@@ -35,14 +35,9 @@ service ProxyService {
   // Called by the proxy after receiving a session token from OIDC callback.
   rpc ValidateSession(ValidateSessionRequest) returns (ValidateSessionResponse);
 
-  // ValidateTunnelPeer resolves an inbound peer by its WireGuard tunnel IP and
-  // checks the resolved user's access against the service's access_groups.
-  // Acts as a fast-path equivalent of OIDC for requests originating on the
-  // netbird mesh: when the source IP maps to a known peer in the calling
-  // account and that peer is in the service's access_groups, the proxy can
-  // issue a session cookie without redirecting through the OIDC flow.
-  // Mirrors ValidateSession's response shape.
-  rpc ValidateTunnelPeer(ValidateTunnelPeerRequest) returns (ValidateTunnelPeerResponse);
+  // Protected requests require both live tunnel evidence and an exact resource intent.
+  // The retired ValidateTunnelPeer RPC is never exposed, including during upgrade.
+  rpc AuthorizeResource(ResourceIntent) returns (ResourceProof);
 
   // CheckLLMPolicyLimits is the pre-flight RPC the proxy calls before each
   // LLM request. Management runs the per-policy headroom selection across
@@ -526,4 +521,49 @@ message RecordLLMUsageRequest {
 }
 
 message RecordLLMUsageResponse {
+}
+
+// Every phase carries the same independently scoped intent. Raw user credentials
+// and backend request bodies never travel on this channel.
+message ResourceIntent {
+  string operation_id = 1;
+  string proxy_id = 2;
+  string cluster = 3;
+  string account_id = 4;
+  string service_id = 5;
+  string tunnel_ip = 6;
+  string peer_sha256 = 7;
+  string origin = 8;
+  string method = 9;
+  string path = 10;
+  int32 body_bytes = 11;
+  string body_sha256 = 12;
+  string compact_sha256 = 13;
+  string subject = 14;
+  string backend_leaf_sha256 = 15;
+  string client_leaf_sha256 = 16;
+  string resource_id = 17;
+  int64 policy_revision = 18;
+  enum Phase {
+    UNSPECIFIED = 0;
+    RESERVE = 1;
+    DISPATCH = 2;
+    OBSERVED = 3;
+  }
+  Phase phase = 19;
+  string proof_sha256 = 20;
+  string decision_sha256 = 21;
+  int32 observed_status = 22;
+  string policy_sha256 = 23;
+}
+
+message ResourceProof {
+  string operation_id = 1;
+  int64 issued_ms = 2;
+  int64 expires_ms = 3;
+  int64 cursor = 4;
+  string digest = 5;
+  int64 revision = 6;
+  bytes signature = 7;
+  string proof_sha256 = 8;
 }

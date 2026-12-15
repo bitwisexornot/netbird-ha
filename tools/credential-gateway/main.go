@@ -1,0 +1,32 @@
+// main.go|tools/credential-gateway/main.go|rev 2.0.0
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/netbirdio/netbird/management/server/workload"
+	"github.com/netbirdio/netbird/version"
+)
+
+func main() {
+	path := flag.String("config", "", "absolute path to the protected deployment")
+	family := flag.String("family", "", "commissioned machine, setup or pat arm")
+	commission := flag.Bool("import", false, "offline approved grant import, no listener")
+	showVersion := flag.Bool("version", false, "print release version")
+	flag.Parse()
+	if *showVersion && flag.NArg() == 0 && flag.NFlag() == 1 {
+		fmt.Println(version.NetbirdVersion())
+		return
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	if flag.NArg() != 0 || workload.Run(ctx, *path, *family, *commission) != nil {
+		fmt.Fprintln(os.Stderr, "credential gateway withheld")
+		os.Exit(1)
+	}
+}
