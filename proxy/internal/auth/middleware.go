@@ -96,11 +96,21 @@ type validationResult struct {
 	GroupNames []string
 }
 
+// ResourceGateway owns the approved backend connection. It cannot fall
+// through to a rewriting or retrying HTTP reverse proxy.
+type ResourceGateway interface {
+	Serve(http.ResponseWriter, *http.Request, string, string, netip.Addr, string, func() bool) (bool, int)
+}
+
+// SetResourceGateway installs the private gateway before serving traffic.
+func (mw *Middleware) SetResourceGateway(g ResourceGateway) { mw.resource = g }
+
 // Middleware applies per-domain authentication and IP restriction checks.
 type Middleware struct {
 	domainsMux       sync.RWMutex
 	domains          map[string]DomainConfig
 	logger           *log.Logger
+	resource         ResourceGateway
 	sessionValidator SessionValidator
 	geo              restrict.GeoResolver
 	credentials      *credentialLimiter
@@ -376,7 +386,8 @@ func (mw *Middleware) privatePreAuthStatus(r *http.Request) int {
 	if !isTunnelSourceIP(clientIP) {
 		return http.StatusNotFound
 	}
-	if _, ok := lookup(clientIP); !ok {
+	_, ok := lookup(clientIP)
+	if !ok {
 		return http.StatusNotFound
 	}
 	return http.StatusForbidden
@@ -482,7 +493,7 @@ func (mw *Middleware) forwardWithSessionCookie(w http.ResponseWriter, r *http.Re
 
 // tryTunnelPeer requires the per-account inbound listener, a roster match and a positive Management decision.
 func (mw *Middleware) tryTunnelPeer(w http.ResponseWriter, r *http.Request, host string, config DomainConfig, next http.Handler) (bool, int) {
-	if !config.Private || mw.sessionValidator == nil {
+	if !config.Private || mw.sessionValidator == nil && mw.resource == nil {
 		return false, http.StatusNotFound
 	}
 	clientIP := mw.resolveClientIP(r)
@@ -501,12 +512,29 @@ func (mw *Middleware) tryTunnelPeer(w http.ResponseWriter, r *http.Request, host
 	if !isTunnelSourceIP(clientIP) {
 		return false, http.StatusNotFound
 	}
-	if _, ok := lookup(clientIP); !ok {
+	local, ok := lookup(clientIP)
+	if !ok {
 		mw.logger.WithFields(log.Fields{
 			"host":   host,
 			"remote": clientIP,
 		}).Debug("local peerstore: tunnel IP not in account roster; denying without RPC")
 		return false, http.StatusNotFound
+	}
+
+	if mw.resource != nil {
+		remote, err := netip.ParseAddrPort(r.RemoteAddr)
+		if err != nil || remote.Addr().Unmap() != clientIP || local.PubKey == "" || local.TunnelIP != clientIP || config.AccountID == "" || config.ServiceID == "" {
+			return false, http.StatusNotFound
+		}
+		if cd := proxy.CapturedDataFromContext(r.Context()); cd != nil {
+			cd.SetOrigin(proxy.OriginAuth)
+			cd.SetAuthMethod(auth.MethodTunnel.String())
+			cd.SetSuppressAccessLog(true)
+		}
+		return mw.resource.Serve(w, r, string(config.AccountID), string(config.ServiceID), clientIP, local.PubKey, func() bool {
+			peer, ok := lookup(clientIP)
+			return ok && peer.PubKey == local.PubKey && peer.TunnelIP == clientIP
+		})
 	}
 
 	// No positive decision may outlive the request that obtained it. A policy

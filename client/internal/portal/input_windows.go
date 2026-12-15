@@ -1,4 +1,4 @@
-// input_windows.go | client/internal/portal/input_windows.go | rev 1.0.0
+// input_windows.go | client/internal/portal/input_windows.go | rev 2.0.0
 //go:build windows
 
 package portal
@@ -35,7 +35,7 @@ func Desktop(ctx context.Context, origin, subject string) (Credentials, error) {
 		if err := ctx.Err(); err != nil {
 			return Credentials{}, err
 		}
-		msg, _ := windows.UTF16PtrFromString(origin + "\nAccount " + subject + "\n" + []string{"Enter your username and password.", "Enter the one-time code in the password box, or leave it blank."}[i])
+		msg, _ := windows.UTF16PtrFromString(origin + "\nAccount " + subject + "\n" + []string{"Enter your username and password.", "Enter the current unused one-time code in the password box."}[i])
 		info := ui{Message: msg, Caption: title}
 		info.Size = uint32(unsafe.Sizeof(info))
 		flags := uintptr(0x40000 | 0x80 | 0x2 | 0x8)

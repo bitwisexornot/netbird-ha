@@ -1,14 +1,12 @@
-// session.go | client/internal/portal/session.go | rev 1.0.0
+// session.go | client/internal/portal/session.go | rev 2.0.0
 package portal
 
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
-	"math/big"
 	"mime"
 	"net/http"
 	"strings"
@@ -24,19 +22,20 @@ type Failure string
 func (e Failure) Error() string { return string(e) }
 
 const (
-	ErrRejected       Failure = "invalid credentials"
-	ErrFactorRequired Failure = "a current second factor is required"
-	ErrFactorInvalid  Failure = "second factor rejected"
-	ErrLocked         Failure = "account locked"
-	ErrDenied         Failure = "access denied"
-	ErrInvalid        Failure = "invalid enrollment request"
-	ErrMedia          Failure = "unsupported media type"
-	ErrRate           Failure = "sign-in rate limited"
-	ErrOffline        Failure = "sign-in temporarily unavailable"
-	ErrIdentity       Failure = "invalid identity or unexpected account"
-	ErrUnknown        Failure = "session outcome unknown, reconcile before signing in again"
-	ErrStale          Failure = "sign-in attempt expired or superseded"
-	ErrBusy           Failure = "a sign-in is already in progress"
+	ErrRejected          Failure = "invalid credentials"
+	ErrFactorRequired    Failure = "a current second factor is required"
+	ErrFactorInvalid     Failure = "second factor rejected, sign in again with a fresh current code"
+	ErrLogoutUnconfirmed Failure = "peer operation succeeded, portal logout unconfirmed, reconnect with the existing peer key and reconcile the portal"
+	ErrLocked            Failure = "account locked"
+	ErrDenied            Failure = "access denied"
+	ErrInvalid           Failure = "invalid enrollment request"
+	ErrMedia             Failure = "unsupported media type"
+	ErrRate              Failure = "sign-in rate limited"
+	ErrOffline           Failure = "sign-in temporarily unavailable"
+	ErrIdentity          Failure = "invalid identity or unexpected account"
+	ErrUnknown           Failure = "session outcome unknown, reconcile before signing in again"
+	ErrStale             Failure = "sign-in attempt expired or superseded"
+	ErrBusy              Failure = "a sign-in is already in progress"
 )
 
 type Credentials struct {
@@ -46,7 +45,10 @@ type Credentials struct {
 }
 
 func (c Credentials) encode() ([]byte, error) {
-	if len(c.Username) == 0 || len(c.Username) > 256 || len(c.Password) == 0 || len(c.Password) > 1024 || len(c.TOTP) > 10 || !utf8.ValidString(c.Username) || !utf8.ValidString(c.Password) {
+	if c.TOTP == "" {
+		return nil, ErrFactorRequired
+	}
+	if len(c.Username) == 0 || len(c.Username) > 256 || len(c.Password) == 0 || len(c.Password) > 1024 || len(c.TOTP) < 6 || len(c.TOTP) > 10 || !utf8.ValidString(c.Username) || !utf8.ValidString(c.Password) {
 		return nil, ErrInvalid
 	}
 	for _, d := range c.TOTP {
@@ -64,8 +66,8 @@ func (c Credentials) encode() ([]byte, error) {
 }
 
 type grant struct {
-	compact, id                   string
-	deadline, wall, renew, signed time.Time
+	compact          string
+	deadline, signed time.Time
 }
 
 // Session belongs exclusively to the foreground process. It never persists tokens.
@@ -108,24 +110,16 @@ func (s *Session) Login(ctx context.Context, c Credentials) error {
 	return s.write(ctx, "/session", payload)
 }
 
-func (s *Session) Rotate(ctx context.Context) error { return s.write(ctx, "/session/token", nil) }
 func (s *Session) Logout(ctx context.Context) error {
 	err := s.write(ctx, "/session/logout", nil)
 	s.Close()
 	return err
 }
 
-// RenewalTime lets a long-running foreground owner schedule a single rotation.
-// One-shot enrollment clients instead revoke the portal session immediately.
-func (s *Session) RenewalTime() time.Time {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.current.renew
-}
 func (s *Session) Capability() (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !time.Now().Before(s.current.deadline) {
+	if !time.Now().Before(s.current.deadline) || !time.Now().Before(s.current.signed) {
 		return "", ErrStale
 	}
 	return s.current.compact, nil
@@ -139,17 +133,14 @@ func (s *Session) write(ctx context.Context, path string, body []byte) error {
 	}
 	old := s.current
 	started := time.Now()
-	if path == "/session" && started.Before(old.deadline) {
-		s.mu.Unlock()
-		return ErrBusy
-	}
-	if path != "/session" && (!started.Before(old.deadline) || old.compact == "") {
-		s.current = grant{}
+	if path == "/session" && s.serial != 0 {
 		s.mu.Unlock()
 		return ErrStale
 	}
-	if path == "/session" {
-		old = grant{wall: started.Add(time.Hour)}
+	if path != "/session" && (!started.Before(old.deadline) || !started.Before(old.signed) || old.compact == "") {
+		s.current = grant{}
+		s.mu.Unlock()
+		return ErrStale
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -224,30 +215,18 @@ func (s *Session) exchange(ctx context.Context, path string, body []byte, old gr
 	}
 	var raw, kind string
 	var seconds int
-	if len(fields) != 3 || json.Unmarshal(fields["access_token"], &raw) != nil || len(raw) == 0 || len(raw) > 24*1024 || json.Unmarshal(fields["token_type"], &kind) != nil || kind != "Bearer" || json.Unmarshal(fields["expires_in"], &seconds) != nil || seconds < 1 || seconds > 3600 {
+	if len(fields) != 3 || json.Unmarshal(fields["access_token"], &raw) != nil || len(raw) == 0 || len(raw) > 7168 || json.Unmarshal(fields["token_type"], &kind) != nil || kind != "Bearer" || json.Unmarshal(fields["expires_in"], &seconds) != nil || seconds < 1 || seconds > 3600 {
 		return grant{}, ErrUnknown
 	}
 	claims, err := s.site.Verify(ctx, raw)
-	if err != nil || claims.TokenID == old.id {
+	if err != nil {
 		return grant{}, ErrIdentity
 	}
-	deadline := started.Add(time.Duration(seconds) * time.Second)
-	// Anchor the signed deadline to a local monotonic time as well.
-	for _, bound := range []time.Time{started.Add(claims.ExpiresAt.Sub(started)), old.wall} {
-		if bound.Before(deadline) {
-			deadline = bound
-		}
-	}
-	if !time.Now().Before(deadline) || claims.ExpiresAt.After(old.wall.Add(time.Second)) {
+	remaining := min(time.Duration(seconds)*time.Second, claims.ExpiresAt.Sub(started))
+	if remaining <= 0 || !time.Now().Before(started.Add(remaining)) || !time.Now().Before(claims.ExpiresAt) || claims.ExpiresAt.After(started.Add(time.Hour+time.Second)) {
 		return grant{}, ErrStale
 	}
-	next := grant{compact: raw, id: claims.TokenID, deadline: deadline, wall: old.wall, signed: claims.ExpiresAt}
-	if d := time.Until(deadline); d >= 15*time.Second && old.wall.Sub(deadline) > 5*time.Second {
-		if n, err := rand.Int(rand.Reader, big.NewInt(11)); err == nil {
-			next.renew = deadline.Add(-d * time.Duration(15+n.Int64()) / 100)
-		}
-	}
-	return next, nil
+	return grant{compact: raw, deadline: started.Add(remaining), signed: claims.ExpiresAt}, nil
 }
 
 // Decode exactly one flat JSON object and reject duplicate keys before typing.
@@ -328,7 +307,10 @@ func (s *Site) Enroll(ctx context.Context, credentials Credentials, submit func(
 	logout, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if session.Logout(logout) != nil {
-		return errors.Join(err, errors.New("portal logout unconfirmed, reconcile before signing in again"))
+		if err == nil {
+			return ErrLogoutUnconfirmed
+		}
+		return errors.Join(err, errors.New("portal logout also unconfirmed, reconcile before signing in again"))
 	}
 	return err
 }

@@ -1,4 +1,4 @@
-// input_linux.go | client/internal/portal/input_linux.go | rev 1.0.0
+// input_linux.go | client/internal/portal/input_linux.go | rev 2.0.0
 //go:build linux && !android
 
 package portal
@@ -20,7 +20,7 @@ func Desktop(ctx context.Context, origin, subject string) (Credentials, error) {
 		return c, errors.New("install the trusted system zenity package or use netbird login from a terminal")
 	}
 	for i, field := range []*string{&c.Username, &c.Password, &c.TOTP} {
-		text := fmt.Sprintf("%s\nAccount %s\n%s", origin, subject, []string{"Username", "Password", "One-time code (leave blank if unused)"}[i])
+		text := fmt.Sprintf("%s\nAccount %s\n%s", origin, subject, []string{"Username", "Password", "Current unused one-time code (required)"}[i])
 		args := []string{"--entry", "--title=NetBird sign-in", "--text=" + html.EscapeString(text)}
 		if i > 0 {
 			args = append(args, "--hide-text")

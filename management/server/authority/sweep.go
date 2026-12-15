@@ -32,12 +32,12 @@ func (s *Store) Sweep(ctx context.Context) (map[string]int64, error) {
               RETURNING id,network_serial
             ) INSERT INTO authority_notifications(account_id,revision)
               SELECT id,network_serial FROM revisions
-              ON CONFLICT(account_id) DO UPDATE SET revision=excluded.revision`, s.tenant, s.issuer, SchemaVersion)
+              ON CONFLICT(account_id) DO UPDATE SET revision=excluded.revision`, s.tenant, s.issuer, s.Version())
 		if err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT account_id,revision FROM authority_notifications
-            WHERE EXISTS (SELECT FROM authority_site WHERE tenant=$1 AND issuer=$2 AND version=$3)`, s.tenant, s.issuer, SchemaVersion)
+            WHERE EXISTS (SELECT FROM authority_site WHERE tenant=$1 AND issuer=$2 AND version=$3)`, s.tenant, s.issuer, s.Version())
 		if err != nil {
 			return err
 		}
@@ -60,7 +60,7 @@ func (s *Store) Acknowledge(ctx context.Context, accountID string, revision int6
 	if _, err := s.db.Statement.ConnPool.ExecContext(ctx, `DELETE FROM authority_notifications
         WHERE account_id=$1 AND revision=$2 AND EXISTS (
              SELECT FROM authority_site WHERE tenant=$3 AND issuer=$4 AND version=$5)`,
-		accountID, revision, s.tenant, s.issuer, SchemaVersion); err != nil {
+		accountID, revision, s.tenant, s.issuer, s.Version()); err != nil {
 		return ErrUnavailable
 	}
 	return nil

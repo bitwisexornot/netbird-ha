@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/netbirdio/netbird/management/server/deployment"
 	"os"
 	"strconv"
 	"strings"
@@ -299,10 +300,18 @@ func managementHAFingerprint(cfg *nbconfig.Config, ha nbconfig.ManagementHA, inp
 	if err != nil || len(roots) == 0 {
 		return "", errors.New("Management HA cannot read identity CA bundle")
 	}
-	return digest("management-ha-v2", cfg.DataStoreEncryptionKey, primary, activity, accessLogs, peerKey,
+	original := digest("management-ha-v2", cfg.DataStoreEncryptionKey, primary, activity, accessLogs, peerKey,
 		"principal-v1", "user-only", "netbird-dashboard", "netbird-cli", strconv.Itoa(profile.Version),
 		profile.Issuer, profile.Tenant, profile.JWKSURL, digest(string(roots)), profile.DashboardOrigin, profile.ClientOrigin,
-		strconv.Itoa(profile.RefreshSeconds), strconv.Itoa(profile.MaxStaleSeconds), strconv.Itoa(profile.PeerLeaseSeconds)), nil
+		strconv.Itoa(profile.RefreshSeconds), strconv.Itoa(profile.MaxStaleSeconds), strconv.Itoa(profile.PeerLeaseSeconds))
+	if cfg.DeploymentFile == "" {
+		return original, nil
+	}
+	d, err := deployment.Load(cfg.DeploymentFile)
+	if err != nil || d.Match(profile) != nil {
+		return "", deployment.ErrInvalid
+	}
+	return digest("management-ha-v3", original, d.Digest), nil
 }
 
 func postgresEndpoint(dsn string) (string, error) {

@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "deploymentID": "ASSIGNED_DEPLOYMENT_UUID",
+  "organizationID": "ASSIGNED_ORGANIZATION_UUID",
+  "tenant": "site-one",
+  "issuer": "https://auth.example",
+  "publicSHA256": "REVIEWED_PUBLIC_PROFILE_DIGEST",
+  "dashboardStream": "ASSIGNED_DASHBOARD_STREAM_UUID",
+  "cliStream": "ASSIGNED_CLI_STREAM_UUID",
+  "minimumEpoch": 1,
+  "minimumKeyset": "REVIEWED_INITIAL_KEYSET_DIGEST",
+  "admissionWaitMS": 500
+}

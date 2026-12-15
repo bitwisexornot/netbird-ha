@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "install_root": "/opt/netbird-ha",
+  "postgresql": "/etc/netbird-ha/postgresql.json",
+  "deployment": "/etc/netbird-ha/deployment.json",
+  "services": {
+    "netbird": "/etc/netbird-ha/server.yaml",
+    "issuer-cli": "/etc/netbird-ha/readers/cli.json",
+    "issuer-dashboard": "/etc/netbird-ha/readers/dashboard.json"
+  }
+}

@@ -1,13 +1,8 @@
+// main.go|proxy/cmd/proxy/main.go|rev 2.0.0
 package main
 
 import (
-	"net/http"
-	// nolint:gosec
-	_ "net/http/pprof"
-	"os"
 	"runtime"
-
-	log "github.com/sirupsen/logrus"
 
 	"github.com/netbirdio/netbird/proxy/cmd/proxy/cmd"
 )
@@ -27,13 +22,6 @@ var (
 )
 
 func main() {
-	if pprofAddr := os.Getenv("NB_PPROF_ADDR"); pprofAddr != "" {
-		log.Infof("pprof enabled, listening on: %s", pprofAddr)
-		go func() {
-			log.Println(http.ListenAndServe(pprofAddr, nil))
-		}()
-	}
-
 	cmd.SetVersionInfo(Version, Commit, BuildDate, GoVersion)
 	cmd.Execute()
 }

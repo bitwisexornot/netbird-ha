@@ -1,3 +1,5 @@
+// transaction.go|management/internals/shared/db/transaction.go|rev 2.0.0
+
 package db
 
 import (
@@ -14,6 +16,15 @@ import (
 // Tx is an open transaction handed to repository calls; nil means autocommit.
 type Tx struct {
 	db *gorm.DB
+}
+
+type writeAuthorityKey struct{}
+type WriteAuthority func(context.Context, gorm.ConnPool) error
+
+// WithWriteAuthority binds the verified principal to shared store operations.
+// Callers obtain the callback from the request's independent verifier.
+func WithWriteAuthority(ctx context.Context, check WriteAuthority) context.Context {
+	return context.WithValue(ctx, writeAuthorityKey{}, check)
 }
 
 // RunInTx runs fn in one transaction that commits when fn returns nil and rolls
@@ -39,12 +50,25 @@ func (c *Conn) RunInTx(ctx context.Context, fn func(tx *Tx) error) error {
 		return err
 	}
 
+	check, guarded := ctx.Value(writeAuthorityKey{}).(WriteAuthority)
+	if guarded {
+		if err := check(timeoutCtx, tx.Statement.ConnPool); err != nil {
+			tx.Rollback()
+			return err
+		}
+	}
 	if err := fn(&Tx{db: tx}); err != nil {
 		tx.Rollback()
 		c.logIfTimedOut(ctx, timeoutCtx, err, "transaction", startTime)
 		return err
 	}
 
+	if guarded {
+		if err := check(timeoutCtx, tx.Statement.ConnPool); err != nil {
+			tx.Rollback()
+			return err
+		}
+	}
 	if err := tx.Commit().Error; err != nil {
 		c.logIfTimedOut(ctx, timeoutCtx, err, "transaction commit", startTime)
 		return err

@@ -32,6 +32,10 @@ func PipeServerTrusted(conn net.Conn) error {
 		return fmt.Errorf("connection %T does not expose a pipe handle", conn)
 	}
 
+	var pid uint32
+	if err := windows.GetNamedPipeServerProcessId(windows.Handle(fdConn.Fd()), &pid); err != nil || pid == 0 {
+		return fmt.Errorf("cannot verify local pipe server process")
+	}
 	owner, err := pipeOwnerSID(windows.Handle(fdConn.Fd()))
 	if err != nil {
 		return err

@@ -2,20 +2,11 @@ package net
 
 import (
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
-
-	log "github.com/sirupsen/logrus"
 )
 
 const (
-	// envFwmarkBase overrides the base of the fwmark range. Container network
-	// plugins, CNIs and other VPNs claim bits of the mark space for themselves,
-	// and a rule of theirs matching one of our bits acts on our traffic, so
-	// hosts running such software may need to move the range out of the way.
-	envFwmarkBase = "NB_FWMARK_BASE"
-
 	// defaultFwmarkBase is the base of the fwmark range used when the
 	// environment does not override it.
 	defaultFwmarkBase uint32 = 0x1BD00
@@ -72,21 +63,9 @@ func IsDataPlaneMark(fwmark uint32) bool {
 	return fwmark >= DataPlaneMarkLower && fwmark <= DataPlaneMarkUpper
 }
 
-func loadFwmarkBase() uint32 {
-	val := os.Getenv(envFwmarkBase)
-	if val == "" {
-		return defaultFwmarkBase
-	}
-
-	base, err := parseFwmarkBase(val)
-	if err != nil {
-		log.Warnf("failed to parse %s=%q, using the default range: %v", envFwmarkBase, val, err)
-		return defaultFwmarkBase
-	}
-
-	log.Infof("using fwmark range %#x-%#x from %s", base, base|fwmarkOffsetMask, envFwmarkBase)
-	return base
-}
+// One reviewed mark range is shared by routing and filtering. Operators
+// isolate this namespace when another service owns any overlapping bits.
+func loadFwmarkBase() uint32 { return defaultFwmarkBase }
 
 // parseFwmarkBase reads a mark range base. The low byte of a mark identifies the
 // individual mark within the range, so a base has to leave it free.

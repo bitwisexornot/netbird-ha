@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -72,6 +73,28 @@ func (v *Verifier) Verify(ctx context.Context, compact, audience string) (auth.U
 	if audience != DashboardAudience && audience != CLIAudience {
 		return auth.UserAuth{}, nil, ErrToken
 	}
+	return v.verify(ctx, compact, audience)
+}
+
+var resourceAudience = regexp.MustCompile(`^netbird-proxy-[a-z0-9][a-z0-9-]{0,44}$`)
+
+// VerifyResource is only for a fixed audience selected by an enrolled API gateway.
+// Keep this entry point independent from peer enrollment and Dashboard acceptance.
+func (v *Verifier) VerifyResource(ctx context.Context, compact, audience string) (auth.UserAuth, error) {
+	if !resourceAudience.MatchString(audience) {
+		return auth.UserAuth{}, ErrToken
+	}
+	user, _, err := v.verify(ctx, compact, audience)
+	if err != nil {
+		return auth.UserAuth{}, err
+	}
+	if user.ExpiresAt.Sub(user.IssuedAt) > 120*time.Second {
+		return auth.UserAuth{}, ErrToken
+	}
+	return user, nil
+}
+
+func (v *Verifier) verify(ctx context.Context, compact, audience string) (auth.UserAuth, *jwt.Token, error) {
 	kid, ok := inspectCompact(compact)
 	if !ok {
 		return auth.UserAuth{}, nil, ErrToken
@@ -103,6 +126,7 @@ func (v *Verifier) Verify(ctx context.Context, compact, audience string) (auth.U
 	if err := v.confirm(ctx, s, user); err != nil {
 		return auth.UserAuth{}, nil, err
 	}
+	user.SigningKeyID = kid
 	return user, token, nil
 }
 

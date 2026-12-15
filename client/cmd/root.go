@@ -441,26 +441,22 @@ func addManagementURLFlag(cmd *cobra.Command) {
 // addLoginFlags registers the flags shared by the commands that log in a peer.
 func addLoginFlags(cmd *cobra.Command) {
 	addManagementURLFlag(cmd)
-	cmd.PersistentFlags().StringVarP(&setupKey, "setup-key", "k", "", "Setup key obtained from the Management Service Dashboard (used to register peer). Cannot be used with --setup-key-file.")
-	cmd.PersistentFlags().StringVar(&setupKeyPath, "setup-key-file", "", "The path to a setup key obtained from the Management Service Dashboard (used to register peer). Cannot be used with --setup-key.")
+	cmd.PersistentFlags().StringVarP(&setupKey, "setup-key", "k", "", "Retired user enrollment option.")
+	cmd.PersistentFlags().StringVar(&setupKeyPath, "setup-key-file", "", "Retired user enrollment option.")
 	cmd.MarkFlagsMutuallyExclusive("setup-key", "setup-key-file")
+	_ = cmd.PersistentFlags().MarkHidden("setup-key")
+	_ = cmd.PersistentFlags().MarkHidden("setup-key-file")
 	cmd.PersistentFlags().StringVar(&preSharedKey, preSharedKeyFlag, "", "Sets WireGuard PreSharedKey property. If set, then only peers that have the same key can communicate.")
 	cmd.PersistentFlags().StringVarP(&hostName, "hostname", "n", "", "Sets a custom hostname for the device")
 }
 
+// Keep the retired switches parseable for a clear refusal. Never open a
+// setup-key file or send these values through the human enrollment path.
 func getSetupKey() (string, error) {
-	if setupKeyPath != "" && setupKey == "" {
-		return getSetupKeyFromFile(setupKeyPath)
+	if setupKey != "" || setupKeyPath != "" {
+		return "", fmt.Errorf("legacy setup keys are unavailable for human login. Use the commissioned credential agent for machine enrollment")
 	}
-	return setupKey, nil
-}
-
-func getSetupKeyFromFile(setupKeyPath string) (string, error) {
-	data, err := os.ReadFile(setupKeyPath)
-	if err != nil {
-		return "", fmt.Errorf("failed to read setup key file: %v", err)
-	}
-	return strings.TrimSpace(string(data)), nil
+	return "", nil
 }
 
 func handleRebrand(cmd *cobra.Command) error {

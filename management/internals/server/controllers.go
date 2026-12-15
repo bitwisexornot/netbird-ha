@@ -80,7 +80,7 @@ func (s *BaseServer) SessionStore() *auth.SessionStore {
 }
 
 func (s *BaseServer) initializeIdentity(ctx context.Context) error {
-	manager, err := auth.NewManager(ctx, s.Store(), s.Config.Identity)
+	manager, err := auth.NewManager(ctx, s.Store(), s.Config.Identity, s.Config.DeploymentFile)
 	if err != nil {
 		return fmt.Errorf("initialize identity: %w", err)
 	}

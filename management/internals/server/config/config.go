@@ -43,7 +43,8 @@ type Config struct {
 
 	HttpConfig *HttpServerConfig
 
-	Identity nbjwt.Profile
+	Identity       nbjwt.Profile
+	DeploymentFile string
 
 	DeviceAuthorizationFlow *DeviceAuthorizationFlow `json:"-"`
 

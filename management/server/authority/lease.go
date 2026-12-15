@@ -47,7 +47,7 @@ func Reconnect(ctx context.Context) *Store {
 }
 
 func (s *Store) Begin(ctx context.Context, user auth.UserAuth, operationID, peerKey, kind string, intent []byte) (*Claim, error) {
-	if user.Issuer != s.issuer || user.Audience != "netbird-cli" || !validID(operationID) || !validID(user.TokenID) ||
+	if !s.profile.Placed() || user.Issuer != s.issuer || user.Audience != "netbird-cli" || !validID(operationID) || !validID(user.TokenID) ||
 		peerKey == "" || (kind != "register" && kind != "extend") || len(intent) == 0 {
 		return nil, ErrDenied
 	}
@@ -116,6 +116,9 @@ func (c *Claim) limit(t time.Time) {
 }
 
 func (c *Claim) principal(ctx context.Context, tx gorm.ConnPool) (principal, error) {
+	if !c.store.sameVersion(c.user) {
+		return principal{}, ErrDenied
+	}
 	p, err := lockPrincipal(ctx, tx, c.user)
 	if err != nil {
 		return p, err
@@ -222,7 +225,12 @@ func (c *Claim) CommitPeer(ctx context.Context, db *gorm.DB, peerID, key string)
 	if !changedOne(result, err) {
 		return ErrDenied
 	}
-	result, err = tx.ExecContext(ctx, `UPDATE authority_receipts SET outcome='committed',peer_id=$1,
+	if c.store.Version() == 2 {
+		if err := c.bindIssuer(ctx, tx); err != nil {
+			return err
+		}
+	}
+	result, err = tx.ExecContext(ctx, `UPDATE authority_receipts SET outcome='committed' ,peer_id=$1,
         resolved_at=clock_timestamp(),deadline=$2 WHERE operation_id=$3 AND outcome='pending'
         AND token_sha256=$4 AND intent_sha256=$5 AND peer_key=$6 AND subject=$7 AND expected_revision=$8
         AND deadline>clock_timestamp() AND deadline>=$2`, peerID, c.Deadline, c.operation, c.token, c.intent, key, c.user.Subject, c.revision)
@@ -278,7 +286,7 @@ func (s *Store) ReceiptStatus(ctx context.Context, key, operationID, kind string
           AND r.peer_id=l.peer_id AND r.subject=l.subject AND r.expected_revision+1=l.revision
           AND r.deadline=l.deadline AND v.deadline>clock_timestamp()
           AND s.tenant=$4 AND s.issuer=$5 AND s.version=$6`,
-		key, operationID, kind, s.tenant, s.issuer, SchemaVersion).Scan(&deadline)
+		key, operationID, kind, s.tenant, s.issuer, s.Version()).Scan(&deadline)
 	if err != nil || !deadline.After(time.Now()) {
 		return time.Time{}, ErrDenied
 	}
@@ -288,10 +296,13 @@ func (s *Store) ReceiptStatus(ctx context.Context, key, operationID, kind string
 // Lease is a read-only, fail-closed check for a proved WireGuard identity.
 // A successful reconnect never updates issued_at, last_login or deadline.
 func (s *Store) Lease(ctx context.Context, key string) (time.Time, error) {
+	if !s.profile.Placed() {
+		return time.Time{}, ErrDenied
+	}
 	var deadline time.Time
 	err := s.db.Statement.ConnPool.QueryRowContext(ctx, `SELECT l.deadline
         FROM authority_live_peers l CROSS JOIN authority_site s
-        WHERE l.peer_key=$1 AND s.tenant=$2 AND s.issuer=$3 AND s.version=$4`, key, s.tenant, s.issuer, SchemaVersion).Scan(&deadline)
+        WHERE l.peer_key=$1 AND s.tenant=$2 AND s.issuer=$3 AND s.version=$4`, key, s.tenant, s.issuer, s.Version()).Scan(&deadline)
 	if err != nil || !deadline.After(time.Now()) {
 		return time.Time{}, ErrDenied
 	}
@@ -303,7 +314,7 @@ func (s *Store) Withdraw(ctx context.Context, key string) error {
 		result, err := tx.ExecContext(ctx, `UPDATE authority_leases SET deadline=NULL,revision=revision+1,
             withdrawn_at=greatest(withdrawn_at,floor(extract(epoch FROM clock_timestamp()))::bigint)
             WHERE peer_key=$1 AND EXISTS(SELECT FROM authority_site WHERE tenant=$2 AND issuer=$3 AND version=$4)`,
-			key, s.tenant, s.issuer, SchemaVersion)
+			key, s.tenant, s.issuer, s.Version())
 		if !changedOne(result, err) {
 			return ErrDenied
 		}

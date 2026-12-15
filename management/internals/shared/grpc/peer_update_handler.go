@@ -60,6 +60,9 @@ type PeerUpdateHandler struct {
 	cleanupOnce        sync.Once
 	sessionCheck       syncSessionCheck
 	lease              func(context.Context, string) (time.Time, error)
+	policy             func(context.Context, string, uint64) (int64, error)
+	delivered          uint64
+	hasMap             bool
 }
 
 func (pu *PeerUpdateHandler) WithMetrics(appMetrics telemetry.AppMetrics) *PeerUpdateHandler {
@@ -89,12 +92,36 @@ func (pu *PeerUpdateHandler) withLease(read func(context.Context, string) (time.
 	return pu
 }
 
+func mapRevision(m *proto.SyncResponse) (uint64, bool) {
+	if m.GetNetworkMap() != nil && m.GetNetworkMapEnvelope() == nil {
+		return m.NetworkMap.GetSerial(), true
+	}
+	if m.GetNetworkMap() == nil && m.GetNetworkMapEnvelope().GetFull() != nil {
+		return m.GetNetworkMapEnvelope().GetFull().GetSerial(), true
+	}
+	return 0, false
+}
+
+func (pu *PeerUpdateHandler) withPolicy(s *Server, initial *proto.SyncResponse) *PeerUpdateHandler {
+	if s.requiresPolicy() {
+		pu.policy = s.mapHorizon
+		pu.delivered, pu.hasMap = mapRevision(initial)
+	}
+	return pu
+}
+
 func (pu *PeerUpdateHandler) HandleUpdates(ctx context.Context) error {
 	log.WithContext(ctx).Tracef("starting to handle updates for peer %s", pu.peerKey.String())
 
 	defer pu.debouncer.Stop()
 	defer pu.cleanup()
 
+	var heartbeat <-chan time.Time
+	if pu.policy != nil {
+		ticker := time.NewTicker(3 * time.Second)
+		defer ticker.Stop()
+		heartbeat = ticker.C
+	}
 	var reconciliation <-chan time.Time
 	if pu.sessionCheck != nil {
 		ticker := time.NewTicker(syncSessionCheckInterval)
@@ -104,6 +131,12 @@ func (pu *PeerUpdateHandler) HandleUpdates(ctx context.Context) error {
 
 	for {
 		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-heartbeat:
+			if err := pu.SendUpdate(ctx, &network_map.UpdateMessage{Update: &proto.SyncResponse{}}); err != nil {
+				return err
+			}
 		case <-reconciliation:
 			if err := pu.sessionCheck.verify(ctx); err != nil {
 				return err
@@ -160,6 +193,17 @@ func (pu *PeerUpdateHandler) SendUpdate(ctx context.Context, update *network_map
 	}
 
 	message := update.Update
+	serial, hasMap := mapRevision(message)
+	if pu.policy != nil {
+		if !hasMap {
+			if !pu.hasMap || message.GetNetworkMap() != nil || message.GetNetworkMapEnvelope() != nil {
+				return deniedPeer()
+			}
+			serial = pu.delivered
+		} else if pu.hasMap && serial < pu.delivered {
+			return deniedPeer()
+		}
+	}
 	if pu.lease != nil {
 		deadline, err := pu.lease(ctx, pu.peerKey.String())
 		if err != nil {
@@ -167,6 +211,12 @@ func (pu *PeerUpdateHandler) SendUpdate(ctx context.Context, update *network_map
 		}
 		message = pb.Clone(message).(*proto.SyncResponse)
 		message.SessionExpiresAt = encodeSessionExpiresAt(deadline)
+		if pu.policy != nil {
+			message.PolicyExpiresAt, err = pu.policy(ctx, pu.peerKey.String(), serial)
+			if err != nil {
+				return err
+			}
+		}
 	}
 	if stampCertificateChallenges(message.GetChecks(), pu.challenger, pu.peerKey) && pu.onChallengeStamped != nil {
 		pu.onChallengeStamped()
@@ -177,6 +227,12 @@ func (pu *PeerUpdateHandler) SendUpdate(ctx context.Context, update *network_map
 		return status.Errorf(codes.Internal, "failed processing update message")
 	}
 	err = pu.sessionCheck.send(ctx, func() error {
+		if pu.policy != nil {
+			current, err := pu.policy(ctx, pu.peerKey.String(), serial)
+			if err != nil || current < message.PolicyExpiresAt || message.PolicyExpiresAt <= time.Now().Unix() {
+				return deniedPeer()
+			}
+		}
 		return pu.srv.Send(&proto.EncryptedMessage{
 			WgPubKey: key.PublicKey().String(),
 			Body:     encryptedResp,
@@ -188,6 +244,9 @@ func (pu *PeerUpdateHandler) SendUpdate(ctx context.Context, update *network_map
 			return err
 		}
 		return status.Errorf(codes.Internal, "failed sending update message")
+	}
+	if pu.policy != nil && hasMap {
+		pu.delivered, pu.hasMap = serial, true
 	}
 	log.WithContext(ctx).Tracef("sent an update to peer %s", pu.peerKey.String())
 	return nil

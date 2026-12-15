@@ -2,7 +2,7 @@
 
 # NetBird HA alterations
 
-This inventory compares the complete fork with the tagged NetBird source, including earlier changes to HA, distribution, tests and licensing. The [identity cutover](docs/IDENTITY_CUTOVER.md) describes the breaking transition. The [qualification report](docs/QUALIFICATION-261215.md) distinguishes observed behavior from release work. See the [inherited fork reconciliation](docs/ha-parity/fork-path-disposition.md) and [license inventory](docs/ha-parity/licenses-v0.85.1.md) for historical context.
+This inventory compares the complete fork with the tagged NetBird source, including earlier changes to HA, distribution, tests and licensing. The [identity cutover](docs/IDENTITY_CUTOVER.md) describes the breaking transition. The [qualification report](docs/QUALIFICATION-261215-v2.md) distinguishes observed behavior from release work. See the [inherited fork reconciliation](docs/ha-parity/fork-path-disposition.md) and [license inventory](docs/ha-parity/licenses-v0.85.1.md) for historical context.
 
 ## Comparison basis
 
@@ -19,26 +19,26 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | --- | ---: | ---: | ---: | ---: | ---: |
 | .devcontainer | 0 | 0 | 2 | 0 | 2 |
 | .github | 3 | 8 | 31 | 0 | 42 |
-| Project root | 2 | 11 | 2 | 0 | 15 |
-| client | 25 | 62 | 33 | 0 | 120 |
+| Project root | 2 | 12 | 2 | 0 | 16 |
+| client | 37 | 71 | 33 | 0 | 141 |
 | combined | 1 | 7 | 3 | 0 | 11 |
-| docs | 38 | 1 | 0 | 0 | 39 |
+| docs | 40 | 1 | 0 | 0 | 41 |
 | e2e | 4 | 44 | 8 | 0 | 56 |
 | formatter | 0 | 1 | 0 | 0 | 1 |
 | idp | 0 | 0 | 29 | 0 | 29 |
-| infrastructure_files | 33 | 1 | 15 | 0 | 49 |
+| infrastructure_files | 44 | 1 | 15 | 0 | 60 |
 | integration_tests | 0 | 3 | 0 | 0 | 3 |
-| management | 33 | 134 | 69 | 0 | 236 |
-| proxy | 0 | 16 | 6 | 0 | 22 |
+| management | 97 | 136 | 69 | 0 | 302 |
+| proxy | 11 | 20 | 6 | 0 | 37 |
 | relay | 3 | 5 | 2 | 0 | 10 |
 | release_files | 0 | 1 | 0 | 0 | 1 |
-| shared | 20 | 32 | 4 | 0 | 56 |
+| shared | 23 | 36 | 4 | 0 | 63 |
 | signal | 4 | 7 | 2 | 0 | 13 |
-| tests | 104 | 0 | 0 | 0 | 104 |
-| tools | 4 | 0 | 4 | 0 | 8 |
+| tests | 110 | 0 | 0 | 0 | 110 |
+| tools | 0 | 0 | 4 | 0 | 4 |
 | trustedproxy | 0 | 1 | 0 | 0 | 1 |
 | upload-server | 0 | 1 | 2 | 0 | 3 |
-| **All paths** | 274 | 335 | 212 | 0 | 821 |
+| **All paths** | 379 | 355 | 212 | 0 | 946 |
 
 ## .devcontainer
 
@@ -100,6 +100,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | --- | --- |
 | `D` | `.dockerignore` |
 | `D` | `.dockerignore-client` |
+| `M` | `.golangci.yaml` |
 | `M` | `.goreleaser.yaml` |
 | `M` | `.goreleaser_ui.yaml` |
 | `M` | `.goreleaser_ui_darwin.yaml` |
@@ -133,12 +134,16 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `M` | `client/android/session.go` |
 | `M` | `client/android/ssh_client.go` |
 | `M` | `client/cmd/expose.go` |
+| `M` | `client/cmd/flag_groups_test.go` |
 | `M` | `client/cmd/login.go` |
 | `A` | `client/cmd/portal.go` |
+| `M` | `client/cmd/root.go` |
 | `M` | `client/cmd/testutil_test.go` |
 | `M` | `client/cmd/up.go` |
 | `M` | `client/embed/embed.go` |
 | `M` | `client/embed/embed_test.go` |
+| `M` | `client/firewall/nftables/manager_linux.go` |
+| `M` | `client/internal/acl/manager.go` |
 | `D` | `client/internal/auth/account_match_test.go` |
 | `M` | `client/internal/auth/auth.go` |
 | `M` | `client/internal/auth/auth_test.go` |
@@ -156,14 +161,21 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `D` | `client/internal/auth/util_test.go` |
 | `M` | `client/internal/connect.go` |
 | `M` | `client/internal/daemonaddr/pipe.go` |
+| `M` | `client/internal/daemonaddr/pipe_windows.go` |
 | `M` | `client/internal/engine.go` |
 | `M` | `client/internal/engine_authsession.go` |
 | `M` | `client/internal/engine_privileged_test.go` |
 | `M` | `client/internal/engine_ssh.go` |
 | `M` | `client/internal/ipcauth/authz_gate_test.go` |
+| `A` | `client/internal/ipcauth/binding_test.go` |
 | `M` | `client/internal/ipcauth/creds_unix.go` |
 | `M` | `client/internal/ipcauth/creds_windows.go` |
 | `M` | `client/internal/ipcauth/identity.go` |
+| `M` | `client/internal/ipcauth/pipeserver_windows.go` |
+| `A` | `client/internal/leaseguard/guard_linux.go` |
+| `A` | `client/internal/leaseguard/guard_linux_test.go` |
+| `A` | `client/internal/leaseguard/guard_other.go` |
+| `A` | `client/internal/leaseguard/packet_linux_test.go` |
 | `D` | `client/internal/metrics/infra/.env.example` |
 | `M` | `client/internal/metrics/infra/README.md` |
 | `D` | `client/internal/metrics/infra/docker-compose.yml` |
@@ -171,6 +183,10 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `D` | `client/internal/metrics/infra/ingest/Dockerfile` |
 | `A` | `client/internal/peer_lease.go` |
 | `A` | `client/internal/peer_lease_test.go` |
+| `A` | `client/internal/portal/foreground_linux.go` |
+| `A` | `client/internal/portal/foreground_other.go` |
+| `A` | `client/internal/portal/foreground_windows.go` |
+| `A` | `client/internal/portal/handoff_test.go` |
 | `A` | `client/internal/portal/input.go` |
 | `A` | `client/internal/portal/input_linux.go` |
 | `A` | `client/internal/portal/input_other.go` |
@@ -181,6 +197,9 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `client/internal/portal/site_mobile.go` |
 | `A` | `client/internal/portal/site_unix.go` |
 | `A` | `client/internal/portal/site_windows.go` |
+| `A` | `client/internal/portal/terminal_linux.go` |
+| `A` | `client/internal/portal/terminal_linux_test.go` |
+| `A` | `client/internal/portal/terminal_other.go` |
 | `M` | `client/internal/profilemanager/config.go` |
 | `M` | `client/internal/profilemanager/config_would_change_test.go` |
 | `A` | `client/internal/profilemanager/key_wrap.go` |
@@ -200,6 +219,8 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `M` | `client/mobile/profile_lifecycle_test.go` |
 | `M` | `client/mobile/profile_manager.go` |
 | `M` | `client/mobile/profile_manager_mdm_test.go` |
+| `M` | `client/net/fwmark.go` |
+| `M` | `client/net/fwmark_test.go` |
 | `D` | `client/netbird-entrypoint.sh` |
 | `M` | `client/proto/daemon.pb.go` |
 | `M` | `client/proto/daemon.proto` |
@@ -233,6 +254,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `M` | `client/ui/frontend/src/lib/connection.ts` |
 | `D` | `client/ui/frontend/src/modules/login/LoginWaitingForBrowserDialog.tsx` |
 | `M` | `client/ui/frontend/src/modules/session/SessionExpirationDialog.tsx` |
+| `M` | `client/ui/grpc.go` |
 | `M` | `client/ui/services/connection.go` |
 | `M` | `client/ui/services/windowmanager.go` |
 | `M` | `client/ui/tray_session.go` |
@@ -262,6 +284,8 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `docs/BUILD_DEPLOY.md` |
 | `A` | `docs/IDENTITY_CUTOVER.md` |
 | `A` | `docs/IDENTITY_TRUST.md` |
+| `A` | `docs/ISSUER_STATE.md` |
+| `A` | `docs/QUALIFICATION-261215-v2.md` |
 | `A` | `docs/QUALIFICATION-261215.md` |
 | `A` | `docs/REBASE_GUIDE.md` |
 | `A` | `docs/TESTING.md` |
@@ -429,25 +453,36 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `infrastructure_files/native/dashboard/portal_test.mjs` |
 | `A` | `infrastructure_files/native/dashboard/portalguard.example.json` |
 | `A` | `infrastructure_files/native/dashboard/portalguard/main.go` |
+| `A` | `infrastructure_files/native/dashboard/portalguard/role_test.go` |
 | `A` | `infrastructure_files/native/dashboard/prepare-browser.py` |
 | `A` | `infrastructure_files/native/dashboard/public.example.json` |
 | `A` | `infrastructure_files/native/dashboard/serve.py` |
 | `A` | `infrastructure_files/native/dashboard/upstream.patch` |
+| `A` | `infrastructure_files/native/deployment.example.json` |
 | `A` | `infrastructure_files/native/edge.example.json` |
 | `A` | `infrastructure_files/native/edge.py` |
 | `A` | `infrastructure_files/native/edge.runtime.example.json` |
+| `A` | `infrastructure_files/native/export_boundary.py` |
 | `A` | `infrastructure_files/native/identity.example.json` |
+| `A` | `infrastructure_files/native/install-tools.example.json` |
 | `A` | `infrastructure_files/native/install.example.json` |
 | `A` | `infrastructure_files/native/install.py` |
 | `A` | `infrastructure_files/native/management-ha.example.yaml` |
 | `A` | `infrastructure_files/native/management.example.json` |
+| `A` | `infrastructure_files/native/placement.md` |
+| `A` | `infrastructure_files/native/placement.py` |
+| `A` | `infrastructure_files/native/placement.service` |
+| `A` | `infrastructure_files/native/placement_test.py` |
 | `A` | `infrastructure_files/native/postgresql.example.json` |
 | `A` | `infrastructure_files/native/postgresql.py` |
 | `A` | `infrastructure_files/native/runtime.example.json` |
+| `A` | `infrastructure_files/native/services-v2.example.json` |
 | `A` | `infrastructure_files/native/services.py` |
 | `A` | `infrastructure_files/native/sources.lock.json` |
 | `A` | `infrastructure_files/native/systemd/native.service.in` |
 | `A` | `infrastructure_files/native/test_convert_identity.py` |
+| `A` | `infrastructure_files/native/test_deployment_tools.py` |
+| `A` | `infrastructure_files/native/test_export_boundary.py` |
 | `D` | `infrastructure_files/setup.env.example` |
 | `D` | `infrastructure_files/tests/setup.env` |
 | `D` | `infrastructure_files/tests/test-getting-started-enterprise.sh` |
@@ -551,8 +586,10 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `M` | `management/internals/server/modules.go` |
 | `M` | `management/internals/server/realip_test.go` |
 | `M` | `management/internals/server/server.go` |
+| `A` | `management/internals/shared/db/authority_test.go` |
 | `M` | `management/internals/shared/db/open.go` |
 | `M` | `management/internals/shared/db/timeout_test.go` |
+| `M` | `management/internals/shared/db/transaction.go` |
 | `A` | `management/internals/shared/grpc/admission.go` |
 | `M` | `management/internals/shared/grpc/components_envelope_response.go` |
 | `M` | `management/internals/shared/grpc/conversion.go` |
@@ -571,6 +608,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `M` | `management/internals/shared/grpc/proxy_credentials_test.go` |
 | `M` | `management/internals/shared/grpc/proxy_group_access_test.go` |
 | `M` | `management/internals/shared/grpc/proxy_test.go` |
+| `A` | `management/internals/shared/grpc/resource.go` |
 | `M` | `management/internals/shared/grpc/server.go` |
 | `M` | `management/internals/shared/grpc/server_disconnect_test.go` |
 | `D` | `management/internals/shared/grpc/server_test.go` |
@@ -578,6 +616,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `M` | `management/internals/shared/grpc/token_mgr.go` |
 | `M` | `management/internals/shared/grpc/token_mgr_test.go` |
 | `M` | `management/internals/shared/grpc/validate_session_test.go` |
+| `M` | `management/main.go` |
 | `M` | `management/server/account.go` |
 | `M` | `management/server/account/manager.go` |
 | `M` | `management/server/account/manager_mock.go` |
@@ -597,6 +636,8 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `M` | `management/server/auth/session.go` |
 | `M` | `management/server/auth/session_test.go` |
 | `A` | `management/server/authority/authority_test.go` |
+| `A` | `management/server/authority/current.go` |
+| `A` | `management/server/authority/current_test.go` |
 | `A` | `management/server/authority/fence.sql` |
 | `A` | `management/server/authority/groups.go` |
 | `A` | `management/server/authority/lease.go` |
@@ -604,6 +645,8 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `management/server/authority/schema.sql` |
 | `A` | `management/server/authority/store.go` |
 | `A` | `management/server/authority/sweep.go` |
+| `A` | `management/server/authority/upgrade.go` |
+| `A` | `management/server/authority/upgrade.sql` |
 | `M` | `management/server/cache/idp_test.go` |
 | `M` | `management/server/cache/memory.go` |
 | `M` | `management/server/cache/redis.go` |
@@ -612,6 +655,14 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `management/server/cache/redis_url_test.go` |
 | `M` | `management/server/cache/store.go` |
 | `A` | `management/server/credentials_retired_test.go` |
+| `A` | `management/server/deployment/approval.go` |
+| `A` | `management/server/deployment/files.go` |
+| `A` | `management/server/deployment/migration.go` |
+| `A` | `management/server/deployment/owner_linux.go` |
+| `A` | `management/server/deployment/owner_other.go` |
+| `A` | `management/server/deployment/profile.go` |
+| `A` | `management/server/deployment/profile_test.go` |
+| `A` | `management/server/deployment/secret_test.go` |
 | `M` | `management/server/group_ipv6_test.go` |
 | `M` | `management/server/http/handler.go` |
 | `M` | `management/server/http/handlers/accounts/accounts_handler.go` |
@@ -659,6 +710,22 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `M` | `management/server/integrations/integrated_validator/integrated_validator_mock.go` |
 | `M` | `management/server/integrations/integrated_validator/interface.go` |
 | `M` | `management/server/integrations/integrated_validator/validator/validator.go` |
+| `A` | `management/server/issuerstate/apply.go` |
+| `A` | `management/server/issuerstate/conformance_test.go` |
+| `A` | `management/server/issuerstate/cycle.go` |
+| `A` | `management/server/issuerstate/postgres_test.go` |
+| `A` | `management/server/issuerstate/probe.go` |
+| `A` | `management/server/issuerstate/protocol.go` |
+| `A` | `management/server/issuerstate/protocol_test.go` |
+| `A` | `management/server/issuerstate/query.go` |
+| `A` | `management/server/issuerstate/reader.go` |
+| `A` | `management/server/issuerstate/schema.sql` |
+| `A` | `management/server/issuerstate/snapshot.go` |
+| `A` | `management/server/issuerstate/transport/client.go` |
+| `A` | `management/server/issuerstate/transport/owner_other.go` |
+| `A` | `management/server/issuerstate/transport/owner_unix.go` |
+| `A` | `management/server/issuerstate/transport/wire.go` |
+| `A` | `management/server/issuerstate/transport/wire_test.go` |
 | `M` | `management/server/management_proto_test.go` |
 | `M` | `management/server/management_test.go` |
 | `M` | `management/server/metrics/selfhosted.go` |
@@ -670,6 +737,11 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `M` | `management/server/peer_test.go` |
 | `M` | `management/server/permissions/modules/module.go` |
 | `M` | `management/server/permissions/roles/network_admin.go` |
+| `A` | `management/server/resourcegate/decision.go` |
+| `A` | `management/server/resourcegate/policy.go` |
+| `A` | `management/server/resourcegate/policy_test.go` |
+| `A` | `management/server/resourcegate/resource_dispatch.sql` |
+| `A` | `management/server/resourcegate/server.go` |
 | `M` | `management/server/settings/manager.go` |
 | `M` | `management/server/setupkey.go` |
 | `M` | `management/server/setupkey_test.go` |
@@ -702,6 +774,35 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `M` | `management/server/user.go` |
 | `D` | `management/server/user_invite_test.go` |
 | `M` | `management/server/user_test.go` |
+| `A` | `management/server/workload/README.md` |
+| `A` | `management/server/workload/activation.go` |
+| `A` | `management/server/workload/activation_test.go` |
+| `A` | `management/server/workload/agent.go` |
+| `A` | `management/server/workload/agent_test.go` |
+| `A` | `management/server/workload/decision.go` |
+| `A` | `management/server/workload/gateway.go` |
+| `A` | `management/server/workload/gateway_test.go` |
+| `A` | `management/server/workload/live_test.go` |
+| `A` | `management/server/workload/openapi.yaml` |
+| `A` | `management/server/workload/policy.go` |
+| `A` | `management/server/workload/proof.go` |
+| `A` | `management/server/workload/roles.sql` |
+| `A` | `management/server/workload/roles_test.go` |
+| `A` | `management/server/workload/schema.sql` |
+| `A` | `management/server/workload/store.go` |
+| `A` | `management/server/workload/vectors_test.go` |
+| `A` | `management/tools/authority-maintain/main.go` |
+| `A` | `management/tools/authority-maintain/main_test.go` |
+| `A` | `management/tools/authority-upgrade/main.go` |
+| `A` | `management/tools/credential-agent/main.go` |
+| `A` | `management/tools/credential-gateway/main.go` |
+| `A` | `management/tools/identity-cutover/main.go` |
+| `A` | `management/tools/issuer-sync/README.md` |
+| `A` | `management/tools/issuer-sync/access.sql` |
+| `A` | `management/tools/issuer-sync/main.go` |
+| `A` | `management/tools/principal-migrate/README.md` |
+| `A` | `management/tools/principal-migrate/main.go` |
+| `A` | `management/tools/principal-migrate/review.go` |
 
 ## proxy
 
@@ -712,6 +813,13 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `D` | `proxy/Dockerfile.ubi` |
 | `M` | `proxy/README.md` |
 | `M` | `proxy/auth/auth.go` |
+| `M` | `proxy/cmd/proxy/cmd/debug.go` |
+| `M` | `proxy/cmd/proxy/cmd/root.go` |
+| `M` | `proxy/cmd/proxy/main.go` |
+| `A` | `proxy/cmd/roster/main_linux.go` |
+| `A` | `proxy/cmd/roster/main_linux_test.go` |
+| `A` | `proxy/examples/management-resource.example.json` |
+| `A` | `proxy/examples/proxy-resource.example.json` |
 | `M` | `proxy/internal/accesslog/logger.go` |
 | `M` | `proxy/internal/auth/credential_test.go` |
 | `M` | `proxy/internal/auth/middleware.go` |
@@ -719,10 +827,18 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `D` | `proxy/internal/auth/oidc.go` |
 | `M` | `proxy/internal/auth/private_deny_test.go` |
 | `M` | `proxy/internal/auth/private_status_test.go` |
+| `A` | `proxy/internal/auth/resource_test.go` |
 | `M` | `proxy/internal/auth/session_groups_test.go` |
 | `D` | `proxy/internal/auth/tunnel_cache.go` |
 | `D` | `proxy/internal/auth/tunnel_cache_test.go` |
 | `M` | `proxy/internal/auth/tunnel_lookup_test.go` |
+| `A` | `proxy/internal/resource/gateway.go` |
+| `A` | `proxy/internal/resource/gateway_test.go` |
+| `A` | `proxy/internal/resource/listener.go` |
+| `A` | `proxy/internal/resource/listener_linux.go` |
+| `A` | `proxy/internal/resource/listener_linux_test.go` |
+| `A` | `proxy/internal/resource/listener_other.go` |
+| `M` | `proxy/lifecycle.go` |
 | `M` | `proxy/management_byop_integration_test.go` |
 | `M` | `proxy/management_integration_test.go` |
 | `M` | `proxy/server.go` |
@@ -763,6 +879,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `shared/auth/jwt/profile_test.go` |
 | `A` | `shared/auth/jwt/publication.go` |
 | `A` | `shared/auth/jwt/publication_test.go` |
+| `A` | `shared/auth/jwt/resource_test.go` |
 | `A` | `shared/auth/jwt/transport.go` |
 | `M` | `shared/auth/jwt/validator.go` |
 | `M` | `shared/auth/jwt/validator_test.go` |
@@ -784,6 +901,8 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `M` | `shared/management/client/grpc.go` |
 | `M` | `shared/management/client/mock.go` |
 | `A` | `shared/management/client/receipt.go` |
+| `A` | `shared/management/client/receipt_unix.go` |
+| `A` | `shared/management/client/receipt_windows.go` |
 | `M` | `shared/management/client/rest/client.go` |
 | `M` | `shared/management/client/rest/client_test.go` |
 | `D` | `shared/management/client/rest/identity_providers.go` |
@@ -807,9 +926,13 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `M` | `shared/management/http/apiv1alpha1/types.gen.go` |
 | `M` | `shared/management/http/apiv1alpha1/user/user_components.yaml` |
 | `M` | `shared/management/http/apiv1alpha1/user/user_paths.yaml` |
+| `M` | `shared/management/proto/generate.sh` |
 | `M` | `shared/management/proto/management.pb.go` |
 | `M` | `shared/management/proto/management.proto` |
 | `M` | `shared/management/proto/management_grpc.pb.go` |
+| `M` | `shared/management/proto/proxy_service.pb.go` |
+| `M` | `shared/management/proto/proxy_service.proto` |
+| `M` | `shared/management/proto/proxy_service_grpc.pb.go` |
 | `M` | `shared/management/status/error.go` |
 
 ## signal
@@ -843,6 +966,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `tests/integration/guest/STAGE06.md` |
 | `A` | `tests/integration/guest/STAGE07.md` |
 | `A` | `tests/integration/guest/STAGE08.md` |
+| `A` | `tests/integration/guest/browser-v2.lock.tsv` |
 | `A` | `tests/integration/guest/dashboard_browser.py` |
 | `A` | `tests/integration/guest/ha_lease/client_test.go` |
 | `A` | `tests/integration/guest/ha_lease/combined_tls_test.go` |
@@ -909,6 +1033,11 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `A` | `tests/integration/guest/turnprobe/turn_test.go` |
 | `A` | `tests/integration/guest/ubuntu_postgresql_client.py` |
 | `A` | `tests/integration/guest/ubuntu_remote_installer.py` |
+| `A` | `tests/integration/guest/v2-evidence.md` |
+| `A` | `tests/integration/guest/v2-matrix.jsonl` |
+| `A` | `tests/integration/guest/v2_cutover.py` |
+| `A` | `tests/integration/guest/v2_firefox.py` |
+| `A` | `tests/integration/guest/v2_upgrade.py` |
 | `A` | `tests/integration/guest/version_probe.py` |
 | `A` | `tests/integration/guest/versions.example.json` |
 | `A` | `tests/integration/qemu/debian13-amd64.image.sha256` |
@@ -943,14 +1072,10 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 
 | Change | Path |
 | --- | --- |
-| `A` | `tools/identity-cutover/main.go` |
 | `D` | `tools/idp-migrate/DEVELOPMENT.md` |
 | `D` | `tools/idp-migrate/config.go` |
 | `D` | `tools/idp-migrate/main.go` |
 | `D` | `tools/idp-migrate/main_test.go` |
-| `A` | `tools/principal-migrate/README.md` |
-| `A` | `tools/principal-migrate/main.go` |
-| `A` | `tools/principal-migrate/review.go` |
 
 ## trustedproxy
 

@@ -12,6 +12,7 @@ package ipcauth
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"runtime"
 	"slices"
@@ -40,6 +41,8 @@ func ProfileOwnershipDisabled() bool {
 // zero value is not a valid identity: consumers must only use one obtained
 // with a true ok/nil error return.
 type Identity struct {
+	connection [16]byte
+	session    uint32
 	// UID and GID are the caller's Unix user ID and primary group ID. Both are
 	// zero on Windows, where SID is authoritative instead.
 	UID uint32
@@ -318,3 +321,17 @@ func (p Principal) Matches(id Identity) bool {
 
 // String renders the principal as the kind:value form it is stored in.
 func (p Principal) String() string { return string(p.Kind) + ":" + p.Value }
+
+// A PID can be reused after disconnect or daemon restart. Keep this binding
+// private: RPC metadata, gateway callers and deserialized identities never have it.
+func (id *Identity) bindConnection() {
+	rand.Read(id.connection[:])
+}
+
+func (id Identity) SameConnection(other Identity) bool {
+	if id.IsWindows() && (id.session == 0 || id.session != other.session || slices.Contains(id.Groups, "S-1-5-2")) {
+		return false
+	}
+	return id.connection != [16]byte{} && id.connection == other.connection &&
+		id.PID > 0 && id.PID == other.PID && id.SameUser(other)
+}

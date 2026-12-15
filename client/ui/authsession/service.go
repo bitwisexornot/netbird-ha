@@ -5,6 +5,8 @@ package authsession
 
 import (
 	"context"
+	"errors"
+	"sync"
 	"time"
 
 	"github.com/netbirdio/netbird/client/internal/portal"
@@ -43,7 +45,9 @@ type DaemonConn interface {
 
 // Session bundles the session-auth daemon RPCs the UI drives.
 type Session struct {
-	conn DaemonConn
+	conn    DaemonConn
+	mu      sync.Mutex
+	pending ExtendWaitParams
 }
 
 func NewSession(conn DaemonConn) *Session {
@@ -61,6 +65,9 @@ func (s *Session) RequestExtend(ctx context.Context, p ExtendStartParams) (Exten
 	if err != nil {
 		return ExtendStartResult{}, err
 	}
+	s.mu.Lock()
+	s.pending = ExtendWaitParams{DeviceCode: resp.GetOperation(), UserCode: resp.GetManagementOrigin()}
+	s.mu.Unlock()
 	// Preserve the desktop binding shape. Neither field authorizes a write.
 	return ExtendStartResult{DeviceCode: resp.GetOperation(), UserCode: resp.GetManagementOrigin(), ExpiresIn: resp.GetExpiresIn()}, nil
 }
@@ -72,8 +79,15 @@ func (s *Session) WaitExtend(ctx context.Context, p ExtendWaitParams) (ExtendRes
 		return ExtendResult{}, err
 	}
 
+	s.mu.Lock()
+	if p.DeviceCode == "" || p != s.pending {
+		s.mu.Unlock()
+		return ExtendResult{}, errors.New("no matching foreground approval pending")
+	}
+	s.pending = ExtendWaitParams{}
+	s.mu.Unlock()
 	var resp *proto.WaitExtendAuthSessionResponse
-	err = portal.Interactive(ctx, p.UserCode, portal.Desktop, func(ctx context.Context, proof string) error {
+	err = portal.InteractiveHandoff(ctx, p.UserCode, p.DeviceCode, true, portal.Desktop, func(ctx context.Context, proof string) error {
 		var err error
 		resp, err = cli.WaitExtendAuthSession(ctx, &proto.WaitExtendAuthSessionRequest{Operation: p.DeviceCode, AccessToken: proof})
 		return err

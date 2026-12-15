@@ -38,7 +38,11 @@ func (c *Conn) Client() (proto.DaemonServiceClient, error) {
 
 	// Lazy on purpose: grpc.NewClient does not connect here, so a daemon that
 	// is down surfaces as a per-RPC Unavailable instead of blocking the UI.
-	target, opts := daemonaddr.DialTarget(daemonaddr.ResolveDaemonAddr(c.addr))
+	addr := daemonaddr.ResolveDaemonAddr(c.addr)
+	if addr != DaemonAddr() && !(runtime.GOOS == "linux" && addr == "unix:///run/netbird.sock") {
+		return nil, fmt.Errorf("desktop authentication requires the authenticated system daemon socket or pipe")
+	}
+	target, opts := daemonaddr.DialTarget(addr)
 	opts = append(opts,
 		grpc.WithUserAgent(desktop.GetUIUserAgent()),
 		// Cap reconnect backoff at 5s; gRPC's default 120s MaxDelay would

@@ -78,6 +78,7 @@ type ServerConfig struct {
 	// Management settings (simplified mode)
 	DisableAnonymousMetrics bool               `yaml:"disableAnonymousMetrics"`
 	DisableGeoliteUpdate    bool               `yaml:"disableGeoliteUpdate"`
+	DeploymentFile          string             `yaml:"deploymentFile" env:"-"`
 	Identity                nbjwt.Profile      `yaml:"identity"`
 	Store                   StoreConfig        `yaml:"store"`
 	CacheRedisURLFile       string             `yaml:"cacheRedisURLFile"`
@@ -677,6 +678,7 @@ func (c *CombinedConfig) ToManagementConfig() (*nbconfig.Config, error) {
 		ReverseProxy:                       reverseProxy,
 		DisableDefaultPolicy:               mgmt.DisableDefaultPolicy,
 		Identity:                           c.Server.Identity,
+		DeploymentFile:                     c.Server.DeploymentFile,
 		HighestSupportedSyncMessageVersion: c.Server.SupportedSyncMessageVersions,
 		PerAccountHighestSupportedSyncMessageVersion: c.Server.PerAccountSupportedSyncMessageVersions,
 		AgentNetwork: nbconfig.AgentNetwork{

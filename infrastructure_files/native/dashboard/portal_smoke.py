@@ -163,13 +163,17 @@ def start(stack, argv):
     return proc
 
 
-def serve(stack, tmp, args):
-    cert = tmp / "cert.pem"
-    key = tmp / "key.pem"
-    subprocess.run(["openssl", "req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
-                    "-x509", "-nodes", "-days", "1", "-subj", "/CN=" + HOST,
-                    "-addext", "subjectAltName=DNS:" + HOST, "-keyout", key, "-out", cert],
-                   check=True, stderr=subprocess.DEVNULL)
+def serve(stack, tmp, args, certificates=None):
+    if certificates is None:
+        cert = tmp / "cert.pem"
+        key = tmp / "key.pem"
+        subprocess.run(["openssl", "req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
+                        "-x509", "-nodes", "-days", "1", "-subj", "/CN=" + HOST,
+                        "-addext", "subjectAltName=DNS:" + HOST, "-keyout", key, "-out", cert],
+                       check=True, stderr=subprocess.DEVNULL)
+        trust = cert
+    else:
+        cert, key, trust = certificates
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.minimum_version = ssl.TLSVersion.TLSv1_3
     tls.load_cert_chain(cert, key)
@@ -181,9 +185,9 @@ def serve(stack, tmp, args):
     dashboard = tmp / "dashboard.json"
     dashboard.write_text(json.dumps({"publicOrigin": ORIGIN}))
     guard = tmp / "guard.json"
-    endpoint = {"serverName": HOST, "ca": str(cert)}
+    endpoint = {"serverName": HOST, "ca": str(trust)}
     guard.write_text(json.dumps({
-        "version": 1, "publicOrigin": ORIGIN, "listen": "127.0.0.1:19443",
+        "version": 2, "role": "dashboard", "replicas": 1, "publicOrigin": ORIGIN, "listen": "127.0.0.1:19443",
         "readiness": "127.0.0.1:19445", "certificate": str(cert),
         "portal": {**endpoint, "address": "127.0.0.1:19441"},
         "traefik": {**endpoint, "address": "127.0.0.1:19442"},
@@ -228,7 +232,7 @@ def gateway_checks(cert):
     Fixture.stale = True
     require(send("/.well-known/jwks.json")[0] == 503, "cached publication accepted")
     Fixture.stale = False
-    for path in ("/nb-auth", "/nb-silent-auth", "/oauth2", "/api/mcp", "/session/admission",
+    for path in ("/private/v1/decide", "/private/v1/poll", "/nb-auth", "/nb-silent-auth", "/oauth2", "/api/mcp", "/session/admission",
                  "/session?x=y", "/session/", "/session/token", "/setup", "/invite", "/peer/ssh",
                  "/.well-known/openid-configuration", "/management.ProxyService/Connect",
                  "/%73ession", "//session", "/other/../session", "/session%2ftoken"):

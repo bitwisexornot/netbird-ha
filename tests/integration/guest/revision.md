@@ -14,8 +14,8 @@ Build Linux amd64 binaries using the pinned Go toolchain and the [native build p
 
 ```sh
 mkdir -p out/tests
-go build -p 8 -mod=readonly -o out/tests/principal-migrate ./tools/principal-migrate
-go build -p 8 -mod=readonly -o out/tests/identity-cutover ./tools/identity-cutover
+go build -p 8 -mod=readonly -o out/tests/principal-migrate ./management/tools/principal-migrate
+go build -p 8 -mod=readonly -o out/tests/identity-cutover ./management/tools/identity-cutover
 go build -p 8 -mod=readonly -o out/tests/revisionpeer ./tests/integration/guest/revisionpeer
 go test -c -p 8 -race -mod=readonly -o out/tests/jwt.test ./shared/auth/jwt
 go test -c -p 8 -mod=readonly -o out/tests/authority.test ./management/server/authority

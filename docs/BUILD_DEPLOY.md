@@ -1,8 +1,8 @@
-<!-- BUILD_DEPLOY.md|docs/BUILD_DEPLOY.md|rev 1.1.0 -->
+<!-- BUILD_DEPLOY.md|docs/BUILD_DEPLOY.md|rev 2.0.0 -->
 
 # Native build and deployment
 
-Build on a Debian or Ubuntu amd64 host with a glibc ABI compatible with the deployment host. Install the operating system's compiler, standard build tools, and CA certificates. Use the Go toolchain declared in [go.mod](../go.mod). Check that the selected toolchain is available before building. The standard qualification suite uses Debian 13 amd64 QEMU. The native installer and Combined service also passed on Ubuntu 26.04.1 LTS with remote PostgreSQL 17.12 TLS on a separate Debian guest. [QEMU tests](TESTING.md) · [Ubuntu installer and remote TLS](ha-parity/ubuntu-remote-postgresql-tls.md)
+Build on a Debian or Ubuntu amd64 host with a glibc ABI compatible with the deployment host. Install the operating system's compiler, standard build tools, and CA certificates. Use the Go toolchain declared in [go.mod](../go.mod). Check that the selected toolchain is available before building. The standard qualification suite uses Debian 13 amd64 QEMU. An earlier installer and Combined service passed on Ubuntu 26.04.1 LTS with remote PostgreSQL 17.12 TLS on a separate Debian guest. The [current qualification](QUALIFICATION-261215-v2.md) is limited to Debian. [QEMU tests](TESTING.md) · [Ubuntu installer and remote TLS](ha-parity/ubuntu-remote-postgresql-tls.md)
 
 ## Compile release executables
 
@@ -21,19 +21,30 @@ Compile C and C++ code, including CGO, at `-O2` for production. Go uses its stan
 mkdir -p /srv/netbird-ha-build/bin
 CGO_ENABLED=1 CC=gcc CGO_CFLAGS=-O2 CGO_CXXFLAGS=-O2 \
   go build -mod=readonly -p 8 -trimpath \
-    -ldflags '-X github.com/netbirdio/netbird/version.version=1.0.0-ha.1' \
+    -ldflags '-X github.com/netbirdio/netbird/version.version=2.0.0' \
     -o /srv/netbird-ha-build/bin/netbird-server ./combined
 CGO_ENABLED=0 go build -mod=readonly -p 8 -trimpath \
-  -ldflags '-X github.com/netbirdio/netbird/version.version=1.0.0-ha.1' \
+  -ldflags '-X github.com/netbirdio/netbird/version.version=2.0.0' \
   -o /srv/netbird-ha-build/bin/netbird ./client
-for tool in principal-migrate identity-cutover; do
+# These tools import Management code and live under management/LICENSE.
+for tool in principal-migrate identity-cutover authority-upgrade authority-maintain \
+            credential-agent credential-gateway; do
   CGO_ENABLED=1 CGO_CFLAGS=-O2 CGO_CXXFLAGS=-O2 go build -mod=readonly -p 8 -trimpath \
-    -o "/srv/netbird-ha-build/bin/$tool" "./tools/$tool"
+    -o "/srv/netbird-ha-build/bin/$tool" "./management/tools/$tool"
 done
+CGO_ENABLED=0 go build -mod=readonly -p 8 -trimpath -o /srv/netbird-ha-build/bin/issuer-sync ./management/tools/issuer-sync
+CGO_ENABLED=1 CGO_CFLAGS=-O2 CGO_CXXFLAGS=-O2 go build -mod=readonly -p 8 -trimpath \
+  -o /srv/netbird-ha-build/bin/netbird-proxy ./proxy/cmd/proxy
+go build -mod=readonly -buildvcs=false -p 8 -trimpath \
+  -o /srv/netbird-ha-build/bin/netbird-roster ./proxy/cmd/roster
+go build -mod=readonly -buildvcs=false -p 8 -trimpath \
+  -o /srv/netbird-ha-build/bin/portalguard ./infrastructure_files/native/dashboard/portalguard
 sha256sum /srv/netbird-ha-build/bin/*
 ```
 
-The other native build targets are `./management`, `./signal`, `./relay`, `./proxy/cmd/proxy`, and `./client/link/cmd/nblink`. Record the checked-out revision, dependency pins, compiler settings, version marker and exact executable hashes. Keep the upstream license and linked dependency notices with any published binary. [Notice collector](../release_files/collect-licenses.sh) · [Upstream license provenance](ha-parity/licenses-v0.85.1.md)
+Review [the optional payload inventory and installation order](../infrastructure_files/native/INSTALLER.md#optional-tools-and-protected-services). Keep the offline tools and the credential agent on their approved hosts. Build the [Dashboard export](../infrastructure_files/native/dashboard/README.md) separately. The operator must commission readers, the three credential families and private HTTP resources independently.
+
+The other native build targets are `./management`, `./signal`, `./relay`, and `./client/link/cmd/nblink`. Record the checked-out revision, dependency pins, compiler settings, version marker and exact executable hashes. Keep the upstream license and linked dependency notices with any published binary. [Notice collector](../release_files/collect-licenses.sh) · [Upstream license provenance](ha-parity/licenses-v0.85.1.md)
 
 ## Build optional native services
 

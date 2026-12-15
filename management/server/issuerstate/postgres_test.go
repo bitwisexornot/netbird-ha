@@ -1,0 +1,353 @@
+// postgres_test.go|management/server/issuerstate/postgres_test.go|rev 2.0.0
+
+package issuerstate
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"github.com/netbirdio/netbird/shared/auth"
+)
+
+var guestFixture = flag.Bool("issuer-guest-fixture", false, "use disposable guest database issuer_reader_fixture")
+
+const baseSchema = `
+ CREATE TABLE authority_site(singleton bool,version int,issuer text,jwks_epoch bigint,jwks_sha256 text);
+ CREATE TABLE authority_deployment(id bool,active bool,cli_stream uuid,dashboard_stream uuid,organization_id uuid,deployment_id uuid,config_digest text);
+ CREATE TABLE accounts(id text PRIMARY KEY,network_serial bigint);
+ CREATE TABLE users(id text,account_id text,blocked bool,pending_approval bool,is_service_user bool);
+ CREATE TABLE authority_bindings(subject uuid,account_id text,user_id text,disabled bool,conflicted bool);
+ CREATE TABLE authority_groups(account_id text,group_id text UNIQUE,label text);
+ CREATE TABLE authority_leases(subject uuid,account_id text,peer_id text,peer_key text PRIMARY KEY,deadline timestamptz,dirty bool,withdrawn_at bigint,revision bigint);
+ CREATE VIEW authority_live_peers AS SELECT peer_id,peer_key,account_id,deadline FROM authority_leases WHERE deadline>clock_timestamp();
+ CREATE TABLE authority_notifications(account_id text PRIMARY KEY,revision bigint);
+ CREATE TABLE authority_receipts(subject uuid,token_sha256 text,peer_key text,outcome text,resolved_at timestamptz);
+ INSERT INTO accounts VALUES('account',1);
+ INSERT INTO users VALUES('member','account',false,false,false);
+`
+
+type synthetic struct {
+	scope    Scope
+	revision Entitlement
+	rows     []Event
+	lost     bool
+	short    bool
+	ack      string
+}
+
+func (f *synthetic) push(e Event) {
+	// The producer journal is immutable. Copy optional strings so updating a
+	// later disclosure cannot retroactively mutate an old signed event.
+	if e.Subject != nil {
+		v := *e.Subject
+		e.Subject = &v
+	}
+	if e.Group != nil {
+		v := *e.Group
+		e.Group = &v
+	}
+	e.ID = uuid.NewString()
+	e.OperationID = uuid.NewString()
+	e.Cursor = int64(len(f.rows) + 1)
+	e.Previous = Zero
+	if e.Cursor > 1 {
+		e.Previous = f.rows[e.Cursor-2].Digest
+	}
+	e.Effective = nowMS() - 1
+	if e.Revision == 0 {
+		e.Revision = 1
+	}
+	e.Digest = e.hash(f.scope)
+	f.rows = append(f.rows, e)
+}
+func (f *synthetic) PostEvidence(ctx context.Context, path string, req []byte) ([]byte, transport.Evidence, error) {
+	raw, e := f.post(ctx, path, req)
+	return raw, transport.Evidence{Signature: strings.Repeat("A", 86), SigningSHA256: Zero, ClientSHA256: transport.SHA256([]byte("probe"))}, e
+}
+func (f *synthetic) post(_ context.Context, path string, req []byte) ([]byte, error) {
+	var query struct {
+		Scope
+		Params json.RawMessage `json:"params"`
+	}
+	if transport.Decode(req, &query) != nil || query.Scope != f.scope {
+		return nil, ErrInvalid
+	}
+	t := nowMS()
+	cp := Checkpoint{int64(len(f.rows)), f.rows[len(f.rows)-1].Digest, t, t + 14000}
+	resp := reply{Scope: f.scope, Checkpoint: cp}
+	switch path {
+	case "/private/v1/poll":
+		var p struct {
+			cursor
+			Limit int `json:"limit"`
+		}
+		if transport.Decode(query.Params, &p) != nil || p.Limit != 64 {
+			return nil, ErrInvalid
+		}
+		end := len(f.rows)
+		if f.short && int64(end) > p.Cursor {
+			end--
+			f.short = false
+		}
+		resp.Events, _ = json.Marshal(f.rows[p.Cursor:end])
+	case "/private/v1/ack":
+		var a acknowledgment
+		if transport.Decode(query.Params, &a) != nil || !validUUID(a.OperationID) {
+			return nil, ErrInvalid
+		}
+		if f.lost {
+			f.ack = a.OperationID
+			f.lost = false
+			return nil, ErrUnavailable
+		}
+		if f.ack != "" && f.ack != a.OperationID {
+			return nil, ErrGap
+		}
+		f.ack = ""
+		resp.Receipt, _ = json.Marshal(receipt{a, t})
+	case "/private/v1/entitlements":
+		resp.Entitlements, _ = json.Marshal(f.revision)
+	case "/private/v1/snapshot":
+		var p struct {
+			ID   string `json:"snapshot_id"`
+			Page int64  `json:"page"`
+		}
+		if transport.Decode(query.Params, &p) != nil || p.Page != 0 {
+			return nil, ErrInvalid
+		}
+		var concat string
+		for _, ev := range f.rows {
+			concat += ev.Digest
+		}
+		chunk := transport.SHA256([]byte(concat))
+		resp.Snapshot, _ = json.Marshal(snapshot{cursor{cp.Cursor, cp.Digest}, p.ID, 0, 1, chunk, transport.SHA256([]byte(chunk)), f.rows})
+	default:
+		return nil, ErrInvalid
+	}
+	return json.Marshal(resp)
+}
+
+func TestIssuerWriter(t *testing.T) {
+	if !*guestFixture {
+		t.Skip("requires isolated issuer_reader_fixture in a Debian guest")
+	}
+	ctx := context.Background()
+	db, e := sql.Open("pgx", "user=postgres host=/var/run/postgresql dbname=issuer_reader_fixture sslmode=disable")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.Close()
+	c, e := db.Conn(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer c.Close()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, e := c.ExecContext(ctx, q, args...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	schema := "case_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	exec("CREATE SCHEMA " + schema)
+	defer exec("DROP SCHEMA " + schema + " CASCADE")
+	exec("SET search_path TO " + schema)
+	exec(baseSchema + Schema)
+	s := sample()
+	keyset := transport.SHA256([]byte("generation"))
+	anchor := transport.SHA256([]byte("deployment"))
+	who := uuid.NewString()
+	exec("INSERT INTO authority_site VALUES(true,2,$1,9,$2)", s.Issuer, keyset)
+	exec("INSERT INTO authority_deployment VALUES(true,true,$1,NULL,$2,$3,$4)", s.StreamID, s.OrgID, s.DeploymentID, anchor)
+	exec("INSERT INTO authority_bindings VALUES($1,'account','member',false,false)", who)
+	d, e := os.MkdirTemp("/var/lib/postgresql", "issuer-")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer os.RemoveAll(d)
+	cfg := Config{Scope: s, FloorFile: filepath.Join(d, "floor.json"), UncertaintyMS: 1000}
+	cfg.Transport.ClientSHA256 = transport.SHA256([]byte("probe"))
+	source := uuid.NewString()
+	var members []Member
+	var joined string
+	for i, label := range []string{"Engineering", "Operations"} {
+		group := "reviewed-" + label
+		member := Member{source, []string{"00000000-0000-4000-8000-00000000000a", "00000000-0000-4000-8000-00000000000b"}[i], transport.SHA256([]byte(label))}
+		exec("INSERT INTO authority_groups VALUES('account',$1,$2)", group, label)
+		cfg.Mappings = append(cfg.Mappings, Mapping{"account", group, 7, member})
+		members = append(members, member)
+		joined += member.Connector + member.Resource + member.Label
+	}
+	floor := Floor{s, anchor, 0, Zero, 0, 9, keyset, nowMS() + 120000}
+	save := func() {
+		raw, _ := json.Marshal(floor)
+		if e := os.WriteFile(cfg.FloorFile, raw, 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	save()
+	u := auth.UserAuth{AuthorityVersion: 2, Issuer: s.Issuer, Subject: who, Audience: s.Audience, TokenID: uuid.NewString(), ExpiresAt: time.Now().Add(5 * time.Minute), SigningKeyID: "issuer-key"}
+	corr := transport.Hash("netbird-ha/v1", "token", s.Issuer, s.Audience, u.TokenID)
+	digest := transport.Hash(domain, "entitlement", s.OrgID, who, "0", "0", "true", "")
+	f := synthetic{scope: s, lost: true, revision: Entitlement{who, 1, digest, 0, true, 0, []Member{}}}
+	f.push(Event{Scope: "generation", Reason: "issued", Subject: &who, Target: corr, Group: &digest, Complete: true, Horizon: u.ExpiresAt.UnixMilli()})
+	w := worker{&reader{scope: s, client: &f, margin: 1000, start: time.Now()}, c, cfg}
+	if e = w.init(ctx); e != nil {
+		t.Fatal("init", e)
+	}
+	if e = w.cycle(ctx, false); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("ambiguous acknowledgment", e)
+	}
+	if _, e = Current(ctx, c, s.Audience); e == nil {
+		t.Fatal("admitted unacknowledged prefix")
+	}
+	if e = w.cycle(ctx, false); e != nil {
+		t.Fatal("retry", e)
+	}
+	if rev, err := CheckBearer(ctx, c, u); err != nil || rev != 1 {
+		t.Fatal("correlated bearer", err)
+	}
+	var keys []string
+	for _, peerID := range []string{"a", "b"} {
+		h := sha256.Sum256([]byte(peerID))
+		keys = append(keys, base64.StdEncoding.EncodeToString(h[:]))
+		exec(`INSERT INTO authority_leases(subject,account_id,peer_id,peer_key,deadline,dirty,withdrawn_at,revision,issuer_stream_id,issuer_revision,issuer_token,issuer_signer)
+   VALUES($1,'account',$2,$3,clock_timestamp()+interval '1 hour',false,0,1,$4,1,$5,$6)`, who, peerID, keys[len(keys)-1], s.StreamID, corr, transport.SHA256([]byte("issuer-key")))
+	}
+	count := func(n int) {
+		t.Helper()
+		var observed int
+		if e = c.QueryRowContext(ctx, "SELECT count(*) FROM authority_live_peers WHERE deadline>policy_deadline").Scan(&observed); e != nil || observed != n {
+			t.Fatalf("got %d expected %d %v", observed, n, e)
+		}
+	}
+	count(2)
+	f.push(Event{Scope: "generation", Reason: "bearer_retired", Target: corr, Subject: &who})
+	if e = w.cycle(ctx, false); e != nil {
+		t.Fatal("bearer retirement", e)
+	}
+	if _, e = CheckBearer(ctx, c, u); e == nil {
+		t.Fatal("retired bearer accepted")
+	}
+	count(2)
+	raw, _ := base64.StdEncoding.DecodeString(keys[0])
+	target := transport.SHA256(append([]byte("netbird-ha/v1/resource-peer\x00"), raw...))
+	// A service withdrawal is confined to the service, even when its target
+	// is the same enrolled CLI peer. A forged subject cannot select that peer.
+	service := s
+	service.StreamID = uuid.NewString()
+	service.Audience = "netbird-proxy-orders"
+	exec(`INSERT INTO issuer_scope(stream_id,deployment_id,org_id,issuer,audience,epoch,cursor,digest,head_cursor,head_digest,issued_ms,expires_ms,deadline,acknowledged,blocked)
+ VALUES($1,$2,$3,$4,$5,1,1,repeat('a',64),1,repeat('a',64),$6,$7,clock_timestamp()+interval '12 seconds',1,false)`, service.StreamID, service.DeploymentID, service.OrgID, service.Issuer, service.Audience, nowMS()-100, nowMS()+14000)
+	exec("INSERT INTO issuer_subject(stream_id,subject,revision,digest,complete,mapped) VALUES($1,$2,1,$3,true,true)", service.StreamID, who, digest)
+	if CheckPeer(ctx, c, service.Audience, target, who, 1) != nil {
+		t.Fatal("current service proof")
+	}
+	exec("UPDATE authority_bindings SET conflicted=true")
+	if CheckPeer(ctx, c, service.Audience, target, who, 1) == nil {
+		t.Fatal("conflicted service proof")
+	}
+	exec("UPDATE authority_bindings SET conflicted=false")
+	serviceFeed := synthetic{scope: service}
+	serviceFeed.push(Event{Scope: "peer", Reason: "peer_withdrawn", Target: target, Subject: &who})
+	withdraw := func(ev Event) error {
+		tx, err := c.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		if err := apply(ctx, tx, service, ev); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+	forged := serviceFeed.rows[0]
+	forged.Subject = new(string)
+	*forged.Subject = uuid.NewString()
+	forged.Digest = forged.hash(service)
+	if !errors.Is(withdraw(forged), ErrGap) {
+		t.Fatal("unmapped subject")
+	}
+	if e = withdraw(serviceFeed.rows[0]); e != nil || CheckPeer(ctx, c, service.Audience, target, who, 1) == nil {
+		t.Fatal("service withdrawal", e)
+	}
+	count(2)
+	f.push(Event{Scope: "peer", Reason: "peer_withdrawn", Target: target, Subject: &who})
+	if e = w.cycle(ctx, false); e != nil {
+		t.Fatal("peer withdrawal", e)
+	}
+	count(1)
+	var survivor string
+	if e = c.QueryRowContext(ctx, "SELECT peer_id FROM authority_live_peers").Scan(&survivor); e != nil || survivor != "b" {
+		t.Fatal("wrong survivor", e)
+	}
+	if e = w.close(true); e != nil {
+		t.Fatal(e)
+	}
+	count(0)
+	if e = w.cycle(ctx, true); e != nil {
+		t.Fatal("consistent snapshot", e)
+	}
+	count(1)
+	u.TokenID = uuid.NewString()
+	u.IssuerGroups = []string{"Operations", "Engineering"}
+	corr = transport.Hash("netbird-ha/v1", "token", s.Issuer, s.Audience, u.TokenID)
+	digest = transport.Hash(domain, "entitlement", s.OrgID, who, "7", "2", "true", joined)
+	f.short = true // truncated signed poll forces a full prefix proof before publication
+	f.revision = Entitlement{who, 2, digest, 7, true, 2, members}
+	f.push(Event{Scope: "entitlement", Reason: "membership_changed", Revision: 2, Subject: &who, Target: who, Group: &digest, Complete: true})
+	f.push(Event{Scope: "generation", Reason: "issued", Revision: 2, Subject: &who, Target: corr, Group: &digest, Complete: true, Horizon: u.ExpiresAt.UnixMilli()})
+	if e = w.cycle(ctx, false); e != nil {
+		t.Fatal("current entitlement", e)
+	}
+	count(0)
+	ids, e := Groups(ctx, c, u)
+	if e != nil || len(ids) != 2 || ids[0] != "reviewed-Operations" || ids[1] != "reviewed-Engineering" {
+		t.Fatal("immutable mapping", e)
+	}
+	u.IssuerGroups = []string{"Operations", "Operations"}
+	if _, e := CheckBearer(ctx, c, u); e == nil {
+		t.Fatal("duplicate labels")
+	}
+	u.IssuerGroups = []string{"Engineering", "Operations"}
+	u.IssuerRevision = 1
+	if _, e := CheckBearer(ctx, c, u); e == nil {
+		t.Fatal("prior revision")
+	}
+	u.IssuerRevision = 2
+	exec("UPDATE authority_groups SET label='Replaced' WHERE group_id='reviewed-Operations'")
+	if _, e := CheckBearer(ctx, c, u); e == nil {
+		t.Fatal("renamed group")
+	}
+	exec("UPDATE authority_groups SET label='Operations' WHERE group_id='reviewed-Operations'")
+	f.push(Event{Scope: "subject", Reason: "subject_suspended", Revision: 3, Subject: &who, Target: who})
+	if e = w.cycle(ctx, false); e != nil {
+		t.Fatal("suspend", e)
+	}
+	if _, e := CheckBearer(ctx, c, u); e == nil {
+		t.Fatal("suspended subject admitted")
+	}
+	floor.MinimumCursor = 3
+	floor.MinimumDigest = strings.Repeat("a", 64)
+	save()
+	if e = w.cycle(ctx, false); !errors.Is(e, ErrDenied) {
+		t.Fatal("stale restore", e)
+	}
+	if e = w.close(false); e != nil {
+		t.Fatal(e)
+	}
+	count(0)
+}

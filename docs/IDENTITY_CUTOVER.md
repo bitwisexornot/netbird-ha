@@ -1,6 +1,8 @@
-<!-- IDENTITY_CUTOVER.md|docs/IDENTITY_CUTOVER.md|rev 1.0.0 -->
+<!-- IDENTITY_CUTOVER.md|docs/IDENTITY_CUTOVER.md|rev 2.0.0 -->
 
 # Commission or replace a Management authority
+
+Read [the signed migration order](ISSUER_STATE.md) before using these commands. Apply requires protected reviewer keys and the corresponding countersigned receipt. For generation two run the authority upgrade before switching an existing HA marker.
 
 This is an offline protocol change. Assign a network owner, database owner and independent identity approver. Store their dated signatures over the plan digests and restoration inventory separately. A digest detects changes. It cannot identify an approver. Neither installer activation nor a server restart authorizes a migration.
 
@@ -47,7 +49,7 @@ Configure ordered systemd dependencies using the installed unit names. Start net
 1. Compare the fresh package, notices, all pinned input hashes and the independently approved vendor origins with the release inventory. Provision working DNS, clocks and public trust. Validate the two portal audience assignments independently. Verify that all old clients are excluded from ingress. Schedule a bounded window and an abort time with the site owner.
 2. On upgrade, hold admissions, stop both Management writers and all old portal callbacks, disable restarts and drain outstanding identity operations. Isolate any older management host at the database and ingress. Capture a consistent snapshot of Management, activity, separate access logs, Redis markers, principal inventory, network serials, encrypted settings, deployment IDs, service files, approvals and keys. Prove restoration in isolation. Preserve the old provider database separately with its own disposal authorization. Never convert passwords, MFA factors, session cookies or refresh records.
 3. Prepare the new files from approved examples or use the [dry-run converter](IDENTITY_TRUST.md). Review each proposed change without circulating secret files. Both server entry points require a version-one identity profile. Keep the Management encryption key unchanged on upgrade. Provision new keys using a cryptographically secure generator only on a new site. Provision the external account and factors separately.
-4. Review the [principal inventory](../tools/principal-migrate/README.md). Require one approved local owner for each retained account and an exact external subject for every active human user. Resolve collisions, deleted entries, role changes and ambiguous group labels before applying anything. Run the offline principal tool once. Compare before and after counts, domain and account ownership, groups, routes, policies, peer key associations and database revisions with the signed snapshot. A new site uses the explicit `newSite` form. Reject implicit account linking.
+4. Review the [principal inventory](../management/tools/principal-migrate/README.md). Require one approved local owner for each retained account and an exact external subject for every active human user. Resolve collisions, deleted entries, role changes and ambiguous group labels before applying anything. Run the offline principal tool once. Compare before and after counts, domain and account ownership, groups, routes, policies, peer key associations and database revisions with the signed snapshot. A new site uses the explicit `newSite` form. Reject implicit account linking.
 5. For an already initialized HA deployment, run the fingerprint transition below. An unbound fresh database initializes the deployment row and Redis marker on the first approved startup. Keep the second node offline until that initialization succeeds. Never manufacture a missing marker. Sites moving between different database endpoints or rotating the datastore key need a separate reviewed change window.
 6. Test each node with public ingress still closed. Check a bound owner and ordinary user, unknown subject, wrong audience, changed group, rollback of signing-key epoch, restart, exact peer replay, changed intent, logout and map withdrawal. Test both directions of Signal delivery, endpoint route/DNS behavior and an actual encrypted peer path. Require no outstanding receipt ambiguity or unreviewed differences. Hold traffic if independent site qualification is missing.
 7. Enable only the qualified ingress and clients. Monitor publication age, rejected admissions, lease expirations, PostgreSQL or Redis errors and stale network revisions. Revoke access locally on withdrawal. Do not promise immediate external logout to disconnected systems.
@@ -59,6 +61,7 @@ Run `identity-cutover` as the trusted service account on each node using the loc
 ```sh
 identity-cutover -config /etc/netbird-ha/server.yaml -action plan
 identity-cutover -config /etc/netbird-ha/server.yaml -action apply \
+  -trust /etc/netbird-ha/reviewers.json -review /var/lib/netbird-ha/migration/cutover-review.json \
   -approval APPROVED_PLAN_DIGEST -peer-approval INDEPENDENTLY_VERIFIED_DIGEST
 ```
 

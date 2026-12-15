@@ -1,4 +1,4 @@
-# install.py|infrastructure_files/native/install.py|rev 1.0.0
+# install.py|infrastructure_files/native/install.py|rev 2.0.0
 
 """Verify pinned sources and prepare native NetBird HA releases."""
 
@@ -20,7 +20,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from activation import InstallerError, activate, preflight, prepare_release, recover
+from activation import InstallerError, activate, preflight, prepare_release, recover, verify_generation
 from postgresql import verify_postgresql
 
 SOURCE_NAMES = ("coturn-4.19.2.zip", "go-redis-9.24.1.zip", "next.js-16.5.1.zip",
@@ -34,6 +34,11 @@ LOCK_PATH = Path(__file__).with_name("sources.lock.json")
 NOFOLLOW = os.O_CLOEXEC | os.O_NOFOLLOW
 READDIR = NOFOLLOW | os.O_RDONLY | os.O_DIRECTORY
 READFILE = NOFOLLOW | os.O_RDONLY | os.O_NONBLOCK
+# Optional, explicitly selected artifacts. This list confers no authority to
+# launch, migrate, initialize or activate any component.
+TOOLS = frozenset({"authority-upgrade", "authority-maintain", "principal-migrate",
+                   "identity-cutover", "issuer-sync", "credential-agent",
+                   "credential-gateway", "netbird", "netbird-proxy", "netbird-roster", "portalguard"})
 MAX_CONTROL_SIZE = 256 * 1024
 MAX_PAYLOAD_SIZE = 512 * 1024 * 1024
 
@@ -56,6 +61,7 @@ class Settings:
     runtime: Path | None
     postgresql: Path | None
     sources: tuple[str, ...]
+    tools: tuple[str, ...] = ()
 
 
 def checked_fields(value, required, optional, label):
@@ -160,7 +166,7 @@ def settings_from_file(path, action):
         data = parse_json(stream)
     checked_fields(data,
                    {"schema", "install_root", "artifact_dir", "release"},
-                   {"payloads", "runtime", "postgresql", "source_dir", "sources"}, "installer configuration")
+                   {"payloads", "runtime", "postgresql", "source_dir", "sources", "tools"}, "installer configuration")
     if type(data["schema"]) is not int or data["schema"] != 1:
         raise InstallerError("installer configuration schema must be 1")
     release = data["release"]
@@ -184,6 +190,20 @@ def settings_from_file(path, action):
     targets = {payload.target for payload in payloads}
     if action in {"check", "dry-run", "prepare"} and PurePosixPath("bin/netbird-server") not in targets:
         raise InstallerError("required payload bin/netbird-server is missing")
+    tools = data.get("tools", [])
+    if (not isinstance(tools, list) or any(not isinstance(t, str) or t not in TOOLS for t in tools)
+            or len(set(tools)) != len(tools)):
+        raise InstallerError("tools must be a unique list of supported binary names")
+    if action in {"check", "dry-run", "prepare", "activate"} and tools:
+        if "netbird-roster" in tools and "netbird-proxy" not in tools:
+            raise InstallerError("roster helper requires the private proxy in the same release")
+        declared = {f"bin/{t}" for t in tools}
+        delivered = {str(t) for t in targets if t.name in TOOLS}
+        if delivered != declared or PurePosixPath("bin/netbird-server") not in targets:
+            raise InstallerError("selected tools require matching executable payloads and the server")
+        source_names = [p.source for p in payloads if p.executable]
+        if len(source_names) != len(set(source_names)):
+            raise InstallerError("release executable inputs must be distinct")
     if any(targets.intersection(target.parents) for target in targets):
         raise InstallerError("payload targets must not overlap")
     sources = data.get("sources", [])
@@ -206,7 +226,7 @@ def settings_from_file(path, action):
     if any(left == right or left in right.parents or right in left.parents
            for left, right in itertools.combinations(directories, 2)):
         raise InstallerError("installation, payload and source directories must be disjoint")
-    return Settings(root, artifact_dir, source_dir, release, tuple(payloads), runtime, pg_profile, tuple(sources))
+    return Settings(root, artifact_dir, source_dir, release, tuple(payloads), runtime, pg_profile, tuple(sources), tuple(tools))
 
 
 def source_lock():
@@ -277,10 +297,35 @@ def validate_sources(settings, lock):
             raise InstallerError(f"{name}: {exc}") from exc
 
 
+def tool_inventory(settings):
+    """Produce candidate hashes as the build user. A reviewer approves the final input."""
+    result = {}
+    for binary in ("netbird-server", *settings.tools):
+        relative = PurePosixPath("bin", binary)
+        with source_file(settings.artifact_dir, relative) as source:
+            info = os.fstat(source.fileno())
+            if not 0 < info.st_size <= MAX_PAYLOAD_SIZE:
+                raise InstallerError("unexpected executable size")
+            check_elf(source)
+            digest = hashlib.file_digest(source, "sha256").hexdigest()
+        result[str(relative)] = {"path": str(relative), "sha256": digest, "mode": "executable"}
+    return {"payloads": result}
+
+
+def check_elf(source):
+    header = source.read(20)
+    source.seek(0)
+    if (len(header) != 20 or header[:6] != b"\x7fELF\x02\x01" or header[18:20] != b"\x3e\x00"
+            or header[16:18] not in {b"\x02\x00", b"\x03\x00"}):
+        raise InstallerError("selected programs require Linux amd64 ELF executables")
+
+
 def check_payloads(settings, destination=None):
     for payload in settings.payloads:
         try:
             with source_file(settings.artifact_dir, payload.source) as source:
+                if settings.tools and payload.executable and payload.target.name in (*settings.tools, "netbird-server"):
+                    check_elf(source)
                 if destination is None:
                     consume(source, payload.sha256, executable=payload.executable)
                     continue
@@ -369,6 +414,8 @@ def fetch_sources(settings, lock):
 
 
 def install(settings, action):
+    if action == "inventory":
+        return tool_inventory(settings)
     if action == "fetch":
         return fetch_sources(settings, source_lock())
     if action in {"activate", "recover"} and settings.runtime is None:
@@ -380,6 +427,11 @@ def install(settings, action):
     platform = preflight(settings.install_root, settings.runtime if action in {"check", "dry-run"} else None)
     pg_version = verify_postgresql(settings.postgresql)
     if action == "activate":
+        if settings.tools:
+            installed = verify_generation(settings.install_root, settings.release)["files"]
+            expected = {str(item.target): item.sha256 for item in settings.payloads}
+            if expected != {target: item["sha256"] for target, item in installed.items()}:
+                raise InstallerError("prepared generation differs from the approved executable profile")
         return activate(settings.install_root, settings.release, settings.runtime)
 
     validate_sources(settings, source_lock())
@@ -403,7 +455,7 @@ def install(settings, action):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True, help="absolute path to mode 0400 or 0600 installer JSON")
-    parser.add_argument("action", choices=("check", "dry-run", "fetch", "prepare", "activate", "recover"))
+    parser.add_argument("action", choices=("check", "dry-run", "fetch", "inventory", "prepare", "activate", "recover"))
     options = parser.parse_args()
     # Controls and source downloads set explicit permissions when created.
     os.umask(0o022)

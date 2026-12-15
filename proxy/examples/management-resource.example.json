@@ -1,0 +1,77 @@
+{
+  "version": 2,
+  "entries": [
+    {
+      "policy": {
+        "mode": "private",
+        "account": "APPROVED_ACCOUNT_ID",
+        "service": "REPORTS_SERVICE_ID",
+        "cluster": "private.example",
+        "proxy": "ENROLLED_NODE_ID",
+        "proxyTokenID": "REGISTERED_TOKEN_RECORD_ID",
+        "clientLeafSHA256": "REPORTS_CALLER_DER_SHA256",
+        "managementKeyHex": "REPORTS_MANAGEMENT_ED25519_PUBLIC_KEY_HEX",
+        "origin": "https://reports.private.example:8443",
+        "deploymentID": "DEPLOYMENT_UUID",
+        "orgID": "ORGANIZATION_UUID",
+        "resourceID": "REPORTS_RESOURCE_UUID",
+        "streamID": "",
+        "epoch": 0,
+        "issuer": "https://auth.example",
+        "audience": "",
+        "policyRevision": 1,
+        "expiresMS": 0,
+        "backendIP": "10.26.9.21",
+        "backendPort": 8443,
+        "backendSAN": "reports.backend.example",
+        "backendLeafSHA256": "REPORTS_BACKEND_DER_SHA256",
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/v1/status"
+          }
+        ],
+        "listenerDevice": "wt0",
+        "listenerAddress": "100.89.0.9:8443",
+        "listenerKey": "REGISTERED_LISTENER_WIREGUARD_PUBLIC_KEY_BASE64"
+      },
+      "seedFile": "/etc/netbird-ha/secrets/resource-reports.seed"
+    },
+    {
+      "policy": {
+        "mode": "resource",
+        "account": "APPROVED_ACCOUNT_ID",
+        "service": "SALES_SERVICE_ID",
+        "cluster": "private.example",
+        "proxy": "ENROLLED_NODE_ID",
+        "proxyTokenID": "REGISTERED_TOKEN_RECORD_ID",
+        "clientLeafSHA256": "SALES_CALLER_DER_SHA256",
+        "managementKeyHex": "SALES_MANAGEMENT_ED25519_PUBLIC_KEY_HEX",
+        "origin": "https://sales.private.example:8443",
+        "deploymentID": "DEPLOYMENT_UUID",
+        "orgID": "ORGANIZATION_UUID",
+        "resourceID": "SALES_RESOURCE_UUID",
+        "streamID": "ACKNOWLEDGED_RESOURCE_STREAM_UUID",
+        "epoch": 1,
+        "issuer": "https://auth.example",
+        "audience": "netbird-proxy-sales",
+        "policyRevision": 1,
+        "expiresMS": 0,
+        "backendIP": "10.26.9.22",
+        "backendPort": 8443,
+        "backendSAN": "sales.backend.example",
+        "backendLeafSHA256": "SALES_BACKEND_DER_SHA256",
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/v1/status"
+          }
+        ],
+        "listenerDevice": "wt0",
+        "listenerAddress": "100.89.0.9:8443",
+        "listenerKey": "REGISTERED_LISTENER_WIREGUARD_PUBLIC_KEY_BASE64"
+      },
+      "seedFile": "/etc/netbird-ha/secrets/resource-sales.seed"
+    }
+  ]
+}

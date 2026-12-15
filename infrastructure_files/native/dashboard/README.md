@@ -36,7 +36,7 @@ go build -p 2 -trimpath -o /srv/netbird-ha-build/portalguard ./infrastructure_fi
 
 The [donor commit](https://github.com/netbirdio/dashboard/tree/0c64760c60ceeea7320c824728519a5e1750dfcc) is `0c64760c60ceeea7320c824728519a5e1750dfcc`. Its tree must equal `e6c18a1fe5246014b6298c667ebe45f4e8737be6`. The build exports that object, applies [upstream.patch](upstream.patch), removes disabled modules before compilation and verifies the patched package-lock SHA-256 `ba62a48404ec1c3853d8b46f8fb983913148345a7b18335525566e877f71ddb8`. The Next.js 16.5.1 [GitHub source pin](../sources.lock.json) and the npm registry tarball have different digests. The wrapper checks the npm tarball's SHA-512 separately and uses `npm ci` with lifecycle scripts disabled. The static export runs the explicit build and post-build commands. Inline application scripts become local files. Each HTML entry carries SHA-384 script integrity. The server adds the runtime configuration integrity hash.
 
-Keep the exported `licenses/` directory with each release. It records the donor tree, npm and Node versions, package lock, patch digest, Dashboard license, authors, font and package notices. The former NetBird 0.85.1 browser client, Go 1.26.10 runtime and IronRDP 0.0.2 hashes remain in `excludedAssetsSHA256` for provenance. Those binaries are absent. Browser peer enrollment, SSH, RDP and VNC require an independent grant and remain disabled. Reverse proxy application publishing is also disabled. The public gateway below only serves this deployment's fixed endpoints.
+Keep the exported `licenses/` directory with each release. It records the donor tree, npm and Node versions, package lock, patch digest, Dashboard license, authors, font and package notices. The former NetBird 0.85.1 browser client, Go 1.26.10 runtime and IronRDP 0.0.2 hashes remain in `excludedAssetsSHA256` for provenance. Those binaries are absent. Browser peer enrollment, SSH, RDP and VNC require an independent grant and remain disabled. The browser cannot publish applications. Operators can commission a separate [private resource proxy](../../../proxy/README.md) outside this edge. The public gateway below only serves this deployment's fixed endpoints.
 
 ## Protected settings and service identities
 
@@ -86,7 +86,16 @@ The public gateway owns TCP 443. Traefik listens on `127.0.0.1:18443` with TLS 1
 }
 ```
 
-The gateway forwards only `POST /session`, `POST /session/token`, `POST /session/logout` and `GET /.well-known/jwks.json` to the portal. It pins both upstream TLS names and connects directly to the declared IP sockets. No redirects, login cookies, trusted incoming forwarding headers, credentials in URLs, discovery or automatic replay. The portal receives one TCP peer per gateway. The gateway allows five login submissions per client IP and 25 total per rolling minute per gateway. Assign separate portal capacity to each gateway or enforce a lower shared quota before adding replicas. The portal's own 30-attempt process quota remains authoritative.
+The [version 2 gateway profile](portalguard.example.json) requires an explicit `role` and `replicas`. Provision a dedicated instance, TLS identity, portal listener and network budget for each role. Replace a version 1 profile before deploying the new binary. Preflight rejects missing roles or invalid replica counts.
+
+| Role | Portal routes | Other routes |
+| --- | --- | --- |
+| `dashboard` | `POST /session`, `POST /session/token`, `POST /session/logout`, `GET /.well-known/jwks.json` | Approved static assets, API and service endpoints via the checked loopback proxy. |
+| `cli` | Factor-bearing `POST /session`, `POST /session/logout`, `GET /.well-known/jwks.json` | Closed, including rotation, API and static pages. Supply the same complete transport schema and point the unused Traefik record at an isolated loopback endpoint. |
+
+Use separate origin, socket, key, upstream and readiness addresses when preparing a second gateway. Both roles deny the private namespace. Portal requests connect directly to the configured IP and verify the declared TLS name. Redirects, login cookies, trusted incoming forwarding headers, credentials in URLs, discovery and automatic retries are disallowed.
+
+Set `replicas` to the maximum number of active front ends sharing the portal's admission budget, including overlap during upgrades. Allowed values run from 1 through 5. Each process accepts at most `floor(5 / replicas)` login attempts per client IP and `floor(25 / replicas)` total per rolling minute. The portal enforces a separate 30-attempt limit. The gateway counters are local and reset on restart. Enforce a persistent shared admission limit at the upstream boundary when process restarts or direct access could invalidate the budget. Keep old replicas drained for a full interval when changing the count.
 
 The private `GET /ready` on `127.0.0.1:18082` reports 204 after a successful TLS key-publication probe. It polls once per minute and never spends a login attempt. Verify the API and actual permissions separately. The static page, Management `GET /api/health/management` returning 204 and Traefik ping cannot establish a successful user login.
 
@@ -94,9 +103,12 @@ The private `GET /ready` on `127.0.0.1:18082` reports 204 after a successful TLS
 
 Enter the username, password and optional numeric code only on the reviewed origin. Each submission clears the credential fields. Re-enter the complete form with a fresh code if challenged. The browser holds one generation in memory per tab. A page reload or restored page requires a new sign-in. Do not share tokens between tabs. The displayed clock is the conservative remaining access time. Renewal never extends the original one-hour wall. Signing out removes the local session even if remote revocation is unconfirmed. A previously issued token can remain acceptable to an offline verifier until its signed expiry.
 
-If a Management mutation has an unknown outcome, reconcile the request ID against the original service and read current state before attempting another write. There is no generic server-side result receipt for every existing Management mutation. The browser never automatically repeats those writes. Keep high-risk workflows that require exactly-once recovery gated until the target API has a durable receipt.
+The browser accepts one sign-in at a time and blocks further writes after an uncertain mutation. If a Management mutation has an unknown outcome, reconcile the request ID against the original service and read current state before attempting another write. There is no generic server-side result receipt for every existing Management mutation. The browser never automatically repeats those writes. Keep high-risk workflows that require exactly-once recovery gated until the target API has a durable receipt.
 
 ## QEMU checks
+
+The current patch SHA-256 is `1e29e62ebcd9565e37a95e7e1b37f1a923cd4784be8fb39d8da67cd2bfd6421f`. The release build produced 42 HTML pages. In the Debian Trixie guest the production session module passed seven Node checks. Chromium 156.0.8078.79 passed keyboard, numeric factor, API header, storage, renewal and sign-out checks. Firefox ESR 153.5.1 passed keyboard input, factor denial and acceptance, credential-field clearing, authenticated API, separate tabs, storage and logout using a test CA and BiDi. Renewal was exercised in Chromium. The role test covered CLI-only routes, factor requirements and divided quotas. These use isolated fixtures. They cannot certify a site's real issuer, stream liveness or grant state.
+
 
 Run the following as an unprivileged user in a fresh Debian Trixie amd64 QEMU guest with Python 3, OpenSSL, Node 20.19 or newer, Chromium and a matching ChromeDriver. Supply a copy of this source tree, the compiled gateway, the complete export and the optional guest-only module emitted by the build command. Keep that module outside the production document root. Use an isolated test subnet with no external credentials. Keep ports 19441–19445 and 19647 free. Do not run a live Dashboard service on these ports during the fixture.
 

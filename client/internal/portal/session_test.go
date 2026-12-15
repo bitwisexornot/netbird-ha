@@ -1,4 +1,4 @@
-// session_test.go | client/internal/portal/session_test.go | rev 1.0.0
+// session_test.go | client/internal/portal/session_test.go | rev 2.0.0
 package portal
 
 import (
@@ -29,11 +29,11 @@ import (
 
 func TestInputLimitsAndOrigin(t *testing.T) {
 	for _, bad := range []Credentials{
-		{"", "p", ""}, {"a", "", ""}, {"a", "p", "0000b"}, {"a", "p", "１２３４"},
+		{"", "p", ""}, {"a", "", ""}, {"a", "p", "0000b0"}, {"a", "p", "00012"}, {"a", "p", ""}, {"a", "p", "１２３４"},
 		{strings.Repeat("a", 257), "p", ""}, {"a", strings.Repeat("a", 1025), ""}, {"a", "p", "00000000000"},
 		{"a", string([]byte{0xff}), ""},
 	} {
-		if _, err := bad.encode(); err != ErrInvalid {
+		if _, err := bad.encode(); err == nil {
 			t.Fatalf("invalid input accepted")
 		}
 	}
@@ -76,7 +76,7 @@ func TestNativePortalLifecycle(t *testing.T) {
 		}
 		return raw
 	}
-	first, next := makeToken(jwt.CLIAudience, subject), makeToken(jwt.CLIAudience, subject)
+	first := makeToken(jwt.CLIAudience, subject)
 	wrong := []string{makeToken(jwt.DashboardAudience, subject), makeToken(jwt.CLIAudience, uuid.NewString())}
 	var writes atomic.Int32
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -104,15 +104,14 @@ func TestNativePortalLifecycle(t *testing.T) {
 				t.Error("incorrect login")
 			}
 		case 2:
-			if r.URL.Path != "/session/token" || len(b) != 0 || r.Header.Get("Authorization") != "Bearer "+first {
-				t.Error("incorrect rotation")
-			}
-			raw = next
-		case 3:
-			if r.URL.Path != "/session/logout" || len(b) != 0 || r.Header.Get("Authorization") != "Bearer "+next {
+			if r.URL.Path != "/session/logout" || len(b) != 0 || r.Header.Get("Authorization") != "Bearer "+first {
 				t.Error("incorrect logout")
 			}
 			fmt.Fprint(w, "{\"revoked\":true}")
+			return
+		case 3:
+			w.WriteHeader(401)
+			fmt.Fprint(w, "{\"error\":\"mfa_invalid\"}")
 			return
 		case 4, 5:
 			raw = wrong[n-4]
@@ -157,14 +156,14 @@ func TestNativePortalLifecycle(t *testing.T) {
 	}
 	ctx := context.Background()
 	c := Credentials{"tester", "p", "000123"}
+	if err := session.Login(ctx, Credentials{"tester", "p", ""}); err != ErrFactorRequired || writes.Load() != 0 {
+		t.Fatalf("missing factor submitted: %v", err)
+	}
 	if err := session.Login(ctx, c); err != nil {
 		t.Fatal(err)
 	}
-	if session.RenewalTime().IsZero() {
-		t.Fatal("no bounded renewal")
-	}
-	if err := session.Rotate(ctx); err != nil {
-		t.Fatal(err)
+	if err := session.Login(ctx, c); err != ErrStale {
+		t.Fatalf("reused a one-shot session: %v", err)
 	}
 	if err := session.Logout(ctx); err != nil {
 		t.Fatal(err)
@@ -172,7 +171,13 @@ func TestNativePortalLifecycle(t *testing.T) {
 	if _, err := session.Capability(); err != ErrStale {
 		t.Fatal("logged out credential available")
 	}
-	for _, want := range []error{ErrIdentity, ErrIdentity, ErrUnknown, ErrUnknown, ErrUnknown, ErrFactorRequired, ErrUnknown} {
+	if err := session.Logout(ctx); err != ErrStale {
+		t.Fatal("logged out twice")
+	}
+	if err := session.Login(ctx, c); err != ErrStale {
+		t.Fatal("closed session reopened")
+	}
+	for _, want := range []error{ErrFactorInvalid, ErrIdentity, ErrIdentity, ErrUnknown, ErrUnknown, ErrUnknown, ErrFactorRequired, ErrUnknown} {
 		fresh, err := site.NewSession()
 		if err != nil {
 			t.Fatal(err)

@@ -129,7 +129,7 @@ func (s *Connection) Login(ctx context.Context, p LoginParams) (LoginResult, err
 		return LoginResult{}, s.classifyDaemonError(err)
 	}
 	if resp.GetNeedsSSOLogin() {
-		err = portal.Interactive(ctx, resp.GetManagementOrigin(), portal.Desktop, func(ctx context.Context, proof string) error {
+		err = portal.InteractiveHandoff(ctx, resp.GetManagementOrigin(), resp.GetUserCode(), false, portal.Desktop, func(ctx context.Context, proof string) error {
 			_, err := cli.WaitSSOLogin(ctx, &proto.WaitSSOLoginRequest{UserCode: resp.GetUserCode(), Hostname: p.Hostname, AccessToken: proof})
 			return err
 		})

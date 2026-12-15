@@ -247,7 +247,7 @@ index 7b2714a7145ad59c8fe3f82257b0a3e5ddc36a69..ae8fc2511f6cdd4caa8b4bac6bee5239
 
      private void cancelExtendSession() {
 diff --git a/app/src/main/java/io/netbird/client/MyApplication.java b/app/src/main/java/io/netbird/client/MyApplication.java
-index ea2493c1246ca1469107b62c1d29a8049f833634..3f37e8a41739f453a5778ff5dfa9b218c63c0c61 100644
+index ea2493c1246ca1469107b62c1d29a8049f833634..fc23bf5cb19408cce81eee7a4c5a524a0ba2c735 100644
 --- a/app/src/main/java/io/netbird/client/MyApplication.java
 +++ b/app/src/main/java/io/netbird/client/MyApplication.java
 @@ -10,6 +10,12 @@ public class MyApplication extends Application {
@@ -256,7 +256,7 @@ index ea2493c1246ca1469107b62c1d29a8049f833634..3f37e8a41739f453a5778ff5dfa9b218
          super.onCreate();
 +        try {
 +            android.system.Os.chmod(getNoBackupFilesDir().getAbsolutePath(), 0700);
-+            io.netbird.gomobile.android.Android.registerKeyProtector(new NativeKeyProtector());
++            io.netbird.gomobile.android.Android.registerKeyProtector(new NativeKeyProtector(getNoBackupFilesDir()));
 +        } catch (Exception unavailable) {
 +            throw new IllegalStateException("Protected peer identity storage is unavailable");
 +        }
@@ -265,17 +265,20 @@ index ea2493c1246ca1469107b62c1d29a8049f833634..3f37e8a41739f453a5778ff5dfa9b218
          int themeMode = prefs.getInt("theme_mode", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
 diff --git a/app/src/main/java/io/netbird/client/NativeInput.java b/app/src/main/java/io/netbird/client/NativeInput.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..05990ce9164e4f288917c3acfc576de0b122245d
+index 0000000000000000000000000000000000000000..b2ac0de2ad1db590073cc7f3a0db95896b02f102
 --- /dev/null
 +++ b/app/src/main/java/io/netbird/client/NativeInput.java
-@@ -0,0 +1,111 @@
-+// NativeInput.java | app/src/main/java/io/netbird/client/NativeInput.java | rev 1.0.0
+@@ -0,0 +1,143 @@
++// NativeInput.java | app/src/main/java/io/netbird/client/NativeInput.java | rev 2.0.0
 +package io.netbird.client;
 +
 +import android.app.KeyguardManager;
 +import android.text.InputFilter;
 +import android.text.InputType;
 +import android.view.View;
++import android.view.MotionEvent;
++import android.os.Build;
++import android.os.SystemClock;
 +import android.view.WindowManager;
 +import android.view.inputmethod.EditorInfo;
 +import android.widget.EditText;
@@ -296,6 +299,8 @@ index 0000000000000000000000000000000000000000..05990ce9164e4f288917c3acfc576de0
 +    private final String directory;
 +    private final long generation = ProfileManagerWrapper.enrollmentGeneration();
 +    private volatile boolean canceled;
++    private final long expires = SystemClock.elapsedRealtime() + 110_000L;
++    private int nextField;
 +    private volatile AlertDialog current;
 +
 +    NativeInput(MainActivity activity) {
@@ -307,10 +312,24 @@ index 0000000000000000000000000000000000000000..05990ce9164e4f288917c3acfc576de0
 +
 +    @Override public boolean active() {
 +        MainActivity activity = owner.get();
-+        if (activity == null || canceled || activity.isFinishing() || activity.isDestroyed()
++        if (activity == null || canceled || SystemClock.elapsedRealtime() >= expires || activity.isFinishing() || activity.isDestroyed()
 +                || generation != ProfileManagerWrapper.enrollmentGeneration()) return false;
 +        KeyguardManager manager = activity.getSystemService(KeyguardManager.class);
 +        return manager != null && !manager.isDeviceLocked();
++    }
++
++    private static boolean obscured(MotionEvent event) {
++        int flags = MotionEvent.FLAG_WINDOW_IS_OBSCURED;
++        if (Build.VERSION.SDK_INT >= 29) flags |= MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED;
++        return (event.getFlags() & flags) != 0;
++    }
++
++    private static boolean validFactor(CharSequence value) {
++        if (value.length() < 6 || value.length() > 10) return false;
++        for (int i = 0; i < value.length(); i++) {
++            if (value.charAt(i) < '0' || value.charAt(i) > '9') return false;
++        }
++        return true;
 +    }
 +
 +    void invalidate() {
@@ -319,9 +338,12 @@ index 0000000000000000000000000000000000000000..05990ce9164e4f288917c3acfc576de0
 +        if (dialog != null) dialog.cancel();
 +    }
 +
-+    @Override public byte[] readField(String origin, String subject, String field) throws Exception {
++    @Override public synchronized byte[] readField(String origin, String subject, String field) throws Exception {
 +        MainActivity activity = owner.get();
 +        if (activity == null || !active()) throw new InterruptedException();
++        String[] order = {"username", "password", "totp"};
++        if (nextField >= order.length || !order[nextField++].equals(field))
++            throw new InterruptedException();
 +        CompletableFuture<byte[]> result = new CompletableFuture<>();
 +        activity.runOnUiThread(() -> {
 +            if (!active() || result.isDone()) {
@@ -329,7 +351,15 @@ index 0000000000000000000000000000000000000000..05990ce9164e4f288917c3acfc576de0
 +                return;
 +            }
 +            boolean factor = field.equals("totp");
-+            EditText entry = new EditText(activity);
++            EditText entry = new EditText(activity) {
++                @Override public boolean onTextContextMenuItem(int id) { return false; }
++                @Override public boolean onFilterTouchEventForSecurity(MotionEvent event) {
++                    return !obscured(event) && super.onFilterTouchEventForSecurity(event);
++                }
++            };
++            entry.setLongClickable(false);
++            entry.setTextIsSelectable(false);
++            entry.setOnDragListener((view, event) -> true);
 +            entry.setSingleLine();
 +            entry.setSaveEnabled(false);
 +            entry.setFilterTouchesWhenObscured(true);
@@ -337,14 +367,14 @@ index 0000000000000000000000000000000000000000..05990ce9164e4f288917c3acfc576de0
 +            entry.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
 +            entry.setInputType(factor ? InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD
 +                    : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-+            entry.setFilters(new InputFilter[] {new InputFilter.LengthFilter(factor ? 10 : 1024)});
-+            entry.setHint(factor ? "One-time code, blank if unused" : field);
++            entry.setFilters(new InputFilter[] {new InputFilter.LengthFilter(factor ? 11 : 1025)});
++            entry.setHint(factor ? "Current unused one-time code (required)" : field);
 +            AlertDialog dialog = new AlertDialog.Builder(activity)
 +                    .setTitle("NetBird sign-in")
 +                    .setMessage(origin + "\nAccount " + subject)
 +                    .setView(entry)
 +                    .setPositiveButton(android.R.string.ok, (d, which) -> {
-+                        if (!active()) {
++                        if (!active() || (factor && !validFactor(entry.getText()))) {
 +                            result.cancel(false);
 +                            return;
 +                        }
@@ -366,6 +396,8 @@ index 0000000000000000000000000000000000000000..05990ce9164e4f288917c3acfc576de0
 +            dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
 +            current = dialog;
 +            dialog.show();
++            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
++                    .setOnTouchListener((view, event) -> obscured(event));
 +        });
 +        try {
 +            byte[] value = result.get(35, TimeUnit.SECONDS);
@@ -382,15 +414,23 @@ index 0000000000000000000000000000000000000000..05990ce9164e4f288917c3acfc576de0
 +}
 diff --git a/app/src/main/java/io/netbird/client/NativeKeyProtector.java b/app/src/main/java/io/netbird/client/NativeKeyProtector.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..ccd6209217996ae14374c26215aa8b7911cdc0ba
+index 0000000000000000000000000000000000000000..2cd9f9e7da6df9fa3e91148bb51cd6f278274bbe
 --- /dev/null
 +++ b/app/src/main/java/io/netbird/client/NativeKeyProtector.java
-@@ -0,0 +1,56 @@
-+// NativeKeyProtector.java | app/src/main/java/io/netbird/client/NativeKeyProtector.java | rev 1.0.0
+@@ -0,0 +1,99 @@
++// NativeKeyProtector.java | app/src/main/java/io/netbird/client/NativeKeyProtector.java | rev 2.0.0
 +package io.netbird.client;
 +
 +import android.security.keystore.KeyGenParameterSpec;
 +import android.security.keystore.KeyProperties;
++import android.security.keystore.KeyInfo;
++import android.util.AtomicFile;
++import java.io.File;
++import java.io.FileOutputStream;
++import java.nio.file.Files;
++import java.nio.file.LinkOption;
++import java.nio.file.Path;
++import javax.crypto.SecretKeyFactory;
 +import java.nio.ByteBuffer;
 +import java.nio.charset.StandardCharsets;
 +import java.security.KeyStore;
@@ -406,6 +446,40 @@ index 0000000000000000000000000000000000000000..ccd6209217996ae14374c26215aa8b79
 +final class NativeKeyProtector implements KeyProtector {
 +    private static final String ALIAS = "netbird-ha.profile.v1";
 +    private static final String STORE = "AndroidKeyStore";
++
++    private final File root;
++
++    NativeKeyProtector(File noBackupDir) {
++        root = noBackupDir;
++    }
++
++    // Only the wrapping key can have hardware custody. Do not silently
++    // downgrade a provisioned profile when it is restored on another device.
++    @SuppressWarnings("deprecation")
++    private void verifyCustody(SecretKey key) throws Exception {
++        KeyInfo info = (KeyInfo) SecretKeyFactory.getInstance(key.getAlgorithm(), STORE)
++                .getKeySpec(key, KeyInfo.class);
++        boolean hardware = info.isInsideSecureHardware();
++        if (!hardware) {
++            Path approval = new File(root, "allow-software-wrap").toPath();
++            byte[] expected = "approved\n".getBytes(StandardCharsets.US_ASCII);
++            if (!Files.isRegularFile(approval, LinkOption.NOFOLLOW_LINKS)
++                    || Files.size(approval) != expected.length
++                    || !Arrays.equals(Files.readAllBytes(approval), expected)) {
++                throw new GeneralSecurityException("Hardware wrapping is required");
++            }
++        }
++        AtomicFile file = new AtomicFile(new File(root, "key-custody"));
++        FileOutputStream output = file.startWrite();
++        try {
++            output.write((hardware ? "hardware\n" : "software\n").getBytes(StandardCharsets.US_ASCII));
++            output.getFD().sync();
++            file.finishWrite(output);
++        } catch (Exception failed) {
++            file.failWrite(output);
++            throw failed;
++        }
++    }
 +
 +    @Override
 +    public synchronized byte[] protect(byte[] data, boolean seal) throws Exception {
@@ -424,6 +498,7 @@ index 0000000000000000000000000000000000000000..ccd6209217996ae14374c26215aa8b79
 +                keygen.generateKey();
 +            }
 +            SecretKey key = (SecretKey) store.getKey(ALIAS, null);
++            verifyCustody(key);
 +            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
 +            if (seal) {
 +                cipher.init(Cipher.ENCRYPT_MODE, key);
@@ -614,7 +689,7 @@ index 2efa492bc1a932b4d3a7db301186d66bc42f5a91..414bed67d1a39f21c462880fac4d3633
              throw new IllegalArgumentException("Profile name cannot be empty");
          }
 diff --git a/tool/src/main/java/io/netbird/client/tool/VPNService.java b/tool/src/main/java/io/netbird/client/tool/VPNService.java
-index 86b92e7774aea1f92e5075fec5188f13672b44ec..906fa7a2acf65fef89a0ab1581de065cc965ee5d 100644
+index 86b92e7774aea1f92e5075fec5188f13672b44ec..daae84e1f5edd32ecadcacae594866cbd9052a7b 100644
 --- a/tool/src/main/java/io/netbird/client/tool/VPNService.java
 +++ b/tool/src/main/java/io/netbird/client/tool/VPNService.java
 @@ -24,7 +24,7 @@ import io.netbird.gomobile.android.NetworkArray;
@@ -626,7 +701,30 @@ index 86b92e7774aea1f92e5075fec5188f13672b44ec..906fa7a2acf65fef89a0ab1581de065c
 
 
  public class VPNService extends android.net.VpnService {
-@@ -308,11 +308,11 @@ public class VPNService extends android.net.VpnService {
+@@ -232,6 +232,11 @@ public class VPNService extends android.net.VpnService {
+     @Nullable
+     @Override
+     public IBinder onBind(Intent intent) {
++        // Reserve the system's revoke channel for the framework. The client
++        // API consists only of direct, same-process Java calls.
++        if (intent != null && SERVICE_INTERFACE.equals(intent.getAction())) {
++            return super.onBind(intent);
++        }
+         return myBinder;
+     }
+
+@@ -297,10 +302,6 @@ public class VPNService extends android.net.VpnService {
+     public class MyLocalBinder extends Binder {
+         @Override
+         protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) {
+-            if (code == IBinder.LAST_CALL_TRANSACTION) {
+-                onRevoke();
+-                return true;
+-            }
+             return false;
+         }
+
+@@ -308,11 +309,11 @@ public class VPNService extends android.net.VpnService {
              return VpnService.prepare(context);
          }
 
@@ -640,7 +738,7 @@ index 86b92e7774aea1f92e5075fec5188f13672b44ec..906fa7a2acf65fef89a0ab1581de065c
          }
 
          public void stopEngine() {
-@@ -366,8 +366,8 @@ public class VPNService extends android.net.VpnService {
+@@ -366,8 +367,8 @@ public class VPNService extends android.net.VpnService {
              sessionMonitor.removeListener(listener);
          }
 

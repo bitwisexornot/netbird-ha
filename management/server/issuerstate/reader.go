@@ -1,0 +1,202 @@
+// reader.go|management/server/issuerstate/reader.go|rev 2.0.0
+
+package issuerstate
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"math/rand/v2"
+	"time"
+)
+
+func nowMS() int64 { return time.Now().UnixMilli() }
+
+// Floor is a separately protected owner record kept outside the restored writer.
+type Floor struct {
+	Scope            Scope  `json:"scope"`
+	DeploymentSHA256 string `json:"deploymentSHA256"`
+	MinimumCursor    int64  `json:"minimumCursor"`
+	MinimumDigest    string `json:"minimumDigest"`
+	MinimumIssuedMS  int64  `json:"minimumIssuedMS"`
+	MinimumEpoch     int64  `json:"minimumKeyEpoch"`
+	MinimumKeyset    string `json:"minimumKeyset"`
+	ValidUntil       int64  `json:"validUntilMS"`
+}
+
+func (c Config) floor() (Floor, error) {
+	var f Floor
+	data, e := transport.ReadFile(c.FloorFile, false)
+	if e != nil || transport.Decode(data, &f) != nil || f.Scope != c.Scope || !transport.Digest(f.DeploymentSHA256) || f.DeploymentSHA256 == Zero ||
+		f.MinimumCursor < 0 || !transport.Digest(f.MinimumDigest) || (f.MinimumCursor == 0) != (f.MinimumDigest == Zero) || f.MinimumIssuedMS < 0 ||
+		f.MinimumEpoch <= 0 || !transport.Digest(f.MinimumKeyset) || f.MinimumKeyset == Zero || f.ValidUntil <= nowMS()+c.UncertaintyMS {
+		return Floor{}, ErrInvalid
+	}
+	return f, nil
+}
+func (c Config) hash() string { b, _ := json.Marshal(c); return transport.SHA256(b) }
+
+type worker struct {
+	*reader
+	db  *sql.Conn
+	cfg Config
+}
+
+func (w *worker) transaction(ctx context.Context, fn func(*sql.Tx) error) error {
+	t, e := w.db.BeginTx(ctx, nil)
+	if e != nil {
+		return ErrUnavailable
+	}
+	defer t.Rollback()
+	var id string
+	if e = t.QueryRowContext(ctx, `SELECT stream_id FROM issuer_scope WHERE stream_id=$1 AND anchor_digest=$2 FOR UPDATE`, w.scope.StreamID, w.cfg.hash()).Scan(&id); e != nil {
+		return ErrDenied
+	}
+	if e = fn(t); e != nil {
+		return e
+	}
+	return t.Commit()
+}
+
+func (w *worker) init(ctx context.Context) error {
+	f, e := w.cfg.floor()
+	if e != nil {
+		return e
+	}
+	t, e := w.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if e != nil {
+		return e
+	}
+	defer t.Rollback()
+	s := w.scope
+	var id string
+	e = t.QueryRowContext(ctx, `INSERT INTO issuer_scope(stream_id,deployment_id,org_id,issuer,audience,epoch,anchor_digest,reader_leaf)
+ SELECT $1,$2,$3,$4,$5,$6,$7,$8 FROM authority_deployment d JOIN authority_site site ON site.singleton
+ WHERE d.id AND d.deployment_id=$2 AND d.organization_id=$3 AND d.config_digest=$9 AND site.issuer=$4 AND site.version=2
+ AND CASE $5::text WHEN 'netbird-cli' THEN d.cli_stream=$1 WHEN 'netbird-dashboard' THEN d.dashboard_stream=$1 ELSE true END
+ ON CONFLICT(stream_id) DO UPDATE SET anchor_digest=excluded.anchor_digest WHERE issuer_scope.anchor_digest=excluded.anchor_digest
+ RETURNING stream_id`, s.StreamID, s.DeploymentID, s.OrgID, s.Issuer, s.Audience, s.Epoch, w.cfg.hash(), w.cfg.Transport.ClientSHA256, f.DeploymentSHA256).Scan(&id)
+	if e != nil {
+		return e
+	}
+	for _, m := range w.cfg.Mappings {
+		if !validUUID(m.Connector) || !validUUID(m.Resource) || !transport.Digest(m.Label) || m.Account == "" || m.Group == "" || m.Version <= 0 {
+			return ErrInvalid
+		}
+		res, err := t.ExecContext(ctx, `INSERT INTO issuer_group_map(stream_id,account_id,connector_id,resource_id,mapping_version,label_sha256,group_id)
+   SELECT $1,$2,$3,$4,$5,$6,$7 FROM authority_groups a WHERE a.account_id=$2 AND a.group_id=$7
+   AND encode(sha256(convert_to(a.label,'UTF8')),'hex')=$6
+   ON CONFLICT(stream_id,account_id,resource_id) DO UPDATE SET group_id=excluded.group_id
+   WHERE issuer_group_map.group_id=excluded.group_id AND issuer_group_map.connector_id=excluded.connector_id
+    AND issuer_group_map.mapping_version=excluded.mapping_version AND issuer_group_map.label_sha256=excluded.label_sha256`,
+			id, m.Account, m.Connector, m.Resource, m.Version, m.Label, m.Group)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return ErrDenied
+		}
+	}
+	return t.Commit()
+}
+
+// Run holds a dedicated session-level lock across remote exchanges. No network
+// operation is performed while the shared Management transaction is open.
+func Run(ctx context.Context, db *sql.DB, c Config, action string) error {
+	r, e := c.reader()
+	if e != nil {
+		return e
+	}
+	if action != "init" && action != "once" && action != "run" && action != "snapshot" {
+		return ErrInvalid
+	}
+	conn, e := db.Conn(ctx)
+	if e != nil {
+		return ErrUnavailable
+	}
+	defer conn.Close()
+	// An asynchronous or non-durable database acknowledgment cannot prove
+	// a committed import to an external party.
+	var durable bool
+	if e = conn.QueryRowContext(ctx, `SELECT NOT pg_is_in_recovery() AND
+ current_setting('transaction_read_only')='off' AND current_setting('fsync')='on'
+ AND current_setting('synchronous_commit') IN ('on','remote_apply','remote_write')
+ AND current_setting('transaction_isolation')='read committed'`).Scan(&durable); e != nil || !durable {
+		return ErrUnavailable
+	}
+	var owner bool
+	e = conn.QueryRowContext(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1,0))`, "issuerstate/2/"+c.Scope.StreamID).Scan(&owner)
+	if e != nil || !owner {
+		return ErrUnavailable
+	}
+	defer func() {
+		cancelCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_, _ = conn.ExecContext(cancelCtx, `SELECT pg_advisory_unlock(hashtextextended($1,0))`, "issuerstate/2/"+c.Scope.StreamID)
+	}()
+	w := worker{r, conn, c}
+	if action == "init" {
+		return redact(w.init(ctx))
+	}
+	if e = w.close(false); e != nil {
+		return ErrUnavailable
+	}
+	if action == "run" {
+		defer w.close(false)
+	}
+	for {
+		budget := 45 * time.Second
+		if action == "snapshot" {
+			budget = 2 * time.Hour
+		}
+		cycle, cancel := context.WithTimeout(ctx, budget)
+		e = w.cycle(cycle, action == "snapshot")
+		cancel()
+		if e != nil {
+			latch := errors.Is(e, ErrGap) || errors.Is(e, ErrInvalid) || errors.Is(e, transport.ErrInvalid) || errors.Is(e, transport.ErrConflict)
+			if w.close(latch) != nil {
+				return ErrUnavailable
+			}
+			if latch {
+				return redact(e)
+			}
+		}
+		if action != "run" {
+			return redact(e)
+		}
+		if e != nil {
+			fmt.Println("reader paused, local authorization closed")
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(1900*time.Millisecond + time.Duration(rand.IntN(201))*time.Millisecond):
+		}
+	}
+}
+func redact(err error) error {
+	if err == nil {
+		return nil
+	}
+	for _, kind := range []error{ErrDenied, ErrInvalid, ErrGap, transport.ErrConflict, transport.ErrRefused, transport.ErrInvalid} {
+		if errors.Is(err, kind) {
+			return kind
+		}
+	}
+	return ErrUnavailable
+}
+func (w *worker) close(latch bool) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	result, e := w.db.ExecContext(ctx, `UPDATE issuer_scope SET blocked=true,fault=fault OR $1 WHERE stream_id=$2 AND anchor_digest=$3`, latch, w.scope.StreamID, w.cfg.hash())
+	if e != nil {
+		return e
+	}
+	if n, _ := result.RowsAffected(); n != 1 {
+		return ErrDenied
+	}
+	return nil
+}

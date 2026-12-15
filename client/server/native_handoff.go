@@ -4,7 +4,7 @@ package server
 import (
 	"context"
 	"crypto/sha256"
-	"github.com/google/uuid"
+
 	"google.golang.org/grpc/codes"
 	gstatus "google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -46,7 +46,7 @@ func (s *Server) startHandoff(ctx context.Context, extend bool) (*nativeHandoff,
 	}
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	if !ownsProfile(s.config, id) {
+	if !id.SameConnection(id) || !ownsProfile(s.config, id) {
 		return nil, errHandoff
 	}
 	active, err := s.profileManager.GetActiveProfileState()
@@ -61,7 +61,8 @@ func (s *Server) startHandoff(ctx context.Context, extend bool) (*nativeHandoff,
 		return nil, gstatus.Error(codes.FailedPrecondition, portal.ErrSite.Error())
 	}
 	s.clearPendingAuthFlows()
-	s.pending = &nativeHandoff{owner: id, profile: active.ID, origin: origin, handle: uuid.NewString(), fingerprint: sha256.Sum256([]byte(s.config.PrivateKey)), expires: time.Now().Add(handoffTTL), extend: extend}
+	expires := time.Now().Add(handoffTTL)
+	s.pending = &nativeHandoff{owner: id, profile: active.ID, origin: origin, handle: portal.NewHandoff(extend, expires), fingerprint: sha256.Sum256([]byte(s.config.PrivateKey)), expires: expires, extend: extend}
 	return s.pending, nil
 }
 
@@ -79,7 +80,7 @@ func (s *Server) consume(ctx context.Context, handle, raw, hostname string, exte
 	}
 	s.mutex.Lock()
 	h := s.pending
-	if !h.allows(id, handle, extend, time.Now()) || !ownsProfile(s.config, id) {
+	if !h.allows(id, handle, extend, time.Now()) || !h.owner.SameConnection(id) || !ownsProfile(s.config, id) {
 		s.mutex.Unlock()
 		return time.Time{}, errHandoff
 	}

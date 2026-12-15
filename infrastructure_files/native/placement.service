@@ -1,0 +1,33 @@
+# placement.service|infrastructure_files/native/placement.service|rev 2.0.0
+[Unit]
+Description=NetBird HA placement witness
+After=network-online.target time-sync.target
+Wants=network-online.target time-sync.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I -B /usr/libexec/netbird-ha/placement.py watch
+User=root
+Group=netbird-placement
+UMask=0027
+RuntimeDirectory=netbird-placement
+RuntimeDirectoryMode=0750
+StateDirectory=netbird-placement
+StateDirectoryMode=0750
+ReadOnlyPaths=/etc/netbird/placement
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
+MemoryMax=160M
+TasksMax=16
+Restart=on-failure
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

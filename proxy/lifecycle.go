@@ -111,7 +111,8 @@ type Config struct {
 	// Private flags this proxy as embedded in a netbird client and
 	// serving exclusively over the WireGuard tunnel. Also enables
 	// per-account inbound listeners on each embedded client's netstack.
-	Private bool
+	Private           bool
+	PrivateConfigFile string
 
 	// MaxDialTimeout caps the per-service backend dial timeout.
 	MaxDialTimeout time.Duration
@@ -170,6 +171,7 @@ func New(ctx context.Context, cfg Config) *Server {
 		SupportsCustomPorts:      cfg.SupportsCustomPorts,
 		RequireSubdomain:         cfg.RequireSubdomain,
 		Private:                  cfg.Private,
+		PrivateConfigFile:        cfg.PrivateConfigFile,
 		MaxDialTimeout:           cfg.MaxDialTimeout,
 		MaxSessionIdleTimeout:    cfg.MaxSessionIdleTimeout,
 		MappingBatchWatchdog:     cfg.MappingBatchWatchdog,

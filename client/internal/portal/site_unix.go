@@ -30,12 +30,32 @@ func protected(file string) bool {
 		if p == file && !st.Mode().IsRegular() || p != file && !st.IsDir() {
 			return false
 		}
+		if p == file && (st.Sys().(*syscall.Stat_t).Nlink != 1 || (file == "/usr/bin/zenity" && st.Mode().Perm() != 0755) || (file != "/usr/bin/zenity" && (st.Mode().Perm() != 0644 || filepath.Dir(file) != "/etc/netbird-portal"))) {
+			return false
+		}
+		if p == "/etc/netbird-portal" && st.Mode().Perm() != 0755 {
+			return false
+		}
 		if p == "/" {
 			return true
 		}
 	}
 }
 func privateDirectory(dir string) bool {
-	st, err := os.Lstat(dir)
-	return err == nil && st.IsDir() && st.Mode()&077 == 0 && int(st.Sys().(*syscall.Stat_t).Uid) == os.Geteuid()
+	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir {
+		return false
+	}
+	for p := dir; ; p = filepath.Dir(p) {
+		st, err := os.Lstat(p)
+		if err != nil || !st.IsDir() || st.Mode()&022 != 0 {
+			return false
+		}
+		owner := int(st.Sys().(*syscall.Stat_t).Uid)
+		if (owner != 0 && owner != os.Geteuid()) || p == dir && (st.Mode().Perm() != 0700 || owner != os.Geteuid()) {
+			return false
+		}
+		if p == "/" {
+			return true
+		}
+	}
 }

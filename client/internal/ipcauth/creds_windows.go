@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"unsafe"
 
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/sys/windows"
@@ -100,6 +101,10 @@ func ConnIdentity(conn net.Conn) (Identity, error) {
 	if err := windows.GetNamedPipeClientProcessId(handle, &pid); err != nil || pid == 0 {
 		return Identity{}, fmt.Errorf("cannot verify pipe client process")
 	}
+	var session uint32
+	if err := windows.ProcessIdToSessionId(pid, &session); err != nil || session != id.session {
+		return Identity{}, fmt.Errorf("pipe client token and process session mismatch")
+	}
 	id.PID = int32(pid)
 	return id, nil
 }
@@ -118,6 +123,7 @@ func (winpipeCreds) ServerHandshake(conn net.Conn) (net.Conn, credentials.AuthIn
 	if err != nil {
 		return nil, nil, err
 	}
+	id.bindConnection()
 	return conn, AuthInfo{
 		CommonAuthInfo: credentials.CommonAuthInfo{SecurityLevel: credentials.NoSecurity},
 		Identity:       id,
@@ -198,7 +204,12 @@ func identityFromToken(token windows.Token) (Identity, error) {
 		return Identity{}, err
 	}
 
+	var session, length uint32
+	if err := windows.GetTokenInformation(token, windows.TokenSessionId, (*byte)(unsafe.Pointer(&session)), 4, &length); err != nil || length != 4 {
+		return Identity{}, fmt.Errorf("cannot identify pipe client token session")
+	}
 	return Identity{
+		session:  session,
 		SID:      user.User.Sid.String(),
 		Groups:   groups,
 		Elevated: token.IsElevated(),

@@ -1,4 +1,4 @@
-<!-- README.md|tools/principal-migrate/README.md|rev 1.0.0 -->
+<!-- README.md|management/tools/principal-migrate/README.md|rev 2.0.0 -->
 
 # Approve a Management principal migration
 
@@ -8,7 +8,7 @@ This is a one-time offline PostgreSQL conversion. The site administrator verifie
 
 1. Stop every Management writer, disable automatic restarts and preserve a tested database backup, encrypted settings, server keys, the previous build and its configuration. Use a protected administrative host. Leave the independent directory in service for identity review.
 2. Use PostgreSQL 17.11 or newer. Use the database owner already authorized for Management schema migrations. The tool acquires the same session advisory lock as HA bootstrap. Direct access to PostgreSQL is required, without a transaction-pooling proxy. An existing database needs the fork's current stock schema. Only an explicit empty `newSite` initializes stock tables.
-3. Build from the repository root with `go build -mod=readonly -p 8 -o principal-migrate ./tools/principal-migrate`. Run the binary on Linux as root. The application itself does not create bindings or implicitly run this conversion.
+3. Build from the repository root with `go build -mod=readonly -p 8 -o principal-migrate ./management/tools/principal-migrate`. Run the binary on Linux as root. The application itself does not create bindings or implicitly run this conversion.
 4. Use a root-owned `0700` directory such as `/etc/netbird-ha/migration`. Create separate root-owned, single-link regular files with mode `0600` for `plan.json` and `management.dsn`. Use absolute paths and avoid symbolic links. The DSN must select the same Management database, user and schema as the deployed service. For remote connections require `sslmode=verify-full` with the exact database DNS name and a trusted `sslrootcert` file. A reviewed local Unix socket is also supported. Do not supply passwords on the command line or through environment variables.
 5. Keep plan output and approvals under equivalent controls in `/var/lib/netbird-ha/migration`. It contains principal identifiers, operational metadata and group names. Never attach the inventory or DSN to a public report. The migration log contains digests and counts. The owner must retain the reviewed plan and sign-off separately.
 
@@ -75,10 +75,11 @@ install -d -o root -g root -m 0700 /var/lib/netbird-ha/migration
   > /var/lib/netbird-ha/migration/review.json
 ```
 
-After sign-off, substitute the exact approved `approvalSHA256`. Do not generate approval automatically from a fresh plan.
+First collect [independent signoffs and the custodian readback](../../../docs/ISSUER_STATE.md) for the exact dry run. After sign-off, substitute the exact approved `approvalSHA256`. Do not generate approval automatically from a fresh plan.
 
 ```sh
 ./principal-migrate -config /etc/netbird-ha/migration/plan.json -action apply \
+  -trust /etc/netbird-ha/reviewers.json -review /var/lib/netbird-ha/migration/principal-review.json \
   -approval APPROVED_64_CHARACTER_LOWERCASE_SHA256 \
   > /var/lib/netbird-ha/migration/receipt.json
 ```

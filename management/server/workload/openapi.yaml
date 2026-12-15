@@ -1,0 +1,171 @@
+# openapi.yaml|management/server/workload/openapi.yaml|rev 2.0.0
+openapi: 3.1.0
+info:
+  title: Private device credential service
+  version: 2.0.0
+  description: >
+    Each origin accepts exactly its commissioned action family plus challenge and
+    status. Use HTTP/1.1, fresh mutual TLS 1.3 connections, no redirects or query
+    strings, exact JSON and at most 4096 body bytes. Do not inject default credentials.
+security:
+  - device: []
+paths:
+  /private/v2/challenge:
+    post:
+      operationId: challenge
+      requestBody:
+        $ref: '#/components/requestBodies/Initiation'
+      responses:
+        '200':
+          description: One-use challenge, up to 30 seconds.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+        '403':
+          $ref: '#/components/responses/Denied'
+  /private/v2/status:
+    post:
+      operationId: operationStatus
+      requestBody:
+        $ref: '#/components/requestBodies/Initiation'
+      responses:
+        '200':
+          description: Disposition only. untilMS is zero and eligible is absent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '403':
+          $ref: '#/components/responses/Denied'
+  /private/v2/machine:
+    post:
+      operationId: bindMachine
+      description: Only machine_enroll or machine_connect. No Authorization header.
+      requestBody:
+        $ref: '#/components/requestBodies/Proof'
+      responses:
+        '200':
+          $ref: '#/components/responses/Committed'
+        '403':
+          $ref: '#/components/responses/Denied'
+  /private/v2/setup:
+    post:
+      operationId: redeemSetup
+      description: One setup_redeem for the enrolled recipient.
+      security:
+        - device: []
+          setup: []
+      requestBody:
+        $ref: '#/components/requestBodies/Proof'
+      responses:
+        '200':
+          $ref: '#/components/responses/Committed'
+        '403':
+          $ref: '#/components/responses/Denied'
+  /private/v2/peer-status/{target}:
+    get:
+      operationId: ownPeerStatus
+      description: Only pat_access for the enrolled target. No request body.
+      security:
+        - device: []
+          pat: []
+      parameters:
+        - name: target
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: X-Device-Proof
+          in: header
+          description: Unpadded base64url of strict Proof JSON.
+          required: true
+          schema: {type: string, pattern: '^[A-Za-z0-9_-]+$'}
+      responses:
+        '200':
+          $ref: '#/components/responses/Committed'
+        '403':
+          $ref: '#/components/responses/Denied'
+components:
+  securitySchemes:
+    device:
+      type: mutualTLS
+    pat:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: NBHA-PAT2, one space, 32 bytes in unpadded base64url.
+    setup:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: NBHA-Setup2, one space, 32 bytes in unpadded base64url.
+  requestBodies:
+    Initiation:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Initiation'
+    Proof:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Proof'
+  responses:
+    Committed:
+      description: Committed once. Never a reusable authorization.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Result'
+    Denied:
+      description: Withheld or unresolved. Reconcile through status.
+  schemas:
+    Action:
+      type: string
+      enum: [setup_redeem, machine_enroll, machine_connect, pat_access]
+    Initiation:
+      type: object
+      additionalProperties: false
+      required: [operation, action, credential, revision]
+      properties:
+        operation: {type: string, format: uuid}
+        action:
+          $ref: '#/components/schemas/Action'
+        credential: {type: string, format: uuid}
+        revision: {type: integer, minimum: 1}
+    Operation:
+      type: object
+      additionalProperties: false
+      required: [operation, credential, revision, action, nonce, expiresMS, gatewayPeer]
+      properties:
+        operation: {type: string, format: uuid}
+        credential: {type: string, format: uuid}
+        revision: {type: integer, minimum: 1}
+        action:
+          $ref: '#/components/schemas/Action'
+        nonce: {type: string, pattern: '^[0-9a-f]{64}$'}
+        expiresMS: {type: integer, minimum: 1}
+        gatewayPeer: {type: string, pattern: '^([A-Za-z0-9_-]{43})?$'}
+    Proof:
+      type: object
+      additionalProperties: false
+      required: [operation, device, peer]
+      properties:
+        operation:
+          $ref: '#/components/schemas/Operation'
+        device: {type: string, pattern: '^[A-Za-z0-9_-]{86}$'}
+        peer: {type: string, pattern: '^([A-Za-z0-9_-]{43})?$'}
+    Result:
+      type: object
+      additionalProperties: false
+      required: [operation, action, outcome, untilMS, target]
+      properties:
+        operation: {type: string, format: uuid}
+        action:
+          $ref: '#/components/schemas/Action'
+        outcome: {type: string, enum: [pending, committed, unconfirmed]}
+        untilMS: {type: integer, minimum: 0}
+        target: {type: string, format: uuid}
+        eligible: {type: boolean}
