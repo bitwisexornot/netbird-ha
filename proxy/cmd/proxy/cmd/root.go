@@ -143,8 +143,7 @@ func SetVersionInfo(version, commit, buildDate, goVersion string) {
 }
 
 func runServer(cmd *cobra.Command, args []string) error {
-	const tokenFile = "/etc/netbird-ha/proxy.token"
-	raw, readErr := deployment.ReadSecret(tokenFile)
+	raw, readErr := deployment.ReadSecret("/etc/netbird-ha/proxy.token")
 
 	proxyToken := strings.TrimSuffix(string(raw), "\n")
 	clear(raw)

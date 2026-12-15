@@ -47,7 +47,7 @@ func run(path, action string) error {
 		defer cancel()
 		n, e := issuerstate.Probe(ctx, cfg)
 		if e == nil {
-			fmt.Printf("verified read-only stream through cursor %d\n", n)
+			_, e = fmt.Fprintf(os.Stdout, "verified read-only stream through cursor %d\n", n)
 		}
 		return e
 	}

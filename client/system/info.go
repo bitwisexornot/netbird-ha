@@ -15,8 +15,10 @@ import (
 	"github.com/netbirdio/netbird/shared/management/proto"
 )
 
+type deviceNameContextKey string
+
 // DeviceNameCtxKey context key for device name
-const DeviceNameCtxKey = "deviceName"
+const DeviceNameCtxKey deviceNameContextKey = "deviceName"
 
 // OsVersionCtxKey context key for operating system version
 const OsVersionCtxKey = "OsVersion"

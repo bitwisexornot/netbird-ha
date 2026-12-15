@@ -11,9 +11,7 @@ import (
 	"time"
 )
 
-const (
-	usedTokenKeyPrefix = "peer-receipt:v1:"
-)
+const receiptNamespace = "peer-receipt:v1:"
 
 var (
 	ErrTokenAlreadyUsed = errors.New("JWT already used")
@@ -47,7 +45,7 @@ func (s *SessionStore) RegisterReceipt(ctx context.Context, tokenDigest, intentD
 			return errors.New("invalid receipt digest")
 		}
 	}
-	created, err := s.cache.SetNX(ctx, usedTokenKeyPrefix+tokenDigest, intentDigest, ttl)
+	created, err := s.cache.SetNX(ctx, receiptNamespace+tokenDigest, intentDigest, ttl)
 	if err != nil {
 		return fmt.Errorf("store receipt: %w", err)
 	}

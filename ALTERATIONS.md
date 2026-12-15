@@ -20,7 +20,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | .devcontainer | 0 | 0 | 2 | 0 | 2 |
 | .github | 5 | 8 | 31 | 0 | 44 |
 | Project root | 2 | 12 | 2 | 0 | 16 |
-| client | 41 | 72 | 33 | 0 | 146 |
+| client | 41 | 73 | 33 | 0 | 147 |
 | combined | 1 | 7 | 3 | 0 | 11 |
 | docs | 44 | 1 | 0 | 0 | 45 |
 | e2e | 4 | 44 | 8 | 0 | 56 |
@@ -28,7 +28,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | idp | 0 | 0 | 29 | 0 | 29 |
 | infrastructure_files | 58 | 1 | 15 | 0 | 74 |
 | integration_tests | 0 | 3 | 0 | 0 | 3 |
-| management | 150 | 143 | 63 | 0 | 356 |
+| management | 152 | 143 | 63 | 0 | 358 |
 | proxy | 20 | 20 | 6 | 0 | 46 |
 | relay | 3 | 5 | 2 | 0 | 10 |
 | release_files | 0 | 1 | 0 | 0 | 1 |
@@ -38,7 +38,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | tools | 0 | 0 | 4 | 0 | 4 |
 | trustedproxy | 0 | 1 | 0 | 0 | 1 |
 | upload-server | 0 | 1 | 2 | 0 | 3 |
-| **All paths** | 468 | 364 | 206 | 0 | 1038 |
+| **All paths** | 470 | 365 | 206 | 0 | 1041 |
 
 ## .devcontainer
 
@@ -246,6 +246,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `D` | `client/ssh/proxy/proxy_privileged_test.go` |
 | `M` | `client/ssh/server/jwt_test.go` |
 | `M` | `client/ssh/server/server.go` |
+| `M` | `client/system/info.go` |
 | `D` | `client/test/json-socket-docker.sh` |
 | `D` | `client/testutil/privileged/runner_test.go` |
 | `M` | `client/ui/Taskfile.yml` |
@@ -786,6 +787,8 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `M` | `management/server/management_test.go` |
 | `A` | `management/server/mcptrust/bridge.go` |
 | `A` | `management/server/mcptrust/effect.go` |
+| `A` | `management/server/mcptrust/handoff.go` |
+| `A` | `management/server/mcptrust/handoff_test.go` |
 | `A` | `management/server/mcptrust/lineage.go` |
 | `A` | `management/server/mcptrust/secure_linux.go` |
 | `A` | `management/server/mcptrust/secure_other.go` |

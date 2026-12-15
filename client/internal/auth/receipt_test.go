@@ -92,8 +92,14 @@ func TestMutationRecovery(t *testing.T) {
 	service := grpc.NewServer()
 	mock := &receiptFixture{peer: peer.PublicKey(), server: private, unavailable: true}
 	rpc.RegisterManagementServiceServer(service, mock)
-	go service.Serve(listener)
-	defer service.Stop()
+	served := make(chan error, 1)
+	go func() { served <- service.Serve(listener) }()
+	defer func() {
+		service.Stop()
+		if err := <-served; err != nil && err != grpc.ErrServerStopped {
+			t.Errorf("serve receipt fixture: %v", err)
+		}
+	}()
 	dir := t.TempDir()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()

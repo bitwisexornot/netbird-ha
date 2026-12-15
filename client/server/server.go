@@ -71,10 +71,6 @@ const (
 
 var ErrServiceNotUp = errors.New("service is not up")
 
-type statusSetter interface {
-	Set(update internal.StatusType)
-}
-
 // Server for service control.
 type Server struct {
 	rootCtx   context.Context

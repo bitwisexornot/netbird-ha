@@ -50,7 +50,7 @@ func IdentityCutover(parent context.Context, cfg *nbconfig.Config, apply bool, a
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", managementHABootstrapLock); err != nil {
 		return "", err
 	}

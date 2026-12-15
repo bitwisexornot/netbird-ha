@@ -33,6 +33,7 @@ func signTest(key ed25519.PrivateKey, kind string, v any) []byte {
 }
 
 type fixture struct {
+	root ed25519.PrivateKey
 	*Verifier
 	dir    string
 	r      *http.Request
@@ -63,6 +64,7 @@ func fixtureFor(t *testing.T) *fixture {
 	f := &fixture{dir: dir}
 	now := time.Now().Unix()
 	root, rk, _ := ed25519.GenerateKey(nil)
+	f.root = rk
 	online, key, _ := ed25519.GenerateKey(nil)
 	f.key = key
 	leaf := &x509.Certificate{Raw: []byte("synthetic")}

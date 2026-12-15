@@ -106,9 +106,15 @@ func TestAdminPrimary(t *testing.T) {
 	count := 0
 	revoke := false
 	receiptOnly := false
+	actor := "user"
+	operation := uuid.NewString()
+	subject := "31ac9d11-ae0d-48f2-b264-8866385ac44a"
 	request := func(method, data string, code int) string {
 		t.Helper()
 		r, u := fixture(method, data)
+		r.Header.Set("X-Request-ID", operation)
+		u.Subject = subject
+		u.UserId = actor
 		if receiptOnly {
 			r.Header.Set("X-MCP-Stop-Only", "1")
 		}
@@ -150,7 +156,7 @@ func TestAdminPrimary(t *testing.T) {
 	}
 	request(http.MethodGet, "", 503)
 	receiptOnly = true
-	require.JSONEq(t, `{"accountID":"site","profileSHA256":"`+digest+`","suspendedAt":0,"operationID":""}`, request(http.MethodGet, "", 200))
+	require.JSONEq(t, `{"accountID":"site","profileSHA256":"`+digest+`","suspendedAt":0,"operationID":"","recordedProfileSHA256":"","recordedByViewer":false}`, request(http.MethodGet, "", 200))
 	request(http.MethodPost, body, 403)
 	receiptOnly = false
 	handler.SuspensionBinding = nil
@@ -185,4 +191,35 @@ func TestAdminPrimary(t *testing.T) {
 	require.Equal(t, reply, request(http.MethodGet, "", 200))
 	receiptOnly = true
 	require.Equal(t, stopped, request(http.MethodGet, "", 200))
+	require.Contains(t, stopped, `"operationID":"`+operation+`"`)
+	require.Contains(t, stopped, `"recordedProfileSHA256":"`+digest+`"`)
+	require.Contains(t, stopped, `"recordedByViewer":true`)
+	// The account remains stopped even after profile replacement, including
+	// during a feed outage. The original operation is never reassigned.
+	handler.State = func() (mcptrust.Status, error) { return mcptrust.Status{}, errors.New("stale") }
+	next := strings.Repeat("b", 64)
+	tenant := "other"
+	handler.SuspensionBinding = func() (mcptrust.Status, error) {
+		return mcptrust.Status{AccountID: "site", Tenant: tenant, ProfileSHA256: next}, nil
+	}
+	request(http.MethodGet, "", 403)
+	tenant = "demo"
+	rotated := strings.Replace(stopped, `"profileSHA256":"`+digest, `"profileSHA256":"`+next, 1)
+	require.Equal(t, rotated, request(http.MethodGet, "", 200))
+	receiptOnly = false
+	request(http.MethodGet, "", 503)
+	revised := strings.Replace(body, digest, next, 1)
+	request(http.MethodPost, body, 400)
+	request(http.MethodPost, revised, 409)
+	operation = uuid.NewString()
+	request(http.MethodPost, revised, 409)
+	receiptOnly = true
+	require.Equal(t, rotated, request(http.MethodGet, "", 200))
+	subject = uuid.NewString()
+	request(http.MethodGet, "", 403)
+	actor = "second"
+	require.NoError(t, g.Exec("INSERT INTO public.users VALUES ('second','site','owner',false,false,false)").Error)
+	require.NoError(t, g.Exec("INSERT INTO public.authority_bindings VALUES ('second','site',?,'owner',false,false)", subject).Error)
+	require.Equal(t, strings.Replace(rotated, `"recordedByViewer":true`, `"recordedByViewer":false`, 1), request(http.MethodGet, "", 200))
+	require.True(t, Suspended(t.Context(), conn, "site"))
 }

@@ -161,7 +161,7 @@ func applyManagementListener(cfg *nbconfig.Config, flagPort int, portSet, tlsEna
 	if cfg.ListenAddress != "" {
 		configuredHost, configuredPort, err := nbconfig.ParseListenAddress(cfg.ListenAddress)
 		if err != nil {
-			return 0, fmt.Errorf("Management ListenAddress: %w", err)
+			return 0, fmt.Errorf("management ListenAddress: %w", err)
 		}
 		host, port = configuredHost, configuredPort
 	}

@@ -30,7 +30,7 @@ func TestAuthorizedProjections(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	_, e = tx.ExecContext(ctx, `SET LOCAL search_path=pg_temp,pg_catalog;
  CREATE TEMP TABLE authority_leases(peer_key text,subject text,account_id text,user_id text,issuer_stream_id text);
  INSERT INTO authority_leases VALUES('a','s','acct','u','cli'),('b','other','acct','v','cli'),('c','s','else','u','else');

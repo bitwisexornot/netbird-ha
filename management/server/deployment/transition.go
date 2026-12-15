@@ -276,8 +276,8 @@ func Rotate(ctx context.Context, db *pgx.Conn, in TransitionInputs, r Transition
 		if _, err = tx.Exec(ctx, "LOCK TABLE "+check.table+" IN SHARE ROW EXCLUSIVE MODE"); err != nil {
 			return nil, err
 		}
-		var clear bool
-		if tx.QueryRow(ctx, "SELECT NOT EXISTS(SELECT FROM "+check.table+" WHERE "+check.predicate+")").Scan(&clear) != nil || !clear {
+		var idle bool
+		if tx.QueryRow(ctx, "SELECT NOT EXISTS(SELECT FROM "+check.table+" WHERE "+check.predicate+")").Scan(&idle) != nil || !idle {
 			return nil, ErrInvalid
 		}
 	}

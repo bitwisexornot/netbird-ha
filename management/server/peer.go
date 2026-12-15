@@ -1395,15 +1395,16 @@ func (am *DefaultAccountManager) LoginPeer(ctx context.Context, login types.Peer
 		return nil, nil, nil, false, err
 	}
 
-	if reconnect != nil {
+	switch {
+	case reconnect != nil:
 		if _, err := reconnect.Lease(ctx, peer.Key); err != nil {
 			return nil, nil, nil, false, err
 		}
-	} else if claim != nil && claim.Committed {
+	case claim != nil && claim.Committed:
 		if err := claim.Commit(ctx, peer.ID); err != nil {
 			return nil, nil, nil, false, err
 		}
-	} else if claim != nil || peerLoginChangesPeer(ctx, peer, login, settings) {
+	case claim != nil || peerLoginChangesPeer(ctx, peer, login, settings):
 		err = am.Store.ExecuteInTransaction(ctx, func(transaction store.Store) error {
 			if err := lockAdmission(ctx, transaction, login.WireGuardPubKey, "register"); err != nil {
 				return err

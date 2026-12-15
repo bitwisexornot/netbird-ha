@@ -38,7 +38,7 @@ import (
 
 const timeout = 25 * time.Second
 
-var invalid = errors.New("unexpected protocol result")
+var errUnexpectedResult = errors.New("unexpected protocol result")
 
 type probe struct {
 	client      mgmt.ManagementServiceClient
@@ -93,7 +93,7 @@ func (p *probe) seal(msg protoadapt.MessageV1) *mgmt.EncryptedMessage {
 
 func (p *probe) open(in *mgmt.EncryptedMessage, msg protoadapt.MessageV1) error {
 	if in.GetWgPubKey() != p.server.String() {
-		return invalid
+		return errUnexpectedResult
 	}
 	return encryption.DecryptMessage(p.server, p.key, in.GetBody(), msg)
 }
@@ -110,7 +110,7 @@ func (p *probe) login(ctx context.Context, req *mgmt.LoginRequest) (time.Time, e
 		return time.Time{}, err
 	}
 	if resp.PeerConfig == nil || !resp.SessionExpiresAt.IsValid() {
-		return time.Time{}, invalid
+		return time.Time{}, errUnexpectedResult
 	}
 	return resp.SessionExpiresAt.AsTime(), nil
 }
@@ -127,7 +127,7 @@ func (p *probe) extend(ctx context.Context, req *mgmt.ExtendAuthSessionRequest) 
 		return time.Time{}, err
 	}
 	if !resp.SessionExpiresAt.IsValid() {
-		return time.Time{}, invalid
+		return time.Time{}, errUnexpectedResult
 	}
 	return resp.SessionExpiresAt.AsTime(), nil
 }
@@ -145,7 +145,7 @@ func (p *probe) receipt(ctx context.Context, id, kind string) (time.Time, error)
 		return time.Time{}, err
 	}
 	if !resp.Committed || !resp.SessionExpiresAt.IsValid() {
-		return time.Time{}, invalid
+		return time.Time{}, errUnexpectedResult
 	}
 	return resp.SessionExpiresAt.AsTime(), nil
 }

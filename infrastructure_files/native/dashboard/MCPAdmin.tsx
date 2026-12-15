@@ -34,7 +34,11 @@ function valid(s: Status, accountID: string): boolean {
     s.profileExpiry > Date.now() / 1000;
 }
 
-type Receipt = Pick<Status, "accountID" | "profileSHA256" | "suspendedAt"> & { operationID: string };
+type Receipt = Pick<Status, "accountID" | "profileSHA256" | "suspendedAt"> & {
+  operationID: string;
+  recordedProfileSHA256: string;
+  recordedByViewer: boolean;
+};
 const operationID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 async function readReceipt(api: ReturnType<typeof useSession>["api"], accountID: string, signal: AbortSignal) {
   const reply = await api(location.origin + "/api/mcp-admin", {
@@ -42,11 +46,14 @@ async function readReceipt(api: ReturnType<typeof useSession>["api"], accountID:
   });
   if (reply.status !== 200) throw new Error();
   const value: Receipt = await reply.json();
-  if (Object.keys(value).length !== 4 || value.accountID !== accountID ||
+  if (Object.keys(value).length !== 6 || value.accountID !== accountID ||
       typeof value.profileSHA256 !== "string" || !digest.test(value.profileSHA256) ||
       !Number.isSafeInteger(value.suspendedAt) || value.suspendedAt < 0 || value.suspendedAt >= 1e11 ||
       typeof value.operationID !== "string" ||
-      (value.suspendedAt ? !operationID.test(value.operationID) : value.operationID !== "")) throw new Error();
+      typeof value.recordedProfileSHA256 !== "string" || typeof value.recordedByViewer !== "boolean" ||
+      (value.suspendedAt
+        ? !operationID.test(value.operationID) || !digest.test(value.recordedProfileSHA256)
+        : value.operationID !== "" || value.recordedProfileSHA256 !== "" || value.recordedByViewer)) throw new Error();
   return value;
 }
 
@@ -56,6 +63,7 @@ function Panel({ accountID }: Readonly<{ accountID: string }>) {
   const [receipt, setReceipt] = useState<Receipt>();
   const [notice, setNotice] = useState("Checking access…");
   const [outcome, setOutcome] = useState("");
+  const [submission, setSubmission] = useState<{ id: string; profile: string }>();
   const [busy, setBusy] = useState(false);
   const active = useRef(false);
   const generation = useRef(0);
@@ -94,7 +102,7 @@ function Panel({ accountID }: Readonly<{ accountID: string }>) {
         if (!value) setStatus(undefined);
         // The independent owner lookup projects no feed or grant state.
         const binding: Receipt = value && !value.suspendedAt
-          ? {accountID, profileSHA256: value.profileSHA256, suspendedAt: 0, operationID: ""}
+          ? {accountID, profileSHA256: value.profileSHA256, suspendedAt: 0, operationID: "", recordedProfileSHA256: "", recordedByViewer: false}
           : await readReceipt(api, accountID, AbortSignal.any([current.signal, AbortSignal.timeout(4000)]));
         if (current.signal.aborted || document.hidden || active.current) return;
         if (value && (value.profileSHA256 !== binding.profileSHA256 ||
@@ -132,7 +140,7 @@ function Panel({ accountID }: Readonly<{ accountID: string }>) {
 
   async function suspend(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (active.current || !receipt || document.hidden || receipt.suspendedAt || receipt.accountID !== accountID) return;
+    if (active.current || submission || !receipt || document.hidden || receipt.suspendedAt || receipt.accountID !== accountID) return;
     const data = new FormData(e.currentTarget);
     e.currentTarget.reset();
     const started = generation.current;
@@ -151,13 +159,20 @@ function Panel({ accountID }: Readonly<{ accountID: string }>) {
       const checked = await readReceipt(api, accountID, AbortSignal.timeout(5000));
       if (generation.current !== started || document.hidden || checked.suspendedAt ||
           checked.profileSHA256 !== receipt.profileSHA256) throw new Error();
+      const id = crypto.randomUUID();
+      setSubmission({id, profile: checked.profileSHA256});
       submitted = true;
       const reply = await api(location.origin + "/api/mcp-admin", {
         method: "POST",
+        headers: { "X-Request-ID": id },
         body: JSON.stringify({ accountID, profileSHA256: checked.profileSHA256 }),
       });
-      if (reply.status !== 204) throw new Error();
-      setOutcome("Suspension recorded. Check the latest status below.");
+      if (reply.status === 409) {
+        setOutcome("Conflicting operation. Check the original stop record.");
+      } else {
+        if (reply.status !== 204) throw new Error();
+        setOutcome("Request acknowledged. Verify the stop receipt.");
+      }
     } catch {
       setOutcome(submitted
         ? "Outcome unknown. Check the stop record before taking further action."
@@ -171,10 +186,14 @@ function Panel({ accountID }: Readonly<{ accountID: string }>) {
   }
 
   const s = status;
+  const matched = submission && receipt?.suspendedAt && receipt.recordedByViewer &&
+    receipt.operationID === submission.id && receipt.recordedProfileSHA256 === submission.profile;
   return (
     <section aria-label="MCP access" className="space-y-4 p-4 text-sm">
       <h2 className="text-lg font-medium">Management tools</h2>
-      <p role="status">{outcome}</p>
+      <p role="status">{submission && receipt?.suspendedAt
+        ? matched ? "Your suspension matches the recorded receipt." : "A different stop is recorded. Your request is unconfirmed."
+        : outcome}</p>
       {!receipt ? <p>{notice}</p> : (
         <>
           {!s ? <p>Live tool status unavailable. Only the account stop record and emergency suspension are available.</p> :
@@ -189,10 +208,17 @@ function Panel({ accountID }: Readonly<{ accountID: string }>) {
             <dt>Requests per minute</dt><dd>60 per client, 240 across the cluster</dd>
             <dt>Changes and reviews</dt><dd>Mutations disabled. Review grants with the issuer.</dd>
           </dl>}
+          <p className="break-all">Current profile SHA-256: {receipt.profileSHA256}</p>
+          {submission && <p className="break-all">Submitted request: {submission.id} · Profile SHA-256: {submission.profile}</p>}
           <p>Account stop record: {receipt.suspendedAt
             ? "Suspended " + iso(receipt.suspendedAt) + " · " + receipt.operationID
             : "No stop recorded"}</p>
-          {!receipt.suspendedAt && (
+          {!!receipt.suspendedAt && (
+            <p className="break-all">Recorded profile SHA-256: {receipt.recordedProfileSHA256}
+              {receipt.recordedProfileSHA256 !== receipt.profileSHA256 && " · The original stop survives profile rotation."}
+            </p>
+          )}
+          {!receipt.suspendedAt && !submission && (
             <form key={receipt.profileSHA256} autoComplete="off" className="grid gap-3" onSubmit={suspend}>
               <h3 className="font-medium">Emergency suspension</h3>
               <p>Stop MCP for this account on all replicas. Recovery requires an operator. Sign in again to confirm.</p>

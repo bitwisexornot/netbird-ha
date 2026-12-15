@@ -360,7 +360,8 @@ func testDecisionJournal(t *testing.T, db *sql.DB) {
 	}
 	d := Decision{Protocol: 1, ID: uuid.NewString(), Operation: i.OperationId, Allowed: true, Expires: g.ExpiresMs, Revision: g.Revision, PolicyRevision: p.Revision, Evidence: commitment}
 	raw, _ := json.Marshal(d)
-	i.DecisionReply = append(raw, '\n')
+	raw = append(raw, '\n')
+	i.DecisionReply = raw
 	i.DecisionRequestSha256 = deployment.SHA([]byte("wire bytes"))
 	i.DecisionSha256 = commitment
 	i.ProofSha256 = g.ProofSha256

@@ -4,9 +4,11 @@
 package portal
 
 import (
+	"bytes"
 	"context"
-	"golang.org/x/sys/unix"
 	"os"
+
+	"golang.org/x/sys/unix"
 )
 
 // ReadHidden accepts one bounded line in canonical mode. Poll a nonblocking
@@ -63,13 +65,17 @@ func ReadHidden(ctx context.Context, input *os.File) (line []byte, err error) {
 		if err == unix.EAGAIN || err == unix.EINTR {
 			continue
 		}
-		if err != nil || n <= 0 || n > 1025 || buf[n-1] != '\n' {
+		if err != nil || n <= 0 || n >= len(buf) {
+			return nil, ErrInvalid
+		}
+		payload, ok := bytes.CutSuffix(buf[:n], []byte{'\n'})
+		if !ok {
 			return nil, ErrInvalid
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return append([]byte(nil), buf[:n-1]...), nil
+		return append([]byte(nil), payload...), nil
 	}
 	return nil, ctx.Err()
 }

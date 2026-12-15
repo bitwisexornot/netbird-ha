@@ -1808,30 +1808,6 @@ func (s *ProxyServiceServer) getServiceByDomain(ctx context.Context, domain stri
 	return nil, err
 }
 
-func (s *ProxyServiceServer) checkGroupAccess(service *rpservice.Service, user *types.User) error {
-	if service.Auth.BearerAuth == nil || !service.Auth.BearerAuth.Enabled {
-		return nil
-	}
-
-	allowedGroups := service.Auth.BearerAuth.DistributionGroups
-	if len(allowedGroups) == 0 {
-		return nil
-	}
-
-	allowedSet := make(map[string]bool, len(allowedGroups))
-	for _, groupID := range allowedGroups {
-		allowedSet[groupID] = true
-	}
-
-	for _, groupID := range user.AutoGroups {
-		if allowedSet[groupID] {
-			return nil
-		}
-	}
-
-	return fmt.Errorf("user not in allowed groups")
-}
-
 func ptr[T any](v T) *T { return &v }
 
 // ValidateTunnelPeer requires an enabled private mapping, matching account and
@@ -1935,7 +1911,9 @@ func (s *ProxyServiceServer) ValidateTunnelPeer(ctx context.Context, req *proto.
 		return nil, status.Error(codes.Unavailable, "peer authority unavailable")
 	}
 	deadline, err := s.tunnelLease(ctx, peer.Key)
-	if err != nil || !time.Now().Before(deadline) {
+	// Both missing and expired leases produce a protocol-level denial.
+	leaseCurrent := err == nil && time.Now().Before(deadline)
+	if !leaseCurrent {
 		return &proto.ValidateTunnelPeerResponse{DeniedReason: "peer_lease_required"}, nil
 	}
 

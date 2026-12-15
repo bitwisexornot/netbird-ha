@@ -203,3 +203,23 @@ test("the owner receipt selector is forwarded only on its exact authenticated re
   await owner.api(origin+"/api/mcp-admin",{headers,method:"POST",body:"{}"});
   await owner.api(origin+"/api/users",{headers});
 });
+
+test("stop UUID survives response loss and cannot override unrelated operations", async t => {
+  const id = crypto.randomUUID();
+  const {owner,calls}=setup(t,(path,init)=>{
+    if(path==="/session") return response(issue("owner"));
+    if(path==="/api/mcp-admin") {
+      assert.equal(init.headers["X-Request-ID"],id);
+      throw new Error("reply lost");
+    }
+    assert.notEqual(init.headers["X-Request-ID"],id);
+    return response({});
+  });
+  await owner.login("u","p","002345");
+  const request={method:"POST",headers:{"X-Request-ID":id},body:"{}"};
+  await owner.api(origin+"/api/users",request);
+  await assert.rejects(owner.api(origin+"/api/mcp-admin",{...request,headers:{"X-Request-ID":"wrong"}}));
+  await assert.rejects(owner.api(origin+"/api/mcp-admin",request),new RegExp(id));
+  await assert.rejects(owner.api(origin+"/api/mcp-admin",request),new RegExp(id));
+  assert.deepEqual(calls,["/session","/api/users","/api/mcp-admin"]);
+});

@@ -7,7 +7,8 @@ import {createRoot} from "react-dom/client";
 import MCPAdmin from "./src/modules/settings/MCPAdmin";
 
 let confirms = 0, writes = 0, reads = 0, phase = "fresh", receipts = 0;
-const operation = "12345678-a123-4321-8891-000000000001";
+let operation = "";
+const unrelated = "12345678-a123-4321-8891-000000000001";
 const proof = crypto.randomUUID();
 const report = (name: string) => fetch("/" + name, {method:"POST"});
 const require = (value: any) => { if (!value) throw new Error(); };
@@ -24,18 +25,23 @@ const api = async (endpoint:string, init:any) => {
   if (init.method === "POST") {
     require(init.body === JSON.stringify({accountID:"sample", profileSHA256:"1".repeat(64)}));
     writes++;
-    if (phase==="lost") throw new Error(proof);
+    operation = init.headers["X-Request-ID"];
+    require(/^[a-f0-9-]{36}$/.test(operation));
+    if (phase==="lost") {phase="stale"; throw new Error(proof);}
     phase="stopped";
     return new Response(null, {status:204});
   }
   if (init.headers?.["X-MCP-Stop-Only"] === "1") {
     receipts++;
-    const stopped = phase==="stopped";
-    return Response.json({accountID:"sample",profileSHA256:(phase==="moved"?"2":"1").repeat(64),
-      suspendedAt:stopped ? Math.floor(Date.now()/1000)-5 : 0, operationID:stopped ? operation : ""});
+    const stopped = ["stopped","crossed","other","actor"].includes(phase);
+    return Response.json({accountID:"sample",profileSHA256:(["moved","stopped"].includes(phase)?"2":"1").repeat(64),
+      recordedProfileSHA256:stopped ? (phase==="crossed"?"3":"1").repeat(64) : "",
+      recordedByViewer:stopped && phase!=="actor",
+      suspendedAt:stopped ? Math.floor(Date.now()/1000)-5 : 0,
+      operationID:stopped ? phase==="other" ? unrelated : operation : ""});
   }
   reads++;
-  if (phase==="stale" || phase==="stopped") return new Response(null,{status:503});
+  if (["stale","stopped","crossed","other","actor"].includes(phase)) return new Response(null,{status:503});
   if (phase==="denied") return new Response(null, {status:403});
   const now = Math.floor(Date.now()/1000);
   return Response.json({accountID:phase==="switched"?"other":"sample",profileSHA256:"1".repeat(64),
@@ -95,12 +101,18 @@ async function run(){
  submit();
  await wait(()=>document.body.innerText.includes("Outcome unknown"));
  require(writes===1 && confirms===2);
- await refresh("stale");
- await wait(()=>visible() && document.body.innerText.includes("Live tool status unavailable"));
- submit();
- await wait(()=>document.body.innerText.includes(operation) && !visible());
+ await wait(()=>operation && !visible() && document.body.innerText.includes("Submitted request: "+operation));
+ for(const mismatch of ["crossed","other","actor"]){
+   await refresh(mismatch);
+   await wait(()=>document.body.innerText.includes("A different stop is recorded"));
+   require(!visible() && !document.body.innerText.includes("list_peers"));
+ }
+ await refresh("stopped");
+ await wait(()=>document.body.innerText.includes("Your suspension matches the recorded receipt."));
+ require(document.body.innerText.includes("Recorded profile SHA-256: "+"1".repeat(64)));
+ require(document.body.innerText.includes("Current profile SHA-256: "+"2".repeat(64)));
  require(document.body.innerText.includes("Suspended") && !document.body.innerText.includes("list_peers"));
- require(writes===2 && confirms===3);
+ require(writes===1 && confirms===2);
  require(![document.documentElement.outerHTML,JSON.stringify(localStorage),
    JSON.stringify(sessionStorage),document.cookie].some(text=>text.includes(proof)));
  root.unmount();

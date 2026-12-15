@@ -468,7 +468,7 @@ func (c *CombinedConfig) Validate() error {
 	if c.Server.ManagementHAConfigFile != "" {
 		accessLogs := c.Server.AccessLogStore
 		if accessLogs.DSN != "" || accessLogs.File != "" || (accessLogs.Engine != "" && !strings.EqualFold(accessLogs.Engine, "postgres")) {
-			return errors.New("Management HA requires accessLogPostgresDSNFile for a dedicated access log store; omit server.accessLogStore")
+			return errors.New("management HA requires accessLogPostgresDSNFile for a dedicated access log store; omit server.accessLogStore")
 		}
 	}
 	if c.Server.SignalHAConfigFile != "" {
@@ -697,7 +697,7 @@ func EnsureEncryptionKey(ctx context.Context, cfg *nbconfig.Config) error {
 		return nil
 	}
 	if cfg.ManagementHAConfigFile != "" {
-		return errors.New("Management HA requires server.store.encryptionKey to be shared through the configuration file")
+		return errors.New("management HA requires server.store.encryptionKey to be shared through the configuration file")
 	}
 
 	log.WithContext(ctx).Infof("DataStoreEncryptionKey is not set, generating a new key")

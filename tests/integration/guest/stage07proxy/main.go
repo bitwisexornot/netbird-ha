@@ -45,7 +45,7 @@ func requireQEMU(ctx context.Context) error {
 		return errors.New("QEMU virtualization check failed")
 	}
 	if mode := strings.TrimSpace(string(kind)); mode != "qemu" && mode != "kvm" {
-		return errors.New("Stage 07 probe requires a QEMU guest")
+		return errors.New("proxy probe requires a QEMU guest")
 	}
 	return nil
 }

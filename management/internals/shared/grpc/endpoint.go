@@ -19,11 +19,12 @@ import (
 // endpointSession is owned by one authenticated Sync stream. The writer
 // accepts the acknowledgment on either replica over encrypted SyncMeta.
 type endpointSession struct {
-	store  *authority.Store
-	hello  *rpc.EndpointHello
-	frame  *rpc.EndpointFrame
-	hosts  []endpoint.Host
-	digest []byte
+	disabled bool
+	store    *authority.Store
+	hello    *rpc.EndpointHello
+	frame    *rpc.EndpointFrame
+	hosts    []endpoint.Host
+	digest   []byte
 }
 
 func (s *Server) endpointPolicy() uint32 {
@@ -35,7 +36,7 @@ func (s *Server) endpointPolicy() uint32 {
 
 func (s *Server) endpointStream(hello *rpc.EndpointHello) (*endpointSession, error) {
 	if s.endpointPolicy() == 0 && hello == nil {
-		return nil, nil
+		return &endpointSession{disabled: true}, nil
 	}
 	if s.endpointPolicy() != endpoint.Version || !endpoint.Hello(hello) {
 		return nil, deniedPeer()
@@ -81,11 +82,12 @@ func materializeEndpoint(ctx context.Context, key string, m *rpc.SyncResponse, s
 }
 
 func (p *endpointSession) issue(ctx context.Context, key string, m *rpc.SyncResponse) error {
-	if p == nil {
+	if p == nil || p.disabled {
 		return nil
 	}
 	serial, has := mapRevision(m)
-	if has {
+	switch {
+	case has:
 		if err := materializeEndpoint(ctx, key, m, serial); err != nil {
 			return err
 		}
@@ -94,9 +96,9 @@ func (p *endpointSession) issue(ctx context.Context, key string, m *rpc.SyncResp
 			return deniedPeer()
 		}
 		p.hosts, p.digest = hosts, digest
-	} else if p.frame == nil || m.NetworkMap != nil || m.NetworkMapEnvelope != nil {
+	case p.frame == nil || m.NetworkMap != nil || m.NetworkMapEnvelope != nil:
 		return deniedPeer()
-	} else {
+	default:
 		serial = p.frame.Serial
 	}
 	if p.frame != nil && p.store.WaitEndpoint(ctx, key, p.frame) != nil {

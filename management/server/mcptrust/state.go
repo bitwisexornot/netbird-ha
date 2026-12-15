@@ -94,7 +94,7 @@ func (v *Verifier) Suspend() error {
 	return replace(v.c.LedgerDir, "suspended", []byte(v.c.ProfileSHA256))
 }
 func absolute(p string) bool { return filepath.IsAbs(p) && filepath.Clean(p) == p && p != "/" }
-func read(path string, max int64) ([]byte, error) {
+func read(path string, sizeLimit int64) ([]byte, error) {
 	if !absolute(path) || !parents(filepath.Dir(path)) {
 		return nil, errDenied
 	}
@@ -104,10 +104,10 @@ func read(path string, max int64) ([]byte, error) {
 	}
 	defer f.Close()
 	st, e := f.Stat()
-	if e != nil || !st.Mode().IsRegular() || !owned(st) || st.Mode().Perm()&0037 != 0 || st.Size() > max {
+	if e != nil || !st.Mode().IsRegular() || !owned(st) || st.Mode().Perm()&0037 != 0 || st.Size() > sizeLimit {
 		return nil, errDenied
 	}
-	b, e := io.ReadAll(io.LimitReader(f, max+1))
+	b, e := io.ReadAll(io.LimitReader(f, sizeLimit+1))
 	if e != nil || int64(len(b)) != st.Size() {
 		return nil, errDenied
 	}

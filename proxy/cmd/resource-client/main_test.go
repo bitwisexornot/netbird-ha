@@ -63,7 +63,7 @@ func TestSplitRoutes(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/redirect" {
-			http.Redirect(w, r, s.URL, 302)
+			http.Redirect(w, r, s.URL, http.StatusFound)
 			return
 		}
 		_, _ = io.WriteString(w, "{}")

@@ -49,8 +49,10 @@ type confirmation struct {
 }
 type stopReceipt struct {
 	confirmation
-	Suspended int64  `json:"suspendedAt"`
-	Operation string `json:"operationID"`
+	Suspended        int64  `json:"suspendedAt"`
+	Operation        string `json:"operationID"`
+	RecordedProfile  string `json:"recordedProfileSHA256"`
+	RecordedByViewer bool   `json:"recordedByViewer"`
 }
 type summary struct {
 	confirmation
@@ -95,7 +97,7 @@ func validRequest(r *http.Request, p nbjwt.Profile, u auth.UserAuth, now time.Ti
 	}
 }
 
-var denied = errors.New("owner unavailable")
+var errDenied = errors.New("owner unavailable")
 
 func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -141,7 +143,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var operation string
+	receipt := stopReceipt{confirmation: value.confirmation}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	err = h.Authority.RunInTx(ctx, func(tx *db.Tx) error {
@@ -156,28 +158,37 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return e
 		}
 		if !owner || !validRequest(r, h.Identity, u, time.Now()) {
-			return denied
+			return errDenied
 		}
 		if stop {
 			// Retrying never reactivates the account or changes the original receipt.
 			_, e = conn.ExecContext(ctx, `INSERT INTO public.mcp_suspensions(account_id,actor,profile_sha256,operation)
-     VALUES ($1,$2,$3,$4) ON CONFLICT(account_id) DO NOTHING`, u.AccountId, u.UserId, st.ProfileSHA256, r.Header.Get("X-Request-ID"))
-			return e
+     VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, u.AccountId, u.UserId, st.ProfileSHA256, r.Header.Get("X-Request-ID"))
+			if e != nil {
+				return e
+			}
 		}
+		// The terminal receipt belongs to the original stop, even after a
+		// profile rotation. Never attribute it to a later submission.
 		return conn.QueryRowContext(ctx, `SELECT COALESCE(floor(extract(epoch FROM max(suspended_at)))::bigint,0),
-   COALESCE(max(operation::text),'') FROM public.mcp_suspensions WHERE account_id=$1`, u.AccountId).Scan(&value.Suspended, &operation)
+   COALESCE(max(operation::text),''), COALESCE(max(profile_sha256),''),
+   COALESCE(bool_or(actor=$2),false) FROM public.mcp_suspensions WHERE account_id=$1`, u.AccountId, u.UserId).
+			Scan(&receipt.Suspended, &receipt.Operation, &receipt.RecordedProfile, &receipt.RecordedByViewer)
 	})
 	switch {
-	case errors.Is(err, denied):
+	case errors.Is(err, errDenied):
 		w.WriteHeader(http.StatusForbidden)
 	case err != nil || ctx.Err() != nil:
 		w.WriteHeader(http.StatusServiceUnavailable)
+	case stop && (!receipt.RecordedByViewer || receipt.Operation != r.Header.Get("X-Request-ID") || receipt.RecordedProfile != st.ProfileSHA256):
+		w.WriteHeader(http.StatusConflict)
 	case stop:
 		w.WriteHeader(http.StatusNoContent)
 	case receiptOnly:
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(stopReceipt{value.confirmation, value.Suspended, operation})
+		_ = json.NewEncoder(w).Encode(receipt)
 	default:
+		value.Suspended = receipt.Suspended
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(value)
 	}

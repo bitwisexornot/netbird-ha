@@ -60,7 +60,14 @@ index cfd2408..e701870 100644
 +      (/^\/api\/mcp-admin/i.test(url.pathname) &&
 +        (url.pathname !== "/api/mcp-admin" || url.search ||
 +         !["GET", "POST"].includes(method))) ||
-@@ -291,0 +321,3 @@ export class Portal {
+@@ -286 +315,5 @@ export class Portal {
+-    const operation = read ? "" : crypto.randomUUID();
++    const selected = method === "POST" && url.pathname === "/api/mcp-admin"
++      ? new Headers(init.headers).get("X-Request-ID") : null;
++    if (selected !== null && !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(selected))
++      throw new SessionIssue("Invalid suspension request ID.");
++    const operation = read ? "" : selected ?? crypto.randomUUID();
+@@ -291,0 +325,3 @@ export class Portal {
 +    if (read && url.pathname === "/api/mcp-admin" &&
 +        new Headers(init.headers).get("X-MCP-Stop-Only") === "1")
 +      headers["X-MCP-Stop-Only"] = "1";

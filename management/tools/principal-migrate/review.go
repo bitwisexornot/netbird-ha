@@ -31,6 +31,8 @@ type review struct {
 
 // Static column lists intentionally omit names, email, bearer hashes, key
 // material and invitation secrets. Row order is part of the approval digest.
+const inventoryPATColumns = `SELECT id,user_id,created_by,expiration_date FROM personal_access_tokens`
+
 var inventoryQueries = map[string]string{
 	"accounts": `SELECT id,settings_jwt_groups_enabled,settings_jwt_groups_claim_name,settings_jwt_allow_groups,
         settings_groups_propagation_enabled FROM accounts`,
@@ -39,7 +41,7 @@ var inventoryQueries = map[string]string{
 	"groups":               `SELECT id,account_id,name,issued FROM groups`,
 	"groupPeers":           `SELECT group_id,account_id,peer_id FROM group_peers`,
 	"invitations":          `SELECT id,account_id,created_by,role,auto_groups,expires_at FROM user_invites`,
-	"personalAccessTokens": `SELECT id,user_id,created_by,expiration_date FROM personal_access_tokens`,
+	"personalAccessTokens": inventoryPATColumns,
 	"setupKeys":            `SELECT id,account_id,revoked,used_times,last_used,expires_at FROM setup_keys`,
 }
 
@@ -96,34 +98,34 @@ func (cfg configuration) inspect(ctx context.Context, db *gorm.DB, approval stri
 		}
 		expected, err := digest(cfg)
 		if err != nil || expected != plan || op != cfg.Operation || approval != "" && r.Approval != approval {
-			return r, denied
+			return r, errDenied
 		}
 		if json.Unmarshal(before, &r.Before) != nil || json.Unmarshal(after, &r.After) != nil {
-			return r, denied
+			return r, errDenied
 		}
 		var count int
 		err = tx.QueryRowContext(ctx, "SELECT count(*) FROM authority_bindings").Scan(&count)
 		if err != nil || count != r.After["bindings"] {
-			return r, denied
+			return r, errDenied
 		}
 		for _, b := range cfg.entries() {
 			var match bool
 			err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM authority_bindings WHERE account_id=$1 AND user_id=$2
                 AND subject=$3 AND previous_issuer=$4 AND approved_role=$5)`, b.Account, b.User, b.Subject, b.OldIssuer, b.Role).Scan(&match)
 			if err != nil || !match {
-				return r, denied
+				return r, errDenied
 			}
 		}
 		err = tx.QueryRowContext(ctx, "SELECT count(*) FROM authority_groups").Scan(&count)
 		if err != nil || count != r.After["mappings"] {
-			return r, denied
+			return r, errDenied
 		}
 		for _, g := range cfg.Groups {
 			var match bool
 			err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM authority_groups WHERE account_id=$1 AND label=$2 AND group_id=$3)`,
 				g.Account, g.Label, g.Group).Scan(&match)
 			if err != nil || !match {
-				return r, denied
+				return r, errDenied
 			}
 		}
 		r.Applied = true
