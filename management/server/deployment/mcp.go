@@ -13,13 +13,26 @@ type MCPScope struct {
 	Expires  int64  `json:"expires"`
 }
 
+// A disabled deployment omits both fields. A live profile carries its own
+// positive epoch in the protected deployment, independent of subsequent
+// changes to the human issuer's minimum epoch.
+func (p Profile) validMCPPin() bool {
+	if p.MCPSHA256 == "" {
+		return p.MCPEpoch == 0
+	}
+	return ValidHash(p.MCPSHA256) && p.MCPEpoch > 0 && p.MCPEpoch >= p.MinimumEpoch
+}
+
 // AllowsMCP checks unique enrollment and the complete approval window.
 func (p Profile) AllowsMCP(scope *MCPScope, resources []RotationResource, until int64) bool {
+	if !p.validMCPPin() {
+		return false
+	}
 	if scope == nil {
 		return p.MCPSHA256 == ""
 	}
 	zero := strings.Repeat("0", 64)
-	if scope.SHA256 != p.MCPSHA256 || !ValidHash(scope.SHA256) || scope.Epoch < p.MinimumEpoch || scope.Expires <= until ||
+	if p.MCPSHA256 == "" || scope.SHA256 != p.MCPSHA256 || scope.Epoch != p.MCPEpoch || scope.Expires <= until ||
 		!ID(scope.Stream) || scope.Stream == p.CLIStream || scope.Stream == p.DashboardStream || scope.Stream == p.DeploymentID || scope.Stream == p.OrganizationID ||
 		scope.SHA256 == scope.Previous || scope.Previous != zero && (!ValidHash(scope.Previous) || p.Generation == 0) {
 		return false
@@ -33,14 +46,19 @@ func (p Profile) AllowsMCP(scope *MCPScope, resources []RotationResource, until 
 }
 
 func rotationMCP(in TransitionInputs, resources []RotationResource, until int64) bool {
-	if !in.Next.AllowsMCP(in.MCP, resources, until) {
+	if !in.Old.validMCPPin() || !in.Next.AllowsMCP(in.MCP, resources, until) {
 		return false
 	}
 	if in.MCP == nil {
 		return in.Old.MCPSHA256 == ""
 	}
+	// An unrelated deployment transition must preserve both commitments.
+	// Changing the signed bytes requires a new epoch and exact predecessor.
 	if in.Old.MCPSHA256 == in.Next.MCPSHA256 {
-		return true
+		return in.Old.MCPEpoch == in.Next.MCPEpoch
+	}
+	if in.Next.MCPEpoch <= in.Old.MCPEpoch {
+		return false
 	}
 	previous := in.Old.MCPSHA256
 	if previous == "" {

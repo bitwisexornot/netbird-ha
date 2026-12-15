@@ -83,7 +83,7 @@ type mockTrust struct{ proof *mcptrust.Proof }
 func (v *mockTrust) Authenticate(*http.Request) (*mcptrust.Proof, error) { return v.proof, nil }
 
 func setup() (*server, *mcptrust.Proof) {
-	p := &mcptrust.Proof{UserID: "alice", AccountID: "site", Subject: "sub", ClientID: "client", Mode: 2, IssuedAt: time.Now(), ExpiresAt: time.Now().Add(time.Minute), Recheck: func(context.Context, string) error { return nil }}
+	p := &mcptrust.Proof{StateDeadline: func() time.Time { return time.Now().Add(time.Minute) }, UserID: "alice", AccountID: "site", Subject: "sub", ClientID: "client", Mode: 2, IssuedAt: time.Now(), ExpiresAt: time.Now().Add(time.Minute), Recheck: func(context.Context, string) error { return nil }}
 	for _, o := range catalog {
 		p.Tools = append(p.Tools, o.Name)
 	}
@@ -100,7 +100,7 @@ func rpc(body string) *http.Request {
 }
 func response(t *testing.T, s *server, r *http.Request, want int) string {
 	t.Helper()
-	w := httptest.NewRecorder()
+	w := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
 	s.ServeHTTP(w, r)
 	if w.Code != want || w.Header().Get("WWW-Authenticate") != "" || w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("status %d, expected %d", w.Code, want)
@@ -189,7 +189,7 @@ func TestListingAndScope(t *testing.T) {
 		t.Fatal("incomplete inventory")
 	}
 	p.Mode = 1
-	if !strings.Contains(response(t, s, rpc(toolCall("list_accessible_peers", `{"peer_id":"one"}`)), 200), "-32602") {
+	if !strings.Contains(response(t, s, rpc(toolCall("get_cluster_health", `{}`)), 200), "-32602") {
 		t.Fatal("mode leak")
 	}
 	p.Tools = []string{"list_routes"}
@@ -385,7 +385,7 @@ func TestOversizeAndUnauthorized(t *testing.T) {
 }
 
 func TestModeAndDeliveryWindow(t *testing.T) {
-	if ValidScope(1, []string{"list_accessible_peers"}) || !ValidScope(2, []string{"list_accessible_peers"}) || !ValidScope(1, []string{"list_peers"}) || ValidScope(3, []string{"list_routes"}) {
+	if !ValidScope(1, []string{"list_accessible_peers"}) || !ValidScope(2, []string{"list_accessible_peers"}) || !ValidScope(1, []string{"list_peers"}) || ValidScope(3, []string{"list_routes"}) {
 		t.Fatal("mode ceiling")
 	}
 	s, p := setup()
@@ -397,5 +397,115 @@ func TestModeAndDeliveryWindow(t *testing.T) {
 	_, tool, deadline := s.execute(t.Context(), p, msg, func(string) bool { return true })
 	if tool != "get_withdrawal_status" || deadline != now+10 {
 		t.Fatal("observation deadline lost")
+	}
+}
+
+// Keep an independent inventory of each approved tool's minimum mode. The
+// synthetic authenticator deliberately passes excessive scopes to verify
+// that the Management dispatcher independently enforces the same ceiling.
+func TestToolModes(t *testing.T) {
+	minimum := map[string]int{
+		"get_peer": 1, "list_peers": 1, "list_accessible_peers": 1, "list_groups": 1, "list_routes": 1, "list_policies": 1,
+		"get_cluster_health": 2, "list_management_replicas": 2, "get_issuer_sync_status": 2, "get_withdrawal_status": 2,
+		"get_database_replication_status": 2, "get_gateway_health": 2, "get_placement_status": 2, "get_resource_authorization_status": 2,
+		"list_expiring_certificates": 2, "get_peer_lease_status": 2, "get_pending_operations": 2, "get_audit_status": 2,
+	}
+	if len(minimum) != len(catalog) {
+		t.Fatal("unreviewed tool")
+	}
+	for _, op := range catalog {
+		minMode, ok := minimum[op.Name]
+		if !ok {
+			t.Fatal("missing mode review", op.Name)
+		}
+		for mode := 0; mode <= 4; mode++ {
+			t.Run(fmt.Sprintf("%s/%d", op.Name, mode), func(t *testing.T) {
+				s, p := setup()
+				p.Mode = mode
+				p.Tools = []string{op.Name}
+				allowed := mode >= minMode && mode <= 2
+				if ValidScope(mode, p.Tools) != allowed {
+					t.Fatal("enrollment mismatch")
+				}
+				calls := 0
+				args := "{}"
+				if minMode == 1 {
+					if op.peer() {
+						args = `{"peer_id":"p1"}`
+					}
+					s.router.HandleFunc(op.Path, func(w http.ResponseWriter, r *http.Request) {
+						calls++
+						if _, ok := ReadIdentity(r); !ok {
+							t.Fatal("missing internal identity")
+						}
+						row := `{"id":"p1","name":"sample","connected":true,"enabled":true,"metric":10,"peers_count":1,"resources_count":0}`
+						if op.many() {
+							row = "[" + row + "]"
+						}
+						_, _ = w.Write([]byte(row))
+					}).Methods("GET")
+				} else {
+					s.controls.Observe = func(_ context.Context, _ *mcptrust.Proof, tool string) (map[string]any, int64, int64) {
+						if tool != op.Name {
+							t.Fatal("wrong observation")
+						}
+						calls++
+						return nil, 1, 0
+					}
+				}
+				status := 200
+				if mode < 1 || mode > 2 {
+					status = 401
+				}
+				list := response(t, s, rpc(`{"jsonrpc":"2.0","method":"tools/list","id":1}`), status)
+				if strings.Contains(list, `"name":"`+op.Name+`"`) != allowed || calls != 0 {
+					t.Fatal("listing mismatch")
+				}
+				result := response(t, s, rpc(toolCall(op.Name, args)), status)
+				if allowed {
+					if calls != 1 || !strings.Contains(result, `"isError":false`) {
+						t.Fatal("authorized call did not reach its backend")
+					}
+				} else if calls != 0 || status == 200 && !strings.Contains(result, `"code":-32602`) {
+					t.Fatal("unauthorized dispatch")
+				}
+			})
+		}
+	}
+}
+
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	cutoff time.Time
+}
+
+func (w *deadlineRecorder) SetWriteDeadline(t time.Time) error { w.cutoff = t; return nil }
+func TestResponseCannotOutliveCheckpoint(t *testing.T) {
+	s, p := setup()
+	cutoff := time.Now().Add(3 * time.Second)
+	p.StateDeadline = func() time.Time { return cutoff }
+	msg := `{"jsonrpc":"2.0","method":"tools/list","id":1}`
+	w := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	s.ServeHTTP(w, rpc(msg))
+	if w.Code != 200 || !w.cutoff.Equal(cutoff) {
+		t.Fatal("checkpoint did not bound response")
+	}
+	unbounded := httptest.NewRecorder()
+	s.ServeHTTP(unbounded, rpc(msg))
+	if unbounded.Code != 503 || unbounded.Body.Len() != 0 {
+		t.Fatal("unsupported deadline disclosed data")
+	}
+	n := 0
+	p.Recheck = func(context.Context, string) error {
+		n++
+		if n > 1 {
+			cutoff = time.Now().Add(-time.Second)
+		}
+		return nil
+	}
+	w = &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	s.ServeHTTP(w, rpc(msg))
+	if w.Code == 200 || w.Body.Len() != 0 {
+		t.Fatal("changed cutoff disclosed data")
 	}
 }

@@ -104,7 +104,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), requestBudget)
 	defer cancel()
 	proof, e := s.verifier.Authenticate(r.WithContext(ctx))
-	if e != nil || proof == nil || proof.Mode < 1 || proof.Mode > 2 || proof.Recheck == nil || len(proof.Tools) == 0 || proof.UserID == "" || proof.AccountID == "" {
+	if e != nil || proof == nil || proof.Mode < 1 || proof.Mode > 2 || proof.Recheck == nil || proof.StateDeadline == nil || len(proof.Tools) == 0 || proof.UserID == "" || proof.AccountID == "" {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
@@ -118,7 +118,11 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		return
 	}
-	bound, stop := context.WithDeadline(ctx, proof.ExpiresAt)
+	until := proof.StateDeadline()
+	if proof.ExpiresAt.Before(until) {
+		until = proof.ExpiresAt
+	}
+	bound, stop := context.WithDeadline(ctx, until)
 	defer stop()
 	check := func(tool string) bool {
 		return (tool == "" || slices.Contains(proof.Tools, tool)) && bound.Err() == nil && s.controls.Local(bound, proof) && proof.Recheck(bound, tool) == nil && bound.Err() == nil && time.Now().Before(proof.ExpiresAt)
@@ -155,11 +159,24 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, tool, freshness := s.execute(bound, proof, req, check)
+	// Finish serialization before the last authority check.
+	raw, err := json.Marshal(result)
+	if err != nil || len(raw) > maxOutput {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
 	if !check(tool) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
 	if d, ok := bound.Deadline(); ok {
+		if cutoff := proof.StateDeadline(); cutoff.Before(d) {
+			d = cutoff
+		}
+		if !time.Now().Before(d) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		if freshness > 0 && time.Unix(freshness, 0).Before(d) {
 			d = time.Unix(freshness, 0)
 			if !time.Now().Before(d) {
@@ -168,12 +185,12 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		err := http.NewResponseController(w).SetWriteDeadline(d)
-		if err != nil && !errors.Is(err, http.ErrNotSupported) {
+		if err != nil || !time.Now().Before(d) {
 			w.WriteHeader(503)
 			return
 		}
 	}
-	send(w, 200, result)
+	emit(w, 200, raw)
 }
 
 type request struct {
@@ -200,6 +217,9 @@ func send(w http.ResponseWriter, status int, value object) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
+	emit(w, status, raw)
+}
+func emit(w http.ResponseWriter, status int, raw []byte) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if n, err := w.Write(raw); err != nil || n != len(raw) {

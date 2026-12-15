@@ -188,3 +188,18 @@ test("owner mismatch or hidden reauthentication clears the local authority", asy
     assert.equal(calls.length,hidden?2:3);
   }
 });
+
+test("the owner receipt selector is forwarded only on its exact authenticated read", async t => {
+  const {owner}=setup(t,(path,init)=>{
+    if(path==="/session") return response(issue("new"));
+    const read = path==="/api/mcp-admin" && init.method==="GET";
+    assert.equal(init.headers["X-MCP-Stop-Only"],read?"1":undefined);
+    assert.equal(init.headers["X-Untrusted"],undefined);
+    return response({});
+  });
+  await owner.login("u","p","002345");
+  const headers={"X-MCP-Stop-Only":"1","X-Untrusted":"ignored"};
+  await owner.api(origin+"/api/mcp-admin",{headers});
+  await owner.api(origin+"/api/mcp-admin",{headers,method:"POST",body:"{}"});
+  await owner.api(origin+"/api/users",{headers});
+});

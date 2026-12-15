@@ -18,15 +18,17 @@ import (
 	"github.com/netbirdio/netbird/management/internals/modules/mcpapi"
 	"github.com/netbirdio/netbird/management/internals/shared/db"
 	nbcontext "github.com/netbirdio/netbird/management/server/context"
+	"github.com/netbirdio/netbird/management/server/deployment"
 	"github.com/netbirdio/netbird/management/server/mcptrust"
 	"github.com/netbirdio/netbird/shared/auth"
 	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
 )
 
 type Handler struct {
-	Identity  nbjwt.Profile
-	State     func() (mcptrust.Status, error)
-	Authority *db.Conn
+	Identity          nbjwt.Profile
+	State             func() (mcptrust.Status, error)
+	SuspensionBinding func() (mcptrust.Status, error)
+	Authority         *db.Conn
 }
 
 // Suspended checks the authoritative primary on every operation, including
@@ -45,6 +47,11 @@ type confirmation struct {
 	Account string `json:"accountID"`
 	Profile string `json:"profileSHA256"`
 }
+type stopReceipt struct {
+	confirmation
+	Suspended int64  `json:"suspendedAt"`
+	Operation string `json:"operationID"`
+}
 type summary struct {
 	confirmation
 	Catalog       string   `json:"catalogSHA256"`
@@ -60,6 +67,10 @@ type summary struct {
 }
 
 func validRequest(r *http.Request, p nbjwt.Profile, u auth.UserAuth, now time.Time) bool {
+	if headers := r.Header.Values("X-MCP-Stop-Only"); len(headers) > 0 &&
+		(r.Method != http.MethodGet || len(headers) != 1 || headers[0] != "1") {
+		return false
+	}
 	if r.URL.Path != "/api/mcp-admin" || r.URL.RawPath != "" || r.URL.IsAbs() || r.URL.ForceQuery || r.URL.RawQuery != "" ||
 		u.AuthorityVersion != 2 || u.Audience != nbjwt.DashboardAudience || u.IsChild || u.IsPAT ||
 		u.Subject == "" || u.AccountId == "" || u.UserId == "" || p.Issuer == "" || p.Tenant == "" || p.Issuer != u.Issuer ||
@@ -94,12 +105,22 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
-	if h.Authority == nil || h.State == nil {
+	stop := r.Method == http.MethodPost
+	receiptOnly := r.Header.Get("X-MCP-Stop-Only") == "1"
+	w.Header().Add("Vary", "X-MCP-Stop-Only")
+	lookup := h.State
+	if stop || receiptOnly {
+		// Losing the feed must not prevent an owner from recording a
+		// permanent stop before delivery resumes. Never use this path
+		// to display live status, authorize tools or restore access.
+		lookup = h.SuspensionBinding
+	}
+	if h.Authority == nil || lookup == nil {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
-	st, err := h.State()
-	if err != nil {
+	st, err := lookup()
+	if err != nil || !deployment.ValidHash(st.ProfileSHA256) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
@@ -112,7 +133,6 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Catalog:      mcpapi.CatalogSHA256(), Mode: st.Mode, Tools: st.Tools, Epoch: st.Epoch, Sequence: st.Sequence,
 		Issued: st.IssuedAt, Expires: st.ExpiresAt, ProfileExpiry: st.ProfileExpiry, LocalStop: st.Suspended,
 	}
-	stop := r.Method == http.MethodPost
 	if stop {
 		expected, _ := json.Marshal(value.confirmation)
 		got, readErr := io.ReadAll(io.LimitReader(r.Body, 513))
@@ -121,6 +141,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var operation string
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	err = h.Authority.RunInTx(ctx, func(tx *db.Tx) error {
@@ -143,8 +164,8 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
      VALUES ($1,$2,$3,$4) ON CONFLICT(account_id) DO NOTHING`, u.AccountId, u.UserId, st.ProfileSHA256, r.Header.Get("X-Request-ID"))
 			return e
 		}
-		return conn.QueryRowContext(ctx, `SELECT COALESCE(floor(extract(epoch FROM max(suspended_at)))::bigint,0)
-   FROM public.mcp_suspensions WHERE account_id=$1`, u.AccountId).Scan(&value.Suspended)
+		return conn.QueryRowContext(ctx, `SELECT COALESCE(floor(extract(epoch FROM max(suspended_at)))::bigint,0),
+   COALESCE(max(operation::text),'') FROM public.mcp_suspensions WHERE account_id=$1`, u.AccountId).Scan(&value.Suspended, &operation)
 	})
 	switch {
 	case errors.Is(err, denied):
@@ -153,6 +174,9 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	case stop:
 		w.WriteHeader(http.StatusNoContent)
+	case receiptOnly:
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(stopReceipt{value.confirmation, value.Suspended, operation})
 	default:
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(value)

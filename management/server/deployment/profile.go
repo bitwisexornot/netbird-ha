@@ -35,6 +35,7 @@ type Profile struct {
 	EndpointPolicy   uint32 `json:"endpointPolicy,omitempty"`
 	Generation       int64  `json:"generation,omitempty"`
 	MCPSHA256        string `json:"mcpSHA256,omitempty"`
+	MCPEpoch         int64  `json:"mcpEpoch,omitempty"`
 	ResourceFile     string `json:"resourceFile,omitempty"`
 	ResourceSHA256   string `json:"resourceSHA256,omitempty"`
 	CredentialFile   string `json:"credentialFile,omitempty"`
@@ -118,7 +119,7 @@ func Decode(raw []byte, dst any) error {
 func Load(path string) (Profile, error) {
 	var p Profile
 	raw, err := Read(path)
-	if err != nil || Decode(raw, &p) != nil || p.Version != 2 || p.Tenant == "" || !strings.HasPrefix(p.Issuer, "https://") || !ValidHash(p.PublicSHA256) || !ValidHash(p.MinimumKeyset) || p.MinimumEpoch < 1 || p.AdmissionWaitMS < 0 || p.AdmissionWaitMS > 3000 || p.EndpointPolicy > 1 || p.Generation < 0 || p.MCPSHA256 != "" && !ValidHash(p.MCPSHA256) {
+	if err != nil || Decode(raw, &p) != nil || p.Version != 2 || p.Tenant == "" || !strings.HasPrefix(p.Issuer, "https://") || !ValidHash(p.PublicSHA256) || !ValidHash(p.MinimumKeyset) || p.MinimumEpoch < 1 || p.AdmissionWaitMS < 0 || p.AdmissionWaitMS > 3000 || p.EndpointPolicy > 1 || p.Generation < 0 || !p.validMCPPin() {
 		return Profile{}, ErrInvalid
 	}
 	seen := map[string]bool{}

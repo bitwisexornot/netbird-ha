@@ -26,7 +26,7 @@ index a31c321..c0de0a9 100644
 @@ -129,0 +131 @@ export default function Session({ children }: { children: React.ReactNode }) {
 +        confirm: session.confirm,
 diff --git a/src/auth/portal.ts b/src/auth/portal.ts
-index cfd2408..39fd204 100644
+index cfd2408..e701870 100644
 --- a/src/auth/portal.ts
 +++ b/src/auth/portal.ts
 @@ -140,0 +141,26 @@ export class Portal {
@@ -60,3 +60,7 @@ index cfd2408..39fd204 100644
 +      (/^\/api\/mcp-admin/i.test(url.pathname) &&
 +        (url.pathname !== "/api/mcp-admin" || url.search ||
 +         !["GET", "POST"].includes(method))) ||
+@@ -291,0 +321,3 @@ export class Portal {
++    if (read && url.pathname === "/api/mcp-admin" &&
++        new Headers(init.headers).get("X-MCP-Stop-Only") === "1")
++      headers["X-MCP-Stop-Only"] = "1";

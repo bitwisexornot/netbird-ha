@@ -34,9 +34,26 @@ function valid(s: Status, accountID: string): boolean {
     s.profileExpiry > Date.now() / 1000;
 }
 
+type Receipt = Pick<Status, "accountID" | "profileSHA256" | "suspendedAt"> & { operationID: string };
+const operationID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+async function readReceipt(api: ReturnType<typeof useSession>["api"], accountID: string, signal: AbortSignal) {
+  const reply = await api(location.origin + "/api/mcp-admin", {
+    method: "GET", headers: { "X-MCP-Stop-Only": "1" }, signal,
+  });
+  if (reply.status !== 200) throw new Error();
+  const value: Receipt = await reply.json();
+  if (Object.keys(value).length !== 4 || value.accountID !== accountID ||
+      typeof value.profileSHA256 !== "string" || !digest.test(value.profileSHA256) ||
+      !Number.isSafeInteger(value.suspendedAt) || value.suspendedAt < 0 || value.suspendedAt >= 1e11 ||
+      typeof value.operationID !== "string" ||
+      (value.suspendedAt ? !operationID.test(value.operationID) : value.operationID !== "")) throw new Error();
+  return value;
+}
+
 function Panel({ accountID }: Readonly<{ accountID: string }>) {
   const { api, confirm } = useSession();
   const [status, setStatus] = useState<Status>();
+  const [receipt, setReceipt] = useState<Receipt>();
   const [notice, setNotice] = useState("Checking access…");
   const [outcome, setOutcome] = useState("");
   const [busy, setBusy] = useState(false);
@@ -50,13 +67,17 @@ function Panel({ accountID }: Readonly<{ accountID: string }>) {
     channel.current = updates;
     let request: AbortController | undefined;
     let expiry: ReturnType<typeof setTimeout> | undefined;
+    const expire = () => {
+      clearTimeout(expiry);
+      setStatus(undefined);
+      setReceipt(undefined);
+      setNotice("Access unavailable or stale. Check enrollment and permissions.");
+    };
     const invalidate = () => {
       generation.current++;
       request?.abort();
       request = undefined;
-      clearTimeout(expiry);
-      setStatus(undefined);
-      setNotice("Access unavailable or stale. Check enrollment and permissions.");
+      expire();
     };
     const load = async () => {
       if (document.hidden || active.current || request) return;
@@ -66,16 +87,25 @@ function Panel({ accountID }: Readonly<{ accountID: string }>) {
         const r = await api(location.origin + "/api/mcp-admin", {
           signal: AbortSignal.any([current.signal, AbortSignal.timeout(4000)]),
         });
-        if (r.status !== 200) throw new Error();
-        const value: Status = await r.json();
-        if (current.signal.aborted || document.hidden) return;
-        if (!valid(value, accountID)) throw new Error();
+        if (current.signal.aborted || document.hidden || active.current) return;
+        if (r.status !== 200 && r.status !== 503) throw new Error();
+        const value: Status | undefined = r.status === 200 ? await r.json() : undefined;
+        if (r.status === 200 && (!value || !valid(value, accountID))) throw new Error();
+        if (!value) setStatus(undefined);
+        // The independent owner lookup projects no feed or grant state.
+        const binding: Receipt = value && !value.suspendedAt
+          ? {accountID, profileSHA256: value.profileSHA256, suspendedAt: 0, operationID: ""}
+          : await readReceipt(api, accountID, AbortSignal.any([current.signal, AbortSignal.timeout(4000)]));
+        if (current.signal.aborted || document.hidden || active.current) return;
+        if (value && (value.profileSHA256 !== binding.profileSHA256 ||
+            value.suspendedAt !== binding.suspendedAt || !valid(value, accountID))) throw new Error();
         clearTimeout(expiry);
-        expiry = setTimeout(invalidate, Math.min(7000,
-          Math.min(value.profileExpiry, value.localStop ? value.profileExpiry : value.expiresAt) * 1000 - Date.now()));
+        expiry = setTimeout(expire, value ? Math.min(7000,
+          Math.min(value.profileExpiry, value.localStop ? value.profileExpiry : value.expiresAt) * 1000 - Date.now()) : 7000);
         setStatus(value);
+        setReceipt(binding);
       } catch {
-        if (!current.signal.aborted) invalidate();
+        if (!current.signal.aborted && !active.current) invalidate();
       } finally {
         if (request === current) request = undefined;
       }
@@ -102,8 +132,7 @@ function Panel({ accountID }: Readonly<{ accountID: string }>) {
 
   async function suspend(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (active.current || !status || document.hidden || status.suspendedAt ||
-        !valid(status, accountID)) return;
+    if (active.current || !receipt || document.hidden || receipt.suspendedAt || receipt.accountID !== accountID) return;
     const data = new FormData(e.currentTarget);
     e.currentTarget.reset();
     const started = generation.current;
@@ -112,12 +141,20 @@ function Panel({ accountID }: Readonly<{ accountID: string }>) {
     setOutcome("Confirming your identity…");
     let submitted = false;
     try {
-      await confirm(String(data.get("user")), String(data.get("password")), String(data.get("code")));
-      if (generation.current !== started || document.hidden || !valid(status, accountID)) throw new Error();
+      const replacement = confirm(String(data.get("user")), String(data.get("password")), String(data.get("code")));
+      data.delete("password");
+      data.delete("code");
+      await replacement;
+      if (generation.current !== started || document.hidden) throw new Error();
+      // Expiry can hide a panel during a slow interactive replacement.
+      // Only a newly authorized binding for the same commitment can proceed.
+      const checked = await readReceipt(api, accountID, AbortSignal.timeout(5000));
+      if (generation.current !== started || document.hidden || checked.suspendedAt ||
+          checked.profileSHA256 !== receipt.profileSHA256) throw new Error();
       submitted = true;
       const reply = await api(location.origin + "/api/mcp-admin", {
         method: "POST",
-        body: JSON.stringify({ accountID, profileSHA256: status.profileSHA256 }),
+        body: JSON.stringify({ accountID, profileSHA256: checked.profileSHA256 }),
       });
       if (reply.status !== 204) throw new Error();
       setOutcome("Suspension recorded. Check the latest status below.");
@@ -138,8 +175,9 @@ function Panel({ accountID }: Readonly<{ accountID: string }>) {
     <section aria-label="MCP access" className="space-y-4 p-4 text-sm">
       <h2 className="text-lg font-medium">Management tools</h2>
       <p role="status">{outcome}</p>
-      {!s ? <p>{notice}</p> : (
+      {!receipt ? <p>{notice}</p> : (
         <>
+          {!s ? <p>Live tool status unavailable. Only the account stop record and emergency suspension are available.</p> :
           <dl className="grid grid-cols-2 gap-3">
             <dt>Effective mode</dt>
             <dd>{s.suspendedAt || s.localStop ? "Suspended" : s.mode === 1 ? "Read only" : "Read only with operations"}</dd>
@@ -150,10 +188,12 @@ function Panel({ accountID }: Readonly<{ accountID: string }>) {
             <dt>Checkpoint issued / expires</dt><dd>{s.localStop ? "Local lock active" : iso(s.issuedAt) + " / " + iso(s.expiresAt)}</dd>
             <dt>Requests per minute</dt><dd>60 per client, 240 across the cluster</dd>
             <dt>Changes and reviews</dt><dd>Mutations disabled. Review grants with the issuer.</dd>
-            <dt>Account stop record</dt><dd>{s.suspendedAt ? iso(s.suspendedAt) : "No stop recorded"}</dd>
-          </dl>
-          {!s.suspendedAt && (
-            <form key={s.profileSHA256} autoComplete="off" className="grid gap-3" onSubmit={suspend}>
+          </dl>}
+          <p>Account stop record: {receipt.suspendedAt
+            ? "Suspended " + iso(receipt.suspendedAt) + " · " + receipt.operationID
+            : "No stop recorded"}</p>
+          {!receipt.suspendedAt && (
+            <form key={receipt.profileSHA256} autoComplete="off" className="grid gap-3" onSubmit={suspend}>
               <h3 className="font-medium">Emergency suspension</h3>
               <p>Stop MCP for this account on all replicas. Recovery requires an operator. Sign in again to confirm.</p>
               <label>Username <input className="rounded bg-neutral-800 p-2" name="user" autoComplete="off" required maxLength={256} /></label>

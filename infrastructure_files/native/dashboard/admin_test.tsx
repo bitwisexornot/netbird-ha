@@ -6,7 +6,8 @@ import React from "react";
 import {createRoot} from "react-dom/client";
 import MCPAdmin from "./src/modules/settings/MCPAdmin";
 
-let confirms = 0, writes = 0, reads = 0, phase = "fresh";
+let confirms = 0, writes = 0, reads = 0, phase = "fresh", receipts = 0;
+const operation = "12345678-a123-4321-8891-000000000001";
 const proof = crypto.randomUUID();
 const report = (name: string) => fetch("/" + name, {method:"POST"});
 const require = (value: any) => { if (!value) throw new Error(); };
@@ -27,7 +28,14 @@ const api = async (endpoint:string, init:any) => {
     phase="stopped";
     return new Response(null, {status:204});
   }
+  if (init.headers?.["X-MCP-Stop-Only"] === "1") {
+    receipts++;
+    const stopped = phase==="stopped";
+    return Response.json({accountID:"sample",profileSHA256:(phase==="moved"?"2":"1").repeat(64),
+      suspendedAt:stopped ? Math.floor(Date.now()/1000)-5 : 0, operationID:stopped ? operation : ""});
+  }
   reads++;
+  if (phase==="stale" || phase==="stopped") return new Response(null,{status:503});
   if (phase==="denied") return new Response(null, {status:403});
   const now = Math.floor(Date.now()/1000);
   return Response.json({accountID:phase==="switched"?"other":"sample",profileSHA256:"1".repeat(64),
@@ -39,7 +47,7 @@ const api = async (endpoint:string, init:any) => {
 const confirm = async (u:string,p:string,c:string) => {
   require(u==="test" && p===proof && c==="123456");
   confirms++;
-  await new Promise(resolve=>setTimeout(resolve,150));
+  await Promise.resolve();
 };
 
 export const useSession = () => ({api,confirm});
@@ -76,19 +84,30 @@ async function run(){
    await refresh("fresh");
    await wait(visible);
  }
+ phase="moved";
+ submit();
+ await wait(()=>document.body.innerText.includes("Action canceled"));
+ require(writes===0 && confirms===1 && receipts===1);
+ await refresh("stale");
+ await wait(()=>visible() && document.body.innerText.includes("Live tool status unavailable"));
+ require(!document.body.innerText.includes("list_peers"));
  phase="lost";
  submit();
  await wait(()=>document.body.innerText.includes("Outcome unknown"));
- require(writes===1 && confirms===1);
- await refresh("fresh");
- await wait(visible);
+ require(writes===1 && confirms===2);
+ await refresh("stale");
+ await wait(()=>visible() && document.body.innerText.includes("Live tool status unavailable"));
  submit();
- await wait(()=>document.body.innerText.includes("Suspended") && !visible());
- require(writes===2 && confirms===2);
+ await wait(()=>document.body.innerText.includes(operation) && !visible());
+ require(document.body.innerText.includes("Suspended") && !document.body.innerText.includes("list_peers"));
+ require(writes===2 && confirms===3);
  require(![document.documentElement.outerHTML,JSON.stringify(localStorage),
    JSON.stringify(sessionStorage),document.cookie].some(text=>text.includes(proof)));
  root.unmount();
  channel.close();
  await report("pass");
 }
-run().catch(()=>report("fail"));
+run().catch(()=>{
+  console.error("Owner fixture check failed",phase,reads,receipts,confirms,writes);
+  return report("fail");
+});

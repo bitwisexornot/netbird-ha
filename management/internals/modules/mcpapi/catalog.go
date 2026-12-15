@@ -104,7 +104,12 @@ func (o operation) allowed(mode int) bool {
 	case 2:
 		return true
 	case 1:
-		return o.Name != "list_accessible_peers" && (o.Path != "" || o.Name == "get_cluster_health" || o.Name == "get_issuer_sync_status" || o.Name == "get_withdrawal_status" || o.Name == "get_placement_status")
+		switch o.Name {
+		case "get_peer", "list_peers", "list_accessible_peers", "list_groups", "list_routes", "list_policies":
+			return o.Path != ""
+		default:
+			return false
+		}
 	default:
 		return false
 	}

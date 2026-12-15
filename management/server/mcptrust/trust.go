@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -115,6 +116,7 @@ type Verifier struct {
 	now func() time.Time
 }
 type Proof struct {
+	StateDeadline                        func() time.Time
 	AccountID, UserID, Subject, ClientID string
 	IssuedAt, ExpiresAt                  time.Time
 	Tools                                []string
@@ -255,12 +257,24 @@ func (v *Verifier) Authenticate(r *http.Request) (*Proof, error) {
 		return nil, errDenied
 	}
 	hash := sum(data)
+	// A response already in flight never acquires time from a later heartbeat.
+	var until atomic.Int64
+	until.Store(a.Exp)
 	recheck := func(ctx context.Context, name string) error {
 		if ctx.Err() != nil || (name != "" && !slices.Contains(a.Tools, name)) {
 			return errDenied
 		}
 		s, e := v.current()
-		if e != nil || s.Iat < a.Iat || !slices.Contains(s.Active, hash) || ctx.Err() != nil || v.now().Unix() >= a.Exp {
+		if e != nil || s.Iat < a.Iat || !slices.Contains(s.Active, hash) || ctx.Err() != nil || v.now().Unix() >= until.Load() {
+			return errDenied
+		}
+		for {
+			old := until.Load()
+			if old <= s.Exp || until.CompareAndSwap(old, s.Exp) {
+				break
+			}
+		}
+		if v.now().Unix() >= until.Load() {
 			return errDenied
 		}
 		return nil
@@ -268,7 +282,7 @@ func (v *Verifier) Authenticate(r *http.Request) (*Proof, error) {
 	if err := recheck(r.Context(), ""); err != nil {
 		return nil, err
 	}
-	return &Proof{UserID: v.c.UserID, AccountID: v.c.AccountID, Subject: a.Sub, ClientID: a.Client, Mode: a.Mode, Tools: slices.Clone(a.Tools), IssuedAt: time.Unix(a.Iat, 0), ExpiresAt: time.Unix(a.Exp, 0), Recheck: recheck}, nil
+	return &Proof{UserID: v.c.UserID, AccountID: v.c.AccountID, Subject: a.Sub, ClientID: a.Client, Mode: a.Mode, Tools: slices.Clone(a.Tools), IssuedAt: time.Unix(a.Iat, 0), ExpiresAt: time.Unix(a.Exp, 0), Recheck: recheck, StateDeadline: func() time.Time { return time.Unix(until.Load(), 0) }}, nil
 }
 
 // Binding returns the immutable deployment scope independently of live grants.

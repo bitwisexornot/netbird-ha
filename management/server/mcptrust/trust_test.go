@@ -270,3 +270,29 @@ func TestIndependentFeedOwner(t *testing.T) {
 		t.Fatal("group-writable state")
 	}
 }
+
+func TestRequestLifetimeIsMonotonic(t *testing.T) {
+	f := fixtureFor(t)
+	p, e := f.Authenticate(f.r)
+	if e != nil || p.StateDeadline().Unix() != f.snap.Exp {
+		t.Fatal("did not bind state")
+	}
+	original := f.snap.Exp
+	for _, delta := range []int64{1, -1, 1} {
+		f.snap.Seq++
+		f.snap.Exp = original + delta
+		if _, e := f.accept(signTest(f.key, "state", f.snap)); e != nil {
+			t.Fatal(e)
+		}
+		if p.Recheck(t.Context(), "list_peers") != nil {
+			t.Fatal("lost permission")
+		}
+		want := original
+		if f.snap.Seq >= 3 {
+			want--
+		}
+		if p.StateDeadline().Unix() != want {
+			t.Fatal("deadline extension")
+		}
+	}
+}

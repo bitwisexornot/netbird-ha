@@ -207,12 +207,19 @@ func TestMCPManagement(t *testing.T) {
 	h := &managementHAState{authority: authority, redis: a, cluster: "mcp-test", mcpConfigFile: put("listener", mcpBytes(t, listener))}
 	s := &BaseServer{Config: cfg, container: map[string]any{}, managementHA: h}
 	d := deployment.Profile{Version: 2, DeploymentID: dep, OrganizationID: uuid.NewString(), Issuer: cfg.Identity.Issuer, Tenant: "tenant", MinimumEpoch: 1, MinimumKeyset: deployment.SHA(root), PublicSHA256: deployment.SHA(mcpBytes(t, cfg.Identity)), DashboardStream: uuid.NewString(), CLIStream: uuid.NewString()}
+	d.MCPEpoch = 1
 	d.MCPSHA256 = deployment.SHA(key.Public().(ed25519.PublicKey))
 	cfg.DeploymentFile = put("deployment", mcpBytes(t, d))
 	if s.startMCP(ctx) == nil {
 		t.Fatal("wrong projection accepted")
 	}
 	d.MCPSHA256 = digest
+	d.MCPEpoch = 2
+	cfg.DeploymentFile = put("deployment", mcpBytes(t, d))
+	if s.startMCP(ctx) == nil {
+		t.Fatal("MCP epoch not bound to the signed profile")
+	}
+	d.MCPEpoch = 1
 	projection := mcpBytes(t, d)
 	cfg.DeploymentFile = put("deployment", projection)
 	run("INSERT INTO authority_deployment VALUES(true,true,$1)", deployment.SHA(projection))

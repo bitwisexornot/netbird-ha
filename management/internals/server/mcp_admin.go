@@ -23,7 +23,22 @@ func (s *BaseServer) registerMCPAdmin(router *mux.Router) {
 		}
 		return h.mcp.Status()
 	}
-	router.Handle("/mcp-admin", mcpadmin.Handler{Identity: s.Config.Identity, Authority: h.authority, State: read}).
+	binding := func() (mcptrust.Status, error) {
+		v := h.mcp
+		if v == nil {
+			return mcptrust.Status{}, errors.New("MCP unavailable")
+		}
+		// The commissioned verifier populates the immutable local identity
+		// before it checks live state. Discard all grant and feed fields.
+		issuer, tenant, _, pin, epoch, _ := v.Binding()
+		st, _ := v.Status()
+		if st.AccountID == "" || issuer != s.Config.Identity.Issuer || tenant != st.Tenant ||
+			epoch < 1 || st.Epoch != epoch || pin != st.ProfileSHA256 {
+			return mcptrust.Status{}, errors.New("MCP enrollment unavailable")
+		}
+		return mcptrust.Status{AccountID: st.AccountID, Tenant: tenant, ProfileSHA256: pin}, nil
+	}
+	router.Handle("/mcp-admin", mcpadmin.Handler{Identity: s.Config.Identity, Authority: h.authority, State: read, SuspensionBinding: binding}).
 		Methods(http.MethodGet, http.MethodPost)
 }
 

@@ -39,6 +39,39 @@ class DeploymentTools(unittest.TestCase):
         dest.chmod(0o600)
         return str(dest)
 
+    def test_mcp_pins(self):
+        old, new = "a" * 64, "b" * 64
+        original = dict(self.deployment, minimumEpoch=3)
+        live = dict(original, mcpSHA256=old, mcpEpoch=7)
+        self.assertEqual(services.deployment_profile(json.dumps(original)), original)
+        self.assertEqual(services.deployment_profile(json.dumps(live)), live)
+        for pin in ({"mcpSHA256": old}, {"mcpEpoch": 7},
+                    {"mcpSHA256": "0" * 64, "mcpEpoch": 7},
+                    {"mcpSHA256": old, "mcpEpoch": 2},
+                    {"mcpSHA256": old, "mcpEpoch": True},
+                    {"mcpSHA256": old, "mcpEpoch": 7.0},
+                    {"mcpSHA256": old, "mcpEpoch": 2**63}):
+            with self.subTest(pin=pin), self.assertRaises(services.ServiceError):
+                services.deployment_profile(json.dumps(dict(original, **pin)))
+        folder = self.root / "service-config"
+        folder.mkdir(mode=0o711)
+        installed = folder / "deployment.json"
+        installed.write_text(json.dumps(live))
+        installed.chmod(0o640)
+
+        def guard(candidate):
+            configs = {"netbird": {"deployment.json": json.dumps(candidate)}}
+            services.guard_mcp_pin(self.root, configs)
+
+        guard(live)
+        guard(dict(live, mcpSHA256=new, mcpEpoch=8))
+        for candidate in (original, dict(live, mcpSHA256=new), dict(live, mcpEpoch=8),
+                          dict(live, mcpSHA256=new, mcpEpoch=6)):
+            with self.subTest(candidate=candidate), self.assertRaises(services.ServiceError):
+                guard(candidate)
+        with self.assertRaises(services.ServiceError):
+            services.guard_mcp_pin(self.root, {"netbird": {}})
+
     def test_inventory_and_pins(self):
         for binary in ["netbird-server", *install.TOOLS]:
             shutil.copyfile("/usr/bin/true", self.build / "bin" / binary)
@@ -104,7 +137,7 @@ class DeploymentTools(unittest.TestCase):
         def update(entries):
             ref = self.write("resource.json", {"version": 2, "entries": entries})
             return self.write("deployment.json", dict(self.deployment, resourceFile=ref,
-                resourceSHA256=hashlib.sha256(Path(ref).read_bytes()).hexdigest(), mcpSHA256="f"*64))
+                resourceSHA256=hashlib.sha256(Path(ref).read_bytes()).hexdigest(), mcpSHA256="f"*64, mcpEpoch=1))
 
         services_by_role["netbird"] = self.write("server.yaml",
             f"server:\n  deploymentFile: {self.root}/service-config/deployment.json\n")

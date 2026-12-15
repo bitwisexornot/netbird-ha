@@ -419,7 +419,7 @@
       "owner": "Management/peers",
       "permission": "Active local owner or admin and authenticated account-scoped REST read",
       "maxMode": 2,
-      "minMode": 2,
+      "minMode": 1,
       "sensitivity": "private inventory",
       "allowlist": [
         "id",

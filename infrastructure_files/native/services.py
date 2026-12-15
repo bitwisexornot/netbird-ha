@@ -242,6 +242,31 @@ def shared_reference(profile, key):
     return parse_json(data, "deployment reference")
 
 
+def mcp_pin(profile):
+    """Validate only local MCP commitments, including a prior installed profile."""
+    if "mcpSHA256" not in profile and "mcpEpoch" not in profile:
+        return None
+    digest, epoch, minimum = (profile.get(key) for key in ("mcpSHA256", "mcpEpoch", "minimumEpoch"))
+    if (not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or digest == "0" * 64 or
+            type(epoch) is not int or type(minimum) is not int or not 1 <= minimum <= epoch <= 2**63 - 1):
+        raise ServiceError("MCP requires a paired digest and positive epoch at or above the deployment minimum")
+    return digest, epoch
+
+
+def guard_mcp_pin(root, configs):
+    """Reject local rollback before writing. PostgreSQL enforces the reviewed transition."""
+    path = root / "service-config" / "deployment.json"
+    if "netbird" not in configs or not (path.exists() or path.is_symlink()):
+        return
+    old = mcp_pin(parse_json(protected_read(path, private=False), "installed deployment"))
+    if old is None:
+        return
+    raw = configs["netbird"].get("deployment.json")
+    new = mcp_pin(parse_json(raw, "deployment")) if raw is not None else None
+    if new is None or (old != new and (new[0] == old[0] or new[1] <= old[1])):
+        raise ServiceError("preserve the existing MCP pair or install a new signed profile at a higher epoch")
+
+
 def deployment_profile(data):
     profile = parse_json(data, "deployment profile")
     if type(profile.get("version")) is not int or profile["version"] != 2:
@@ -249,7 +274,7 @@ def deployment_profile(data):
     required = {"version", "organizationID", "deploymentID", "dashboardStream", "cliStream",
                 "issuer", "tenant", "minimumKeyset", "minimumEpoch", "publicSHA256", "admissionWaitMS"}
     optional = {"endpointPolicy", "generation", "resourceFile", "resourceSHA256", "credentialFile", "credentialSHA256",
-                "placementFile", "placementSHA256", "placementWitness", "mcpSHA256"}
+                "placementFile", "placementSHA256", "placementWitness", "mcpSHA256", "mcpEpoch"}
     if not required <= profile.keys() <= (required | optional):
         raise ServiceError("deployment fields incomplete or unknown")
     ids = [profile[name] for name in ("organizationID", "deploymentID", "dashboardStream", "cliStream")]
@@ -265,9 +290,8 @@ def deployment_profile(data):
             type(profile.get("endpointPolicy", 0)) is not int or profile.get("endpointPolicy", 1) != 1 or
             type(profile["admissionWaitMS"]) is not int or not 0 <= profile["admissionWaitMS"] <= 3000):
         raise ServiceError("invalid deployment scope or deadlines")
-    for name in ("minimumKeyset", "publicSHA256", "mcpSHA256"):
-        if name == "mcpSHA256" and name not in profile:
-            continue
+    mcp_pin(profile)
+    for name in ("minimumKeyset", "publicSHA256"):
         digest = profile[name]
         if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or digest == "0" * 64:
             raise ServiceError("invalid deployment digest")
@@ -491,6 +515,7 @@ def load_profile(path):
         raise ServiceError("configure Traefik through the checked edge settings")
     configs = {name: {f"{name}.conf": private_read(checked_path(path))} for name, path in services.items()}
     configure_identity(root, profile, configs)
+    guard_mcp_pin(root, configs)
     if "edge" in profile:
         configs["traefik"] = managed_edge_files(root, profile["edge"])
 
@@ -641,6 +666,7 @@ def main():
             pending = root / PENDING
             if pending.exists() or pending.is_symlink():
                 raise ServiceError("complete pending installer recovery before changing services")
+            guard_mcp_pin(root, configs)
             guard_active_settings(root, configs)
             verify_directory(root / "service-config", 0o711)
             verify_directory(root / "service-state", 0o755)

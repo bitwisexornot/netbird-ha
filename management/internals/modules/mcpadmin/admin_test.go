@@ -99,11 +99,19 @@ func TestAdminPrimary(t *testing.T) {
 	handler := Handler{Identity: profile, Authority: conn, State: func() (mcptrust.Status, error) {
 		return mcptrust.Status{AccountID: "site", Tenant: "demo", ClientID: "private-client", ProfileSHA256: digest}, nil
 	}}
+	binding := func() (mcptrust.Status, error) {
+		return mcptrust.Status{AccountID: "site", Tenant: "demo", ProfileSHA256: digest}, nil
+	}
+	handler.SuspensionBinding = binding
 	count := 0
 	revoke := false
+	receiptOnly := false
 	request := func(method, data string, code int) string {
 		t.Helper()
 		r, u := fixture(method, data)
+		if receiptOnly {
+			r.Header.Set("X-MCP-Stop-Only", "1")
+		}
 		writer := func(context.Context, gorm.ConnPool) error {
 			count++
 			if revoke && count%2 == 0 {
@@ -132,12 +140,49 @@ func TestAdminPrimary(t *testing.T) {
 	require.NoError(t, g.Exec("UPDATE public.users SET role='admin'").Error)
 	request(http.MethodPost, body, 403)
 	request(http.MethodGet, "", 403)
+	receiptOnly = true
+	request(http.MethodGet, "", 403)
+	receiptOnly = false
 	require.NoError(t, g.Exec("UPDATE public.users SET role='owner'").Error)
+	current := handler.State
+	handler.State = func() (mcptrust.Status, error) {
+		return mcptrust.Status{}, errors.New("stale feed")
+	}
+	request(http.MethodGet, "", 503)
+	receiptOnly = true
+	require.JSONEq(t, `{"accountID":"site","profileSHA256":"`+digest+`","suspendedAt":0,"operationID":""}`, request(http.MethodGet, "", 200))
+	request(http.MethodPost, body, 403)
+	receiptOnly = false
+	handler.SuspensionBinding = nil
+	request(http.MethodPost, body, 503)
+	handler.SuspensionBinding = func() (mcptrust.Status, error) {
+		return mcptrust.Status{AccountID: "site", Tenant: "demo"}, nil
+	}
+	request(http.MethodPost, body, 503)
+	handler.SuspensionBinding = func() (mcptrust.Status, error) {
+		return mcptrust.Status{AccountID: "other", Tenant: "demo", ProfileSHA256: digest}, nil
+	}
+	request(http.MethodPost, body, 403)
+	handler.SuspensionBinding = binding
+	request(http.MethodPost, strings.ReplaceAll(body, digest, strings.Repeat("f", 64)), 400)
+	require.False(t, Suspended(t.Context(), conn, "site"))
 	request(http.MethodPost, body, 204)
+	request(http.MethodGet, "", 503)
+	receiptOnly = true
+	stopped := request(http.MethodGet, "", 200)
+	require.Contains(t, stopped, `"operationID":"`)
+	require.NotContains(t, stopped, `"operationID":""`)
+	require.NotContains(t, stopped, `"tools"`)
+	require.NotContains(t, stopped, `"mode"`)
+	require.NotContains(t, stopped, `"suspendedAt":0`)
+	receiptOnly = false
+	handler.State = current
 	require.True(t, Suspended(t.Context(), conn, "site"))
 	require.False(t, Suspended(t.Context(), conn, "other"))
 	reply = request(http.MethodGet, "", 200)
 	require.NotContains(t, reply, `"suspendedAt":0`)
 	request(http.MethodPost, body, 204)
 	require.Equal(t, reply, request(http.MethodGet, "", 200))
+	receiptOnly = true
+	require.Equal(t, stopped, request(http.MethodGet, "", 200))
 }
