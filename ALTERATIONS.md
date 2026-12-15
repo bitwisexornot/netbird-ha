@@ -28,7 +28,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | idp | 0 | 0 | 29 | 0 | 29 |
 | infrastructure_files | 44 | 1 | 15 | 0 | 60 |
 | integration_tests | 0 | 3 | 0 | 0 | 3 |
-| management | 97 | 136 | 69 | 0 | 302 |
+| management | 97 | 137 | 69 | 0 | 303 |
 | proxy | 11 | 20 | 6 | 0 | 37 |
 | relay | 3 | 5 | 2 | 0 | 10 |
 | release_files | 0 | 1 | 0 | 0 | 1 |
@@ -38,7 +38,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | tools | 0 | 0 | 4 | 0 | 4 |
 | trustedproxy | 0 | 1 | 0 | 0 | 1 |
 | upload-server | 0 | 1 | 2 | 0 | 3 |
-| **All paths** | 379 | 355 | 212 | 0 | 946 |
+| **All paths** | 379 | 356 | 212 | 0 | 947 |
 
 ## .devcontainer
 
@@ -625,6 +625,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `M` | `management/server/activity/store/migration_test.go` |
 | `M` | `management/server/activity/store/sql_store.go` |
 | `D` | `management/server/activity/store/sql_store_idp_migration.go` |
+| `M` | `management/server/activity/store/sql_store_idp_migration_test.go` |
 | `M` | `management/server/affected_peers_oldstate_test.go` |
 | `M` | `management/server/affected_peers_property_test.go` |
 | `M` | `management/server/affected_peers_router_paths_test.go` |

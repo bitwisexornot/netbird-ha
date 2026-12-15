@@ -56,8 +56,8 @@ func (p Profile) Validate() error {
 	return nil
 }
 
-func label(s string, max int) bool {
-	if len(s) == 0 || len(s) > max {
+func label(s string, limit int) bool {
+	if len(s) == 0 || len(s) > limit {
 		return false
 	}
 	for i := range s {

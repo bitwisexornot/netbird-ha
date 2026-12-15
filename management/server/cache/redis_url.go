@@ -21,11 +21,11 @@ func ResolveRedisURL(file string) (string, error) {
 		return GetAddrFromEnv(), nil
 	}
 	if !filepath.IsAbs(file) {
-		return "", errors.New("Redis cache URL file requires an absolute path")
+		return "", errors.New("the Redis cache URL file requires an absolute path")
 	}
 	before, err := os.Lstat(file)
 	if err != nil || !privateRedisFile(before) {
-		return "", errors.New("Redis cache URL file must be a private regular file")
+		return "", errors.New("the Redis cache URL file must be a private regular file")
 	}
 
 	reader, err := os.Open(file)
@@ -35,7 +35,7 @@ func ResolveRedisURL(file string) (string, error) {
 	defer reader.Close()
 	opened, err := reader.Stat()
 	if err != nil || !privateRedisFile(opened) || !os.SameFile(before, opened) {
-		return "", errors.New("Redis cache URL file changed during open")
+		return "", errors.New("the Redis cache URL file changed during open")
 	}
 
 	raw, err := io.ReadAll(io.LimitReader(reader, maxRedisURLBytes+1))
@@ -45,7 +45,7 @@ func ResolveRedisURL(file string) (string, error) {
 
 	address := strings.TrimSpace(string(raw))
 	if address == "" || strings.ContainsAny(address, "\x00\r\n") {
-		return "", errors.New("Redis cache URL file requires one nonempty URL")
+		return "", errors.New("the Redis cache URL file requires one nonempty URL")
 	}
 	if _, err := redis.ParseURL(address); err != nil {
 		return "", errors.New("invalid URL in Redis cache URL file")
