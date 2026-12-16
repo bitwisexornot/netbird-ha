@@ -1,3 +1,5 @@
+// run.go|signal/cmd/run.go|rev 4.0.0
+
 package cmd
 
 import (
@@ -8,10 +10,9 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	// nolint:gosec
-	_ "net/http/pprof"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -51,6 +52,8 @@ const (
 )
 
 var (
+	signalHostFile           string
+	metricsHostFile          string
 	signalPort               int
 	metricsPort              int
 	signalLetsencryptDomain  string
@@ -127,6 +130,22 @@ func runSignal(cmd *cobra.Command, _ []string) error {
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	primary, err := listenerHost(signalHostFile, cmd.Flags().Changed("listen-host-file"))
+	if err != nil {
+		return fmt.Errorf("Signal listener: %w", err)
+	}
+	monitor, err := listenerHost(metricsHostFile, cmd.Flags().Changed("metrics-host-file"))
+	if err != nil {
+		return fmt.Errorf("Signal metrics: %w", err)
+	}
+	challenge := signalLetsencryptListen
+	if signalLetsencryptDomain != "" && signalPort != 443 && challenge != "" {
+		challenge, err = challengeAddress(primary, challenge)
+		if err != nil {
+			return fmt.Errorf("challenge listener: %w", err)
+		}
+	}
+
 	var haConfig *distributed.Config
 	if cmd.Flags().Changed("signal-ha-config") {
 		cfg, err := distributed.LoadConfig(signalHAConfigFile)
@@ -183,7 +202,7 @@ func runSignal(cmd *cobra.Command, _ []string) error {
 	if certManager != nil && signalPort == 443 {
 		handler = certManager.HTTPHandler(handler)
 	}
-	address := fmt.Sprintf(":%d", signalPort)
+	address := net.JoinHostPort(primary, strconv.Itoa(signalPort))
 	if tlsConfig == nil {
 		primaryListener, err = net.Listen("tcp", address)
 	} else {
@@ -196,8 +215,8 @@ func runSignal(cmd *cobra.Command, _ []string) error {
 		server: newSignalHTTPServer(ctx, handler), listener: primaryListener, name: "Signal HTTP",
 	})
 
-	if certManager != nil && signalPort != 443 && signalLetsencryptListen != "" {
-		challengeListener, err := bindLetsEncryptChallenge(certManager)
+	if certManager != nil && signalPort != 443 && challenge != "" {
+		challengeListener, err := bindLetsEncryptChallenge(certManager, challenge)
 		if err != nil {
 			return err
 		}
@@ -205,6 +224,7 @@ func runSignal(cmd *cobra.Command, _ []string) error {
 			server: newSignalHTTPServer(ctx, certManager.HTTPHandler(nil)), listener: challengeListener, name: "Let's Encrypt challenge",
 		})
 	}
+	metricsServer.Addr = net.JoinHostPort(monitor, strconv.Itoa(metricsPort))
 	metricsListener, err := net.Listen("tcp", metricsServer.Addr)
 	if err != nil {
 		return fmt.Errorf("bind Signal metrics listener: %w", err)
@@ -212,16 +232,6 @@ func runSignal(cmd *cobra.Command, _ []string) error {
 	listeners = append(listeners, signalHTTPListener{
 		server: metricsServer.Server, listener: metricsListener, name: "Signal metrics",
 	})
-	if address := os.Getenv("NB_PPROF_ADDR"); address != "" {
-		pprofListener, err := net.Listen("tcp", address)
-		if err != nil {
-			return fmt.Errorf("bind Signal pprof listener: %w", err)
-		}
-		listeners = append(listeners, signalHTTPListener{
-			server: &http.Server{}, listener: pprofListener, name: "Signal pprof",
-		})
-	}
-
 	// All sockets and the selected HA resources are ready before we accept traffic.
 	errCh := make(chan error, 1)
 	for _, endpoint := range listeners {
@@ -311,10 +321,10 @@ func getTLSConfigurations() ([]grpc.ServerOption, *autocert.Manager, *tls.Config
 	return []grpc.ServerOption{grpc.Creds(transportCredentials)}, certManager, tlsConfig, err
 }
 
-func bindLetsEncryptChallenge(certManager *autocert.Manager) (net.Listener, error) {
-	listener, err := tls.Listen("tcp", signalLetsencryptListen, certManager.TLSConfig())
+func bindLetsEncryptChallenge(certManager *autocert.Manager, address string) (net.Listener, error) {
+	listener, err := tls.Listen("tcp", address, certManager.TLSConfig())
 	if err != nil {
-		return nil, fmt.Errorf("create Let's Encrypt challenge listener on %s: %w", signalLetsencryptListen, err)
+		return nil, fmt.Errorf("create Let's Encrypt challenge listener on %s: %w", address, err)
 	}
 	return listener, nil
 }
@@ -366,5 +376,6 @@ func init() {
 	runCmd.PersistentFlags().BoolVar(&peerAuthRequired, "peer-auth-required", false, "refuse peers that present no token bound to their keys")
 	runCmd.PersistentFlags().BoolVar(&peerAuthCheckTime, "peer-auth-check-time", false, "refuse peer auth proofs signed more than 10 minutes away from this Signal's clock; enable only when every peer clock is in sync. Off, a proof is valid as long as its token")
 	runCmd.PersistentFlags().StringVar(&signalCertKey, "cert-key", "", "Location of your SSL certificate private key. Can be used when you have an existing certificate and don't want a new certificate be generated automatically. If letsencrypt-domain is specified this property has no effect")
-	setFlagsFromEnvVars(runCmd)
+	runCmd.Flags().StringVar(&signalHostFile, "listen-host-file", "", "protected file containing the Signal bind IP (default 127.0.0.1)")
+	runCmd.Flags().StringVar(&metricsHostFile, "metrics-host-file", "", "protected file containing the metrics bind IP (default 127.0.0.1)")
 }

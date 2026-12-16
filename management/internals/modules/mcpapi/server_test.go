@@ -18,6 +18,7 @@ import (
 
 	"github.com/gorilla/mux"
 
+	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
 	"github.com/netbirdio/netbird/management/server/mcptrust"
 )
 
@@ -281,8 +282,7 @@ func TestCommissionedObservations(t *testing.T) {
 	}
 	defer os.RemoveAll(dir)
 	path := filepath.Join(dir, "source")
-	s, p := setup()
-	s.controls.ObservationsFile = path
+	_, p := setup()
 	now := time.Now().Unix()
 	doc := snapshot{1, p.AccountID, p.UserID, CatalogSHA256(), map[string]sample{}}
 	for _, o := range catalog {
@@ -507,5 +507,48 @@ func TestResponseCannotOutliveCheckpoint(t *testing.T) {
 	s.ServeHTTP(w, rpc(msg))
 	if w.Code == 200 || w.Body.Len() != 0 {
 		t.Fatal("changed cutoff disclosed data")
+	}
+}
+
+// An independently administered observer writes an atomic, private snapshot
+// after verifying its source. Responses never include arbitrary source labels.
+type snapshot struct {
+	Version int               `json:"version"`
+	Account string            `json:"accountID"`
+	User    string            `json:"userID"`
+	Catalog string            `json:"catalog"`
+	Samples map[string]sample `json:"samples"`
+}
+
+func observation(path string, p *mcptrust.Proof, o operation, now int64) object {
+	out := unavailable()
+	data, e := transport.ReadFile(path, true)
+	var doc snapshot
+	if e != nil || len(data) > 64<<10 || transport.Decode(data, &doc) != nil || doc.Account != p.AccountID || doc.User != p.UserID || doc.Version != 1 || doc.Catalog != CatalogSHA256() {
+		return out
+	}
+	for key := range doc.Samples {
+		if op, ok := lookup(key); !ok || op.Path != "" {
+			return out
+		}
+	}
+	return projectSample(out, o, doc.Samples[o.Name], now, false)
+}
+
+func TestWithdrawalDuringReply(t *testing.T) {
+	for _, withdrawn := range []bool{true, false} {
+		w := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+		deadline := time.Now().Add(time.Minute)
+		func() {
+			defer func() {
+				if recover() != http.ErrAbortHandler || !w.Flushed || w.Body.Len() != 8192 || w.Header().Get("Content-Length") != "24000" {
+					t.Fatal("continued or completed interrupted reply")
+				}
+			}()
+			protectedReply(w, make([]byte, 24000), deadline, func() time.Time { return deadline }, func() bool {
+				deadline = time.Time{}
+				return !withdrawn
+			})
+		}()
 	}
 }

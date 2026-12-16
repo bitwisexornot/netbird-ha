@@ -1,8 +1,10 @@
+// controllers.go|management/internals/server/controllers.go|rev 4.0.0
+
 package server
 
 import (
 	"context"
-	"github.com/netbirdio/netbird/management/server/types"
+	"fmt"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -10,7 +12,6 @@ import (
 	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
 	proxymanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy/manager"
 
-	"fmt"
 	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
 	nmapcontroller "github.com/netbirdio/netbird/management/internals/controllers/network_map/controller"
 	"github.com/netbirdio/netbird/management/internals/controllers/network_map/update_channel"
@@ -24,6 +25,9 @@ import (
 	"github.com/netbirdio/netbird/management/server/integrations/integrated_validator"
 	"github.com/netbirdio/netbird/management/server/integrations/integrated_validator/validator"
 	"github.com/netbirdio/netbird/management/server/job"
+	"github.com/netbirdio/netbird/management/server/types"
+	"github.com/netbirdio/netbird/shared/management/endpoint"
+	sharedgrpc "github.com/netbirdio/netbird/shared/management/grpc"
 )
 
 func (s *BaseServer) PeersUpdateManager() network_map.PeersUpdateManager {
@@ -84,8 +88,27 @@ func (s *BaseServer) initializeIdentity(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("initialize identity: %w", err)
 	}
+	peers, ok := manager.(auth.PeerManager)
+	if !ok || peers.Authority() == nil {
+		return fmt.Errorf("missing peer authority")
+	}
+	if peers.Authority().EndpointPolicy() == endpoint.Version {
+		s.fullEndpointSnapshots()
+	}
 	Inject[auth.Manager](s, manager)
 	return nil
+}
+
+// Endpoint frames always carry a complete map. Select that representation
+// before either the initial or the update controller starts. This reuses
+// SyncAndMarkPeer's validated calculation, avoids a second database snapshot
+// and ensures per-account preferences cannot select a different encoding.
+func (s *BaseServer) fullEndpointSnapshots() {
+	cfg := *s.Config
+	version := int(sharedgrpc.Base)
+	cfg.HighestSupportedSyncMessageVersion = &version
+	cfg.PerAccountHighestSupportedSyncMessageVersion = nil
+	s.Config = &cfg
 }
 
 func (s *BaseServer) AuthManager() auth.Manager {

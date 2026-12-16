@@ -1,3 +1,5 @@
+// server.go|management/internals/shared/grpc/server.go|rev 4.0.0
+
 package grpc
 
 import (
@@ -813,7 +815,7 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 		return nil, status.Error(codes.FailedPrecondition, "unsupported identity protocol")
 	}
 	if loginReq.SetupKey != "" || string(loginReq.GetPeerKeys().GetWgPubKey()) != peerKey.String() {
-		return nil, deniedPeer()
+		return nil, refusedPeer("peer-key")
 	}
 	var claim *authority.Claim
 	var userID string
@@ -870,7 +872,7 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 	}
 
 	if claim != nil && claim.Commit(ctx, peer.ID) != nil {
-		return nil, deniedPeer()
+		return nil, refusedPeer("commit")
 	}
 	loginResp, err := s.prepareLoginResponse(ctx, peer, network, postureChecks, enableSSH, settings)
 	if err != nil {
@@ -950,7 +952,7 @@ func (s *Server) ExtendAuthSession(ctx context.Context, req *proto.EncryptedMess
 		}
 	}
 	if claim.Commit(ctx, peer.ID) != nil {
-		return nil, deniedPeer()
+		return nil, refusedPeer("commit")
 	}
 	deadline, err := s.liveLease(ctx, peerKey.String())
 	if err != nil {
@@ -1105,7 +1107,10 @@ func (s *Server) sendInitialSync(ctx context.Context, peerKey wgtypes.Key, peer 
 		if s.requiresPolicy() {
 			serial, ok := mapRevision(plainResp)
 			current, e := s.mapHorizon(ctx, peerKey.String(), serial)
-			if !ok || e != nil || current < plainResp.PolicyExpiresAt || plainResp.PolicyExpiresAt <= time.Now().Unix() {
+			if e != nil {
+				return e
+			}
+			if !ok || current < plainResp.PolicyExpiresAt || plainResp.PolicyExpiresAt <= time.Now().Unix() {
 				return deniedPeer()
 			}
 		}

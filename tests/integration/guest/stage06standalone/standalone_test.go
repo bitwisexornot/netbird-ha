@@ -21,7 +21,6 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 
 	"github.com/netbirdio/netbird/encryption"
@@ -88,9 +87,13 @@ func TestStage06StandaloneEdge(t *testing.T) {
 	tlsConfig := &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	external := dial(t, *edge, credentials.NewTLS(tlsConfig.Clone()))
 
-	t.Run("management_h2_and_legacy_port", func(t *testing.T) {
-		legacy := dial(t, "127.0.0.2:33073", insecure.NewCredentials())
-		require.Equal(t, serverKey(t, external), serverKey(t, legacy))
+	t.Run("management_h2_without_secondary_port", func(t *testing.T) {
+		require.NotEmpty(t, serverKey(t, external))
+		conn, err := net.DialTimeout("tcp4", "127.0.0.2:33073", 3*time.Second)
+		if conn != nil {
+			_ = conn.Close()
+		}
+		require.ErrorIs(t, err, syscall.ECONNREFUSED)
 	})
 	t.Run("signal_stream_without_secondary_port", func(t *testing.T) {
 		verifySignal(t, external)

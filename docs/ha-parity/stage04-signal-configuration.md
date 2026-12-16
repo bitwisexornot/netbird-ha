@@ -1,4 +1,4 @@
-<!-- stage04-signal-configuration.md | docs/ha-parity/stage04-signal-configuration.md | rev 3.0.0 -->
+<!-- stage04-signal-configuration.md | docs/ha-parity/stage04-signal-configuration.md | rev 4.0.0 -->
 
 # Configure Signal HA
 
@@ -56,11 +56,15 @@ the peers' tokens. Every HA replica must enable
 `--peer-auth-required` on every standalone replica.
 
 ```sh
-netbird-signal run --port 8443 \
+netbird-signal run --port 8443 --listen-host-file /etc/netbird/private/signal.bind \
   --signal-ha-config /etc/netbird/private/signal-ha.yaml \
   --peer-auth-public-keys '<Management public key>' --peer-auth-required \
   --cert-file /etc/netbird/signal-cert.pem --cert-key /etc/netbird/private/signal-key.pem
 ```
+
+Use a protected [Signal bind file](../../signal/README.md#run-signal-as-a-native-service)
+for each host. Without it only loopback accepts connections. Verify the TLS
+name and peer proof hostname independently of the numeric bind IP.
 
 The configured Signal port serves HTTP/2, gRPC and the WebSocket proxy.
 No secondary TCP listener is opened for older clients. Advertise the actual
@@ -99,6 +103,10 @@ missing or invalid proofs to be refused. Use consistent hostname restrictions,
 proof time policy and issuer trust across the namespace. Drain replicas for
 a coordinated signer change, then reconnect and verify clients. Do not
 relax proof enforcement as a recovery action.
+
+## Combined endpoint selection
+
+Set `server.listenAddress` and `server.healthcheckAddress` to explicit unicast IP addresses with ports. Local STUN binds the service IP and the listed UDP ports. In a Management HA deployment use `server.store.engine: postgres` and configure `server.store.encryptionKey`. Omit `store.dsn`, `store.file`, `activityStore`, `accessLogStore` and `cacheRedisURLFile`. The protected Management HA file selects these endpoints. Compare the logged `endpoint_sha256` digest on replicas with the same storage topology. The digest covers the configured Redis target, database and TLS mode, and the ordered PostgreSQL host, port and database targets. Credential rotation alone leaves it unchanged.
 
 ## Check readiness and recover
 

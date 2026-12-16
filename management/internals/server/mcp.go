@@ -1,4 +1,4 @@
-// mcp.go|management/internals/server/mcp.go|rev 3.0.0
+// mcp.go|management/internals/server/mcp.go|rev 4.0.0
 package server
 
 import (
@@ -69,9 +69,8 @@ func (s *BaseServer) startMCP(ctx context.Context) error {
 	}
 	scope := h.keyPrefix("mcp") + d.Digest + ":"
 	c := mcpapi.Controls{
-		Local:            func(ctx context.Context, p *mcptrust.Proof) bool { return s.mcpLocal(ctx, p, d) },
-		Admit:            func(ctx context.Context, p *mcptrust.Proof) bool { return mcpAdmit(ctx, h.redis, scope, p.ClientID) },
-		ObservationsFile: cfg.ObservationsFile,
+		Local: func(ctx context.Context, p *mcptrust.Proof) bool { return s.mcpLocal(ctx, p, d) },
+		Admit: func(ctx context.Context, p *mcptrust.Proof) bool { return mcpAdmit(ctx, h.redis, scope, p.ClientID) },
 		Observe: func(ctx context.Context, p *mcptrust.Proof, tool string) (map[string]any, int64, int64) {
 			if tool == "get_placement_status" {
 				observed, expires, ok := d.PlacementObservation()
@@ -83,6 +82,12 @@ func (s *BaseServer) startMCP(ctx context.Context) error {
 			}
 			return s.mcpObservation(ctx, p, d, tool)
 		},
+	}
+	if cfg.WitnessFile != "" {
+		c.Witnesses, err = mcpapi.LoadWitnesses(cfg.WitnessFile, d.MCPSHA256)
+		if err != nil {
+			return errors.New("MCP witness enrollment invalid")
+		}
 	}
 	srv, err := cfg.HTTPServer(mcpapi.New(v, s.Router(), c))
 	if err != nil {

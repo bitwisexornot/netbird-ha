@@ -1,4 +1,4 @@
-// review.go|management/tools/principal-migrate/review.go|rev 1.0.0
+// review.go|management/tools/principal-migrate/review.go|rev 4.0.0
 
 //go:build linux
 
@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/rs/xid"
 	"gorm.io/gorm"
 
 	"github.com/netbirdio/netbird/management/server/authority"
@@ -164,6 +165,9 @@ func (r *review) validate() {
 			len(cfg.Bindings)+len(cfg.Groups)+len(cfg.Deleted) > 0 {
 			block("new site requires exactly one reviewed owner")
 		}
+		if !cfg.validInitialUsers() {
+			block("invalid initial user or ICMP membership")
+		}
 		for _, n := range r.Before {
 			if n > 0 {
 				block("new site requires an empty database")
@@ -171,6 +175,9 @@ func (r *review) validate() {
 			}
 		}
 		return
+	}
+	if len(cfg.InitialUsers) != 0 || len(cfg.ICMPMembers) != 0 {
+		block("initial users and ICMP policy require an empty new site")
 	}
 	if len(r.Inventory["accounts"]) == 0 {
 		block("no existing accounts; explicit newSite required")
@@ -302,12 +309,40 @@ func (r *review) validate() {
 
 func (cfg configuration) entries() []binding {
 	if cfg.NewSite != nil {
-		return []binding{{principal: *cfg.NewSite, Role: "owner", OldIssuer: "new-site"}}
+		rows := []binding{{principal: *cfg.NewSite, Role: "owner", OldIssuer: "new-site"}}
+		for _, u := range cfg.InitialUsers {
+			rows = append(rows, binding{principal: u, Role: string(types.UserRoleUser), OldIssuer: "new-site"})
+		}
+		return rows
 	}
 	return cfg.Bindings
 }
 
-func seed(tx *gorm.DB, p principal) error {
+// Users have no role selector. Only the designated owner is privileged.
+// Network access must be explicitly approved separately from the bindings.
+func (cfg configuration) validInitialUsers() bool {
+	if cfg.NewSite == nil || len(cfg.InitialUsers) > 128 || len(cfg.ICMPMembers) == 1 {
+		return false
+	}
+	users := map[string]bool{cfg.NewSite.User: true}
+	subjects := map[string]bool{cfg.NewSite.Subject: true}
+	for _, u := range cfg.InitialUsers {
+		if u.Account != cfg.NewSite.Account || !identifier(u.User) || !canonical(u.Subject) || users[u.User] || subjects[u.Subject] {
+			return false
+		}
+		users[u.User], subjects[u.Subject] = true, true
+	}
+	for _, id := range cfg.ICMPMembers {
+		if !users[id] {
+			return false
+		}
+		delete(users, id)
+	}
+	return true
+}
+
+func (cfg configuration) seed(tx *gorm.DB) error {
+	p := *cfg.NewSite
 	owner := types.NewOwnerUser(p.User, "", "")
 	owner.AccountID = p.Account
 	acc := types.Account{
@@ -328,12 +363,37 @@ func seed(tx *gorm.DB, p principal) error {
 		acc.GroupsG = append(acc.GroupsG, g)
 		acc.Settings.IPv6EnabledGroups = []string{g.ID}
 	}
+	for _, v := range cfg.InitialUsers {
+		u := types.NewRegularUser(v.User, "", "")
+		u.AccountID = p.Account
+		acc.UsersG = append(acc.UsersG, *u)
+	}
+	if len(cfg.ICMPMembers) > 0 {
+		cfg.addICMPGroup(&acc)
+	}
 	return tx.Create(&acc).Error
+}
+
+// Keep the diagnostic policy off the All group, including when the initial
+// participant list happens to contain every user. Future users must opt in.
+func (cfg configuration) addICMPGroup(acc *types.Account) {
+	groupID, policyID := xid.New().String(), xid.New().String()
+	const name = "Commissioned ICMP"
+	acc.GroupsG = append(acc.GroupsG, &types.Group{ID: groupID, AccountID: acc.Id, Name: name, Issued: types.GroupIssuedAPI})
+	for _, id := range cfg.ICMPMembers {
+		for i := range acc.UsersG {
+			if acc.UsersG[i].Id == id {
+				acc.UsersG[i].AutoGroups = []string{groupID}
+			}
+		}
+	}
+	rule := &types.PolicyRule{ID: xid.New().String(), PolicyID: policyID, Name: name, Enabled: true, Sources: []string{groupID}, Destinations: []string{groupID}, Bidirectional: true, Protocol: types.PolicyRuleProtocolICMP, Action: types.PolicyTrafficActionAccept}
+	acc.Policies = []*types.Policy{{ID: policyID, AccountID: acc.Id, Name: name, Enabled: true, Rules: []*types.PolicyRule{rule}}}
 }
 
 func (cfg configuration) apply(ctx context.Context, db *gorm.DB, r review) error {
 	if cfg.NewSite != nil {
-		if err := seed(db, *cfg.NewSite); err != nil {
+		if err := cfg.seed(db); err != nil {
 			return err
 		}
 	}

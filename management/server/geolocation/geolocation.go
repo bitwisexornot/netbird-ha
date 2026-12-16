@@ -1,7 +1,10 @@
+// geolocation.go|management/server/geolocation/geolocation.go|rev 4.0.0
+
 package geolocation
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -9,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/oschwald/maxminddb-golang"
 	log "github.com/sirupsen/logrus"
@@ -67,8 +71,31 @@ const (
 	geonamesdbPattern = "geonames_*.db"
 )
 
+var ErrLocalUnavailable = errors.New("no local location databases")
+
 func NewGeolocation(ctx context.Context, dataDir string, autoUpdate bool) (Geolocation, error) {
 	mmdbGlobPattern := filepath.Join(dataDir, mmdbPattern)
+	if !autoUpdate {
+		if _, err := os.ReadDir(dataDir); err != nil {
+			return nil, err
+		}
+		a, b := getExistingDatabases(mmdbGlobPattern), getExistingDatabases(filepath.Join(dataDir, geonamesdbPattern))
+		if len(a) == 0 && len(b) == 0 {
+			return nil, ErrLocalUnavailable
+		}
+		if len(a) != 1 || len(b) != 1 {
+			return nil, errors.New("require one local pair of location databases")
+		}
+		date := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(a[0]), "GeoLite2-City_"), ".mmdb")
+		if _, err := time.Parse("20060102", date); err != nil || filepath.Base(b[0]) != "geonames_"+date+".db" {
+			return nil, errors.New("local location databases require a matching release date")
+		}
+		for _, f := range []string{a[0], b[0]} {
+			if st, err := os.Lstat(f); err != nil || !st.Mode().IsRegular() || st.Size() == 0 {
+				return nil, errors.New("invalid local location database")
+			}
+		}
+	}
 	mmdbFile, err := getDatabaseFilename(ctx, geoLiteCityTarGZURL, mmdbGlobPattern, autoUpdate)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get database filename: %v", err)
@@ -80,14 +107,15 @@ func NewGeolocation(ctx context.Context, dataDir string, autoUpdate bool) (Geolo
 		return nil, fmt.Errorf("failed to get database filename: %v", err)
 	}
 
-	if err := loadGeolocationDatabases(ctx, dataDir, mmdbFile, geonamesDbFile); err != nil {
-		return nil, fmt.Errorf("failed to load MaxMind databases: %v", err)
-	}
+	if autoUpdate {
+		if err := loadGeolocationDatabases(ctx, dataDir, mmdbFile, geonamesDbFile); err != nil {
+			return nil, fmt.Errorf("failed to load MaxMind databases: %v", err)
+		}
 
-	if err := cleanupMaxMindDatabases(ctx, dataDir, mmdbFile, geonamesDbFile); err != nil {
-		return nil, fmt.Errorf("failed to remove old MaxMind databases: %v", err)
+		if err := cleanupMaxMindDatabases(ctx, dataDir, mmdbFile, geonamesDbFile); err != nil {
+			return nil, fmt.Errorf("failed to remove old MaxMind databases: %v", err)
+		}
 	}
-
 	mmdbPath := path.Join(dataDir, mmdbFile)
 	db, err := openDB(mmdbPath)
 	if err != nil {
@@ -96,6 +124,7 @@ func NewGeolocation(ctx context.Context, dataDir string, autoUpdate bool) (Geolo
 
 	locationDB, err := NewSqliteStore(ctx, dataDir, geonamesDbFile)
 	if err != nil {
+		_ = db.Close()
 		return nil, err
 	}
 
@@ -227,16 +256,11 @@ func getDatabaseFilename(ctx context.Context, databaseURL string, filenamePatter
 	} else {
 		files := getExistingDatabases(filenamePattern)
 		if len(files) < 1 {
-			filename, err = getFilenameFromURL(databaseURL)
-			if err != nil {
-				log.WithContext(ctx).Debugf("Failed to get database from url: %s", databaseURL)
-				return "", err
-			}
-		} else {
-			filename = filepath.Base(files[len(files)-1])
-			log.WithContext(ctx).Debugf("Using existing database, %s", filename)
-			return filename, nil
+			return "", ErrLocalUnavailable
 		}
+		filename = filepath.Base(files[len(files)-1])
+		log.WithContext(ctx).Debugf("Using existing database, %s", filename)
+		return filename, nil
 	}
 
 	// strip suffixes that may be nested, such as .tar.gz

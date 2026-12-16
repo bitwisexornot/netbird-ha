@@ -1,4 +1,4 @@
-// ha.go|signal/server/ha.go|rev 0.85.1
+// ha.go|signal/server/ha.go|rev 4.0.0
 
 package server
 
@@ -79,7 +79,12 @@ func (s *Server) startHA(ctx context.Context, config distributed.Config) error {
 		return err
 	}
 
-	h.redisHealthy.Store(true)
+	// The subscription and the command pool use separate connections.
+	// Confirm both before exposing the node as ready.
+	if !h.probeRedis() {
+		h.close()
+		return errSignalHAUnavailable
+	}
 	h.workers.Add(1)
 	go h.watchRedis()
 	return nil
@@ -92,6 +97,14 @@ func (s *Server) HAReady() bool {
 	return h != nil && h.ctx.Err() == nil && h.redisHealthy.Load() && h.transport.Available()
 }
 
+func (h *signalHA) probeRedis() bool {
+	ctx, cancel := context.WithTimeout(h.ctx, h.client.Timeout())
+	defer cancel()
+	ok := h.client.Ping(ctx).Err() == nil && ctx.Err() == nil
+	h.redisHealthy.Store(ok)
+	return ok
+}
+
 func (h *signalHA) watchRedis() {
 	defer h.workers.Done()
 	ticker := time.NewTicker(min(h.client.LeaseTTL()/3, time.Second))
@@ -101,10 +114,7 @@ func (h *signalHA) watchRedis() {
 		case <-h.ctx.Done():
 			return
 		case <-ticker.C:
-			ctx, cancel := context.WithTimeout(h.ctx, h.client.Timeout())
-			err := h.client.Ping(ctx).Err()
-			cancel()
-			h.redisHealthy.Store(err == nil)
+			h.probeRedis()
 		}
 	}
 }
@@ -342,7 +352,7 @@ func (s *Server) sendHA(ctx context.Context, msg *proto.EncryptedMessage, authen
 	if !found {
 		s.recordReceived(ctx, msg, labelRouteRemote)
 		s.recordSendResult(ctx, labelRouteRemote, labelTypeNotConnected)
-		return &proto.EncryptedMessage{}, nil
+		return nil, errSignalHAUnavailable
 	}
 	if owner.Node == h.client.InstanceID() {
 		session := s.liveLocalSession(msg.RemoteKey, &owner)
@@ -395,7 +405,7 @@ func (s *Server) sendLocalHA(ctx context.Context, msg *proto.EncryptedMessage, s
 	case codes.PermissionDenied, codes.Unavailable:
 		return nil, err
 	}
-	if result != labelResultDelivered && !session.live() {
+	if result != labelResultDelivered {
 		return nil, errSignalHAUnavailable
 	}
 	return &proto.EncryptedMessage{}, nil
@@ -445,19 +455,18 @@ func (s *Server) checkHASend(ctx context.Context, msg *proto.EncryptedMessage, s
 	return ctx.Err()
 }
 
-func (s *Server) receiveHA(ctx context.Context, expected distributed.Owner, authenticated bool, msg *proto.EncryptedMessage) {
+func (s *Server) receiveHA(ctx context.Context, expected distributed.Owner, authenticated bool, msg *proto.EncryptedMessage) bool {
 	if msg == nil || validatePeerKey(msg.RemoteKey) != nil || validatePeerKey(msg.Key) != nil {
-		return
+		return false
 	}
 	if !authenticated && s.peerAuth.required {
-		return
+		return false
 	}
 	start := time.Now()
 	session := s.liveLocalSession(msg.RemoteKey, &expected)
 	if session == nil {
-		return
+		return false
 	}
-	if _, err := s.forwardHA(ctx, msg, session, start, authenticated, false); err != nil && ctx.Err() == nil {
-		log.Debug("HA delivery refused or session ended")
-	}
+	result, err := s.forwardHA(ctx, msg, session, start, authenticated, false)
+	return err == nil && result == labelResultDelivered && session.live() && ctx.Err() == nil
 }

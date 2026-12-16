@@ -1,19 +1,45 @@
-<!-- ISSUER_STATE.md|docs/ISSUER_STATE.md|rev 2.0.0 -->
+<!-- ISSUER_STATE.md|docs/ISSUER_STATE.md|rev 4.0.0 -->
 
 # Operate a generation-two site
 
-Release 2.0.0 is for isolated qualification. Its public identity file remains version 1. The authority schema, private deployment and peer protocol use version 2. Old sites can keep serving their original human-only profile before conversion. Never use generation one as failover for a generation-two installation. If any required service is missing, isolate the installation. There is no automatic downgrade.
+The public identity file remains version 1. The authority schema, private deployment and peer protocol use version 2. Management and Combined require an explicit deployment file and canonical unicast IP listener at startup. Earlier generations are inputs to offline review only. If any required service is missing, isolate the installation. There is no automatic downgrade.
 
 ## Choose a supported starting point
 
 | Starting point | Required order |
 | --- | --- |
-| Empty primary | Plan a single approved owner with `newSite`. Obtain principal-new signatures. Apply with `principal-migrate`. Upgrade the still-closed database. Start the readers and initialize the unbound HA identity under supervision. Do not manufacture an old HA marker. |
+| Empty primary | Plan a single approved owner with `newSite`. Include any approved initial users and diagnostic ICMP members in the same plan. Obtain principal-new signatures. Apply with `principal-migrate`. Upgrade the still-closed database. Start the readers and initialize the unbound HA identity under supervision. Do not manufacture an old HA marker. |
 | Populated pre-conversion primary | Freeze all writers, review bindings and unresolved records, then run the signed principal-existing conversion. Upgrade the database. Transition a previously bound HA marker under its own signed operation. |
 | Existing version-one authority | Preserve the original dry-run bytes, configuration digest and receipt. Obtain valid matching evidence from the issuer. Use `authority-upgrade` directly. Never replay the initial conversion or delete the old singleton. |
-| Already version two | Inspect status using the original inputs. Use signed maintenance for supported binding changes. The upgrader refuses another apply. A changed deployment digest or key set needs a separately engineered transition. |
+| Already version two | Inspect status using the original inputs and follow the coordinated peer-binding cutover below. Use signed maintenance for supported binding changes. The upgrader refuses another apply. A changed deployment digest or key set needs a separately engineered transition. |
 
 A historical site with missing original report bytes, stale evidence that cannot be renewed for the same operation, a different primary identity, or an unsupported previous generation remains closed. Keep unresolved ownership, old credentials and cross-product approvals with the respective site owners.
+
+## Coordinated cutover to peer-bound credentials
+
+Version 4 requires a matching producer, clients, readers and Management binaries. Block admissions and stop every writer and reader before changing either database. Preserve the original signed upgrade report with its exact schema hash. Record the approved primary, restore point, digest of each new migration, role ownership and external stream floors. Reconcile every pending operation before proceeding.
+
+* **Fresh deployment.** The reviewed authority upgrade already includes [scope_upgrade.sql](../management/server/issuerstate/scope_upgrade.sql). Install reader ACLs and both isolation scripts as described in the [reader procedure](../management/tools/issuer-sync/README.md).
+* **Deployed version-two authority from release 3.** Confirm the original signed status using the original release offline. Confirm the reader upgrade, assigned reader roles and guarded triggers are present. In one offline transaction install [scope_upgrade.sql](../management/server/issuerstate/scope_upgrade.sql) as the authority schema owner and [scope_isolation.sql](../management/tools/issuer-sync/scope_isolation.sql) as the existing isolation function owner. For a dedicated primary with a protected local administrative socket, a reviewed script can use the following pattern. Replace the named roles with the recorded owners. Run with psql from the verified source root using `-X -1 -v ON_ERROR_STOP=1` and an explicit protected connection profile. Do not run either DDL fragment on its own while traffic is live.
+
+```sql
+SET LOCAL ROLE authority_owner;
+\i management/server/issuerstate/scope_upgrade.sql
+RESET ROLE;
+SET LOCAL ROLE isolation_owner;
+\i management/tools/issuer-sync/scope_isolation.sql
+RESET ROLE;
+```
+
+The migration leaves prior receipts intact. It clears every prior lease deadline, marks affected rows dirty and advances each affected account serial once. Verify zero non-null lease deadlines and zero unresolved operations before reopening. Reconcile the consumer with the newly enrolled issuer at the reviewed minimum publication, stream and keyset. Verify both CLI and Dashboard heads are acknowledged and live. Require a fresh, peer-bound sign-in for each client. Do not reuse a session from before cutover. If verification fails, keep ingress blocked and recover all components from coordinated custody without rolling back independent stream floors or reviving withdrawn access.
+
+## Withdrawal scope
+
+The CLI assertion carries `peer_sha256`. Compute SHA-256 over the UTF-8 bytes of `netbird-ha/v1/resource-peer`, one zero byte and the raw 32-byte WireGuard public key. Encode the digest as 64 lowercase hex characters. The authenticated request must prove possession of the same key. A policy heartbeat can cover only a currently delivered map serial. A heartbeat overtaken by a newer map is skipped without advancing a deadline. A race after an offer requires a fresh stream.
+
+A signed generation retirement including rotation, expiration, logout, signer loss or grant loss invalidates only leases committed under that exact token correlation and stream. The issuer follows a peer-bound CLI retirement with a second signed `peer_withdrawn` row immediately after the generation retirement. Its subject and expiration must match the retired generation. The generation event revision identifies the entitlement. The peer event revision equals its own stream cursor. The target is the peer digest. The `group_digest` field carries the retired token correlation and `horizon_ms` carries its positive original expiration. Both rows carry `complete=false`. A receipt for the generation must agree with the peer and subject. Admission need never have occurred. This event cannot disable a later login to the same key.
+
+A separate administrative `peer_withdrawn` row has a null digest field and a zero horizon. It remains a durable peer fence. An unknown administrative peer or an inconsistent tagged pair blocks import. A signer withdrawal targets only its exact key ID digest. The event preserves the signed application scope. The local fence uses the separate signer category so that unrelated sponsored credentials remain valid. Registry and grant notices remain auditable. Their producer emits terminal rows for the affected generations. Only an explicit application suspension or organization disablement stops the whole scope. Resource withdrawal applies to its own proxy scope.
 
 ## Freeze and verify
 
@@ -38,7 +64,7 @@ A historical site with missing original report bytes, stale evidence that cannot
 }
 ```
 
-The public hash is SHA-256 of `json.Marshal` of the validated ten-field `shared/auth/jwt.Profile` value in Go declaration order, without LF. Hash the private deployment and optional files over the original bytes instead. Wait is 0–3000 ms. The wait lets an issuance reach the reader during sign-in. It never extends a deadline. Optional protected path and digest pairs are `resourceFile/resourceSHA256` and `credentialFile/credentialSHA256`. For co-location in separate guests, require all three [placement inputs](../infrastructure_files/native/placement.md) including the runtime witness. A witness is valid for at most five seconds.
+The public hash is SHA-256 of `json.Marshal` of the validated ten-field `shared/auth/jwt.Profile` value in Go declaration order, without LF. Hash the private deployment and optional files over the original bytes instead. The configured revision wait is 0–3000 ms. A positive value also enables the separately bounded read-only publication wait described below. It never extends a deadline. Optional protected path and digest pairs are `resourceFile/resourceSHA256` and `credentialFile/credentialSHA256`. For co-location in separate guests, require all three [placement inputs](../infrastructure_files/native/placement.md) including the runtime witness. A witness is valid for at most five seconds.
 
 ## Approve exact bytes
 
@@ -69,6 +95,14 @@ The serializable upgrade preserves ownership, previous evidence, key floors and 
 2. Start Management on one arm, verify exact identity, then start the second arm and repeat peer, route and failure checks. Reauthenticate old peers. A current Dashboard assertion cannot renew a CLI lease. A policy heartbeat can advance only the short authorization window inside the existing peer deadline. A disconnected observer, stale reader or failed group check must close affected admission.
 3. After any restore compare the external floor with the durable stream, snapshot, owner and immutable withdrawal records. Quarantine on a mismatch. Retire all unprovable grants. Restore the latest coherent generation across all stores or require fresh enrollment. No tool here replaces an external monotonic anchor or reconciles split restores automatically.
 4. Keep the management-only deployment independent of optional credentials. An authorized service identity can perform a narrow reviewed operation. Use the [separate credential gateway](../management/server/workload/README.md) for explicitly approved families. Do not map a machine grant onto a human peer. A resource service needs an independently commissioned listener and protected backend. Use the [resident proxy and roster procedure](../proxy/README.md). Never bypass the live lease check to bring up an ephemeral proxy.
+
+## Startup and publication timing
+
+Before starting any listener, Management requires an exact enrolled site and both live, acknowledged streams in one observation. Bootstrap lock acquisition and schema work have separate limits of 45 seconds and two minutes. After key verification, startup can retry a full readiness check for up to ten seconds so that an in-progress reader transaction can finish. No signed deadline moves.
+
+A fresh, verified human JWT can arrive before its publication checkpoint. With a nonzero `admissionWaitMS`, each process permits up to 16 concurrent read-only publication checks. It checks the expected audience, stream and per-token generation. Waiting ends at the earliest of caller cancellation, JWT expiration, 15 seconds from issuance or 12 seconds from first observation. An explicitly retired, incomplete or mismatched generation fails closed. After a wait, Management verifies the token again and still applies the configured revision budget and all admission checks. The wait creates no user, peer, grant or reservation. Zero disables publication waiting. Preserve the original operation journal on an ambiguous result. Never retry a mutation to resolve an unknown outcome.
+
+For offline operation keep the standalone geolocation update switch disabled and set Combined `server.disableGeoliteUpdate` to `true`. Keep exactly one matching, nonempty pair of `GeoLite2-City_YYYYMMDD.mmdb` and `geonames_YYYYMMDD.db` in its protected data directory. With neither installed, the server starts only if no location posture check exists. Location policy creation requires an installed pair on every arm. Partial, mismatched, symlinked or unreadable installations fail startup. Metrics listen only on IPv4 loopback. Management does not open a second legacy RPC socket.
 
 ## Offline changes and local evidence
 

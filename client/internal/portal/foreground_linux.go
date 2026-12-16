@@ -1,53 +1,98 @@
-// foreground_linux.go|client/internal/portal/foreground_linux.go|rev 2.0.0
+// foreground_linux.go|client/internal/portal/foreground_linux.go|rev 4.0.0
 //go:build linux && !android
 
 package portal
 
 import (
 	"context"
-	"github.com/godbus/dbus/v5"
 	"os"
 	"time"
+
+	"github.com/godbus/dbus/v5"
 )
 
-// The foreground process uses the fixed system bus. It never accepts an
-// activity or unlock claim supplied in a daemon RPC or UI callback.
+const (
+	logind     = "org.freedesktop.login1"
+	properties = "org.freedesktop.DBus.Properties"
+)
+
+// Bind the actual logind user object as well as the session. An active
+// background or remote session is insufficient to authorize a local prompt.
+func localSession(state map[string]dbus.Variant, uid uint32, displayOnly bool) bool {
+	var owner struct {
+		UID  uint32
+		Path dbus.ObjectPath
+	}
+	// GetAll may decode the (uo) tuple into []any. Store checks the
+	// tuple arity and field types before comparing the current UID.
+	user, ok := state["User"]
+	if !ok || user.Store(&owner) != nil || owner.UID != uid ||
+		!owner.Path.IsValid() || owner.Path == "/" {
+		return false
+	}
+	switch state["Type"].Value() {
+	case "tty":
+		if displayOnly || state["TTY"].Value() == "" || state["TTY"].Signature().String() != "s" {
+			return false
+		}
+	case "x11", "wayland":
+	default:
+		return false
+	}
+	return state["Active"].Value() == true && state["Remote"].Value() == false &&
+		state["Class"].Value() == "user" && state["LockedHint"].Value() == false
+}
+
+// A graphical application may run in its user's service manager. Only its
+// own graphical display session is eligible in that case. A broken bus,
+// permission error or timeout must never switch the source of authority.
+func displayPath(ctx context.Context, bus *dbus.Conn, manager dbus.BusObject, uid uint32) (dbus.ObjectPath, error) {
+	var user dbus.ObjectPath
+	var display dbus.Variant
+	var active struct {
+		ID   string
+		Path dbus.ObjectPath
+	}
+	if manager.CallWithContext(ctx, logind+".Manager.GetUser", 0, uid).Store(&user) != nil ||
+		bus.Object(logind, user).CallWithContext(ctx, properties+".Get", 0, logind+".User", "Display").Store(&display) != nil ||
+		display.Store(&active) != nil || !active.Path.IsValid() || active.Path == "/" {
+		return "", ErrStale
+	}
+	return active.Path, nil
+}
+
 func foregroundProbe(ctx context.Context) (func() bool, func(), error) {
-	const service = "org.freedesktop.login1"
-	const props = "org.freedesktop.DBus.Properties"
 	bus, err := dbus.Connect("unix:path=/run/dbus/system_bus_socket", dbus.WithContext(ctx))
 	if err != nil {
 		return nil, nil, ErrStale
 	}
-	manager := bus.Object(service, "/org/freedesktop/login1")
+	manager := bus.Object(logind, "/org/freedesktop/login1")
 	initial, stop := context.WithTimeout(ctx, time.Second)
 	defer stop()
+	uid := uint32(os.Geteuid())
 	var path dbus.ObjectPath
-	if manager.CallWithContext(initial, service+".Manager.GetSessionByPID", 0, uint32(os.Getpid())).Store(&path) != nil {
-		// Graphical applications may run in a per-user systemd service.
-		// Ask logind for that same UID's display session, never an arbitrary one.
-		var user dbus.ObjectPath
-		var display dbus.Variant
-		var active struct {
-			ID   string
-			Path dbus.ObjectPath
-		}
-		if manager.CallWithContext(initial, service+".Manager.GetUser", 0, uint32(os.Geteuid())).Store(&user) != nil ||
-			bus.Object(service, user).CallWithContext(initial, props+".Get", 0, service+".User", "Display").Store(&display) != nil ||
-			display.Store(&active) != nil || !active.Path.IsValid() || active.Path == "/" {
+	displayOnly := false
+	if err := manager.CallWithContext(initial, logind+".Manager.GetSessionByPID", 0, uint32(os.Getpid())).Store(&path); err != nil {
+		reason, ok := err.(dbus.Error)
+		if !ok || reason.Name != logind+".NoSessionForPID" {
 			_ = bus.Close()
 			return nil, nil, ErrStale
 		}
-		path = active.Path
+		displayOnly = true
+		path, err = displayPath(initial, bus, manager, uid)
+		if err != nil {
+			_ = bus.Close()
+			return nil, nil, ErrStale
+		}
 	}
-	session := bus.Object(service, path)
+	session := bus.Object(logind, path)
 	return func() bool {
 		query, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
 		defer cancel()
 		var state map[string]dbus.Variant
 		var sleep dbus.Variant
-		return session.CallWithContext(query, props+".GetAll", 0, service+".Session").Store(&state) == nil &&
-			state["Active"].Value() == true && state["LockedHint"].Value() == false &&
-			manager.CallWithContext(query, props+".Get", 0, service+".Manager", "PreparingForSleep").Store(&sleep) == nil && sleep.Value() == false
+		return session.CallWithContext(query, properties+".GetAll", 0, logind+".Session").Store(&state) == nil &&
+			localSession(state, uid, displayOnly) &&
+			manager.CallWithContext(query, properties+".Get", 0, logind+".Manager", "PreparingForSleep").Store(&sleep) == nil && sleep.Value() == false
 	}, func() { _ = bus.Close() }, nil
 }

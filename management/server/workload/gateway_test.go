@@ -1,4 +1,4 @@
-// gateway_test.go|management/server/workload/gateway_test.go|rev 2.1.0
+// gateway_test.go|management/server/workload/gateway_test.go|rev 4.0.0
 package workload
 
 import (
@@ -199,6 +199,14 @@ func newDatabaseFixture(t *testing.T, m material, profile string, seed bool) *sq
  INSERT INTO users VALUES('local-user','local-account',false,false,false,'user');
  INSERT INTO peers VALUES('peer-1','aHVtYW4=','local-user','local-account');`)
 	must(t, err)
+	// The current migration retires unbound leases and fences unresolved admissions.
+	_, err = db.Exec(`ALTER TABLE authority_site ADD COLUMN jwks_epoch bigint DEFAULT 1, ADD COLUMN jwks_sha256 text;
+        ALTER TABLE authority_leases ADD COLUMN account_id text, ADD COLUMN deadline timestamptz, ADD COLUMN revision bigint,
+        ADD COLUMN dirty boolean, ADD COLUMN withdrawn_at bigint;
+        ALTER TABLE accounts ADD COLUMN network_serial bigint;
+        CREATE TABLE authority_notifications(account_id text PRIMARY KEY,revision bigint);
+        CREATE TABLE authority_receipts(subject uuid,token_sha256 text,peer_key text,outcome text,resolved_at timestamptz);`)
+	must(t, err)
 	_, err = db.Exec(issuerstate.Schema)
 	must(t, err)
 	_, err = db.Exec(migration)
@@ -211,13 +219,6 @@ func newDatabaseFixture(t *testing.T, m material, profile string, seed bool) *sq
 	_, err = db.Exec("INSERT INTO authority_deployment VALUES(true,true,$1,$2,$3,$4,null)", profile, b.Deployment, b.Org, b.Stream)
 	must(t, err)
 	if !seed {
-		_, err = db.Exec(`ALTER TABLE authority_site ADD COLUMN jwks_epoch bigint DEFAULT 1, ADD COLUMN jwks_sha256 text;
-        ALTER TABLE authority_leases ADD COLUMN account_id text, ADD COLUMN deadline timestamptz, ADD COLUMN revision bigint,
-        ADD COLUMN dirty boolean, ADD COLUMN withdrawn_at bigint;
-        ALTER TABLE accounts ADD COLUMN network_serial bigint;
-        CREATE TABLE authority_notifications(account_id text PRIMARY KEY,revision bigint);
-        CREATE TABLE authority_receipts(subject uuid,token_sha256 text,peer_key text,outcome text,resolved_at timestamptz);`)
-		must(t, err)
 		return db
 	}
 	_, err = db.Exec(`INSERT INTO issuer_scope(stream_id,deployment_id,org_id,issuer,audience,epoch,cursor,head_cursor,digest,head_digest,
@@ -225,9 +226,20 @@ func newDatabaseFixture(t *testing.T, m material, profile string, seed bool) *sq
  SELECT $1,$2,$3,$4,'netbird-cli',1,4,4,$5,$5,n,n+15000,clock_timestamp()+interval '15s',4,false
  FROM (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint n) k`, b.Stream, b.Deployment, b.Org, b.Issuer, key())
 	must(t, err)
-	_, err = db.Exec("INSERT INTO authority_leases VALUES('aHVtYW4=',$1,$2,1,'auth','signer')", m.subject, b.Stream)
+	// Only the explicitly seeded positive case has a live interactive
+	// generation. The separate sponsor-only fixture retains zero logins.
+	token, entitlement := key(), key()
+	_, err = db.Exec(`INSERT INTO issuer_subject(stream_id,subject,revision,digest,complete,mapped)
+       VALUES($1,$2,1,$3,true,true)`, b.Stream, m.subject, entitlement)
 	must(t, err)
-	_, err = db.Exec("INSERT INTO issuer_subject(stream_id,subject,revision,digest,complete,mapped) VALUES($1,$2,1,$3,true,true)", b.Stream, m.subject, key())
+	_, err = db.Exec(`INSERT INTO issuer_generation(stream_id,correlation,subject,revision,entitlement,horizon_ms,complete)
+       VALUES($1,$2,$3,1,$4,floor(extract(epoch FROM clock_timestamp())*1000)::bigint+60000,true)`,
+		b.Stream, token, m.subject, entitlement)
+	must(t, err)
+	_, err = db.Exec(`INSERT INTO authority_leases(peer_key,subject,issuer_stream_id,issuer_revision,issuer_token,issuer_signer,issuer_peer_sha256)
+       SELECT key,$1,$2,1,$3,$4,encode(sha256(convert_to('netbird-ha/v1/resource-peer','UTF8') ||
+          decode('00','hex') || decode(key,'base64')),'hex') FROM peers WHERE id='peer-1'`,
+		m.subject, b.Stream, token, key())
 	must(t, err)
 	return db
 }
@@ -346,6 +358,13 @@ func TestWorkloadWriter(t *testing.T) {
 	must(t, e)
 	_, e = ma.use(ctx, prove(ma, "machine_connect"), nil)
 	must(t, e)
+	// A targeted JWT signer withdrawal must leave all three independently
+	// enrolled families intact. A peer fence below must still retire its owner.
+	_, e = db.Exec("INSERT INTO issuer_fence(stream_id,scope,target,reason,revision) VALUES($1,'signer',$2,'signer_withdrawn',1)", m.binding.Stream, key())
+	must(t, e)
+	var retired int
+	must(t, db.QueryRow("SELECT count(*) FROM credential_v2.retired").Scan(&retired))
+	assert(t, retired == 0)
 	r, e = pa.use(ctx, prove(pa, "pat_access"), secret)
 	must(t, e)
 	assert(t, r.Online != nil && *r.Online)

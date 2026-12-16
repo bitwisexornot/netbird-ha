@@ -1,4 +1,4 @@
-// server.go|management/server/resourcegate/server.go|rev 2.1.0
+// server.go|management/server/resourcegate/server.go|rev 4.0.0
 package resourcegate
 
 import (
@@ -111,8 +111,8 @@ func journalReady(db *sql.DB) bool {
         AND has_table_privilege('resource_dispatch','INSERT')
         AND has_table_privilege('resource_dispatch','UPDATE')
         AND (SELECT count(*) FROM pg_constraint WHERE conrelid='resource_dispatch'::regclass
-            AND convalidated AND conname IN ('decision_evidence_complete','application_evidence_complete'))=2
-        AND NOT EXISTS (SELECT policy_sha256,decision_signature,owner_request_sha256,backend_operation,application_receipt FROM resource_dispatch WHERE false)`).Scan(&ok) == nil && ok
+            AND convalidated AND conname IN ('decision_evidence_complete','application_evidence_complete','reservation_evidence_complete'))=3
+        AND NOT EXISTS (SELECT management_issued_ms,management_signature,phase_until_ms,policy_sha256,decision_signature,owner_request_sha256,backend_operation,application_receipt FROM resource_dispatch WHERE false)`).Scan(&ok) == nil && ok
 }
 
 func (m *Manager) Policy(i *pb.ResourceIntent, token string) (Policy, error) {
@@ -199,8 +199,11 @@ func (m *Manager) transition(ctx context.Context, tx *sql.Tx, i *pb.ResourceInte
 		}
 	}
 	if i.Phase == pb.ResourceIntent_RESERVE {
-		if i.ProofSha256 != "" || !noDecision(i) || i.ObservedStatus != 0 || i.ApplicationReceipt != "" {
+		if !noDecision(i) || i.ObservedStatus != 0 || i.ApplicationReceipt != "" {
 			return false
+		}
+		if i.ProofSha256 != "" {
+			return deployment.ValidHash(i.ProofSha256) && previousReservation(ctx, tx, i, g, p, d, backend)
 		}
 		commitment := p.ownerDigest(i, g)
 		if p.Integrated() && !deployment.ValidHash(commitment) {
@@ -209,14 +212,14 @@ func (m *Manager) transition(ctx context.Context, tx *sql.Tx, i *pb.ResourceInte
 		g.Signature = ed25519.Sign(m.signers[enrollmentKey{p.Proxy, p.Service}].key, p.transcript(i, g))
 		g.ProofSha256 = deployment.SHA(g.Signature)
 		result, err := tx.ExecContext(ctx, `INSERT INTO resource_dispatch
-           (deployment_id,resource_id,operation_id,intent_sha256,proof_sha256,policy_revision,entitlement_revision,head_cursor,head_digest,expires_ms,phase,owner_request_sha256,backend_operation,policy_sha256)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'reserved',NULLIF($11,''),NULLIF($12,'')::uuid,$13) ON CONFLICT DO NOTHING`,
-			p.Deployment, p.Resource, i.OperationId, d, g.ProofSha256, p.Revision, g.Revision, g.Cursor, g.Digest, g.ExpiresMs, commitment, backend, i.PolicySha256)
+           (deployment_id,resource_id,operation_id,intent_sha256,proof_sha256,policy_revision,entitlement_revision,head_cursor,head_digest,expires_ms,phase,owner_request_sha256,backend_operation,policy_sha256,management_issued_ms,management_signature,phase_until_ms)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'reserved',NULLIF($11,''),NULLIF($12,'')::uuid,$13,$14,$15,$10) ON CONFLICT DO NOTHING`,
+			p.Deployment, p.Resource, i.OperationId, d, g.ProofSha256, p.Revision, g.Revision, g.Cursor, g.Digest, g.ExpiresMs, commitment, backend, i.PolicySha256, g.IssuedMs, g.Signature)
 		if err != nil {
 			return false
 		}
 		n, err := result.RowsAffected()
-		return err == nil && n == 1
+		return err == nil && (n == 1 || n == 0 && previousReservation(ctx, tx, i, g, p, d, backend))
 	}
 	if !deployment.ValidHash(i.ProofSha256) || (!p.Integrated() && !noDecision(i)) {
 		return false
@@ -237,19 +240,19 @@ func (m *Manager) transition(ctx context.Context, tx *sql.Tx, i *pb.ResourceInte
 	// A CAS on the original intent, issuer commitment and current writer
 	// position prevents an earlier decision from surviving a head change.
 	const bound = ` WHERE deployment_id=$1 AND resource_id=$2 AND operation_id=$3
-      AND intent_sha256=$4 AND proof_sha256=$5 AND policy_revision=$6
+      AND intent_sha256=$4 AND proof_sha256=$5 AND policy_revision=$6 AND management_signature IS NOT NULL
       AND entitlement_revision=$7 AND head_cursor=$8 AND head_digest=$9
-      AND LEAST(expires_ms,$10::bigint)>extract(epoch from clock_timestamp())*1000
+      AND phase_until_ms IS NOT NULL AND LEAST(phase_until_ms,$10::bigint)>extract(epoch from clock_timestamp())*1000
       AND owner_request_sha256 IS NOT DISTINCT FROM NULLIF($11,'')
       AND backend_operation IS NOT DISTINCT FROM NULLIF($12,'')::uuid `
-	const result = ` RETURNING LEAST(expires_ms,$10::bigint)`
+	const result = ` RETURNING LEAST(phase_until_ms,$10::bigint)`
 	args = append(args, decision.ID, i.DecisionRequestSha256, reply, i.DecisionSignature, p.DecisionKey, decision.Expires)
 	switch i.Phase {
 	case pb.ResourceIntent_DISPATCH:
 		if i.ObservedStatus != 0 || i.ApplicationReceipt != "" {
 			return false
 		}
-		return tx.QueryRowContext(ctx, `UPDATE resource_dispatch SET phase='dispatched',dispatched_at=clock_timestamp(),decision_sha256=$11,
+		return tx.QueryRowContext(ctx, `UPDATE resource_dispatch SET phase='dispatched',phase_until_ms=LEAST(phase_until_ms,$10::bigint),dispatched_at=clock_timestamp(),decision_sha256=$11,
         decision_id=NULLIF($13,'')::uuid,decision_request_sha256=NULLIF($14,''),decision_reply_sha256=NULLIF($15,''),
         decision_signature=NULLIF($16,''),decision_signer=NULLIF($17,''),decision_expires_ms=NULLIF($18::bigint,0) `+
 			bound+` AND phase='reserved' `+result, args...).Scan(&g.ExpiresMs) == nil
@@ -268,15 +271,44 @@ func (m *Manager) transition(ctx context.Context, tx *sql.Tx, i *pb.ResourceInte
 			return false
 		}
 		args = append(args, i.ObservedStatus, i.ApplicationReceipt, receipt.ID, receipt.Disposition)
-		return tx.QueryRowContext(ctx, `UPDATE resource_dispatch SET phase='observed',observed_at=clock_timestamp(),observed_status=$19,
-          application_receipt=NULLIF($20,''),application_receipt_id=NULLIF($21,'')::uuid,application_disposition=NULLIF($22,'') `+bound+
-			` AND phase='dispatched' AND decision_sha256=$11
+		const evidence = ` AND decision_sha256=$11
           AND decision_id IS NOT DISTINCT FROM NULLIF($13,'')::uuid
           AND decision_request_sha256 IS NOT DISTINCT FROM NULLIF($14,'')
           AND decision_reply_sha256 IS NOT DISTINCT FROM NULLIF($15,'')
           AND decision_signature IS NOT DISTINCT FROM NULLIF($16,'')
           AND decision_signer IS NOT DISTINCT FROM NULLIF($17,'')
-          AND decision_expires_ms IS NOT DISTINCT FROM NULLIF($18::bigint,0) `+result, args...).Scan(&g.ExpiresMs) == nil
+          AND decision_expires_ms IS NOT DISTINCT FROM NULLIF($18::bigint,0) `
+		err := tx.QueryRowContext(ctx, `UPDATE resource_dispatch SET phase='observed',phase_until_ms=LEAST(phase_until_ms,$10::bigint),observed_at=clock_timestamp(),observed_status=$19,
+          application_receipt=NULLIF($20,''),application_receipt_id=NULLIF($21,'')::uuid,application_disposition=NULLIF($22,'') `+bound+
+			` AND phase='dispatched' `+evidence+result, args...).Scan(&g.ExpiresMs)
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err == nil
+		}
+		// The response to an observation may have been lost. An exact
+		// duplicate can read the disposition. Never change its timestamp.
+		return tx.QueryRowContext(ctx, `SELECT LEAST(phase_until_ms,$10::bigint) FROM resource_dispatch `+
+			bound+` AND phase='observed' AND observed_status=$19
+               AND application_receipt IS NOT DISTINCT FROM NULLIF($20,'')
+               AND application_receipt_id IS NOT DISTINCT FROM NULLIF($21,'')::uuid
+               AND application_disposition IS NOT DISTINCT FROM NULLIF($22,'') `+evidence, args...).Scan(&g.ExpiresMs) == nil
 	}
 	return false
+}
+
+// previousReservation returns only the original, still-reserved proof. It
+// cannot extend a lease, change a head or release a second DISPATCH.
+func previousReservation(ctx context.Context, tx *sql.Tx, i *pb.ResourceIntent, g *pb.ResourceProof, p Policy, d, backend string) bool {
+	var owner string
+	err := tx.QueryRowContext(ctx, `SELECT management_issued_ms,expires_ms,management_signature,
+       proof_sha256,COALESCE(owner_request_sha256,'') FROM resource_dispatch
+       WHERE deployment_id=$1 AND resource_id=$2 AND operation_id=$3 AND intent_sha256=$4
+         AND policy_revision=$5 AND policy_sha256=$6 AND entitlement_revision=$7
+         AND head_cursor=$8 AND head_digest=$9 AND expires_ms<=$10
+         AND expires_ms>extract(epoch from clock_timestamp())*1000
+         AND backend_operation IS NOT DISTINCT FROM NULLIF($11,'')::uuid
+         AND phase='reserved' AND phase_until_ms=expires_ms AND management_signature IS NOT NULL FOR SHARE`,
+		p.Deployment, p.Resource, i.OperationId, d, p.Revision, i.PolicySha256, g.Revision, g.Cursor, g.Digest,
+		g.ExpiresMs, backend).Scan(&g.IssuedMs, &g.ExpiresMs, &g.Signature, &g.ProofSha256, &owner)
+	return err == nil && (i.ProofSha256 == "" || i.ProofSha256 == g.ProofSha256) &&
+		p.Verify(i, g, time.Now().UnixMilli()) && owner == p.ownerDigest(i, g)
 }

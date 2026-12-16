@@ -1,4 +1,4 @@
-// session.go | client/android/session.go | rev 1.0.0
+// session.go | client/android/session.go | rev 4.0.0
 //go:build android
 
 package android
@@ -203,7 +203,7 @@ func (c *Client) extendAuthSession(ctx context.Context, input PortalInput, isAnd
 		return fmt.Errorf("engine is not initialized")
 	}
 
-	err := foreground(ctx, input, isAndroidTV, cfg.ManagementURL.String(), func(ctx context.Context, proof string) error {
+	err := foreground(ctx, input, isAndroidTV, cfg.ManagementURL.String(), cfg.PrivateKey, func(ctx context.Context, proof string) error {
 		if c.getConnectClient() != cc || cc.Engine() != engine {
 			return fmt.Errorf("session changed during sign-in")
 		}

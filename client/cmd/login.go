@@ -1,4 +1,4 @@
-// login.go | client/cmd/login.go | rev 1.0.0
+// login.go | client/cmd/login.go | rev 4.0.0
 package cmd
 
 import (
@@ -360,7 +360,7 @@ func foregroundLogin(ctx context.Context, cmd *cobra.Command, config *profileman
 	}
 
 	if setupKey == "" && needsLogin {
-		return portal.Interactive(ctx, config.ManagementURL.String(), terminalPrompt, func(ctx context.Context, proof string) error {
+		return portal.Interactive(ctx, config.ManagementURL.String(), config.PrivateKey, terminalPrompt, func(ctx context.Context, proof string) error {
 			err, _ := authClient.Login(ctx, "", proof)
 			return err
 		})

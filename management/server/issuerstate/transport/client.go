@@ -1,4 +1,4 @@
-// client.go|management/server/issuerstate/transport/client.go|rev 2.1.0
+// client.go|management/server/issuerstate/transport/client.go|rev 4.0.0
 
 package transport
 
@@ -40,13 +40,18 @@ type Config struct {
 }
 
 type Client struct {
-	c         Config
-	tlsConfig *tls.Config
-	key       ed25519.PublicKey
-	local     *net.TCPAddr
-	expires   time.Time
-	pins      map[string]string
+	c          Config
+	tlsConfig  *tls.Config
+	key        ed25519.PublicKey
+	local      *net.TCPAddr
+	expires    time.Time
+	pins       map[string]string
+	clientSPKI string
 }
+
+// ClientSPKIDigest identifies the exact TLS client key loaded at enrollment.
+// A reissued certificate does not create a separate key.
+func (c *Client) ClientSPKIDigest() string { return c.clientSPKI }
 
 // ReadFile requires root or service custody, no writable ancestors, no links,
 // and private credentials unavailable to group and other users.
@@ -92,6 +97,38 @@ func ReadFile(name string, secret bool) ([]byte, error) {
 }
 
 func New(c Config) (*Client, error) {
+	return newEndpoint(c, true)
+}
+
+// DatabaseChannel shares the private endpoint enrollment and revocation
+// checks without exposing HTTP posting or weakening response signatures.
+type DatabaseChannel struct{ client *Client }
+
+// NewDatabaseChannel accepts only a PostgreSQL client profile without
+// exchange signing fields. The caller supplies the PostgreSQL protocol.
+func NewDatabaseChannel(c Config) (*DatabaseChannel, error) {
+	if c.SigningKey != "" || c.SigningSHA256 != "" {
+		return nil, ErrInvalid
+	}
+	cl, err := newEndpoint(c, false)
+	if err != nil {
+		return nil, err
+	}
+	return &DatabaseChannel{cl}, nil
+}
+
+// ClientSPKIDigest records the enrolled database credential identity.
+func (ch *DatabaseChannel) ClientSPKIDigest() string { return ch.client.ClientSPKIDigest() }
+
+// TLS checks local approvals before supplying a connection-specific copy.
+func (ch *DatabaseChannel) TLS() (*tls.Config, error) {
+	if !ch.client.active() {
+		return nil, ErrRefused
+	}
+	return ch.client.tlsConfig.Clone(), nil
+}
+
+func newEndpoint(c Config, exchange bool) (*Client, error) {
 	addr, e := netip.ParseAddrPort(c.Address)
 	source, se := netip.ParseAddr(c.SourceIP)
 	host, port, he := net.SplitHostPort(c.Host)
@@ -101,7 +138,7 @@ func New(c Config) (*Client, error) {
 		source.BitLen() != addr.Addr().BitLen() || addr.Addr().Zone() != "" || source.Zone() != "" ||
 		strconv.Itoa(int(addr.Port())) != port || host == "" || len(host) > 253 || net.ParseIP(host) != nil ||
 		!Digest(c.ClientSHA256) || !Digest(c.ServerSHA256) || c.ClientSHA256 == c.ServerSHA256 ||
-		!Digest(c.SigningKey) || SHA256(pub) != c.SigningSHA256 || c.CRLFloor < 1 {
+		exchange && (!Digest(c.SigningKey) || SHA256(pub) != c.SigningSHA256) || c.CRLFloor < 1 {
 		return nil, ErrInvalid
 	}
 	for _, label := range strings.Split(host, ".") {
@@ -185,8 +222,13 @@ func New(c Config) (*Client, error) {
 	}
 	tc := &tls.Config{MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13,
 		RootCAs: roots, ServerName: host, Certificates: []tls.Certificate{pair}, NextProtos: []string{"http/1.1"}, SessionTicketsDisabled: true}
+	protocol := "http/1.1"
+	if !exchange {
+		protocol = ""
+		tc.NextProtos = nil
+	}
 	tc.VerifyConnection = func(s tls.ConnectionState) error {
-		if s.DidResume || s.NegotiatedProtocol != "http/1.1" || len(s.PeerCertificates) == 0 {
+		if s.DidResume || s.NegotiatedProtocol != protocol || len(s.PeerCertificates) == 0 || time.Until(expires) <= 5*time.Second {
 			return ErrRefused
 		}
 		l := s.PeerCertificates[0]
@@ -195,7 +237,8 @@ func New(c Config) (*Client, error) {
 		}
 		return nil
 	}
-	return &Client{c: c, tlsConfig: tc, key: pub, local: &net.TCPAddr{IP: source.AsSlice()}, expires: expires, pins: pins}, nil
+	return &Client{c: c, tlsConfig: tc, key: pub, local: &net.TCPAddr{IP: source.AsSlice()}, expires: expires, pins: pins,
+		clientSPKI: SHA256(leaf.RawSubjectPublicKeyInfo)}, nil
 }
 
 func (c *Client) active() bool {

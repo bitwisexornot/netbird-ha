@@ -1,4 +1,4 @@
-// endpoint.go|shared/management/client/endpoint.go|rev 2.1.0
+// endpoint.go|shared/management/client/endpoint.go|rev 4.0.0
 package client
 
 import (
@@ -20,6 +20,13 @@ import (
 )
 
 type requireInstallation struct{}
+type installedCallback struct{}
+
+// WithInstallationConfirmed requests the direct encrypted protocol and
+// notifies the engine only after Management accepts an installation receipt.
+func WithInstallationConfirmed(ctx context.Context, confirmed func()) context.Context {
+	return context.WithValue(WithInstallation(ctx), installedCallback{}, confirmed)
+}
 
 // WithInstallation enables an encrypted receipt after each successful map
 // handler return. The caller must run the fail-closed managed policy engine.
@@ -77,6 +84,12 @@ func (c *GrpcClient) confirm(ctx context.Context, server wgtypes.Key, f *rpc.End
 	defer cancel()
 	if _, e = c.realClient.SyncMeta(query, &rpc.EncryptedMessage{WgPubKey: c.key.PublicKey().String(), Body: body}); e != nil {
 		return endpoint.ErrPolicy
+	}
+	if ctx.Err() != nil || time.Now().Unix() >= f.Deadline {
+		return endpoint.ErrPolicy
+	}
+	if notify, ok := ctx.Value(installedCallback{}).(func()); ok && notify != nil {
+		notify()
 	}
 	return nil
 }

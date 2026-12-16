@@ -1,4 +1,4 @@
-// extractor_test.go|shared/auth/jwt/extractor_test.go|rev 2.0.0
+// extractor_test.go|shared/auth/jwt/extractor_test.go|rev 4.0.0
 
 package jwt
 
@@ -13,11 +13,15 @@ import (
 )
 
 func (f *fixture) claims(audience string) jwt.MapClaims {
-	return jwt.MapClaims{
+	claims := jwt.MapClaims{
 		"iss": issuer, "aud": audience, "sub": "f5e6344b-5e31-4a25-91fe-738127caa3d2",
 		"iat": f.now.Unix(), "exp": f.now.Unix() + 900, "preferred_username": "tester",
 		"groups": []string{"engineering"}, "jti": "108f50d5-4f98-4132-946a-78ca526b9d6c",
 	}
+	if audience == CLIAudience {
+		claims["peer_sha256"] = strings.Repeat("c", 64)
+	}
+	return claims
 }
 
 func (f *fixture) header() map[string]any {
@@ -171,5 +175,44 @@ func TestRejectBeforeKeyFetch(t *testing.T) {
 	f.verify(t, f.token(t, CLIAudience), CLIAudience, ErrToken)
 	if f.hits.Load() != 1 {
 		t.Fatal("bad signature forced extra key fetch")
+	}
+}
+
+func TestScopedStopCommitment(t *testing.T) {
+	f := setup(t, 0)
+	good := strings.Repeat("a", 64)
+	for _, aud := range []string{DashboardAudience, CLIAudience} {
+		for _, val := range []any{good, strings.ToUpper(good), strings.Repeat("0", 64), "", "not-a-digest", nil, []string{good}} {
+			c := f.claims(aud)
+			c["mcp_stop_sha256"] = val
+			raw := f.signRaw(t, marshal(t, f.header()), marshal(t, c))
+			u, _, err := f.v.Verify(t.Context(), raw, aud)
+			allow := aud == DashboardAudience && val == good
+			if (err == nil) != allow || allow && u.MCPStopSHA256 != good {
+				t.Fatal("incorrect emergency approval scope")
+			}
+		}
+	}
+}
+
+func TestPeerDigestScope(t *testing.T) {
+	f := setup(t, 0)
+	valid := strings.Repeat("b", 64)
+	for _, aud := range []string{CLIAudience, DashboardAudience} {
+		for _, bad := range []any{valid, strings.ToUpper(valid), strings.Repeat("0", 64), strings.Repeat("g", 64), nil, "", []string{valid}} {
+			c := f.claims(aud)
+			c["peer_sha256"] = bad
+			raw := f.signRaw(t, marshal(t, f.header()), marshal(t, c))
+			got, _, err := f.v.Verify(t.Context(), raw, aud)
+			want := aud == CLIAudience && bad == valid
+			if (err == nil) != want || want && got.PeerSHA256 != valid {
+				t.Fatal("incorrect peer digest scope")
+			}
+		}
+	}
+	for _, invalid := range []string{"", strings.Repeat("A", 43) + "=", strings.Repeat("A", 42) + "B=", "/"} {
+		if _, err := PeerSHA256(invalid); err == nil {
+			t.Fatal("invalid public key accepted")
+		}
 	}
 }

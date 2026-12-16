@@ -1,3 +1,5 @@
+// peer_update_handler_test.go|management/internals/shared/grpc/peer_update_handler_test.go|rev 4.0.0
+
 package grpc
 
 import (
@@ -153,4 +155,31 @@ func (pbm pbMatcher) Matches(x any) bool {
 
 func (pbm pbMatcher) String() string {
 	return fmt.Sprintf("is equal to %s (%T)", pbm.x, pbm.x)
+}
+
+func TestHeartbeatCannotRefreshSupersededMap(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	secrets := NewMockSecretsManager(ctrl)
+	secrets.EXPECT().GetWGKey().Times(2).Return(mustGenerateKey(t), nil)
+	previous := time.Now().Add(10 * time.Second).Unix()
+	pu := PeerUpdateHandler{
+		peerKey:        mustGenerateKey(t),
+		secretsManager: secrets, hasMap: true, delivered: 7, deliveredUntil: previous,
+		lease: func(context.Context, string) (time.Time, error) { return time.Now().Add(time.Minute), nil },
+		policy: func(_ context.Context, _ string, serial uint64) (int64, error) {
+			if serial != 7 {
+				t.Fatal("wrong serial")
+			}
+			return 0, errStaleMap
+		},
+		srv: NewMocksyncSender(ctrl),
+	}
+	msg := &network_map.UpdateMessage{Update: &proto.SyncResponse{}}
+	if err := pu.SendUpdate(t.Context(), msg); err != nil || pu.deliveredUntil != previous || pu.delivered != 7 {
+		t.Fatal("heartbeat changed map or trust horizon", err)
+	}
+	pu.deliveredUntil = time.Now().Unix()
+	if err := pu.SendUpdate(t.Context(), msg); err != errStaleMap {
+		t.Fatal("stale map retained after deadline", err)
+	}
 }

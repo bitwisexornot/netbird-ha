@@ -1,3 +1,4 @@
+# netbird-signal.service|release_files/systemd/netbird-signal.service|rev 4.0.0
 [Unit]
 Description=Netbird Signal
 Documentation=https://netbird.io/docs
@@ -6,8 +7,10 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-EnvironmentFile=-/etc/default/netbird-signal
-ExecStart=/usr/bin/netbird-signal run $FLAGS
+# Default to loopback. Enroll an explicit TLS and peer-auth configuration
+# via a reviewed systemd drop-in before serving a remote network.
+ExecStart=/usr/bin/netbird-signal run --port 8443 --log-file console
+UMask=0077
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=10

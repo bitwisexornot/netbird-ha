@@ -1,3 +1,5 @@
+// app_metrics.go|management/server/telemetry/app_metrics.go|rev 4.0.0
+
 package telemetry
 
 import (
@@ -198,7 +200,7 @@ func (appMetrics *defaultAppMetrics) Expose(ctx context.Context, port int, endpo
 	rootRouter.Handle(endpoint, promhttp.HandlerFor(
 		prometheus2.DefaultGatherer,
 		promhttp.HandlerOpts{EnableOpenMetrics: true}))
-	listener, err := net.Listen("tcp4", fmt.Sprintf(":%d", port))
+	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		return err
 	}

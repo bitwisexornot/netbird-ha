@@ -1,4 +1,4 @@
-// endpoint.go|management/internals/shared/grpc/endpoint.go|rev 2.1.0
+// endpoint.go|management/internals/shared/grpc/endpoint.go|rev 4.0.0
 package grpc
 
 import (
@@ -85,17 +85,19 @@ func (p *endpointSession) issue(ctx context.Context, key string, m *rpc.SyncResp
 	if p == nil || p.disabled {
 		return nil
 	}
+	hosts, digest := p.hosts, p.digest
 	serial, has := mapRevision(m)
 	switch {
 	case has:
 		if err := materializeEndpoint(ctx, key, m, serial); err != nil {
 			return err
 		}
-		hosts, digest, e := endpoint.Snapshot(m.NetworkMap, key)
+		var e error
+		hosts, digest, e = endpoint.Snapshot(m.NetworkMap, key)
 		if e != nil {
 			return deniedPeer()
 		}
-		p.hosts, p.digest = hosts, digest
+
 	case p.frame == nil || m.NetworkMap != nil || m.NetworkMapEnvelope != nil:
 		return deniedPeer()
 	default:
@@ -106,10 +108,14 @@ func (p *endpointSession) issue(ctx context.Context, key string, m *rpc.SyncResp
 	}
 	query, cancel := context.WithTimeout(ctx, syncSessionCheckTimeout)
 	defer cancel()
-	frame, e := p.store.OfferEndpoint(query, key, p.hello, p.frame, serial, p.digest, p.hosts, m.PolicyExpiresAt)
+	frame, e := p.store.OfferEndpoint(query, key, p.hello, p.frame, serial, digest, hosts, m.PolicyExpiresAt)
+	if e == authority.ErrStaleMap {
+		return errStaleMap
+	}
 	if e != nil || frame.Deadline <= time.Now().Unix() {
 		return deniedPeer()
 	}
+	p.hosts, p.digest = hosts, digest
 	p.frame = frame
 	m.Endpoint = frame
 	return nil
@@ -122,6 +128,9 @@ func (s *Server) applied(ctx context.Context, key string, msg *rpc.SyncMetaReque
 	q, cancel := context.WithTimeout(ctx, syncSessionCheckTimeout)
 	defer cancel()
 	if e := s.authManager.(auth.PeerManager).Authority().AcknowledgeEndpoint(q, key, msg.Applied); e != nil {
+		if e == authority.ErrStaleMap {
+			return nil, errStaleMap
+		}
 		return nil, deniedPeer()
 	}
 	return &rpc.Empty{}, nil

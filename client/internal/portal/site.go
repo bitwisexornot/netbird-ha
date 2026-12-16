@@ -1,4 +1,4 @@
-// site.go | client/internal/portal/site.go | rev 1.0.0
+// site.go | client/internal/portal/site.go | rev 4.0.0
 // Package portal implements foreground-only native user enrollment.
 package portal
 
@@ -34,6 +34,7 @@ type Site struct {
 	config     profile
 	verifier   *jwt.Verifier
 	journalDir string
+	trust      [32]byte
 }
 
 type mobileRoot struct{}
@@ -63,7 +64,9 @@ func Load(ctx context.Context, management string) (*Site, error) {
 		return nil, ErrSite
 	}
 	var p profile
-	if jwt.DecodeConfigJSON(bytes.NewReader(b), &p) != nil || p.Identity.Validate() != nil || !protected(p.Identity.CAFile) {
+	if jwt.DecodeConfigJSON(bytes.NewReader(b), &p) != nil || p.Identity.Validate() != nil ||
+		!jwt.ValidPairedIssuer(p.Identity.Issuer) || p.Identity.CAFile == file ||
+		filepath.Dir(file) != filepath.Dir(p.Identity.CAFile) || !protected(p.Identity.CAFile) {
 		return nil, ErrSite
 	}
 	subject, err := uuid.Parse(p.Subject)
@@ -77,12 +80,28 @@ func Load(ctx context.Context, management string) (*Site, error) {
 	if err = os.MkdirAll(cache, 0700); err != nil || !privateDirectory(cache) {
 		return nil, ErrSite
 	}
+	ca, err := os.Open(p.Identity.CAFile)
+	if err != nil {
+		return nil, ErrSite
+	}
+	defer ca.Close()
+	data, err := io.ReadAll(io.LimitReader(ca, (1<<20)+1))
+	if err != nil || len(data) == 0 || len(data) > 1<<20 {
+		return nil, ErrSite
+	}
 	name := fmt.Sprintf("%x.epoch", sha256.Sum256([]byte(p.Identity.Issuer)))
 	v, err := jwt.NewVerifier(p.Identity, jwt.NewFileEpochStore(filepath.Join(cache, name)))
 	if err != nil {
 		return nil, ErrSite
 	}
-	return &Site{config: p, verifier: v, journalDir: cache}, nil
+	return &Site{config: p, verifier: v, journalDir: cache, trust: sha256.Sum256(data)}, nil
+}
+
+// Recheck enrollment after a prompt and again before a handoff. An
+// operator replacing either trust file must force fresh user approval.
+func (s *Site) current(ctx context.Context) bool {
+	current, err := Load(ctx, s.config.ManagementOrigin)
+	return err == nil && current.config == s.config && current.trust == s.trust && current.journalDir == s.journalDir
 }
 
 // Only the HTTPS default port and the root slash have equivalent spellings.
@@ -100,6 +119,20 @@ func (s *Site) Verify(ctx context.Context, raw string) (auth.UserAuth, error) {
 		return auth.UserAuth{}, ErrIdentity
 	}
 	return claims, nil
+}
+
+// VerifyPeer prevents a compromised foreground process from submitting a
+// valid but different device's CLI generation to this daemon.
+func (s *Site) VerifyPeer(ctx context.Context, raw, private string) (auth.UserAuth, error) {
+	expected, err := PeerDigest(private)
+	if err != nil {
+		return auth.UserAuth{}, ErrIdentity
+	}
+	got, err := s.Verify(ctx, raw)
+	if err != nil || got.PeerSHA256 != expected {
+		return auth.UserAuth{}, ErrIdentity
+	}
+	return got, nil
 }
 
 // OperationContext transfers only public binding metadata to the local

@@ -1,4 +1,4 @@
-// policy.go|management/server/resourcegate/policy.go|rev 2.1.0
+// policy.go|management/server/resourcegate/policy.go|rev 4.0.0
 
 // Package resourcegate implements the one-request authorization protocol for
 // enrolled private HTTP targets. It does not handle portal credentials.
@@ -36,34 +36,36 @@ var (
 )
 
 type Policy struct {
-	ListenerAddress string  `json:"listenerAddress"`
-	ListenerDevice  string  `json:"listenerDevice"`
-	ListenerKey     string  `json:"listenerKey"`
-	Mode            string  `json:"mode"`
-	Account         string  `json:"account"`
-	Service         string  `json:"service"`
-	Cluster         string  `json:"cluster"`
-	Proxy           string  `json:"proxy"`
-	ProxyTokenID    string  `json:"proxyTokenID"`
-	ClientLeaf      string  `json:"clientLeafSHA256"`
-	ManagementKey   string  `json:"managementKeyHex"`
-	DecisionKey     string  `json:"decisionKeyHex,omitempty"`
-	ReceiptKey      string  `json:"applicationReceiptKeyHex,omitempty"`
-	Origin          string  `json:"origin"`
-	Deployment      string  `json:"deploymentID"`
-	Org             string  `json:"orgID"`
-	Resource        string  `json:"resourceID"`
-	Stream          string  `json:"streamID"`
-	Epoch           int64   `json:"epoch"`
-	Issuer          string  `json:"issuer"`
-	Audience        string  `json:"audience"`
-	Revision        int64   `json:"policyRevision"`
-	Until           int64   `json:"expiresMS"`
-	BackendIP       string  `json:"backendIP"`
-	BackendPort     uint16  `json:"backendPort"`
-	SAN             string  `json:"backendSAN"`
-	Leaf            string  `json:"backendLeafSHA256"`
-	Routes          []Route `json:"routes"`
+	ListenerAddress string   `json:"listenerAddress"`
+	ListenerDevice  string   `json:"listenerDevice"`
+	ListenerKey     string   `json:"listenerKey"`
+	Mode            string   `json:"mode"`
+	Account         string   `json:"account"`
+	Service         string   `json:"service"`
+	Cluster         string   `json:"cluster"`
+	Proxy           string   `json:"proxy"`
+	ProxyTokenID    string   `json:"proxyTokenID"`
+	ClientLeaf      string   `json:"clientLeafSHA256"`
+	ManagementKey   string   `json:"managementKeyHex"`
+	DecisionKey     string   `json:"decisionKeyHex,omitempty"`
+	ReceiptKey      string   `json:"applicationReceiptKeyHex,omitempty"`
+	Origin          string   `json:"origin"`
+	Deployment      string   `json:"deploymentID"`
+	Org             string   `json:"orgID"`
+	Resource        string   `json:"resourceID"`
+	Stream          string   `json:"streamID"`
+	Epoch           int64    `json:"epoch"`
+	Issuer          string   `json:"issuer"`
+	Audience        string   `json:"audience"`
+	Revision        int64    `json:"policyRevision"`
+	Until           int64    `json:"expiresMS"`
+	BackendIP       string   `json:"backendIP"`
+	BackendPrefixes []string `json:"backendPrefixes,omitempty"`
+	BackendPlan     string   `json:"backendPlanSHA256,omitempty"`
+	BackendPort     uint16   `json:"backendPort"`
+	SAN             string   `json:"backendSAN"`
+	Leaf            string   `json:"backendLeafSHA256"`
+	Routes          []Route  `json:"routes"`
 }
 type Route struct {
 	Method string `json:"method"`
@@ -95,6 +97,45 @@ func validDNS(s string) bool {
 	}
 	return true
 }
+
+// A signed plan may narrow routing authority. CIDRs remain canonical ASCII
+// strings so the issuing service and the gateway hash exactly the same bytes.
+func (p Policy) approvedAddress(ip netip.Addr) bool {
+	if len(p.BackendPrefixes) == 0 {
+		return !p.Integrated() && p.BackendPlan == "" && ip.IsPrivate() && !reserved.Contains(ip)
+	}
+	if len(p.BackendPrefixes) > 32 || deployment.SHA([]byte(strings.Join(p.BackendPrefixes, "\n")+"\n")) != p.BackendPlan {
+		return false
+	}
+	prior := make([]netip.Prefix, 0, len(p.BackendPrefixes))
+	matched := false
+	for n, raw := range p.BackendPrefixes {
+		next, e := netip.ParsePrefix(raw)
+		if e != nil || !next.Addr().Is4() || next.Masked().String() != raw ||
+			n > 0 && raw <= p.BackendPrefixes[n-1] || next.Overlaps(reserved) && next.Bits() < reserved.Bits() {
+			return false
+		}
+		allowed := false
+		for _, pool := range []netip.Prefix{overlay, netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("172.16.0.0/12"), netip.MustParsePrefix("192.168.0.0/16")} {
+			if pool.Contains(next.Addr()) && next.Bits() >= pool.Bits() {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
+			return false
+		}
+		for _, other := range prior {
+			if next.Overlaps(other) {
+				return false
+			}
+		}
+		prior = append(prior, next)
+		matched = matched || next.Contains(ip)
+	}
+	return matched
+}
+
 func (p Policy) Validate() error { return p.validateAt(time.Now().UnixMilli()) }
 func (p Policy) validateAt(atMS int64) error {
 	u, e := url.Parse(p.Origin)
@@ -115,7 +156,7 @@ func (p Policy) validateAt(atMS int64) error {
 		return ErrDenied
 	}
 	a, e := netip.ParseAddr(p.BackendIP)
-	if e != nil || !a.Is4() || !a.IsPrivate() || reserved.Contains(a) || a.String() != p.BackendIP || p.BackendPort == 0 || !validDNS(p.SAN) || !validDNS(p.Cluster) {
+	if e != nil || !a.Is4() || a == listener.Addr() || !p.approvedAddress(a) || a.String() != p.BackendIP || p.BackendPort == 0 || !validDNS(p.SAN) || !validDNS(p.Cluster) {
 		return ErrDenied
 	}
 	switch p.BackendIP {
@@ -287,7 +328,7 @@ func validSetAt(policies []Policy, atMS int64) bool {
 			}
 			if sameService {
 				if p.Account != q.Account || p.Cluster != q.Cluster || p.Service != q.Service || p.Mode != q.Mode || p.Origin != q.Origin ||
-					p.Address() != q.Address() || p.Leaf != q.Leaf || p.SAN != q.SAN || p.ReceiptKey != q.ReceiptKey ||
+					p.Address() != q.Address() || p.BackendPlan != q.BackendPlan || !slices.Equal(p.BackendPrefixes, q.BackendPrefixes) || p.Leaf != q.Leaf || p.SAN != q.SAN || p.ReceiptKey != q.ReceiptKey ||
 					p.Audience != q.Audience || p.Stream != q.Stream || p.Epoch != q.Epoch || p.Revision != q.Revision ||
 					!slices.Equal(p.Routes, q.Routes) {
 					return false

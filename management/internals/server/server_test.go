@@ -1,3 +1,5 @@
+// server_test.go|management/internals/server/server_test.go|rev 4.0.0
+
 package server
 
 import (
@@ -30,7 +32,6 @@ func (noopEphemeralManager) OnPeerDisconnected(context.Context, *nbpeer.Peer) {}
 
 func newStartTestServer(t *testing.T, liveness peerliveness.Controller) *BaseServer {
 	t.Helper()
-	t.Setenv(geolocationDisabledKey, "true")
 
 	srv := NewServer(&Config{NbConfig: &nbconfig.Config{
 		HttpConfig: &nbconfig.HttpServerConfig{CertFile: "missing.pem", CertKey: "missing.key"},
@@ -47,14 +48,14 @@ func TestStart_ReleasesPeerLivenessWhenBootFailsAfterItStarted(t *testing.T) {
 	liveness.EXPECT().Start(gomock.Any()).Return(nil)
 	liveness.EXPECT().Release(gomock.Any()).Return(nil)
 
-	require.ErrorContains(t, newStartTestServer(t, liveness).Start(context.Background()), "missing.pem")
+	require.ErrorContains(t, newStartTestServer(t, liveness).startServing(t.Context(), t.Context(), "127.0.0.1:443"), "missing.pem")
 }
 
 func TestStart_DoesNotReleasePeerLivenessWhenItFailsToStart(t *testing.T) {
 	liveness := peerliveness.NewMockController(gomock.NewController(t))
 	liveness.EXPECT().Start(gomock.Any()).Return(errors.New("boom"))
 
-	require.Error(t, newStartTestServer(t, liveness).Start(context.Background()))
+	require.Error(t, newStartTestServer(t, liveness).startServing(t.Context(), t.Context(), "127.0.0.1:443"))
 }
 
 func TestNetworkMapStore_UsesEngineResolvedByConnection(t *testing.T) {
@@ -69,4 +70,23 @@ func TestNetworkMapStore_UsesEngineResolvedByConnection(t *testing.T) {
 
 	require.Empty(t, srv.Config.StoreConfig.Engine, "the engine must come from the environment, not the config")
 	require.NotNil(t, srv.NetworkMapStore(), "an unset configured engine must not disable the network map store")
+}
+
+func TestDeploymentBeforeLiveness(t *testing.T) {
+	srv := newStartTestServer(t, peerliveness.NewMockController(gomock.NewController(t)))
+	srv.listenAddress = "127.0.0.1:443"
+	srv.Config.ManagementHAConfigFile = "/unavailable"
+	require.ErrorContains(t, srv.Start(t.Context()), "generation-two deployment file")
+}
+
+func TestFullEndpointSnapshots(t *testing.T) {
+	v := 1
+	cfg := &nbconfig.Config{HighestSupportedSyncMessageVersion: &v, PerAccountHighestSupportedSyncMessageVersion: map[string]int{"approved": 1}}
+	s := &BaseServer{Config: cfg}
+	s.fullEndpointSnapshots()
+	require.NotNil(t, s.Config.HighestSupportedSyncMessageVersion)
+	require.Zero(t, *s.Config.HighestSupportedSyncMessageVersion)
+	require.Empty(t, s.Config.PerAccountHighestSupportedSyncMessageVersion)
+	require.Equal(t, 1, *cfg.HighestSupportedSyncMessageVersion)
+	require.Equal(t, 1, cfg.PerAccountHighestSupportedSyncMessageVersion["approved"])
 }

@@ -1,4 +1,4 @@
-// transport.go|shared/auth/jwt/transport.go|rev 1.0.0
+// transport.go|shared/auth/jwt/transport.go|rev 4.0.0
 
 package jwt
 
@@ -17,6 +17,17 @@ import (
 // the system roots, proxy environment and automatic redirect handling cannot
 // change the destination or disclose credentials to another server.
 func NewTLSClient(origin, caFile string) (*http.Client, error) {
+	return newTLSClient(origin, caFile, 5*time.Second)
+}
+
+// NewPortalTLSClient permits the portal to finish its bounded password
+// verification within the existing ten-second end-to-end exchange limit.
+// The separate key publication client retains its shorter header budget.
+func NewPortalTLSClient(origin, caFile string) (*http.Client, error) {
+	return newTLSClient(origin, caFile, 10*time.Second)
+}
+
+func newTLSClient(origin, caFile string, headerLimit time.Duration) (*http.Client, error) {
 	if !validOrigin(origin) {
 		return nil, ErrProfile
 	}
@@ -34,7 +45,7 @@ func NewTLSClient(origin, caFile string) (*http.Client, error) {
 			MaxVersion: tls.VersionTLS13,
 		},
 		TLSHandshakeTimeout:    3 * time.Second,
-		ResponseHeaderTimeout:  5 * time.Second,
+		ResponseHeaderTimeout:  headerLimit,
 		MaxResponseHeaderBytes: 16 << 10,
 		DisableCompression:     true,
 		DisableKeepAlives:      true,

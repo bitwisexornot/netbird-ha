@@ -1,4 +1,4 @@
-// listener.go|management/internals/server/config/listener.go|rev 0.85.1
+// listener.go|management/internals/server/config/listener.go|rev 4.0.0
 
 package config
 
@@ -9,8 +9,21 @@ import (
 	"strconv"
 )
 
-// ParseListenAddress validates an explicit service bind address. An empty host
-// preserves the wildcard bind used by existing configurations.
+// ServicePort requires one concrete address at runtime. The configuration
+// reader alone can parse historical wildcard selectors for offline migration.
+func ServicePort(value string) (int, error) {
+	host, port, err := ParseListenAddress(value)
+	if err != nil {
+		return 0, err
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil || addr.Is4In6() || (!addr.IsLoopback() && !addr.IsGlobalUnicast()) || net.JoinHostPort(addr.String(), strconv.Itoa(port)) != value {
+		return 0, errors.New("expected a canonical unicast IP address and port")
+	}
+	return port, nil
+}
+
+// ParseListenAddress validates the syntax and numeric port.
 func ParseListenAddress(value string) (string, int, error) {
 	host, service, err := net.SplitHostPort(value)
 	if err != nil {

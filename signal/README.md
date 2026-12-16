@@ -1,3 +1,5 @@
+<!-- README.md|signal/README.md|rev 4.0.0 -->
+
 # netbird Signal Server
 
 This is a netbird signal-exchange server and client library to exchange
@@ -30,13 +32,31 @@ Global Flags:
 ## Run Signal as a native service
 
 Build the `./signal` package as a native executable on the build host and
-stage it into the selected guest. For a split deployment, set the Management
+install it into the selected guest. For a split deployment, set the Management
 advertisement to the TLS endpoint served by Signal.
 
 ```sh
-netbird-signal run --port 8443 --log-file console \
+netbird-signal run --port 8443 --listen-host-file /etc/netbird/private/signal.bind --log-file console \
   --cert-file /etc/netbird/tls/fullchain.pem --cert-key /etc/netbird/tls/key.pem
 ```
+
+Signal and metrics bind independently to `127.0.0.1` unless explicitly selected.
+For a private listener, place one canonical IP address, for example
+`192.0.2.15`, in the absolute path supplied to `--listen-host-file`.
+Use a regular file owned by root or the service user with mode 0400 or 0600.
+The address may end in one LF. Supply the port separately. DNS names, wildcard
+addresses, IPv6 zones and multiple addresses are refused. The automatic ACME
+challenge listener follows the primary IP. When a separate metrics IP is
+necessary, provide `--metrics-host-file` with the same protections and
+firewall it to the collector. Inherited NB_ variables cannot select Signal
+flags or a diagnostic listener. Put reviewed options directly in the service
+unit. The packaged unit starts on loopback port 8443 without a remote
+listener. For a managed network, install a root-owned drop-in under
+`/etc/systemd/system/netbird-signal.service.d/` with a `[Service]` header,
+an empty `ExecStart=` to clear the local command and a second `ExecStart=`
+containing the complete reviewed TLS and peer-auth invocation. Reload systemd,
+restart the service and check the actual bind addresses. Files under
+`/etc/default` no longer select Signal flags.
 
 For [Signal HA](../docs/ha-parity/stage04-signal-configuration.md), add the protected HA profile, trusted Management public keys and `--peer-auth-required`. Use `--help` for the available peer-auth and certificate settings. The
 [combined parity fixture](../infrastructure_files/README.md) starts its own

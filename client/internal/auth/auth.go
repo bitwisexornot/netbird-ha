@@ -1,4 +1,4 @@
-// auth.go | client/internal/auth/auth.go | rev 1.0.0
+// auth.go | client/internal/auth/auth.go | rev 4.0.0
 package auth
 
 import (
@@ -43,6 +43,12 @@ func NewAuth(ctx context.Context, privateKey string, mgmURL *url.URL, config *pr
 	myPrivateKey, err := wgtypes.ParseKey(privateKey)
 	if err != nil {
 		return nil, err
+	}
+
+	// Never probe a default, replacement or uncommissioned Management
+	// endpoint before the protected local enrollment has selected it.
+	if _, err := portal.Load(ctx, mgmURL.String()); err != nil {
+		return nil, status.Error(codes.FailedPrecondition, portal.ErrSite.Error())
 	}
 
 	// Determine TLS setting based on URL scheme
@@ -94,16 +100,18 @@ func (a *Auth) IsLoginRequired(ctx context.Context) (bool, error) {
 		return false, err
 	}
 
-	if site, err := portal.Load(ctx, a.mgmURL.String()); err == nil {
-		a.mutex.RLock()
-		transport := a.client
-		a.mutex.RUnlock()
-		if transport == nil {
-			return false, status.Error(codes.Unavailable, "management connection closed")
-		}
-		if err := transport.ReconcileMutation(site.OperationContext(ctx, time.Time{})); err != nil {
-			return false, err
-		}
+	site, err := portal.Load(ctx, a.mgmURL.String())
+	if err != nil {
+		return false, status.Error(codes.FailedPrecondition, portal.ErrSite.Error())
+	}
+	a.mutex.RLock()
+	transport := a.client
+	a.mutex.RUnlock()
+	if transport == nil {
+		return false, status.Error(codes.Unavailable, "management connection closed")
+	}
+	if err := transport.ReconcileMutation(site.OperationContext(ctx, time.Time{})); err != nil {
+		return false, err
 	}
 	var needsLogin bool
 
@@ -139,7 +147,7 @@ func (a *Auth) Login(ctx context.Context, setupKey string, jwtToken string) (err
 		if err != nil {
 			return err, true
 		}
-		claims, err := site.Verify(ctx, jwtToken)
+		claims, err := site.VerifyPeer(ctx, jwtToken, a.config.PrivateKey)
 		if err != nil {
 			return err, true
 		}

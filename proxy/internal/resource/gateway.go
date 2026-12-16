@@ -1,4 +1,4 @@
-// gateway.go|proxy/internal/resource/gateway.go|rev 2.1.0
+// gateway.go|proxy/internal/resource/gateway.go|rev 4.0.0
 
 // Package resource handles private HTTP requests on a verified tunnel listener.
 // It intentionally bypasses the general reverse proxy transport, which can
@@ -9,8 +9,10 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"io"
 	"net"
 	"net/http"
@@ -20,7 +22,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/netbirdio/netbird/management/server/deployment"
 	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
 	"github.com/netbirdio/netbird/management/server/resourcegate"
@@ -33,11 +34,11 @@ type management interface {
 	AuthorizeResource(context.Context, *pb.ResourceIntent, ...grpc.CallOption) (*pb.ResourceProof, error)
 }
 type Vendor struct {
-	Identity  jwt.Profile      `json:"identity"`
-	EpochFile string           `json:"epochFile"`
-	Floor     int64            `json:"minimumEpoch"`
-	Keyset    string           `json:"minimumKeyset"`
-	Decision  transport.Config `json:"decision"`
+	Identity jwt.Profile      `json:"identity"`
+	EpochDB  EpochDatabase    `json:"epochDatabase"`
+	Floor    int64            `json:"minimumEpoch"`
+	Keyset   string           `json:"minimumKeyset"`
+	Decision transport.Config `json:"decision"`
 }
 type Target struct {
 	Policy             resourcegate.Policy `json:"policy"`
@@ -82,7 +83,7 @@ func (f floor) AcceptEpoch(ctx context.Context, issuer string, epoch int64, dige
 func profile(path string) (Profile, error) {
 	raw, err := deployment.Read(path)
 	var cfg Profile
-	if err != nil || transport.Decode(raw, &cfg) != nil || cfg.Version != 2 || len(cfg.Targets) < 1 || len(cfg.Targets) > 256 || !deployment.ValidHash(cfg.ManagementLeaf) {
+	if err != nil || transport.Decode(raw, &cfg) != nil || cfg.Version != 3 || len(cfg.Targets) < 1 || len(cfg.Targets) > 256 || !deployment.ValidHash(cfg.ManagementLeaf) {
 		return Profile{}, resourcegate.ErrDenied
 	}
 	policies := make([]resourcegate.Policy, len(cfg.Targets))
@@ -94,7 +95,7 @@ func profile(path string) (Profile, error) {
 		}
 		paths := []string{t.BackendKey, t.BackendClientLeaf}
 		if t.Vendor != nil {
-			paths = append(paths, t.Vendor.EpochFile, t.Vendor.Decision.ClientSHA256, t.Vendor.Decision.KeyFile)
+			paths = append(paths, t.Vendor.EpochDB.TLS.KeyFile, t.Vendor.EpochDB.TLS.ClientSHA256, t.Vendor.EpochDB.User, t.Vendor.Decision.ClientSHA256, t.Vendor.Decision.KeyFile)
 		}
 		for _, path := range paths {
 			if path == "" || private[path] {
@@ -145,12 +146,48 @@ func Load(path, proxyID, cluster string, m management) (*Gateway, error) {
 	return prepare(path, proxyID, cluster, m)
 }
 
+// Record public-key identities across authorities, destinations and services.
+// Checking filenames and DER leaf pins alone misses a reissued shared key.
+type keyInventory map[string]bool
+
+func (keys keyInventory) reserve(pin string) bool {
+	if !deployment.ValidHash(pin) || keys[pin] {
+		return false
+	}
+	keys[pin] = true
+	return true
+}
+
+func (keys keyInventory) enroll(target *gatewayTarget) bool {
+	client := target.tls.Certificates[0].Leaf
+	if !keys.reserve(deployment.SHA(client.RawSubjectPublicKeyInfo)) ||
+		target.decisions != nil && !keys.reserve(target.decisions.ClientSPKIDigest()) {
+		return false
+	}
+	p := target.policy
+	for _, encoded := range []string{p.ManagementKey, p.DecisionKey, p.ReceiptKey} {
+		if encoded == "" {
+			continue
+		}
+		raw, err := hex.DecodeString(encoded)
+		if err != nil || len(raw) != ed25519.PublicKeySize {
+			return false
+		}
+		der, err := x509.MarshalPKIXPublicKey(ed25519.PublicKey(raw))
+		if err != nil || !keys.reserve(deployment.SHA(der)) {
+			return false
+		}
+	}
+	return true
+}
+
 func prepare(path, proxyID, cluster string, m management) (*Gateway, error) {
 	cfg, err := profile(path)
 	if err != nil {
 		return nil, resourcegate.ErrDenied
 	}
 	g := &Gateway{rpc: m, targets: make(map[string]*gatewayTarget)}
+	keys := keyInventory{}
 	for _, t := range cfg.Targets {
 		p := t.Policy
 		if p.Validate() != nil || p.Proxy != proxyID || p.Cluster != cluster || p.Integrated() != (t.Vendor != nil) || g.targets[p.Service] != nil {
@@ -188,11 +225,18 @@ func prepare(path, proxyID, cluster string, m management) (*Gateway, error) {
 			if err != nil {
 				return nil, resourcegate.ErrDenied
 			}
-			gate.validator, err = jwt.NewVerifier(v.Identity, floor{jwt.NewFileEpochStore(v.EpochFile), v.Floor, v.Keyset})
+			epochs, e := connectEpochs(v.EpochDB, p, v.Identity.Tenant)
+			if e != nil || !keys.reserve(epochs.channel.ClientSPKIDigest()) {
+				return nil, resourcegate.ErrDenied
+			}
+			gate.validator, err = jwt.NewVerifier(v.Identity, floor{epochs, v.Floor, v.Keyset})
 			if err != nil {
 				return nil, resourcegate.ErrDenied
 			}
 		} else if p.ClientLeaf != t.BackendClientLeaf {
+			return nil, resourcegate.ErrDenied
+		}
+		if !keys.enroll(gate) {
 			return nil, resourcegate.ErrDenied
 		}
 		g.targets[p.Service] = gate
@@ -224,9 +268,6 @@ func readRequest(r *http.Request, p resourcegate.Policy) ([]byte, string, bool) 
 		}
 	}
 	id := r.Header.Get("X-Request-ID")
-	if id == "" && !p.Integrated() && (r.Method == "GET" || r.Method == "HEAD") {
-		id = uuid.NewString()
-	}
 	if !deployment.ID(id) || ((r.Method == "GET" || r.Method == "HEAD") && r.ContentLength > 0) {
 		return nil, "", false
 	}
@@ -286,7 +327,7 @@ func (g *Gateway) Serve(w http.ResponseWriter, r *http.Request, account, service
 		return false, 404
 	}
 	p := t.policy
-	until := time.Now().Add(5 * time.Second)
+	until := time.UnixMilli(min(time.Now().Add(5*time.Second).UnixMilli(), p.Until))
 	ctx, cancel := context.WithDeadline(r.Context(), until)
 	defer cancel()
 	rc := http.NewResponseController(w)
@@ -324,23 +365,21 @@ func (g *Gateway) Serve(w http.ResponseWriter, r *http.Request, account, service
 		i.CompactSha256 = deployment.SHA([]byte(token))
 		if until.After(u.ExpiresAt) {
 			until = u.ExpiresAt
+			var stop context.CancelFunc
+			ctx, stop = context.WithDeadline(ctx, until)
+			defer stop()
 		}
 	}
 	if !p.Matches(i) {
 		return false, 403
 	}
-	conn, e := t.dial(ctx)
-	if e != nil {
-		return false, 503
-	}
-	defer conn.Close()
-	closeConn := context.AfterFunc(ctx, func() { _ = conn.Close() })
-	defer closeConn()
 	proof, e := g.rpc.AuthorizeResource(ctx, i)
 	if e != nil || !p.Verify(i, proof, time.Now().UnixMilli()) {
 		return false, 403
 	}
 	cutoff := min(until.UnixMilli(), proof.ExpiresMs)
+	ctx, cancelReservation := context.WithDeadline(ctx, time.UnixMilli(cutoff-75))
+	defer cancelReservation()
 	i.ProofSha256 = proof.ProofSha256
 	if p.Integrated() {
 		d, e := p.Decide(ctx, t.decisions, i, proof, token)
@@ -351,7 +390,21 @@ func (g *Gateway) Serve(w http.ResponseWriter, r *http.Request, account, service
 		i.DecisionSha256 = d.Evidence
 	}
 	deadline := time.UnixMilli(cutoff - 75)
-	if !current() || !t.check(conn) || !time.Now().Before(deadline) {
+	if !current() || ctx.Err() != nil || !time.Now().Before(deadline) {
+		return false, 403
+	}
+	ctx, cancelDispatch := context.WithDeadline(ctx, deadline)
+	defer cancelDispatch()
+	// Neither a TLS handshake nor a TCP connection may reach the backend
+	// until both Management and the external resource owner have approved.
+	conn, e := t.dial(ctx)
+	if e != nil {
+		return false, 503
+	}
+	defer conn.Close()
+	closeConn := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer closeConn()
+	if !current() || ctx.Err() != nil || !t.check(conn) || !time.Now().Before(deadline) {
 		return false, 403
 	}
 	i.Phase = pb.ResourceIntent_DISPATCH
@@ -368,12 +421,15 @@ func (g *Gateway) Serve(w http.ResponseWriter, r *http.Request, account, service
 	}
 	defer resetDeadline(rc.SetWriteDeadline)
 	status, content, media, e := forward(conn, r, b, p, i, deadline)
-	if e != nil || time.Now().After(deadline) || ctx.Err() != nil {
+	if e != nil || !time.Now().Before(deadline) || ctx.Err() != nil {
+		clear(content)
 		return false, 502
 	}
 	defer clear(content)
 	i.Phase = pb.ResourceIntent_OBSERVED
 	i.ObservedStatus = int32(status)
+	ctx, cancelDelivery := context.WithDeadline(ctx, deadline)
+	defer cancelDelivery()
 	observed, e := g.rpc.AuthorizeResource(ctx, i)
 	if e != nil || observed == nil || observed.OperationId != id || observed.ProofSha256 != i.ProofSha256 {
 		return false, 502
@@ -387,10 +443,30 @@ func (g *Gateway) Serve(w http.ResponseWriter, r *http.Request, account, service
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", media)
 	w.WriteHeader(status)
-	if n, err := w.Write(content); err != nil || n != len(content) || rc.Flush() != nil || !time.Now().Before(deadline) {
-		panic(http.ErrAbortHandler)
-	}
+	release(ctx, w, rc, content, current, deadline)
 	return true, 0
+}
+
+// release bounds data queued between roster reads. Once headers have been
+// accepted an uncertain delivery must abort the stream, never send a new status.
+func release(ctx context.Context, w http.ResponseWriter, rc *http.ResponseController, content []byte, current func() bool, deadline time.Time) {
+	for {
+		part := content[:min(len(content), 64<<10)]
+		if ctx.Err() != nil || !time.Now().Before(deadline) {
+			panic(http.ErrAbortHandler)
+		}
+		if n, err := w.Write(part); err != nil || n != len(part) || rc.Flush() != nil ||
+			ctx.Err() != nil || !time.Now().Before(deadline) {
+			panic(http.ErrAbortHandler)
+		}
+		content = content[len(part):]
+		if len(content) == 0 {
+			return
+		}
+		if !current() {
+			panic(http.ErrAbortHandler)
+		}
+	}
 }
 
 // An unsupported reset must terminate the transport, including a connection
@@ -431,18 +507,24 @@ func forward(conn *tls.Conn, in *http.Request, body []byte, p resourcegate.Polic
 	if req.Write(conn) != nil {
 		return 0, nil, "", resourcegate.ErrDenied
 	}
+	return readResponse(conn, req, p, intent)
+}
+
+func readResponse(conn io.Reader, req *http.Request, p resourcegate.Policy, intent *pb.ResourceIntent) (int, []byte, string, error) {
 	const limit = 1 << 20
-	res, e := http.ReadResponse(bufio.NewReader(io.LimitReader(conn, limit+32768)), req)
+	res, e := response(conn, req)
 	if e != nil {
 		return 0, nil, "", resourcegate.ErrDenied
 	}
 	defer res.Body.Close()
-	if res.StatusCode < 200 || res.StatusCode >= 300 && res.StatusCode < 400 || res.StatusCode > 599 || res.ContentLength < 0 ||
-		res.ContentLength > limit || len(res.TransferEncoding) > 0 || len(res.Trailer) > 0 || res.Header.Get("Content-Encoding") != "" || res.Header.Get("Upgrade") != "" {
+	if res.StatusCode < 200 || res.StatusCode >= 300 && res.StatusCode < 400 || res.StatusCode > 599 ||
+		res.ContentLength > limit || len(res.Trailer) > 0 ||
+		(res.ContentLength < 0 && (len(res.TransferEncoding) != 1 || res.TransferEncoding[0] != "chunked")) ||
+		(len(res.TransferEncoding) > 0 && (res.ContentLength >= 0 || res.StatusCode == 204)) {
 		return 0, nil, "", resourcegate.ErrDenied
 	}
 	receipts := res.Header.Values("X-NetBird-Receipt")
-	if resourcegate.Mutating(in.Method) {
+	if resourcegate.Mutating(req.Method) {
 		if len(receipts) != 1 {
 			return 0, nil, "", resourcegate.ErrDenied
 		}
@@ -459,9 +541,58 @@ func forward(conn *tls.Conn, in *http.Request, body []byte, p resourcegate.Polic
 		return 0, nil, "", resourcegate.ErrDenied
 	}
 	data, e := io.ReadAll(io.LimitReader(res.Body, limit+1))
-	if e != nil || len(data) > limit || in.Method != "HEAD" && int64(len(data)) != res.ContentLength {
+	if e != nil || len(data) > limit || len(res.Trailer) > 0 || req.Method != "HEAD" && res.ContentLength >= 0 && int64(len(data)) != res.ContentLength {
 		clear(data)
 		return 0, nil, "", resourcegate.ErrDenied
 	}
 	return res.StatusCode, data, media, nil
+}
+
+// response receives a single bounded HTTP/1.1 message. Check framing before
+// net/http can discard a conflicting Content-Length or hidden trailer.
+func response(conn io.Reader, req *http.Request) (*http.Response, error) {
+	const limit = 1 << 20
+	raw := bufio.NewReaderSize(io.LimitReader(conn, limit+32768), 32768)
+	var header bytes.Buffer
+	fields := make(map[string]bool)
+	empty := false
+	for {
+		line, err := raw.ReadSlice('\n')
+		if err != nil || !bytes.HasSuffix(line, []byte("\r\n")) || header.Len()+len(line) > 16384 {
+			return nil, resourcegate.ErrDenied
+		}
+		first := header.Len() == 0
+		header.Write(line)
+		if first {
+			empty = bytes.HasPrefix(line, []byte("HTTP/1.1 204 "))
+			if !bytes.HasPrefix(line, []byte("HTTP/1.1 ")) {
+				return nil, resourcegate.ErrDenied
+			}
+			continue
+		}
+		if len(line) == 2 {
+			break
+		}
+		name, value, ok := strings.Cut(string(line[:len(line)-2]), ":")
+		name = strings.ToLower(name)
+		if !ok || len(name) == 0 || name != strings.TrimSpace(name) {
+			return nil, resourcegate.ErrDenied
+		}
+		switch name {
+		case "transfer-encoding", "content-length", "content-type", "x-netbird-receipt":
+			if fields[name] {
+				return nil, resourcegate.ErrDenied
+			}
+			fields[name] = true
+			if name == "transfer-encoding" && !strings.EqualFold(strings.TrimSpace(value), "chunked") {
+				return nil, resourcegate.ErrDenied
+			}
+		case "content-encoding", "trailer", "upgrade":
+			return nil, resourcegate.ErrDenied
+		}
+	}
+	if fields["transfer-encoding"] && (empty || fields["content-length"] || req.Method == http.MethodHead) {
+		return nil, resourcegate.ErrDenied
+	}
+	return http.ReadResponse(bufio.NewReader(io.MultiReader(&header, raw)), req)
 }

@@ -1,4 +1,4 @@
-// apply.go|management/server/issuerstate/apply.go|rev 2.1.0
+// apply.go|management/server/issuerstate/apply.go|rev 4.0.0
 
 package issuerstate
 
@@ -52,7 +52,7 @@ func apply(ctx context.Context, t *sql.Tx, s Scope, ev Event) error {
 			}
 			return refreshSubject(ctx, t, s, ev)
 		}
-		// A terminal token result never changes a previously committed lease.
+		// Retire only leases bound to this signed generation in this transaction.
 		result, err := t.ExecContext(ctx, `INSERT INTO issuer_generation(stream_id,correlation,subject,revision,entitlement,horizon_ms,complete,retired)
     VALUES($1,$2,$3,$4,$5,$6,false,true)
     ON CONFLICT(stream_id,correlation) DO UPDATE SET retired=true
@@ -68,14 +68,47 @@ func apply(ctx context.Context, t *sql.Tx, s Scope, ev Event) error {
 		}
 		_, e = t.ExecContext(ctx, `UPDATE authority_receipts SET outcome='withdrawn',resolved_at=clock_timestamp()
     WHERE token_sha256=$1 AND subject=$2 AND outcome='pending'`, ev.Target, ev.Subject)
-		return e
+		if e != nil || s.Audience != "netbird-cli" {
+			return e
+		}
+		return withdraw(ctx, t, s, ev)
 	case "entitlement":
 		return refreshSubject(ctx, t, s, ev)
 	case "application":
-		if ev.Reason == "commissioned" {
+		// A grant or registry event identifies only the audience. Keep
+		// its evidence in issuer_events. The source also retires each
+		// affected generation. An application fence would retire unrelated
+		// sponsored credentials via the credential authority trigger.
+		switch ev.Reason {
+		case "signer_withdrawn":
+			ev.Scope = "signer"
+		case "commissioned", "grant_withdrawn", "registry_withdrawn":
 			return nil
 		}
 	case "peer":
+		if ev.Group != nil {
+			// A generation-scoped peer retirement is a confirmation of the
+			// preceding token retirement, never a permanent administrative fence.
+			// A user can log out without ever attempting admission.
+			var bound bool
+			e = t.QueryRowContext(ctx, `SELECT EXISTS (
+       SELECT FROM issuer_generation g JOIN issuer_events p
+        ON p.stream_id=g.stream_id AND p.scope='generation' AND p.reason<>'issued'
+        AND p.target=g.correlation AND p.subject=g.subject AND p.cursor=$5::bigint-1 AND p.revision=g.revision
+       WHERE g.stream_id=$1 AND g.correlation=$2 AND g.subject=$3
+        AND g.horizon_ms=$4 AND g.retired AND $7::bigint=$5
+        AND NOT EXISTS (SELECT FROM authority_receipts r WHERE r.token_sha256=g.correlation
+         AND (r.subject<>g.subject OR encode(sha256(convert_to('netbird-ha/v1/resource-peer','UTF8')
+          ||decode('00','hex')||decode(r.peer_key,'base64')),'hex')<>$6))
+        )`, id, ev.Group, ev.Subject, ev.Horizon, ev.Cursor, ev.Target, ev.Revision).Scan(&bound)
+			if e != nil {
+				return e
+			}
+			if !bound {
+				return ErrGap
+			}
+			return nil
+		}
 		// Unknown targets cannot be safely mapped. Refuse the entire scope pending
 		// operator reconciliation, even if the issuer command arrived out of order.
 		var known bool
@@ -149,13 +182,24 @@ func fence(ctx context.Context, t *sql.Tx, s Scope, ev Event) error {
 	if err != nil || s.Audience != "netbird-cli" {
 		return err
 	}
+	if ev.Scope == "resource" {
+		return nil
+	}
+	return withdraw(ctx, t, s, ev)
+}
+
+func withdraw(ctx context.Context, t *sql.Tx, s Scope, ev Event) error {
 	// Include uncommitted registration attempts whose lease has not been bound
 	// to an issuer yet. Only the exact peer is selected for peer withdrawal.
-	_, err = t.ExecContext(ctx, `WITH targets AS MATERIALIZED (
+	_, err := t.ExecContext(ctx, `WITH targets AS MATERIALIZED (
    SELECT l.peer_key,l.account_id FROM authority_leases l
    WHERE (l.issuer_stream_id=$1 OR l.issuer_stream_id IS NULL)
    AND ($2::uuid IS NULL OR l.subject=$2)
-   AND CASE WHEN $3='peer' THEN encode(sha256(convert_to('netbird-ha/v1/resource-peer','UTF8')||decode('00','hex')||decode(l.peer_key,'base64')),'hex')=$4 ELSE true END
+   AND CASE
+    WHEN $3='generation' THEN l.issuer_stream_id=$1 AND l.issuer_token=$4 AND l.deadline IS NOT NULL
+    WHEN $3='signer' AND $5='signer_withdrawn' THEN l.issuer_stream_id=$1 AND l.issuer_signer=$4 AND l.deadline IS NOT NULL
+    WHEN $3='application' THEN $5 IN ('organization_disabled','scope_suspended')
+    WHEN $3='peer' THEN encode(sha256(convert_to('netbird-ha/v1/resource-peer','UTF8')||decode('00','hex')||decode(l.peer_key,'base64')),'hex')=$4 ELSE $3 IN ('subject','entitlement') AND l.subject=$2 END
  ), accounts_locked AS MATERIALIZED (
    SELECT id FROM accounts WHERE id IN(SELECT account_id FROM targets) ORDER BY id FOR UPDATE
  ), retired AS (
@@ -165,13 +209,13 @@ func fence(ctx context.Context, t *sql.Tx, s Scope, ev Event) error {
    WHERE l.peer_key=q.peer_key RETURNING l.peer_key,l.account_id
  ), abandoned AS (
    UPDATE authority_receipts SET outcome='withdrawn',resolved_at=clock_timestamp()
-   WHERE outcome='pending' AND peer_key IN(SELECT peer_key FROM retired)
+   WHERE outcome='pending' AND $3<>'generation' AND $5<>'signer_withdrawn' AND peer_key IN(SELECT peer_key FROM retired)
  ), changed AS (
    UPDATE accounts SET network_serial=network_serial+1 WHERE id IN(SELECT account_id FROM retired)
    RETURNING id,network_serial
  ) INSERT INTO authority_notifications(account_id,revision) SELECT id,network_serial FROM changed
  ON CONFLICT(account_id) DO UPDATE SET revision=greatest(authority_notifications.revision,excluded.revision)`,
-		s.StreamID, ev.Subject, ev.Scope, ev.Target)
+		s.StreamID, ev.Subject, ev.Scope, ev.Target, ev.Reason)
 	return err
 }
 

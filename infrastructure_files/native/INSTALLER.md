@@ -1,12 +1,16 @@
-<!-- INSTALLER.md|infrastructure_files/native/INSTALLER.md|rev 3.0.0 -->
+<!-- INSTALLER.md|infrastructure_files/native/INSTALLER.md|rev 4.0.0 -->
 
 # Native installer for Debian and Ubuntu
 
-Use Debian or Ubuntu amd64 with glibc, Python 3.11 or later, systemd, trusted HTTPS certificates and the distribution's PostgreSQL client providing `/usr/bin/psql`. Install the distribution's OpenSSL command-line tool if you configure the Traefik edge. Install and configure PostgreSQL 17.11 or later on the database host before preparing NetBird. The database host can be local or remote. It retains its own service management, patching and backups. Provision writable PostgreSQL stores and least-privilege roles using the [PostgreSQL guide](../../docs/IDENTITY_CUTOVER.md#database-and-trust).
+Use Debian or Ubuntu amd64 with glibc, Python 3.11 or later, the distribution’s `python3-yaml` package for Combined preflight, systemd, trusted HTTPS certificates and the distribution's PostgreSQL client providing `/usr/bin/psql`. Install the distribution's OpenSSL command-line tool if you configure the Traefik edge. Install and configure PostgreSQL 17.11 or later on the database host before preparing NetBird. The database host can be local or remote. It retains its own service management, patching and backups. Provision writable PostgreSQL stores and least-privilege roles using the [PostgreSQL guide](../../docs/IDENTITY_CUTOVER.md#database-and-trust).
 
 ## Before activation
 
 The Management installation uses exactly two preflight database records, `management` and `events`. Remove any old identity database entry from this profile and keep its backup offline. Both single-node and replicated service profiles must reference a protected Management HA YAML file. [Approve principal bindings and transition the deployment](../../docs/IDENTITY_CUTOVER.md) before the first start. Install the TLS gateway and matching browser export as described in the [Dashboard guide](dashboard/README.md). Runtime readiness is the exact anonymous `GET /api/health/management` route. It returns 204 and exposes no account status.
+
+Use a canonical IP and port for each listener. The [Combined example](../../combined/config.yaml.example), [local activation inventory](runtime.example.json) and [edge backend](edge.example.json) share one loopback address. The UDP STUN port binds to the Combined service IP. Metrics always bind to IPv4 loopback. When changing an address, update each affected inventory and route before activation. No secondary Management socket opens automatically.
+
+For a directly connected Linux pair, commission the [endpoint projection](../../management/server/authority/endpoint_policy.sql) under the migration owner **before** signing the profile. Set `endpointPolicy` to `1` on both arms and require matching enrolled clients. The projection commits one full map for each stream, followed by authenticated installation receipts and bounded policy refreshes. Keep routed traffic outside this profile. Omit this optional field when the site lacks a qualified enforcement path. Do not enter an explicit zero.
 
 ## Prepare the profiles
 
@@ -17,6 +21,7 @@ Copy [install.example.json](install.example.json), [runtime.example.json](runtim
   "schema": 1,
   "install_root": "/opt/netbird-ha",
   "postgresql": "/etc/netbird-ha/postgresql.json",
+  "deployment": "/etc/netbird-ha/deployment.json",
   "services": {"netbird": "/etc/netbird-ha/server.yaml"}
 }
 ```
@@ -30,7 +35,7 @@ Set the selected source names, versioned release identifier and actual payload S
 | `artifact_dir` | Absolute directory holding locally built, reviewed payloads. |
 | `source_dir` | Absolute directory for the selected, verified GitHub downloads. |
 | `sources` | Selected basenames in [sources.lock.json](sources.lock.json). |
-| `release` | Release identifier, for example `2.1.0`. |
+| `release` | Release identifier, for example `4.0.0`. |
 | `payloads` | Map relative destinations under `bin/` and `share/` to relative paths in `artifact_dir`, exact SHA-256 digests and `executable` or `data` modes. The server payload is `bin/netbird-server`. Executables use Linux amd64 ELF. |
 | `postgresql` | Absolute path to the private PostgreSQL preflight profile. |
 | `tools` | Optional unique list of reviewed executable names in `bin/`. An entry requires its own pinned executable payload for installation. |
@@ -110,14 +115,16 @@ With a nonempty `tools` list the installer checks ELF architecture and expected 
 1. Keep the new services stopped, including all copies on another replica. Prepare a signed backup and the preflight PostgreSQL profile. Complete the [principal and HA transition](../../docs/IDENTITY_CUTOVER.md) and follow the [issuer-state runbook](../../docs/ISSUER_STATE.md) for offline upgrade, reader bootstrap, reader health and recovery. The generic installer only verifies the two application databases. It does not create roles or authorize a new identity generation.
 2. Start with [deployment.example.json](deployment.example.json). Replace **every** placeholder using independently approved digests, UUIDs and the key-publication floor. The `publicSHA256` must cover the exact Go-encoded public profile. Redeploying an older public or private profile can strand the authority state. The private `resourceFile` and `credentialFile` references are optional. Add the corresponding `resourceSHA256` and `credentialSHA256` computed over the exact bytes of each referenced file. Keep secret material in separate files owned by the process that actually uses it.
    For colocated nodes follow [placement commissioning](placement.md). Set `placementFile`, `placementSHA256` and `placementWitness` together. The preparer validates the allocation digest and adds `SupplementaryGroups=netbird-placement` to Management and the configured credential gateways. Use `root:netbird-placement 0640` for each published file. The initial cold preparation can precede the first witness. A missing or expired witness blocks runtime admission.
-3. Use [services-v2.example.json](services-v2.example.json). Root controls each JSON or YAML source, mode `0400` or `0600`. With the optional `deployment` sidecar the preparer checks a direct Combined YAML value and copies the reviewed input to `/opt/netbird-ha/service-config/deployment.json` as `root:nbha-server 0640`. Put the following two lines at the beginning of the existing server block with two spaces of indentation and no quotes or inline comment on the path. Adapt the absolute path for a custom root.
+3. Use [services-v2.example.json](services-v2.example.json). Root controls each JSON or YAML source, mode `0400` or `0600`. The NetBird service requires a `deployment` sidecar. With that input the preparer checks a direct Combined YAML value and copies the reviewed input to `/opt/netbird-ha/service-config/deployment.json` as `root:nbha-server 0640`. Include the following values in the complete [Combined configuration](../../combined/config.yaml.example). The preparer checks the listener inventory, exact public profile digest, CA and PostgreSQL selection before writing accounts or service files. YAML aliases and duplicate keys are refused. Adapt the absolute path for a custom root.
 
    ```yaml
    server:
      deploymentFile: /opt/netbird-ha/service-config/deployment.json
+     listenAddress: "127.0.0.1:18080"
+     healthcheckAddress: "127.0.0.1:19000"
    ```
 
-   For independent Management JSON set `DeploymentFile` to its own protected, service-readable copy. The Combined unit preparer handles Combined YAML. Both launch paths require the exact approved public identity configuration. A profile without this sidecar cannot commission the new services by itself. Preserve the deployment reference in every later release.
+   For independent Management JSON set `DeploymentFile` to its own protected, service-readable copy. The Combined unit preparer handles Combined YAML. Both launch paths require the exact approved public identity configuration. A profile without this sidecar cannot commission the new services by itself. Preserve the deployment reference in every later release. Set a canonical literal unicast IP address and decimal port for Management and Combined Relay health. Wildcard bindings fail before service startup. Both server variants expose metrics only on `127.0.0.1`. Use a local collector. Remove the retired legacy Management port switch from the unit command. There is no secondary Management listener.
 4. Prepare only the optional service names appropriate to this host, as additional entries of `services`. Review the generated units and owner permissions. The preparer creates accounts and writes configurations and units during `prepare`. It performs no initial synchronization, duty import, machine enrollment or grant approval.
 
 | Service key | User and effective configuration | Scope |

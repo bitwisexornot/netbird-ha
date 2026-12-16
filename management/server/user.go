@@ -1,3 +1,5 @@
+// user.go|management/server/user.go|rev 4.0.0
+
 package server
 
 import (
@@ -558,6 +560,13 @@ func (am *DefaultAccountManager) processUserUpdate(ctx context.Context, transact
 
 	if err := validateUserUpdate(groupsMap, initiatorUser, oldUser, update); err != nil {
 		return change, nil, nil, nil, err
+	}
+
+	// A Dashboard bearer cannot rewrite the independently reviewed binding.
+	// In particular, prevent the owner's demotion before either write begins.
+	if actor, e := nbcontext.GetUserAuthFromContext(ctx); e == nil && actor.AuthorityVersion == 2 &&
+		!oldUser.IsServiceUser && (oldUser.Role != update.Role || isNewUser) {
+		return change, nil, nil, nil, status.Errorf(status.PermissionDenied, "human role changes require reviewed authority maintenance")
 	}
 
 	// only auto groups, revoked status, and integration reference can be updated for now

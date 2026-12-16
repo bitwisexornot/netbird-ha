@@ -1,4 +1,4 @@
-<!-- stage06-edge.md|docs/ha-parity/stage06-edge.md|rev 2.0.0 -->
+<!-- stage06-edge.md|docs/ha-parity/stage06-edge.md|rev 4.0.0 -->
 
 # Native Traefik edge
 
@@ -22,7 +22,7 @@ These checks run over loopback HTTP or h2c unless `backend_tls` is set. Any remo
 
 The gRPC routers allow long-lived bidirectional request and response streams. Other routes use the edge's default request-body read deadline.
 
-Combined mode takes one or more private addresses in `combined`. To use standalone components, replace that field with `"standalone":{"management":["127.0.0.1:18080"],"signal":["127.0.0.1:10000"],"relay":"127.0.0.1:33080"}`. Keep the standalone Relay readiness port at its default `9000` or set `relay_readiness_port`. Standalone Signal serves gRPC, WebSockets and readiness on the configured primary. The example requires explicitly selecting port 10000. For any other primary port, point the edge at that exact port and leave TCP 10000 closed. Standalone Management maintains its legacy TCP 33073 listener unless it is the primary port or `--disable-legacy-port` is set. Use the multiplexed primary port to support WebSockets and readiness. Apply the backend TLS policy above. Keep legacy and backend listeners confined to the private network.
+Combined mode takes one or more private addresses in `combined`. To use standalone components, replace that field with `"standalone":{"management":["127.0.0.1:18080"],"signal":["127.0.0.1:10000"],"relay":"127.0.0.1:33080"}`. Keep the standalone Relay readiness port at its default `9000` or set `relay_readiness_port`. Standalone Signal serves gRPC, WebSockets and readiness on the configured primary. The example requires explicitly selecting port 10000. For any other primary port, point the edge at that exact port and leave TCP 10000 closed. Standalone Management serves only its explicitly configured primary listener. Remove the retired legacy port flag from all service units. Use the multiplexed primary port to support WebSockets and readiness. Apply the backend TLS policy above. Keep backend listeners confined to the private network.
 
 The edge pins a Combined Relay URL to the first Combined endpoint by default. Use an explicit `relay` address to select a different Combined endpoint. A dedicated Relay address also needs `relay_readiness_port`. A Relay connection has local session state. Use separate public addresses for independent relays and advertise their addresses through Management. Management and Signal use their whole healthy backend pools.
 

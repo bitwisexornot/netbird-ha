@@ -1,4 +1,4 @@
-# stage08_ha.py|tests/integration/guest/stage08_ha.py|rev 0.1.0
+# stage08_ha.py|tests/integration/guest/stage08_ha.py|rev 4.0.0
 
 """Exercise live peers and independently stoppable native HA components in QEMU."""
 
@@ -61,7 +61,9 @@ def start_signal(cfg, role):
         "redisPasswordFile": str(password), "namespace": "stage08-signal", "instanceID": role,
         "leaseTTL": f"{SIGNAL_LEASE_SECONDS}s", "timeout": "1s", "signingKeyFile": str(envelope),
     }))
+    host = put(edge.WORK / "soak-signal.bind", cfg[role] + "\n")
     management.unit(SIGNAL_SERVICE, [cfg["signal"], "run", "--signal-ha-config", profile,
+                                    "--listen-host-file", str(host), "--metrics-host-file", str(host),
                                     "--port", str(SIGNAL_PORT), "--metrics-port", str(SIGNAL_METRICS_PORT),
                                     "--peer-auth-public-keys", public, "--peer-auth-required",
                                     "--peer-auth-hostnames", edge.HOSTNAME, "--log-file", "console",

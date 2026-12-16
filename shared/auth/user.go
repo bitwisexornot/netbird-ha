@@ -1,4 +1,4 @@
-// user.go|shared/auth/user.go|rev 1.1.0
+// user.go|shared/auth/user.go|rev 4.0.0
 
 package auth
 
@@ -13,6 +13,8 @@ type UserAuth struct {
 	Subject          string
 	Audience         string
 	TokenID          string
+	PeerSHA256       string `json:"-"`
+	MCPStopSHA256    string `json:"-"`
 	SigningKeyID     string
 	IssuerRevision   int64
 	IssuerGroups     []string

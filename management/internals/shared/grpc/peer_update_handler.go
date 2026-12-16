@@ -1,7 +1,10 @@
+// peer_update_handler.go|management/internals/shared/grpc/peer_update_handler.go|rev 4.0.0
+
 package grpc
 
 import (
 	"context"
+	"errors"
 	pb "google.golang.org/protobuf/proto"
 	"sync"
 	"time"
@@ -62,6 +65,7 @@ type PeerUpdateHandler struct {
 	lease              func(context.Context, string) (time.Time, error)
 	policy             func(context.Context, string, uint64) (int64, error)
 	delivered          uint64
+	deliveredUntil     int64
 	hasMap             bool
 	endpoint           *endpointSession
 }
@@ -107,6 +111,7 @@ func (pu *PeerUpdateHandler) withPolicy(s *Server, initial *proto.SyncResponse) 
 	if s.requiresPolicy() {
 		pu.policy = s.mapHorizon
 		pu.delivered, pu.hasMap = mapRevision(initial)
+		pu.deliveredUntil = initial.GetPolicyExpiresAt()
 	}
 	return pu
 }
@@ -202,7 +207,7 @@ func (pu *PeerUpdateHandler) SendUpdate(ctx context.Context, update *network_map
 			}
 			serial = pu.delivered
 		} else if pu.hasMap && serial < pu.delivered {
-			return deniedPeer()
+			return pu.skipSuperseded()
 		}
 	}
 	if pu.lease != nil {
@@ -214,12 +219,18 @@ func (pu *PeerUpdateHandler) SendUpdate(ctx context.Context, update *network_map
 		message.SessionExpiresAt = encodeSessionExpiresAt(deadline)
 		if pu.policy != nil {
 			message.PolicyExpiresAt, err = pu.policy(ctx, pu.peerKey.String(), serial)
+			if errors.Is(err, errStaleMap) {
+				return pu.skipSuperseded()
+			}
 			if err != nil {
 				return err
 			}
 		}
 	}
 	if err := pu.endpoint.issue(ctx, pu.peerKey.String(), message); err != nil {
+		if errors.Is(err, errStaleMap) {
+			return pu.skipSuperseded()
+		}
 		return err
 	}
 	if stampCertificateChallenges(message.GetChecks(), pu.challenger, pu.peerKey) && pu.onChallengeStamped != nil {
@@ -233,7 +244,10 @@ func (pu *PeerUpdateHandler) SendUpdate(ctx context.Context, update *network_map
 	err = pu.sessionCheck.send(ctx, func() error {
 		if pu.policy != nil {
 			current, err := pu.policy(ctx, pu.peerKey.String(), serial)
-			if err != nil || current < message.PolicyExpiresAt || message.PolicyExpiresAt <= time.Now().Unix() {
+			if err != nil {
+				return err
+			}
+			if current < message.PolicyExpiresAt || message.PolicyExpiresAt <= time.Now().Unix() {
 				return deniedPeer()
 			}
 		}
@@ -249,9 +263,22 @@ func (pu *PeerUpdateHandler) SendUpdate(ctx context.Context, update *network_map
 		}
 		return status.Errorf(codes.Internal, "failed sending update message")
 	}
+	if pu.policy != nil {
+		pu.deliveredUntil = message.PolicyExpiresAt
+	}
 	if pu.policy != nil && hasMap {
 		pu.delivered, pu.hasMap = serial, true
 	}
 	log.WithContext(ctx).Tracef("sent an update to peer %s", pu.peerKey.String())
 	return nil
+}
+
+// The update queue can contain a newer full map when a heartbeat runs.
+// Before allocating any endpoint offer, skip the superseded serial without
+// changing either deadline. After an offer, abort to preserve its ordering.
+func (pu *PeerUpdateHandler) skipSuperseded() error {
+	if pu.hasMap && pu.deliveredUntil > time.Now().Unix() {
+		return nil
+	}
+	return errStaleMap
 }

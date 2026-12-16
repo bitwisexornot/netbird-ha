@@ -1,4 +1,4 @@
-// groups.go|management/server/authority/groups.go|rev 1.0.0
+// groups.go|management/server/authority/groups.go|rev 4.0.0
 
 package authority
 
@@ -62,15 +62,15 @@ func lockPrincipal(ctx context.Context, tx gorm.ConnPool, user auth.UserAuth) (p
 	if err != nil {
 		return p, lookupError(err)
 	}
-	var id string
-	err = tx.QueryRowContext(ctx, `SELECT id FROM users WHERE id=$1 AND account_id=$2
-        AND NOT blocked AND NOT pending_approval AND NOT is_service_user FOR UPDATE`, p.user, p.account).Scan(&id)
+	var role string
+	err = tx.QueryRowContext(ctx, `SELECT role FROM users WHERE id=$1 AND account_id=$2
+        AND NOT blocked AND NOT pending_approval AND NOT is_service_user FOR UPDATE`, p.user, p.account).Scan(&role)
 	if err != nil {
 		return p, lookupError(err)
 	}
 	err = tx.QueryRowContext(ctx, `SELECT asserted_at,snapshot_sha256,mapped_sha256,conflicted,reconciled
-        FROM authority_bindings WHERE subject=$1 AND account_id=$2 AND user_id=$3 AND NOT disabled AND fenced_at<$4 FOR UPDATE`,
-		user.Subject, p.account, p.user, user.IssuedAt.Unix()).Scan(&p.asserted, &p.snapshot, &p.mapped, &p.conflicted, &p.reconciled)
+        FROM authority_bindings WHERE subject=$1 AND account_id=$2 AND user_id=$3 AND NOT disabled AND fenced_at<$4 AND approved_role=$5 FOR UPDATE`,
+		user.Subject, p.account, p.user, user.IssuedAt.Unix(), role).Scan(&p.asserted, &p.snapshot, &p.mapped, &p.conflicted, &p.reconciled)
 	if err != nil {
 		return p, lookupError(err)
 	}
@@ -141,7 +141,7 @@ func (s *Store) Resolve(ctx context.Context, user auth.UserAuth) (auth.UserAuth,
 	if user.AuthorityVersion == 2 {
 		user.IssuerGroups = slices.Clone(user.Groups)
 		if err := s.waitForBearer(ctx, &user); err != nil {
-			return auth.UserAuth{}, err
+			return auth.UserAuth{}, ErrEvidence
 		}
 	}
 	denied := false
@@ -165,7 +165,8 @@ func (s *Store) Resolve(ctx context.Context, user auth.UserAuth) (auth.UserAuth,
 			user.Groups = nil
 			return nil
 		}
-		raw := user.Groups
+		raw := slices.Clone(user.Groups)
+		slices.Sort(raw)
 		user.Groups = nil
 		allowed := len(p.allow) == 0
 		digest := fingerprint("directory", raw...)

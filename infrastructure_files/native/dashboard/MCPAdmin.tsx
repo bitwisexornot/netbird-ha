@@ -1,4 +1,4 @@
-// MCPAdmin.tsx|infrastructure_files/native/dashboard/MCPAdmin.tsx|rev 3.0.0
+// MCPAdmin.tsx|infrastructure_files/native/dashboard/MCPAdmin.tsx|rev 4.0.0
 import * as Tabs from "@radix-ui/react-tabs";
 import React, { FormEvent, useEffect, useRef, useState } from "react";
 import { useSession } from "@/auth/Session";
@@ -149,7 +149,14 @@ function Panel({ accountID }: Readonly<{ accountID: string }>) {
     setOutcome("Confirming your identity…");
     let submitted = false;
     try {
-      const replacement = confirm(String(data.get("user")), String(data.get("password")), String(data.get("code")));
+      const id = crypto.randomUUID();
+      const before = new TextEncoder().encode(
+        ["netbird-ha/mcp/stop/v1", accountID, receipt.profileSHA256, id].join("\0")
+      );
+      const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", before));
+      const intent = Array.from(bytes, b => b.toString(16).padStart(2,"0")).join("");
+      if (generation.current !== started || document.hidden) throw new Error();
+      const replacement = confirm(String(data.get("user")), String(data.get("password")), String(data.get("code")), intent);
       data.delete("password");
       data.delete("code");
       await replacement;
@@ -159,7 +166,6 @@ function Panel({ accountID }: Readonly<{ accountID: string }>) {
       const checked = await readReceipt(api, accountID, AbortSignal.timeout(5000));
       if (generation.current !== started || document.hidden || checked.suspendedAt ||
           checked.profileSHA256 !== receipt.profileSHA256) throw new Error();
-      const id = crypto.randomUUID();
       setSubmission({id, profile: checked.profileSHA256});
       submitted = true;
       const reply = await api(location.origin + "/api/mcp-admin", {
@@ -221,7 +227,7 @@ function Panel({ accountID }: Readonly<{ accountID: string }>) {
           {!receipt.suspendedAt && !submission && (
             <form key={receipt.profileSHA256} autoComplete="off" className="grid gap-3" onSubmit={suspend}>
               <h3 className="font-medium">Emergency suspension</h3>
-              <p>Stop MCP for this account on all replicas. Recovery requires an operator. Sign in again to confirm.</p>
+              <p>Stop MCP for this account on all replicas. This is permanent. Confirm the displayed profile with a fresh code. The approval is valid for up to 60 seconds.</p>
               <label>Username <input className="rounded bg-neutral-800 p-2" name="user" autoComplete="off" required maxLength={256} /></label>
               <label>Password <input className="rounded bg-neutral-800 p-2" type="password" name="password" autoComplete="off" required maxLength={1024} /></label>
               <label>Current code <input className="rounded bg-neutral-800 p-2" type="password" name="code" inputMode="numeric" autoComplete="off" required pattern="[0-9]{6,10}" maxLength={10} /></label>

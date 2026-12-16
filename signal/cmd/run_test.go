@@ -1,3 +1,5 @@
+// run_test.go|signal/cmd/run_test.go|rev 4.0.0
+
 package cmd
 
 import (
@@ -29,7 +31,7 @@ func setLetsencryptListen(t *testing.T, port int, address string) {
 func TestBindLetsEncryptChallenge_CustomAddress(t *testing.T) {
 	setLetsencryptListen(t, 10000, "127.0.0.1:0")
 
-	listener, err := bindLetsEncryptChallenge(&autocert.Manager{})
+	listener, err := bindLetsEncryptChallenge(&autocert.Manager{}, signalLetsencryptListen)
 	require.NoError(t, err)
 	require.NotNil(t, listener, "challenge listener should be created on the configured address")
 	t.Cleanup(func() { _ = listener.Close() })
@@ -45,7 +47,7 @@ func TestBindLetsEncryptChallenge_BindFailure(t *testing.T) {
 	t.Cleanup(func() { _ = occupied.Close() })
 	setLetsencryptListen(t, 10000, occupied.Addr().String())
 
-	listener, err := bindLetsEncryptChallenge(&autocert.Manager{})
+	listener, err := bindLetsEncryptChallenge(&autocert.Manager{}, signalLetsencryptListen)
 	require.Error(t, err)
 	require.Nil(t, listener, "no listener should be returned when the bind fails")
 }

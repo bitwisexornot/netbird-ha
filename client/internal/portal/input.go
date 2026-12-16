@@ -1,4 +1,4 @@
-// input.go | client/internal/portal/input.go | rev 1.0.0
+// input.go | client/internal/portal/input.go | rev 4.0.0
 package portal
 
 import (
@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/google/uuid"
+	"github.com/netbirdio/netbird/shared/auth/jwt"
+	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -18,7 +20,25 @@ type Prompt func(ctx context.Context, origin, subject string) (Credentials, erro
 
 var active atomic.Bool
 
-func Interactive(ctx context.Context, management string, prompt Prompt, submit func(context.Context, string) error) error {
+// PeerDigest is computed only by the process owning the private key.
+// Only this public commitment is included in a local handoff or portal POST.
+func PeerDigest(private string) (string, error) {
+	key, err := wgtypes.ParseKey(private)
+	if err != nil || key == (wgtypes.Key{}) || key.String() != private {
+		return "", ErrSite
+	}
+	return jwt.PeerSHA256(key.PublicKey().String())
+}
+
+func Interactive(ctx context.Context, management, private string, prompt Prompt, submit func(context.Context, string) error) error {
+	digest, err := PeerDigest(private)
+	if err != nil {
+		return err
+	}
+	return interactive(ctx, management, digest, prompt, submit)
+}
+
+func interactive(ctx context.Context, management, digest string, prompt Prompt, submit func(context.Context, string) error) error {
 	if !active.CompareAndSwap(false, true) {
 		return ErrBusy
 	}
@@ -45,11 +65,11 @@ func Interactive(ctx context.Context, management string, prompt Prompt, submit f
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if !probe() {
+	if !site.current(ctx) || !probe() {
 		return ErrStale
 	}
-	return site.Enroll(ctx, c, func(ctx context.Context, proof string) error {
-		if ctx.Err() != nil || !probe() {
+	return site.Enroll(ctx, c, digest, func(ctx context.Context, proof string) error {
+		if ctx.Err() != nil || !site.current(ctx) || !probe() {
 			return ErrStale
 		}
 		return submit(ctx, proof)
@@ -59,14 +79,14 @@ func Interactive(ctx context.Context, management string, prompt Prompt, submit f
 // NewHandoff marks the paired daemon generation before the foreground
 // process collects any credentials. The opaque component grants no authority
 // outside the original, kernel-authenticated transport.
-func NewHandoff(extend bool, expires time.Time) string {
-	return fmt.Sprintf("native-v2.%t.%d.%s", extend, expires.Unix(), uuid.NewString())
+func NewHandoff(extend bool, expires time.Time, digest string) string {
+	return fmt.Sprintf("native-v3.%t.%d.%s.%s", extend, expires.Unix(), uuid.NewString(), digest)
 }
 
 func handoffDeadline(handle string, extend bool, now time.Time) (time.Time, error) {
 	bad := errors.New("requires an unexpired operation from the paired local daemon")
 	fields := strings.Split(handle, ".")
-	if len(fields) != 4 || fields[0] != "native-v2" || fields[1] != strconv.FormatBool(extend) {
+	if len(fields) != 5 || !jwt.ValidPeerSHA256(fields[4]) || fields[0] != "native-v3" || fields[1] != strconv.FormatBool(extend) {
 		return time.Time{}, bad
 	}
 	id, err := uuid.Parse(fields[3])
@@ -88,7 +108,7 @@ func InteractiveHandoff(ctx context.Context, management, operation string, exten
 	}
 	ctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
-	return Interactive(ctx, management, prompt, submit)
+	return interactive(ctx, management, strings.Split(operation, ".")[4], prompt, submit)
 }
 
 // Detect lock, session changes, lost OS authority and long scheduler gaps

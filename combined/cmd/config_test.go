@@ -1,3 +1,5 @@
+// config_test.go|combined/cmd/config_test.go|rev 4.0.0
+
 package cmd
 
 import (
@@ -159,11 +161,24 @@ func writeCombinedConfig(t *testing.T, name, contents string) string {
 	return configPath
 }
 
-// legacyCombinedServerFile is a minimal file that satisfied Validate on main.
+const enrolledIdentity = `  identity:
+    version: 1
+    issuer: https://issuer.example
+    jwksURL: https://console.example/.well-known/jwks.json
+    caFile: /etc/netbird-ha/ca.pem
+    tenant: site
+    dashboardOrigin: https://console.example
+    clientOrigin: https://login.example
+    refreshSeconds: 240
+    maxStaleSeconds: 300
+    peerLeaseSeconds: 900
+`
+
+// Parser tests retain their file settings with the mandatory identity profile.
 const legacyCombinedServerFile = `server:
   exposedAddress: "https://netbird.example.com"
   authSecret: "file-secret"
-`
+` + enrolledIdentity
 
 func TestLoadConfigPreservesLegacyEmptyStringEnvironmentIgnored(t *testing.T) {
 	clearCombinedConfigEnvironment(t)
@@ -693,18 +708,7 @@ func TestCombinedIdentity(t *testing.T) {
 	const data = `server:
   exposedAddress: https://netbird.example
   authSecret: safe-fixture
-  identity:
-    version: 1
-    issuer: https://issuer.example
-    jwksURL: https://console.example/.well-known/jwks.json
-    caFile: /etc/netbird-ha/ca.pem
-    tenant: site
-    dashboardOrigin: https://console.example
-    clientOrigin: https://login.example
-    refreshSeconds: 240
-    maxStaleSeconds: 300
-    peerLeaseSeconds: 900
-`
+` + enrolledIdentity
 	cfg, err := LoadConfig(writeCombinedConfig(t, "server.yaml", data))
 	require.NoError(t, err)
 	require.NoError(t, cfg.Validate())

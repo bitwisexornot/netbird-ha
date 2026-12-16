@@ -1,4 +1,4 @@
-// native_handoff.go | client/server/native_handoff.go | rev 1.0.0
+// native_handoff.go | client/server/native_handoff.go | rev 4.0.0
 package server
 
 import (
@@ -60,9 +60,13 @@ func (s *Server) startHandoff(ctx context.Context, extend bool) (*nativeHandoff,
 	if _, err := portal.Load(ctx, origin); err != nil {
 		return nil, gstatus.Error(codes.FailedPrecondition, portal.ErrSite.Error())
 	}
+	digest, err := portal.PeerDigest(s.config.PrivateKey)
+	if err != nil {
+		return nil, errHandoff
+	}
 	s.clearPendingAuthFlows()
 	expires := time.Now().Add(handoffTTL)
-	s.pending = &nativeHandoff{owner: id, profile: active.ID, origin: origin, handle: portal.NewHandoff(extend, expires), fingerprint: sha256.Sum256([]byte(s.config.PrivateKey)), expires: expires, extend: extend}
+	s.pending = &nativeHandoff{owner: id, profile: active.ID, origin: origin, handle: portal.NewHandoff(extend, expires, digest), fingerprint: sha256.Sum256([]byte(s.config.PrivateKey)), expires: expires, extend: extend}
 	return s.pending, nil
 }
 
@@ -108,7 +112,7 @@ func (s *Server) consume(ctx context.Context, handle, raw, hostname string, exte
 		if err != nil {
 			return time.Time{}, errHandoff
 		}
-		claims, err := site.Verify(ctx, raw)
+		claims, err := site.VerifyPeer(ctx, raw, cfg.PrivateKey)
 		if err != nil {
 			return time.Time{}, errHandoff
 		}

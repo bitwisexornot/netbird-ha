@@ -81,7 +81,7 @@ def run(configuration):
             command = [str(binary), "management", "--config", str(config),
                        "--datadir", str(work / "management-data"),
                        "--port", str(PORT), "--metrics-port", str(METRICS_PORT),
-                       "--disable-legacy-port", "--disable-anonymous-metrics", "--disable-geolite-update=true",
+                       "--disable-anonymous-metrics", "--disable-geolite-update=true",
                        "--single-account-mode-domain", "netbird.selfhosted", "--log-file", "console"]
             initial_log = work / "standalone-first.log"
             with running(command, initial_log) as process:

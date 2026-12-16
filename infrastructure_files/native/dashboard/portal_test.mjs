@@ -152,7 +152,10 @@ test("owner confirmation retires the prior session and limits administration", a
   const after = issue("operator-2");
   let logins = 0;
   const {owner,calls}=setup(t,(path,init)=>{
-    if(path==="/session") return response(++logins === 1 ? before : after);
+    if(path==="/session") {
+      if (logins) assert.equal(JSON.parse(init.body).mcp_stop_sha256, "a".repeat(64));
+      return response(++logins === 1 ? before : after);
+    }
     if(path==="/session/logout"){
       assert.equal(init.headers.Authorization, "Bearer "+before.access_token);
       return response({revoked:true});
@@ -163,9 +166,9 @@ test("owner confirmation retires the prior session and limits administration", a
     return new Response(null,{status:204});
   });
   await owner.login("user","pw","001234");
-  await assert.rejects(owner.confirm("user","pw",""));
-  const pending = owner.confirm("user","pw","002345");
-  await assert.rejects(owner.confirm("user","pw","002345"));
+  await assert.rejects(owner.confirm("user","pw","","a".repeat(64)));
+  const pending = owner.confirm("user","pw","002345","a".repeat(64));
+  await assert.rejects(owner.confirm("user","pw","002345","a".repeat(64)));
   await pending;
   for(const path of ["/api/mcp", "/api/mcp-admin/export", "/api/mcp-admin?op=export"])
     await assert.rejects(owner.api(origin+path));
@@ -182,7 +185,7 @@ test("owner mismatch or hidden reauthentication clears the local authority", asy
     const {owner,calls,ended}=setup(t,path=>path==="/session/logout"?
       response({revoked:true}):response(issue(String(++n),{sub:String(n)})));
     await owner.login("user","pw","123456");
-    await assert.rejects(owner.confirm("user","pw","123456"));
+    await assert.rejects(owner.confirm("user","pw","123456","a".repeat(64)));
     await assert.rejects(owner.api(origin+"/api/mcp-admin"));
     assert.equal(ended.length,1);
     assert.equal(calls.length,hidden?2:3);

@@ -13,7 +13,7 @@
       "key": "/etc/netbird-ha/certs/private.pem"
     },
     "combined": [
-      "127.0.0.1:33073"
+      "127.0.0.1:18080"
     ],
     "signal_ha": false,
     "dashboard": "127.0.0.1:19647",

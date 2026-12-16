@@ -1,4 +1,4 @@
-// live_test.go|management/server/workload/live_test.go|rev 2.1.0
+// live_test.go|management/server/workload/live_test.go|rev 4.0.0
 package workload
 
 import (
@@ -169,7 +169,16 @@ func TestLiveCredential(t *testing.T) {
 		must(t, e)
 		proof, e := op.sign(m.binding, s.cfg.Grant, m.sign, m.peer)
 		must(t, e)
+		started := time.Now()
 		result, e := s.use(ctx, proof, secrets[f])
+		if e != nil {
+			var reserved, uncertain, live int
+			must(t, db.QueryRow(`SELECT
+				(SELECT count(*) FROM credential_v2.operations WHERE operation=$1),
+				(SELECT count(*) FROM credential_v2.operations WHERE operation=$1 AND outcome='unconfirmed'),
+				(SELECT count(*) FROM issuer_live_scope)`, op.ID).Scan(&reserved, &uncertain, &live))
+			t.Log("use milliseconds, reserved, unconfirmed, live scopes", time.Since(started).Milliseconds(), reserved, uncertain, live)
+		}
 		must(t, e)
 		assert(t, result.Outcome == "committed" && result.Until > time.Now().UnixMilli())
 		if f == "pat" {

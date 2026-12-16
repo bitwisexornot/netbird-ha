@@ -1,4 +1,4 @@
-# services.py|infrastructure_files/native/services.py|rev 3.0.0
+# services.py|infrastructure_files/native/services.py|rev 4.0.0
 """Prepare the native NetBird HA systemd services."""
 
 import argparse
@@ -331,6 +331,31 @@ def deployment_profile(data):
     return profile
 
 
+def check_backend_plan(policy):
+    """Reject unreviewed address expansions before preparing either side."""
+    entries = policy.get("backendPrefixes")
+    if not isinstance(entries, list) or not 1 <= len(entries) <= 32 or any(type(v) is not str for v in entries):
+        raise ServiceError("expected one to 32 private backend prefixes")
+    try:
+        digest = hashlib.sha256(("\n".join(entries) + "\n").encode("ascii")).hexdigest()
+        address = ipaddress.IPv4Address(policy["backendIP"])
+        networks = [ipaddress.IPv4Network(v, strict=True) for v in entries]
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ServiceError("invalid private backend allocation") from exc
+    allowed = [ipaddress.IPv4Network(v) for v in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","100.64.0.0/10")]
+    reserved = ipaddress.IPv4Network("10.240.0.0/20")
+    if (not isinstance(policy["backendIP"], str) or str(address) != policy["backendIP"] or
+            not any(address in net for net in networks) or entries != sorted(map(str, networks)) or
+            policy.get("backendPlanSHA256") != digest):
+        raise ServiceError("backend address or approved plan differs")
+    for index, net in enumerate(networks):
+        if (not any(net.subnet_of(pool) for pool in allowed) or
+                (net.overlaps(reserved) and not net.subnet_of(reserved)) or
+                any(net.overlaps(earlier) for earlier in networks[:index])):
+            raise ServiceError("overlapping or prohibited backend prefix")
+    return digest
+
+
 def resource_scopes(deployment):
     """Consolidate replicas of a signed resource without masking divergence."""
     enrollment = shared_reference(deployment, "resource")
@@ -353,7 +378,7 @@ def resource_scopes(deployment):
         epoch, port = policy.get("epoch"), policy.get("backendPort")
         if type(epoch) is not int or epoch < 1 or type(port) is not int or not 1 <= port <= 65535:
             raise ServiceError("invalid resource generation or destination")
-        assignment = (audience, stream, epoch, origin, backend, port)
+        assignment = (audience, stream, epoch, origin, backend, port, check_backend_plan(policy))
         if (by_id.setdefault(resource, assignment) != assignment or
                 audiences.setdefault(audience, resource) != resource or
                 streams.setdefault(stream, resource) != resource or
@@ -387,9 +412,81 @@ def check_reader_endpoint(transport, addresses, hosts, signers):
 
 
 
+def combined_listener(value):
+    try:
+        host, separator, port = value.rpartition(":")
+        address = ipaddress.ip_address(host.strip("[]"))
+        canonical = f"[{address}]" if address.version == 6 else str(address)
+        if (not separator or "%" in host or not 1 <= int(port) <= 65535
+                or f"{canonical}:{int(port)}" != value or address.is_multicast
+                or address.is_unspecified or address.is_link_local or canonical == "255.255.255.255"
+                or getattr(address, "ipv4_mapped", None) is not None):
+            raise ValueError
+        return value
+    except (ValueError, AttributeError, TypeError) as exc:
+        raise ServiceError("expected a canonical unicast service listener") from exc
+
+
+def public_profile_digest(profile):
+    # Match encoding/json on the fixed public profile struct, independent of YAML order.
+    fields = ("version", "issuer", "jwksURL", "caFile", "dashboardOrigin", "clientOrigin",
+              "tenant", "refreshSeconds", "maxStaleSeconds", "peerLeaseSeconds")
+    raw = json.dumps({k: profile[k] for k in fields}, separators=(",", ":"), ensure_ascii=False)
+    for c in ("<", ">", "&", chr(0x2028), chr(0x2029)):
+        raw = raw.replace(c, f"\\u{ord(c):04x}")
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def check_combined(raw, destination, deployment):
+    try:
+        import convert_identity as converter
+        import yaml
+    except ImportError:
+        raise ServiceError("install python3-yaml and keep convert_identity.py beside services.py") from None
+    try:
+        document = yaml.load(raw.decode("utf-8"), Loader=converter.StrictLoader)
+        if type(document) is not dict or set(document) != {"server"}:
+            raise ServiceError("expected a single Combined server mapping")
+        server = document["server"]
+        if type(server) is not dict or not server.keys() <= converter.COMBINED - {"auth", "authStore"}:
+            raise ServiceError("unsupported Combined server field")
+        if server.get("deploymentFile") != destination:
+            raise ServiceError("set server.deploymentFile to the exact installed deployment.json path")
+        profile = server["identity"]
+        if type(profile) is not dict or type(server.get("store")) is not dict or server["store"].get("engine") != "postgres":
+            raise ServiceError("Combined requires a public identity and PostgreSQL store")
+        converter.check_profile(profile)
+        if (profile["issuer"] != deployment["issuer"] or profile["tenant"] != deployment["tenant"]
+                or public_profile_digest(profile) != deployment["publicSHA256"]):
+            raise ServiceError("Combined public identity differs from the signed deployment")
+        ha = checked_path(server["managementHAConfigFile"])
+        if str(ha) in (destination, profile["caFile"]):
+            raise ServiceError("Combined requires separate deployment, CA and HA files")
+        port = server.get("metricsPort", 9090)
+        if type(port) is not int or not 1 <= port <= 65535:
+            raise ServiceError("invalid Combined metrics port")
+        listeners = [combined_listener(server["listenAddress"]), f"127.0.0.1:{port}"]
+        addresses = server.get("relays", {}).get("addresses", [])
+        if type(addresses) is not list or any(type(v) is not str or not v for v in addresses):
+            raise ServiceError("invalid Combined relay addresses")
+        if not addresses or "healthcheckAddress" in server:
+            listeners.append(combined_listener(server["healthcheckAddress"]))
+        if len(set(listeners)) != len(listeners):
+            raise ServiceError("Combined TCP listeners must be distinct")
+        ports = server.get("stunPorts", [3478])
+        if (type(ports) is not list or not ports or any(type(n) is not int or n < 1 or n > 65535 for n in ports)
+                or len(set(ports)) != len(ports)):
+            raise ServiceError("invalid Combined STUN ports")
+    except (converter.Blocked, yaml.YAMLError, OSError, AttributeError, ValueError, TypeError,
+            KeyError, RecursionError, OverflowError):
+        raise ServiceError("invalid or incomplete Combined service profile") from None
+
+
 def configure_identity(root, controls, configs):
     # Validate role separation before creating any accounts or writing units.
     deployment = None
+    if "netbird" in configs and "deployment" not in controls:
+        raise ServiceError("NetBird requires a generation-two deployment sidecar")
     if "deployment" in controls:
         if "netbird" not in configs:
             raise ServiceError("a deployment sidecar requires the NetBird service")
@@ -397,12 +494,7 @@ def configure_identity(root, controls, configs):
         deployment = deployment_profile(raw)
         destination = str(root / "service-config" / "deployment.json")
         server = configs["netbird"]["netbird.conf"]
-        # Require the explicit Combined YAML path instead of adding authority
-        # settings implicitly to a previous-generation server configuration.
-        locations = re.findall(rb"(?m)^[ \t]+deploymentFile:[ \t]*([^\n]+)$", server)
-        if (len(locations) != 1 or locations[0].strip() != destination.encode() or
-                not re.search(rb"(?m)^server:[ \t]*\n(?:  [^\n]*\n)*?  deploymentFile: ", server)):
-            raise ServiceError("set server.deploymentFile to the exact installed deployment.json path")
+        check_combined(server, destination, deployment)
         configs["netbird"]["deployment.json"] = raw
 
     # Resolve resource instances before any account or service writes. The
@@ -491,7 +583,7 @@ def configure_identity(root, controls, configs):
             raise ServiceError("keep the private resource proxy in an independent service profile")
         proxy = parse_json(configs["proxy"]["proxy.conf"], "private proxy profile")
         targets = proxy.get("targets")
-        if (type(proxy.get("version")) is not int or proxy["version"] != 2
+        if (type(proxy.get("version")) is not int or proxy["version"] != 3
                 or not isinstance(targets, list) or not 1 <= len(targets) <= 256
                 or not isinstance(proxy.get("management"), str) or not proxy["management"].startswith("https://")):
             raise ServiceError("expected an enrolled private proxy with verified management TLS")
@@ -501,6 +593,14 @@ def configure_identity(root, controls, configs):
             name = policy.get("listenerDevice") if isinstance(policy, dict) else None
             if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,15}", name):
                 raise ServiceError("expected a protected kernel interface name")
+            if policy.get("mode") == "resource":
+                check_backend_plan(policy)
+                vendor = target.get("vendor")
+                if (not isinstance(vendor, dict) or "epochFile" in vendor or
+                        not isinstance(vendor.get("epochDatabase"), dict)):
+                    raise ServiceError("expected a shared resource epoch database reader")
+            elif "backendPrefixes" in policy or "backendPlanSHA256" in policy:
+                check_backend_plan(policy)
             devices.append(name)
         if len(set(devices)) != 1:
             raise ServiceError("one private proxy can serve only one enrolled interface")

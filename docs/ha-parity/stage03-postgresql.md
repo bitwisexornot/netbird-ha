@@ -1,4 +1,4 @@
-<!-- stage03-postgresql.md|docs/ha-parity/stage03-postgresql.md|rev 1.2.0 -->
+<!-- stage03-postgresql.md|docs/ha-parity/stage03-postgresql.md|rev 4.0.0 -->
 
 # PostgreSQL prerequisites for NetBird HA
 
@@ -24,10 +24,8 @@ The following records admit an encrypted connection from a single application ho
 
 ```text
 hostssl   netbird        netbird_main    192.0.2.20/32 scram-sha-256
-hostssl   netbird_auth   netbird_auth    192.0.2.20/32 scram-sha-256
 hostssl   netbird_events netbird_events  192.0.2.20/32 scram-sha-256
 hostnossl netbird        netbird_main    192.0.2.20/32 reject
-hostnossl netbird_auth   netbird_auth    192.0.2.20/32 reject
 hostnossl netbird_events netbird_events  192.0.2.20/32 reject
 ```
 
@@ -43,31 +41,26 @@ The following example is for empty databases. Reuse and verify the existing role
 SET password_encryption = 'scram-sha-256';
 
 CREATE ROLE netbird_main LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-CREATE ROLE netbird_auth LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 CREATE ROLE netbird_events LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 \password netbird_main
-\password netbird_auth
 \password netbird_events
 
 CREATE DATABASE netbird OWNER netbird_main TEMPLATE template0 ENCODING 'UTF8';
-CREATE DATABASE netbird_auth OWNER netbird_auth TEMPLATE template0 ENCODING 'UTF8';
 CREATE DATABASE netbird_events OWNER netbird_events TEMPLATE template0 ENCODING 'UTF8';
 
 REVOKE ALL ON DATABASE netbird FROM PUBLIC;
-REVOKE ALL ON DATABASE netbird_auth FROM PUBLIC;
 REVOKE ALL ON DATABASE netbird_events FROM PUBLIC;
 ```
 
-Each role owns its database in this example. An existing role may instead have the necessary migration grants and ownership on existing objects. Every login needs `USAGE` and `CREATE` in its active schema and the appropriate privileges on tables and other objects it manages. For a dedicated access-log store, create a fourth database and role on the same principle. [PostgreSQL role controls](https://www.postgresql.org/docs/17/sql-createrole.html)
+Each role owns its database in this example. An existing role may instead have the necessary migration grants and ownership on existing objects. Every login needs `USAGE` and `CREATE` in its active schema and the appropriate privileges on tables and other objects it manages. For a dedicated access-log store, create a third database and role on the same principle. [PostgreSQL role controls](https://www.postgresql.org/docs/17/sql-createrole.html)
 
 | Application store | Database and role in the example | Combined settings |
 | --- | --- | --- |
-| Management and primary network-map data | `netbird` and `netbird_main` | `server.store` or the protected HA `postgresDSNFile` |
-| Embedded Dex identity | `netbird_auth` and `netbird_auth` | `server.authStore` |
-| Activity and audit events | `netbird_events` and `netbird_events` | `server.activityStore` or the protected HA `eventPostgresDSNFile` |
-| Optional dedicated access logs | A separate database and role | `server.accessLogStore` or the protected HA `accessLogPostgresDSNFile` |
+| Management and primary network-map data | `netbird` and `netbird_main` | the protected HA `postgresDSNFile` |
+| Activity and audit events | `netbird_events` and `netbird_events` | the protected HA `eventPostgresDSNFile` |
+| Optional dedicated access logs | A separate database and role | the protected HA `accessLogPostgresDSNFile` |
 
-For standalone Management, configure `EmbeddedIdP.Storage` for the identity database and use the protected HA configuration entry point where applicable. Keep the issuer, datastore encryption key and identity settings stable on each replica. The optional network-map read replica has its own role and topology. The installer requires the writable authority for its primary checks. [Management HA configuration](stage05-management-ha.md)
+Enroll the external issuer through [identity trust](../IDENTITY_TRUST.md). Keep the issuer, datastore encryption key and identity settings stable on each replica. The optional network-map read replica has its own role and topology. The installer requires the writable authority for its primary checks. [Management HA configuration](stage05-management-ha.md)
 
 ## Verify the prerequisite
 
@@ -95,45 +88,27 @@ Set the remote endpoint in `/etc/netbird-ha/postgresql.json` and use separate ro
   "passfile": "/etc/netbird-ha/postgresql.pgpass",
   "databases": {
     "management": {"name": "netbird", "user": "netbird_main"},
-    "identity": {"name": "netbird_auth", "user": "netbird_auth"},
     "events": {"name": "netbird_events", "user": "netbird_events"}
   }
 }
 ```
 
-In the protected Combined YAML, include the same endpoint and verification settings for the stores used by the service. After preparing the native service account, give it ownership of the application password file at `/etc/netbird-ha/secrets/postgresql.pgpass` with mode `0600`. The installer keeps its separate password file under root ownership. Embedded Dex uses the password in its protected DSN and honors `sslmode` and `sslrootcert` for both the normal store and the HA owner-registration connection. The example uses a placeholder for the identity password. Quote and escape the real value according to PostgreSQL's connection-string syntax. Keep runtime secrets out of shell history and shared logs. [PostgreSQL connection strings](https://www.postgresql.org/docs/17/libpq-connect.html#LIBPQ-CONNSTRING)
+The runtime service has its own application password file at `/etc/netbird-ha/secrets/postgresql.pgpass`, mode `0600`, owned by the service account. Keep the preflight password file root-owned. Specify the DSN paths in the [Management HA file](stage05-management-ha.md), selected through `server.managementHAConfigFile` in Combined or `ManagementHAConfigFile` in standalone Management. Each DSN file contains exactly one line. These two examples correspond to the primary and event stores respectively.
 
-```yaml
-server:
-  store:
-    engine: postgres
-    dsn: >-
-      host=postgres.internal.example port=5432 dbname=netbird user=netbird_main
-      passfile=/etc/netbird-ha/secrets/postgresql.pgpass
-      sslmode=verify-full sslrootcert=/etc/netbird-ha/postgresql-ca.pem
-  authStore:
-    engine: postgres
-    dsn: >-
-      host=postgres.internal.example port=5432 dbname=netbird_auth user=netbird_auth
-      password='REPLACE_WITH_DEX_DATABASE_PASSWORD'
-      sslmode=verify-full sslrootcert=/etc/netbird-ha/postgresql-ca.pem
-  activityStore:
-    engine: postgres
-    dsn: >-
-      host=postgres.internal.example port=5432 dbname=netbird_events user=netbird_events
-      passfile=/etc/netbird-ha/secrets/postgresql.pgpass
-      sslmode=verify-full sslrootcert=/etc/netbird-ha/postgresql-ca.pem
+```text
+host=postgres.internal.example port=5432 dbname=netbird user=netbird_main passfile=/etc/netbird-ha/secrets/postgresql.pgpass sslmode=verify-full sslrootcert=/etc/netbird-ha/postgresql-ca.pem
+host=postgres.internal.example port=5432 dbname=netbird_events user=netbird_events passfile=/etc/netbird-ha/secrets/postgresql.pgpass sslmode=verify-full sslrootcert=/etc/netbird-ha/postgresql-ca.pem
 ```
 
-For Management HA, put the Management and event DSNs in the one-line files selected by `postgresDSNFile` and `eventPostgresDSNFile`. Apply the same TLS settings to optional PostgreSQL access-log and network-map connections when used. Keep the configured connection identity consistent across Management replicas. [Management HA configuration](stage05-management-ha.md)
+Set `server.store.engine` to `postgres` in Combined and provision a shared `server.store.encryptionKey`. Inline DSNs, SQLite paths, secondary store overrides and a separate cache selector are refused. Keep the PostgreSQL endpoint identity consistent across replicas. Use TLS for remote access-log and network-map databases too. Issue separate stream-scoped logins for the external issuer readers under the approved commissioning procedure. Those readers do not own the databases.
 
-Run installer preflight to check the server version, roles and database settings. After activation, exercise Management reads, embedded identity login and an audited application write. While those services are active, inspect the encrypted sessions at the database host.
+Run installer preflight to check the server version, roles and database settings. After activation, exercise Management reads, external sign-in and an audited application write. While those services are active, inspect the encrypted sessions at the database host.
 
 ```sql
 SELECT a.datname, a.usename, a.client_addr, s.ssl, s.version
 FROM pg_stat_activity AS a
 JOIN pg_stat_ssl AS s ON s.pid = a.pid
-WHERE a.datname IN ('netbird', 'netbird_auth', 'netbird_events')
+WHERE a.datname IN ('netbird', 'netbird_events')
 ORDER BY a.datname, a.usename;
 ```
 

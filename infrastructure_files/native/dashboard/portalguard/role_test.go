@@ -1,10 +1,11 @@
-// role_test.go|infrastructure_files/native/dashboard/portalguard/role_test.go|rev 3.0.0
+// role_test.go|infrastructure_files/native/dashboard/portalguard/role_test.go|rev 4.0.0
 package main
 
 import (
 	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -54,6 +55,38 @@ func TestAdminRouteBoundary(t *testing.T) {
 		g.ServeHTTP(w, r)
 		if w.Code != tc.status {
 			t.Fatalf("%s %s gave %d", tc.method, tc.path, w.Code)
+		}
+	}
+}
+
+func TestStopConfirmationInput(t *testing.T) {
+	approved := []byte(`{"username":"operator","password":"fixture","totp":"123456","mcp_stop_sha256":"abcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcd"}`)
+	if !credentials(approved, "dashboard") || credentials(approved, "cli") {
+		t.Fatal("scope")
+	}
+	if credentials([]byte(`{"username":"operator","password":"fixture","totp":"123456","mcp_stop_sha256":"0"}`), "dashboard") {
+		t.Fatal("invalid approval")
+	}
+}
+
+func TestPeerCommitmentBoundary(t *testing.T) {
+	const base = `{"username":"fixture","password":"synthetic","totp":"123456"`
+	const field = `,"peer_sha256":"`
+	digest := strings.Repeat("ab", 32)
+	body := base + field + digest + `"}`
+	if !credentials([]byte(body), "cli") || credentials([]byte(body), "dashboard") ||
+		credentials([]byte(body), "") || !credentials([]byte(base+"}"), "dashboard") {
+		t.Fatal("peer digest must be required only on CLI")
+	}
+	for _, bad := range []string{
+		base + "}", base + field + digest + `"` + field + digest + `"}`,
+		base + field + digest + `","mcp_stop_sha256":"` + digest + `"}`,
+		base + field + strings.ToUpper(digest) + `"}`, base + field + strings.Repeat("0", 64) + `"}`,
+		base + field + digest[1:] + `"}`, base + `,"peer_sha256":null}`,
+		strings.Replace(body, "123456", "", 1), strings.Replace(body, "123456", "12345x", 1),
+	} {
+		if credentials([]byte(bad), "cli") {
+			t.Fatal("invalid CLI binding or second factor")
 		}
 	}
 }

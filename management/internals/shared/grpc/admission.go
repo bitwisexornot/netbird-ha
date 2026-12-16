@@ -1,22 +1,31 @@
-// admission.go|management/internals/shared/grpc/admission.go|rev 1.0.0
+// admission.go|management/internals/shared/grpc/admission.go|rev 4.0.0
 
 package grpc
 
 import (
 	"context"
 	"errors"
+	"time"
+
 	"github.com/netbirdio/netbird/encryption"
 	"github.com/netbirdio/netbird/management/server/auth"
 	"github.com/netbirdio/netbird/management/server/authority"
+	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
 	rpc "github.com/netbirdio/netbird/shared/management/proto"
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
-	"time"
 )
 
 func deniedPeer() error { return status.Error(codes.Unauthenticated, "peer authorization required") }
+
+// Keep diagnostics on the server. Never include peer keys, user names,
+// operation IDs, request contexts, token contents or raw driver errors.
+func refusedPeer(check string) error {
+	log.WithField("check", check).Warn("peer admission refused")
+	return deniedPeer()
+}
 
 func (s *Server) liveLease(ctx context.Context, key string) (time.Time, error) {
 	m, ok := s.authManager.(auth.PeerManager)
@@ -37,28 +46,38 @@ func (s *Server) liveLease(ctx context.Context, key string) (time.Time, error) {
 func (s *Server) admit(ctx context.Context, key, compact, id, kind string, request proto.Message) (*authority.Claim, string, error) {
 	m, ok := s.authManager.(auth.PeerManager)
 	if !ok || compact == "" || id == "" {
-		return nil, "", deniedPeer()
+		return nil, "", refusedPeer("request")
 	}
-	user, t, err := m.ValidatePeerToken(ctx, compact)
+	user, t, err := m.ValidatePeerToken(ctx, compact, key)
 	if err != nil {
 		if errors.Is(err, authority.ErrGroupWithdrawal) {
 			if syncErr := s.accountManager.SyncUserJWTGroups(ctx, user); syncErr != nil {
-				return nil, "", deniedPeer()
+				return nil, "", refusedPeer("groups-withdrawal")
 			}
 		}
-		return nil, "", deniedPeer()
+		switch {
+		case errors.Is(err, authority.ErrEvidence):
+			return nil, "", refusedPeer("issuer-generation")
+		case errors.Is(err, authority.ErrDenied), errors.Is(err, authority.ErrGroupWithdrawal), errors.Is(err, authority.ErrUnavailable):
+			return nil, "", refusedPeer("principal")
+		default:
+			return nil, "", refusedPeer("token-verification")
+		}
+	}
+	if digest, e := nbjwt.PeerSHA256(key); e != nil || digest != user.PeerSHA256 {
+		return nil, "", refusedPeer("token-peer")
 	}
 	user, err = m.EnsureUserAccessByJWTGroups(ctx, user, t)
 	if err != nil || s.accountManager.SyncUserJWTGroups(ctx, user) != nil {
-		return nil, "", deniedPeer()
+		return nil, "", refusedPeer("groups")
 	}
 	intent, err := proto.MarshalOptions{Deterministic: true}.Marshal(request)
 	if err != nil {
-		return nil, "", deniedPeer()
+		return nil, "", refusedPeer("intent")
 	}
 	claim, err := m.Authority().Begin(ctx, user, id, key, kind, intent)
 	if err != nil {
-		return nil, "", deniedPeer()
+		return nil, "", refusedPeer("reservation")
 	}
 	if s.sessionStore != nil {
 		tokenHash, intentHash := claim.ReceiptDigests()
@@ -117,10 +136,16 @@ func (s *Server) requiresPolicy() bool {
 func (s *Server) protocolAllowed(version uint32) bool {
 	return version == 2 || version == 1 && !s.requiresPolicy()
 }
+
+var errStaleMap = status.Error(codes.Aborted, "network map superseded")
+
 func (s *Server) mapHorizon(ctx context.Context, key string, serial uint64) (int64, error) {
 	q, cancel := context.WithTimeout(ctx, syncSessionCheckTimeout)
 	defer cancel()
 	h, e := s.authManager.(auth.PeerManager).Authority().MapHorizon(q, key, serial)
+	if errors.Is(e, authority.ErrStaleMap) {
+		return 0, errStaleMap
+	}
 	if e != nil || h <= time.Now().Unix() {
 		return 0, deniedPeer()
 	}

@@ -1,4 +1,4 @@
-// listener.go|management/internals/modules/mcpapi/listener.go|rev 3.0.0
+// listener.go|management/internals/modules/mcpapi/listener.go|rev 4.0.0
 package mcpapi
 
 import (
@@ -15,13 +15,13 @@ import (
 )
 
 type Config struct {
-	Version          int    `json:"version"`
-	ListenAddress    string `json:"listenAddress"`
-	CertFile         string `json:"certFile"`
-	KeyFile          string `json:"keyFile"`
-	ClientCAFile     string `json:"clientCAFile"`
-	TrustFile        string `json:"trustFile"`
-	ObservationsFile string `json:"observationsFile,omitempty"`
+	Version       int    `json:"version"`
+	ListenAddress string `json:"listenAddress"`
+	CertFile      string `json:"certFile"`
+	KeyFile       string `json:"keyFile"`
+	ClientCAFile  string `json:"clientCAFile"`
+	TrustFile     string `json:"trustFile"`
+	WitnessFile   string `json:"witnessFile,omitempty"`
 }
 
 func Load(path string) (Config, error) {
