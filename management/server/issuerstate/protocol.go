@@ -7,25 +7,23 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
 )
 
 const Zero = "0000000000000000000000000000000000000000000000000000000000000000"
 const domain = "wave-exchange/v1"
 
 var (
-	ErrInvalid      = errors.New("private state rejected")
-	ErrDenied       = errors.New("current authorization required")
-	ErrUnavailable  = errors.New("private state unavailable")
-	ErrGap          = errors.New("private state history disagreement")
-	audiencePattern = regexp.MustCompile(`^netbird-(?:cli|dashboard|proxy-[a-z0-9][a-z0-9-]{0,44})$`)
+	ErrInvalid     = errors.New("private state rejected")
+	ErrDenied      = errors.New("current authorization required")
+	ErrUnavailable = errors.New("private state unavailable")
+	ErrGap         = errors.New("private state history disagreement")
 )
 
 func validUUID(s string) bool {
@@ -50,11 +48,13 @@ type Scope struct {
 	Epoch        int64  `json:"epoch"`
 }
 
+func validAudience(audience string) bool {
+	return audience == nbjwt.CLIAudience || audience == nbjwt.DashboardAudience || nbjwt.ValidResourceAudience(audience)
+}
+
 func (s Scope) valid() bool {
-	u, e := url.Parse(s.Issuer)
 	return s.Protocol == 1 && validUUID(s.StreamID) && validUUID(s.DeploymentID) && validUUID(s.OrgID) &&
-		s.Epoch > 0 && audiencePattern.MatchString(s.Audience) && e == nil && u.Scheme == "https" && u.Hostname() != "" &&
-		u.User == nil && u.RawQuery == "" && u.Fragment == "" && !u.ForceQuery
+		s.Epoch > 0 && validAudience(s.Audience) && nbjwt.ValidPairedIssuer(s.Issuer)
 }
 
 type Checkpoint struct {

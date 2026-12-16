@@ -1,3 +1,4 @@
+// server.go|management/internals/server/server.go|rev 3.0.0
 package server
 
 import (
@@ -186,7 +187,7 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 	if s.listenAddress != "" {
 		host, port, err := nbconfig.ParseListenAddress(s.listenAddress)
 		if err != nil {
-			return fmt.Errorf("Management listener: %w", err)
+			return fmt.Errorf("management listener: %w", err)
 		}
 		listenHost, s.mgmtPort, listenAddress = host, port, s.listenAddress
 	}
@@ -220,7 +221,7 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 		readStore, err := s.newNetworkMapStore(mapCtx)
 		cancelMap()
 		if err != nil {
-			return errors.New("Management HA could not initialize the network-map read store")
+			return errors.New("management HA could not initialize the network-map read store")
 		}
 		Inject(s, readStore)
 		updates, ok := s.NetworkMapController().(interface {
@@ -228,7 +229,7 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 			StopHAUpdates()
 		})
 		if !ok {
-			return errors.New("Management HA requires a network-map controller with durable updates")
+			return errors.New("management HA requires a network-map controller with durable updates")
 		}
 		topic := distributed.NamespaceKey(s.managementHA.cluster, "management", "map-wake")
 		if err := updates.StartHAUpdates(srvCtx, s.Store(), s.managementHA.redis, topic); err != nil {
@@ -342,6 +343,13 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 
 	log.WithContext(ctx).Infof("management server version %s", version.NetbirdVersion())
 	log.WithContext(ctx).Infof("running HTTP server and gRPC server on the same port: %s", s.listener.Addr().String())
+	if err = s.startMCP(srvCtx); err != nil {
+		_ = s.listener.Close()
+		if compatListener != nil {
+			_ = compatListener.Close()
+		}
+		return err
+	}
 	s.serveGRPCWithHTTP(ctx, s.listener, rootHandler, tlsEnabled)
 
 	s.update = version.NewUpdateAndStart("nb/management")
@@ -413,6 +421,9 @@ func (s *BaseServer) Stop() error {
 	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	defer s.RunStopHandlers()
+	if h := s.managementHA; h != nil && h.mcpServer != nil {
+		_ = h.mcpServer.Close()
+	}
 	if s.domainCleanupStop != nil {
 		s.domainCleanupStop()
 	}

@@ -1,7 +1,7 @@
-<!-- SITE_OBSERVATION_V1.md|docs/SITE_OBSERVATION_V1.md|rev 1.0.0 -->
+<!-- SITE_OBSERVATION_V1.md|docs/SITE_OBSERVATION_V1.md|rev 3.0.0 -->
 # Signed site observations, version 1
 
-A NetBird HA site can publish a short-lived statement about one commissioned placement. A third party vendor may use the statement to remove unavailable destinations from a private service discovery response. The statement grants no login, network route, DNS ownership, device role or application permission. This optional extension does not start another overlay, modify a host resolver or open a network listener.
+A NetBird HA site can publish a short-lived statement about one commissioned placement. A third party vendor may use the statement to remove unavailable destinations from a private service discovery response. The statement grants no login, network route, DNS ownership, device role or application permission. The signer itself opens no listener. A separately commissioned [private pull endpoint](../infrastructure_files/native/placement.md#private-pull-endpoint) can deliver the original bytes without changing the site resolver or starting another overlay.
 
 ## Roles and installation
 

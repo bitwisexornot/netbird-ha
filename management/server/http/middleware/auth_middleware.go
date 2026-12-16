@@ -1,12 +1,14 @@
-// auth_middleware.go|management/server/http/middleware/auth_middleware.go|rev 2.0.0
+// auth_middleware.go|management/server/http/middleware/auth_middleware.go|rev 3.0.0
 
 package middleware
 
 import (
 	"context"
 	"errors"
+	"github.com/netbirdio/netbird/management/internals/modules/mcpapi"
 	"github.com/netbirdio/netbird/management/internals/shared/db"
 	"github.com/netbirdio/netbird/management/server/authority"
+	"gorm.io/gorm"
 	"net/http"
 	"strings"
 	"time"
@@ -65,6 +67,14 @@ func NewAuthMiddleware(
 // to another credential type or create a local account.
 func (m *AuthMiddleware) Handler(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if u, ok := mcpapi.ReadIdentity(r); ok {
+			// This exact internal GET is already verified against the live local
+			// subject, account, role, suspensions and the independent MCP stream.
+			// Reject authority-protected write transactions even on a future route drift.
+			ctx := db.WithWriteAuthority(r.Context(), func(context.Context, gorm.ConnPool) error { return errors.New("read-only identity") })
+			h.ServeHTTP(w, nbcontext.SetUserAuthInRequest(r.WithContext(ctx), u))
+			return
+		}
 		if bypass.ShouldBypass(r.URL.Path, h, w, r) {
 			return
 		}

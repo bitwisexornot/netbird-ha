@@ -261,12 +261,6 @@ func markAccessAction(r *http.Request, action proxy.AccessAction) {
 	}
 }
 
-// requestIsPlainHTTP reports whether the request arrived without TLS.
-// Used to gate cookie-on-plain warnings.
-func requestIsPlainHTTP(r *http.Request) bool {
-	return r.TLS == nil
-}
-
 // hasOIDCScheme detects a retired interactive mapping so it can be denied.
 func hasOIDCScheme(schemes []Scheme) bool {
 	for _, s := range schemes {

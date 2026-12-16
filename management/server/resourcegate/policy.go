@@ -20,19 +20,19 @@ import (
 	"time"
 
 	"github.com/netbirdio/netbird/management/server/deployment"
+	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
 	pb "github.com/netbirdio/netbird/shared/management/proto"
 	"google.golang.org/protobuf/proto"
 )
 
 var (
-	ErrDenied    = errors.New("resource authorization unavailable")
-	pathForm     = regexp.MustCompile(`^/(?:[A-Za-z0-9_~-][A-Za-z0-9_~.-]*(?:/[A-Za-z0-9_~-][A-Za-z0-9_~.-]*)*)?$`)
-	audienceForm = regexp.MustCompile(`^netbird-proxy-[a-z0-9][a-z0-9-]{0,44}$`)
-	labelForm    = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
-	ascii        = regexp.MustCompile(`^[!-~]{1,512}$`)
-	deviceForm   = regexp.MustCompile("^[a-zA-Z0-9_-]{1,15}$")
-	overlay      = netip.MustParsePrefix("100.64.0.0/10")
-	reserved     = netip.MustParsePrefix("10.240.0.0/20")
+	ErrDenied  = errors.New("resource authorization unavailable")
+	pathForm   = regexp.MustCompile(`^/(?:[A-Za-z0-9_~-][A-Za-z0-9_~.-]*(?:/[A-Za-z0-9_~-][A-Za-z0-9_~.-]*)*)?$`)
+	labelForm  = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+	ascii      = regexp.MustCompile(`^[!-~]{1,512}$`)
+	deviceForm = regexp.MustCompile("^[a-zA-Z0-9_-]{1,15}$")
+	overlay    = netip.MustParsePrefix("100.64.0.0/10")
+	reserved   = netip.MustParsePrefix("10.240.0.0/20")
 )
 
 type Policy struct {
@@ -136,7 +136,7 @@ func (p Policy) validateAt(atMS int64) error {
 		return ErrDenied
 	}
 	if p.Integrated() {
-		if !deployment.ValidHash(p.DecisionKey) || p.DecisionKey == p.ManagementKey || !audienceForm.MatchString(p.Audience) || !deployment.ID(p.Stream) || p.Epoch < 1 {
+		if !nbjwt.ValidPairedIssuer(p.Issuer) || !deployment.ValidHash(p.DecisionKey) || p.DecisionKey == p.ManagementKey || !nbjwt.ValidResourceAudience(p.Audience) || !deployment.ID(p.Stream) || p.Epoch < 1 {
 			return ErrDenied
 		}
 	} else if p.DecisionKey != "" || p.Mode != "private" || p.Audience != "" || p.Stream != "" || p.Epoch != 0 {

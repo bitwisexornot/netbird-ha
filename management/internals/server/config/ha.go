@@ -1,4 +1,4 @@
-// ha.go|management/internals/server/config/ha.go|rev 0.85.1
+// ha.go|management/internals/server/config/ha.go|rev 3.0.0
 
 package config
 
@@ -22,6 +22,7 @@ var managementClusterID = regexp.MustCompile("^[a-z0-9][a-z0-9._-]{0,63}$")
 // optional network-map read paths, and shared ephemeral Redis state. The DSNs
 // and Redis URL are referenced by protected files.
 type ManagementHA struct {
+	MCPConfigFile            string `yaml:"mcpConfigFile"`
 	ClusterID                string `yaml:"clusterID"`
 	PostgresDSNFile          string `yaml:"postgresDSNFile"`
 	EventPostgresDSNFile     string `yaml:"eventPostgresDSNFile"`

@@ -105,7 +105,10 @@ func NewServerWithHA(ctx context.Context, meter metric.Meter, peerAuthCfg PeerAu
 		return nil, fmt.Errorf("peer auth: %w", err)
 	}
 	if haCfg != nil && pa == nil {
-		return nil, errors.New("Signal HA requires configured peer authentication keys")
+		return nil, errors.New("signal HA requires configured peer authentication keys")
+	}
+	if haCfg != nil && !peerAuthCfg.Required {
+		return nil, errors.New("signal HA requires mandatory peer authentication (--peer-auth-required or server.peerAuth.required)")
 	}
 
 	appMetrics, err := metrics.NewAppMetrics(meter, metricsPrefix...)

@@ -32,6 +32,8 @@ The restricted database login is still trusted to validate issuer signatures. Ro
 
 ## Configuration
 
+Copy the [paired issuer identifier](../../../docs/IDENTITY_TRUST.md) exactly from the approved deployment. The issuer, private feed endpoint and human login origin have separate duties. Use `netbird-cli` or `netbird-dashboard` for human readers. For an integrated resource, use the same suffix for `issuer-resource-<name>` and `netbird-proxy-<name>`. A name starts with a lowercase ASCII letter followed by at most nine lowercase letters or digits.
+
 This example describes the shape only. Replace every example identity, IP, endpoint, hash, label and expiry with approved values. These example pins intentionally do not verify.
 
 ```json
@@ -41,7 +43,7 @@ This example describes the shape only. Replace every example identity, IP, endpo
     "stream_id": "11111111-1111-4111-8111-111111111111",
     "deployment_id": "22222222-2222-4222-8222-222222222222",
     "org_id": "33333333-3333-4333-8333-333333333333",
-    "issuer": "https://login.example.net",
+    "issuer": "https://auth.example",
     "audience": "netbird-cli",
     "epoch": 1
   },

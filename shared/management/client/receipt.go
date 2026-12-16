@@ -59,6 +59,7 @@ type pendingMutation struct {
 	dir        string
 }
 
+var errNoPendingMutation = errors.New("no pending mutation")
 var errUnresolved = status.Error(codes.Aborted, "operation unresolved, reconcile the original receipt before another enrollment or extension")
 var errRecovered = status.Error(codes.Aborted, "previous operation committed, reconnect without resubmitting credentials")
 
@@ -197,7 +198,7 @@ func (j journal) read(key wgtypes.Key) (*pendingMutation, error) {
 	}
 	st, err := os.Lstat(dir)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		return nil, errNoPendingMutation
 	}
 	if err != nil || !st.IsDir() || runtime.GOOS != "windows" && st.Mode().Perm()&077 != 0 {
 		return nil, errUnresolved
@@ -305,7 +306,10 @@ func (c *GrpcClient) ReconcileMutation(ctx context.Context) error {
 		return errUnresolved
 	}
 	p, err := j.read(c.key)
-	if err != nil || p == nil {
+	if errors.Is(err, errNoPendingMutation) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
 	server, err := c.getServerPublicKey()

@@ -1,4 +1,4 @@
-// main.go|infrastructure_files/native/dashboard/portalguard/main.go|rev 2.1.0
+// main.go|infrastructure_files/native/dashboard/portalguard/main.go|rev 3.0.0
 
 // Command portalguard protects the four public portal operations before a
 // general-purpose proxy can normalize the request target or rewrite headers.
@@ -305,6 +305,16 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if p == jwks || strings.HasPrefix(strings.ToLower(p), "/session") {
 		g.portal(w, r)
+		return
+	}
+	// Keep the human-owned administrative readout and emergency stop
+	// distinct from the private mutual-TLS tool listener.
+	if strings.HasPrefix(strings.ToLower(p), "/api/mcp") &&
+		(p != "/api/mcp-admin" || r.RequestURI != p ||
+			(r.Method != http.MethodGet && r.Method != http.MethodPost) ||
+			!strings.HasPrefix(h.Get("Authorization"), "Bearer ") ||
+			(r.Method == http.MethodPost && h.Get("Origin") != g.cfg.Origin)) {
+		problem(w, 404, "not_found")
 		return
 	}
 	if retired.MatchString(p) || r.Method == "CONNECT" || r.Method == "TRACE" {

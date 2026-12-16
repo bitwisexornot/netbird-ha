@@ -27,10 +27,7 @@ func WithInstallation(ctx context.Context) context.Context {
 	return context.WithValue(ctx, requireInstallation{}, true)
 }
 
-func endpointHello(ctx context.Context, local string) (*rpc.EndpointHello, error) {
-	if ctx.Value(requireInstallation{}) != true {
-		return nil, nil
-	}
+func endpointHello(local string) (*rpc.EndpointHello, error) {
 	if runtime.GOOS != "linux" {
 		return nil, endpoint.ErrPolicy
 	}

@@ -1,15 +1,16 @@
-// transition.go|management/server/deployment/transition.go|rev 2.1.0
+// transition.go|management/server/deployment/transition.go|rev 3.0.0
 package deployment
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
-	"regexp"
 	"sort"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
 )
 
 // TransitionRequest requires an operator-controlled drain. Two independent
@@ -31,6 +32,7 @@ type TransitionInputs struct {
 	// Parses the approved public signing profile without loading private seeds.
 	// The successor must remain valid through the complete approval window.
 	Resources func(Profile, int64) ([]RotationResource, error)
+	MCP       *MCPScope
 }
 
 // RotationResource is the exact issuer enrollment shared across proxy arms.
@@ -40,8 +42,6 @@ type RotationResource struct {
 	Stream   string `json:"streamID"`
 	Epoch    int64  `json:"epoch"`
 }
-
-var resourceAudience = regexp.MustCompile(`^netbird-proxy-[a-z0-9][a-z0-9-]{0,44}$`)
 
 func rotationResources(in TransitionInputs, expires int64) ([]RotationResource, error) {
 	enrolled := func(p Profile, until int64) (map[string]RotationResource, error) {
@@ -63,7 +63,7 @@ func rotationResources(in TransitionInputs, expires int64) ([]RotationResource, 
 		audiences := map[string]string{}
 		for _, entry := range entries {
 			if !ID(entry.Resource) || !ID(entry.Stream) || entry.Stream == p.CLIStream || entry.Stream == p.DashboardStream ||
-				!resourceAudience.MatchString(entry.Audience) || entry.Epoch < 1 ||
+				!nbjwt.ValidResourceAudience(entry.Audience) || entry.Epoch < 1 ||
 				streams[entry.Stream] != "" && streams[entry.Stream] != entry.Resource ||
 				audiences[entry.Audience] != "" && audiences[entry.Audience] != entry.Resource {
 				return nil, ErrInvalid
@@ -120,6 +120,7 @@ type transitionPlan struct {
 	Assignments    string             `json:"assignmentsSHA256"`
 	Expires        int64              `json:"expires"`
 	ResourceScopes []RotationResource `json:"resourceScopes,omitempty"`
+	MCP            *MCPScope          `json:"mcpScope,omitempty"`
 }
 
 const rotateDDL = `CREATE TABLE IF NOT EXISTS authority_rotations(
@@ -274,14 +275,17 @@ func Rotate(ctx context.Context, db *pgx.Conn, in TransitionInputs, r Transition
 		if _, err = tx.Exec(ctx, "LOCK TABLE "+check.table+" IN SHARE ROW EXCLUSIVE MODE"); err != nil {
 			return nil, err
 		}
-		var clear bool
-		if tx.QueryRow(ctx, "SELECT NOT EXISTS(SELECT FROM "+check.table+" WHERE "+check.predicate+")").Scan(&clear) != nil || !clear {
+		var idle bool
+		if tx.QueryRow(ctx, "SELECT NOT EXISTS(SELECT FROM "+check.table+" WHERE "+check.predicate+")").Scan(&idle) != nil || !idle {
 			return nil, ErrInvalid
 		}
 	}
 	resources, e := rotationResources(in, r.Expires)
 	if e != nil {
 		return nil, e
+	}
+	if !rotationMCP(in, resources, r.Expires) {
+		return nil, ErrInvalid
 	}
 	resourceJSON, e := json.Marshal(resources)
 	if e != nil {
@@ -291,7 +295,7 @@ func Rotate(ctx context.Context, db *pgx.Conn, in TransitionInputs, r Transition
 	if err = tx.QueryRow(ctx, rotationInventory, old.Digest, in.TrustDigest, old.DeploymentID, old.OrganizationID, old.DashboardStream, old.CLIStream, in.Trust.Cluster, in.RedisID, in.CurrentMarker, old.Issuer, old.Tenant, next.MinimumEpoch, next.MinimumKeyset, r.Operation, string(resourceJSON)).Scan(&dbid, &inventory); err != nil {
 		return nil, ErrInvalid
 	}
-	plan := transitionPlan{1, r.Operation, next.DeploymentID, old.Digest, next.Digest, next.Generation, in.CurrentMarker, in.NextMarker, dbid, inventory, in.TrustDigest, r.Backup, r.Release, r.Assignments, r.Expires, resources}
+	plan := transitionPlan{1, r.Operation, next.DeploymentID, old.Digest, next.Digest, next.Generation, in.CurrentMarker, in.NextMarker, dbid, inventory, in.TrustDigest, r.Backup, r.Release, r.Assignments, r.Expires, resources, in.MCP}
 	raw, err := json.Marshal(plan)
 	if err != nil {
 		return nil, err

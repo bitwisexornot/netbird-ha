@@ -38,7 +38,6 @@ var (
 	errLogout = errors.New("portal logout unconfirmed, reconcile the session")
 	dns       = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 	target    = regexp.MustCompile(`^/(?:[A-Za-z0-9_~-]+/)*[A-Za-z0-9_~-]+$`)
-	audience  = regexp.MustCompile(`^netbird-proxy-[a-z0-9][a-z0-9-]{0,44}$`)
 	code      = regexp.MustCompile(`^[0-9]{6,10}$`)
 	appSecret = regexp.MustCompile(`^[!-~]+$`)
 )
@@ -80,7 +79,7 @@ func (p profile) validate() bool {
 	u, e := url.Parse(p.Origin)
 	if e != nil || p.Version != 1 || u.Scheme != "https" || u.User != nil || p.Origin != "https://"+u.Host ||
 		!dns.MatchString(u.Hostname()) || len(u.Hostname()) > 253 || !target.MatchString(p.Path) ||
-		len(p.Path) > 1024 || !audience.MatchString(p.Audience) || p.Public.Validate() != nil ||
+		len(p.Path) > 1024 || !jwt.ValidResourceAudience(p.Audience) || !jwt.ValidPairedIssuer(p.Public.Issuer) || p.Public.Validate() != nil ||
 		p.Origin == p.Public.ClientOrigin || p.Origin == p.Public.DashboardOrigin || p.Public.JWKSURL == p.Origin+"/.well-known/jwks.json" ||
 		p.MinimumEpoch < 1 || !deployment.ValidHash(p.MinimumKeyset) ||
 		!filepath.IsAbs(p.EpochFile) || filepath.Clean(p.EpochFile) != p.EpochFile ||

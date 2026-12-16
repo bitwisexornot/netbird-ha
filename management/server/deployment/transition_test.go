@@ -1,4 +1,4 @@
-// transition_test.go|management/server/deployment/transition_test.go|rev 2.1.0
+// transition_test.go|management/server/deployment/transition_test.go|rev 3.0.0
 package deployment
 
 import (
@@ -22,6 +22,11 @@ func TestTransitionWriter(t *testing.T) {
 	if *transitionDSN == "" {
 		t.Skip("requires disposable writer")
 	}
+	t.Run("without MCP", func(t *testing.T) { testTransitionWriter(t, false) })
+	t.Run("with MCP", func(t *testing.T) { testTransitionWriter(t, true) })
+}
+
+func testTransitionWriter(t *testing.T, enrolled bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	db, err := Primary(ctx, *transitionDSN)
@@ -62,7 +67,12 @@ func TestTransitionWriter(t *testing.T) {
 	b.Digest = h("b")
 	b.Generation = 1
 	b.EndpointPolicy = 1
-	in := TransitionInputs{a, b, tr, h("trust"), h("old"), h("new"), "redis", 12345, nil}
+	var mcp *MCPScope
+	if enrolled {
+		b.MCPSHA256, b.MCPEpoch = h("initial MCP"), 8
+		mcp = &MCPScope{b.MCPSHA256, uuid.NewString(), b.MCPEpoch, strings.Repeat("0", 64), time.Now().Unix() + 1200}
+	}
+	in := TransitionInputs{a, b, tr, h("trust"), h("old"), h("new"), "redis", 12345, nil, mcp}
 	r := TransitionRequest{uuid.NewString(), "prev", h("backup"), h("release"), h("arms"), time.Now().Unix() + 600}
 	exec(`INSERT INTO authority_deployment VALUES(true,true,$1,$2,$3,$4,$5,$6,gen_random_uuid())`, a.Digest, in.TrustDigest, a.DeploymentID, a.OrganizationID, a.DashboardStream, a.CLIStream)
 	exec(`INSERT INTO authority_site VALUES(true,2,$1,$2,gen_random_uuid(),1,$3)`, a.Tenant, a.Issuer, a.MinimumKeyset)
@@ -130,6 +140,29 @@ func TestTransitionWriter(t *testing.T) {
 	nextRequest.Operation = uuid.NewString()
 	_, err = Rotate(ctx, db, next, nextRequest, "plan", nil)
 	require.NoError(t, err)
+	if enrolled {
+		// Unrelated renewal above retained the pair. A replacement cannot
+		// inherit the epoch or pin a different epoch to unchanged signed bytes.
+		changed := next
+		candidate := *mcp
+		changed.MCP = &candidate
+		candidate.Epoch++
+		changed.Next.MCPEpoch = candidate.Epoch
+		_, err = Rotate(ctx, db, changed, nextRequest, "plan", nil)
+		require.Error(t, err, "re-pinned unchanged profile")
+		candidate.Previous = mcp.SHA256
+		candidate.SHA256 = h("new MCP")
+		changed.Next.MCPSHA256 = candidate.SHA256
+		for _, epoch := range []int64{7, 8} {
+			changed.Next.MCPEpoch = epoch
+			candidate.Epoch = epoch
+			_, err = Rotate(ctx, db, changed, nextRequest, "plan", nil)
+			require.Error(t, err, "replayed or regressing epoch")
+		}
+		changed.Next.MCPEpoch = 9
+		candidate.Epoch = 9
+		next = changed
+	}
 	next.Old.Digest = h("altered")
 	exec("UPDATE authority_deployment SET config_digest=$1", next.Old.Digest)
 	_, err = Rotate(ctx, db, next, nextRequest, "plan", nil)
@@ -159,6 +192,7 @@ func TestTransitionWriter(t *testing.T) {
 	var reviewed transitionPlan
 	require.NoError(t, json.Unmarshal(resourcePlan, &reviewed))
 	require.Equal(t, []RotationResource{scopeA, scopeB}, reviewed.ResourceScopes)
+	require.Equal(t, next.MCP, reviewed.MCP)
 	for _, mutation := range []string{"epoch=epoch+1", "org_id=gen_random_uuid()", "stream_id=gen_random_uuid()", "issuer='other'", "fault=true", "anchor_digest=''", "acknowledged=0", "head_cursor=9", "head_digest='other'", "audience='netbird-proxy-swapped'"} {
 		exec("UPDATE issuer_scope SET "+mutation+" WHERE stream_id=$1", scopeA.Stream)
 		_, err = Rotate(ctx, db, next, nextRequest, "plan", nil)

@@ -1,9 +1,10 @@
-# services.py|infrastructure_files/native/services.py|rev 2.1.0
+# services.py|infrastructure_files/native/services.py|rev 3.0.0
 """Prepare the native NetBird HA systemd services."""
 
 import argparse
 import grp
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -17,7 +18,7 @@ import sys
 import tempfile
 import uuid
 
-from activation import InstallerError, PENDING, host_abi, locked_root
+from activation import ISSUER_ROLE, InstallerError, PENDING, host_abi, locked_root
 from postgresql import verify_postgresql
 
 
@@ -32,10 +33,7 @@ UNITS = {
 }
 # Preparation writes disabled units only. No import, grant, bootstrap,
 # migration, operator approval or initial synchronization command is a unit.
-READERS = {"issuer-cli", "issuer-dashboard", "issuer-resource"}
 GATEWAYS = {"credential-setup", "credential-machine", "credential-pat"}
-for role in READERS:
-    UNITS[role] = (role, f"nbha-{role}", f"NetBird HA {role}", "issuer-sync", "--action run --config", False)
 for role in GATEWAYS:
     family = role.removeprefix("credential-")
     UNITS[role] = (role, f"nbha-{role}", f"NetBird HA {role}", "credential-gateway",
@@ -244,6 +242,40 @@ def shared_reference(profile, key):
     return parse_json(data, "deployment reference")
 
 
+def paired_issuer(value):
+    """Validate the signed identifier exactly, including an optional explicit 443."""
+    if not isinstance(value, str) or len(value) > 128:
+        return False
+    match = re.fullmatch(r"https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"
+                         r"(?::([1-9][0-9]{0,4}))?", value)
+    return match is not None and (match[1] is None or int(match[1]) <= 65535)
+
+
+def mcp_pin(profile):
+    """Validate only local MCP commitments, including a prior installed profile."""
+    if "mcpSHA256" not in profile and "mcpEpoch" not in profile:
+        return None
+    digest, epoch, minimum = (profile.get(key) for key in ("mcpSHA256", "mcpEpoch", "minimumEpoch"))
+    if (not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or digest == "0" * 64 or
+            type(epoch) is not int or type(minimum) is not int or not 1 <= minimum <= epoch <= 2**63 - 1):
+        raise ServiceError("MCP requires a paired digest and positive epoch at or above the deployment minimum")
+    return digest, epoch
+
+
+def guard_mcp_pin(root, configs):
+    """Reject local rollback before writing. PostgreSQL enforces the reviewed transition."""
+    path = root / "service-config" / "deployment.json"
+    if "netbird" not in configs or not (path.exists() or path.is_symlink()):
+        return
+    old = mcp_pin(parse_json(protected_read(path, private=False), "installed deployment"))
+    if old is None:
+        return
+    raw = configs["netbird"].get("deployment.json")
+    new = mcp_pin(parse_json(raw, "deployment")) if raw is not None else None
+    if new is None or (old != new and (new[0] == old[0] or new[1] <= old[1])):
+        raise ServiceError("preserve the existing MCP pair or install a new signed profile at a higher epoch")
+
+
 def deployment_profile(data):
     profile = parse_json(data, "deployment profile")
     if type(profile.get("version")) is not int or profile["version"] != 2:
@@ -251,7 +283,7 @@ def deployment_profile(data):
     required = {"version", "organizationID", "deploymentID", "dashboardStream", "cliStream",
                 "issuer", "tenant", "minimumKeyset", "minimumEpoch", "publicSHA256", "admissionWaitMS"}
     optional = {"endpointPolicy", "generation", "resourceFile", "resourceSHA256", "credentialFile", "credentialSHA256",
-                "placementFile", "placementSHA256", "placementWitness"}
+                "placementFile", "placementSHA256", "placementWitness", "mcpSHA256", "mcpEpoch"}
     if not required <= profile.keys() <= (required | optional):
         raise ServiceError("deployment fields incomplete or unknown")
     ids = [profile[name] for name in ("organizationID", "deploymentID", "dashboardStream", "cliStream")]
@@ -261,12 +293,13 @@ def deployment_profile(data):
     except ValueError as exc:
         raise ServiceError("deployment identifiers must be distinct canonical UUIDs") from exc
     if (not isinstance(profile["tenant"], str) or not profile["tenant"] or
-            not isinstance(profile["issuer"], str) or not profile["issuer"].startswith("https://") or
+            not paired_issuer(profile["issuer"]) or
             type(profile["minimumEpoch"]) is not int or profile["minimumEpoch"] <= 0 or
             type(profile.get("generation", 0)) is not int or not 1 <= profile.get("generation", 1) <= 2**63-1 or
             type(profile.get("endpointPolicy", 0)) is not int or profile.get("endpointPolicy", 1) != 1 or
             type(profile["admissionWaitMS"]) is not int or not 0 <= profile["admissionWaitMS"] <= 3000):
         raise ServiceError("invalid deployment scope or deadlines")
+    mcp_pin(profile)
     for name in ("minimumKeyset", "publicSHA256"):
         digest = profile[name]
         if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or digest == "0" * 64:
@@ -298,6 +331,62 @@ def deployment_profile(data):
     return profile
 
 
+def resource_scopes(deployment):
+    """Consolidate replicas of a signed resource without masking divergence."""
+    enrollment = shared_reference(deployment, "resource")
+    entries = enrollment.get("entries")
+    if enrollment.get("version") != 2 or not isinstance(entries, list) or not 1 <= len(entries) <= 256:
+        raise ServiceError("invalid resource inventory")
+    by_id, audiences, streams, backends = {}, {}, {}, {}
+    for entry in entries:
+        policy = entry.get("policy") if isinstance(entry, dict) else None
+        if not isinstance(policy, dict):
+            raise ServiceError("invalid resource policy")
+        if policy.get("mode") != "resource":
+            continue
+        fields = [policy.get(k) for k in ("resourceID", "audience", "streamID", "origin", "backendIP")]
+        if any(not isinstance(v, str) or not v for v in fields):
+            raise ServiceError("incomplete resource routing identity")
+        resource, audience, stream, origin, backend = fields
+        if not re.fullmatch(r"netbird-proxy-[a-z][a-z0-9]{0,9}", audience):
+            raise ServiceError("resource audience requires a valid reader name")
+        epoch, port = policy.get("epoch"), policy.get("backendPort")
+        if type(epoch) is not int or epoch < 1 or type(port) is not int or not 1 <= port <= 65535:
+            raise ServiceError("invalid resource generation or destination")
+        assignment = (audience, stream, epoch, origin, backend, port)
+        if (by_id.setdefault(resource, assignment) != assignment or
+                audiences.setdefault(audience, resource) != resource or
+                streams.setdefault(stream, resource) != resource or
+                backends.setdefault((backend, port), resource) != resource):
+            raise ServiceError("resource reader assignments diverge or overlap")
+    return {entry[:3] for entry in by_id.values()}
+
+
+def check_reader_endpoint(transport, addresses, hosts, signers):
+    try:
+        source = transport.get("address", "")
+        host, separator, port = source.rpartition(":")
+        address = ipaddress.ip_address(host.strip("[]"))
+        canonical = f"[{address}]" if address.version == 6 else str(address)
+        if (not separator or not 1 <= int(port) <= 65535 or f"{canonical}:{int(port)}" != source or
+                address.is_unspecified or address.is_multicast or "%" in source or
+                (address.version == 6 and address.ipv4_mapped is not None)):
+            raise ValueError
+    except (ValueError, AttributeError) as exc:
+        raise ServiceError("expected a canonical reader destination") from exc
+    identity, key = transport.get("host"), transport.get("signingKey")
+    if (not isinstance(identity, str) or not identity.endswith(":" + port) or
+            not isinstance(key, str) or not re.fullmatch("[a-f0-9]{64}", key) or
+            hashlib.sha256(bytes.fromhex(key)).hexdigest() != transport.get("signingSHA256")):
+        raise ServiceError("invalid private reader identity or signing key")
+    if source in addresses or identity in hosts or key in signers:
+        raise ServiceError("resource readers require separate endpoints and signing duties")
+    addresses.add(source)
+    hosts.add(identity)
+    signers.add(key)
+
+
+
 def configure_identity(root, controls, configs):
     # Validate role separation before creating any accounts or writing units.
     deployment = None
@@ -316,28 +405,66 @@ def configure_identity(root, controls, configs):
             raise ServiceError("set server.deploymentFile to the exact installed deployment.json path")
         configs["netbird"]["deployment.json"] = raw
 
-    for name in configs.keys() & READERS:
+    # Resolve resource instances before any account or service writes. The
+    # issuer and PostgreSQL ACLs enforce the actual login-to-stream binding.
+    readers = {name for name in configs if ISSUER_ROLE.fullmatch(name)}
+    audiences, streams, shared_paths, certificates = set(), set(), set(), set()
+    addresses, hosts, signers, resources = set(), set(), set(), set()
+    for name in sorted(readers):
         reader = parse_json(configs[name][name + ".conf"], "issuer reader")
         scope = reader.get("scope")
-        audience = scope.get("audience") if isinstance(scope, dict) else None
-        expected = "netbird-" + name.removeprefix("issuer-")
-        if name == "issuer-resource":
-            if not isinstance(audience, str) or not re.fullmatch("netbird-proxy-[a-z0-9][a-z0-9-]{0,44}", audience):
-                raise ServiceError("expected a dedicated private resource audience")
-        elif audience != expected:
+        if not isinstance(scope, dict) or not paired_issuer(scope.get("issuer")):
+            raise ServiceError("issuer reader requires a canonical HTTPS issuer")
+        audience = scope.get("audience")
+        expected = ("netbird-proxy-" + name.removeprefix("issuer-resource-")
+                    if name.startswith("issuer-resource-") else "netbird-" + name.removeprefix("issuer-"))
+        if audience != expected:
             raise ServiceError("issuer reader audience differs from the service role")
         if not isinstance(reader.get("transport"), dict):
             raise ServiceError("issuer reader requires dedicated private transport")
-        if checked_path(reader.get("dsnFile")) == checked_path(reader.get("floorFile")):
-            raise ServiceError("issuer connection and floor must use distinct files")
+        stream_id = scope.get("stream_id")
+        transport = reader["transport"]
+        thumbprint = transport.get("clientSHA256")
+        try:
+            if (not isinstance(stream_id, str) or not uuid.UUID(stream_id).int or
+                    str(uuid.UUID(stream_id)) != stream_id):
+                raise ValueError
+        except ValueError as exc:
+            raise ServiceError("issuer reader requires a canonical stream UUID") from exc
+        if (not isinstance(thumbprint, str) or not re.fullmatch("[0-9a-f]{64}", thumbprint) or
+                thumbprint == "0" * 64 or thumbprint in certificates):
+            raise ServiceError("issuer reader requires a dedicated certificate pin")
+        if audience in audiences or stream_id in streams:
+            raise ServiceError("issuer reader audience and stream must be unique")
+        if deployment and name.startswith("issuer-resource-") and stream_id in {
+                deployment[k] for k in ("organizationID", "deploymentID", "cliStream", "dashboardStream")}:
+            raise ServiceError("resource stream conflicts with deployment identity")
+        if name.startswith("issuer-resource-"):
+            check_reader_endpoint(transport, addresses, hosts, signers)
+            epoch = scope.get("epoch")
+            if type(epoch) is not int or epoch < 1:
+                raise ServiceError("resource reader requires a positive epoch")
+            resources.add((audience, stream_id, epoch))
+        audiences.add(audience)
+        streams.add(stream_id)
+        certificates.add(thumbprint)
+        for path in (reader.get("dsnFile"), reader.get("floorFile"), transport.get("certFile"),
+                     transport.get("keyFile")):
+            address = checked_path(path)
+            if address in shared_paths:
+                raise ServiceError("reader credentials and state require distinct files")
+            shared_paths.add(address)
         if deployment is not None:
             for left, right in (("org_id", "organizationID"), ("deployment_id", "deploymentID"), ("issuer", "issuer")):
                 if not scope.get(left) or scope[left] != deployment.get(right):
                     raise ServiceError("reader scope differs from deployment")
-            if name != "issuer-resource":
+            if not name.startswith("issuer-resource-"):
                 stream = "cliStream" if name == "issuer-cli" else "dashboardStream"
                 if not scope.get("stream_id") or scope["stream_id"] != deployment.get(stream):
                     raise ServiceError("reader stream differs from deployment")
+
+    if resources and deployment and resources != resource_scopes(deployment):
+        raise ServiceError("resource readers must cover the complete pinned inventory")
 
     for name in configs.keys() & GATEWAYS:
         raw = configs[name][name + ".conf"]
@@ -360,7 +487,7 @@ def configure_identity(root, controls, configs):
                     raise ServiceError("allow the credential group read-only access to deployment references")
 
     if "proxy" in configs:
-        if configs.keys() & ({"netbird", "traefik"} | READERS | GATEWAYS) or "edge" in controls:
+        if configs.keys() & ({"netbird", "traefik"} | readers | GATEWAYS) or "edge" in controls:
             raise ServiceError("keep the private resource proxy in an independent service profile")
         proxy = parse_json(configs["proxy"]["proxy.conf"], "private proxy profile")
         targets = proxy.get("targets")
@@ -390,7 +517,8 @@ def load_profile(path):
     verify_directory(root, 0o755, create=False)
 
     services = profile.get("services", {})
-    if not isinstance(services, dict) or not set(services) <= UNITS.keys():
+    if (not isinstance(services, dict) or len(services) > 16 or
+            any(name not in UNITS and not ISSUER_ROLE.fullmatch(name) for name in services)):
         raise ServiceError("services must be a map of supported service names to configuration files")
     if "roster" in services:
         raise ServiceError("roster helper requires an approved private proxy profile")
@@ -398,11 +526,12 @@ def load_profile(path):
         raise ServiceError("configure Traefik through the checked edge settings")
     configs = {name: {f"{name}.conf": private_read(checked_path(path))} for name, path in services.items()}
     configure_identity(root, profile, configs)
+    guard_mcp_pin(root, configs)
     if "edge" in profile:
         configs["traefik"] = managed_edge_files(root, profile["edge"])
 
     pg = checked_path(profile["postgresql"]) if "postgresql" in profile else None
-    if configs.keys() & ({"netbird"} | READERS | GATEWAYS) and pg is None:
+    if (configs.keys() & ({"netbird"} | GATEWAYS) or any(map(ISSUER_ROLE.fullmatch, configs))) and pg is None:
         raise ServiceError("NetBird requires a protected profile for the existing PostgreSQL server")
     if not configs:
         raise ServiceError("no native services are configured")
@@ -424,7 +553,11 @@ def install_unit(name, data):
 
 
 def native_layout(root, name, files):
-    suffix, account, description, executable, flag, bind = UNITS[name]
+    if ISSUER_ROLE.fullmatch(name):
+        suffix, account, description = name, f"nbha-{name}", f"NetBird HA {name}"
+        executable, flag, bind = "issuer-sync", "--action run --config", False
+    else:
+        suffix, account, description, executable, flag, bind = UNITS[name]
     state = root / "service-state" / name
     filename = f"{name}.conf"
     if name == "traefik":
@@ -477,7 +610,7 @@ def prepare_native(root, configs):
         user = get_user(account)
         verify_directory(state, 0o700, user.pw_uid, user.pw_gid)
         for filename, contents in files.items():
-            if name in READERS:
+            if ISSUER_ROLE.fullmatch(name):
                 publish(config.parent / filename, contents, 0o600, uid=user.pw_uid, gid=user.pw_gid)
             else:
                 publish(config.parent / filename, contents, 0o640, gid=user.pw_gid)
@@ -544,6 +677,7 @@ def main():
             pending = root / PENDING
             if pending.exists() or pending.is_symlink():
                 raise ServiceError("complete pending installer recovery before changing services")
+            guard_mcp_pin(root, configs)
             guard_active_settings(root, configs)
             verify_directory(root / "service-config", 0o711)
             verify_directory(root / "service-state", 0o755)

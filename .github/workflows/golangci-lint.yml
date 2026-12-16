@@ -1,3 +1,4 @@
+# golangci-lint.yml|.github/workflows/golangci-lint.yml|rev 3.0.0
 name: Lint
 on:
   pull_request:
@@ -15,7 +16,7 @@ jobs:
   codespell:
     if: ${{ github.repository == 'bitwisexornot/netbird-ha' && github.event.pull_request.draft == false }}
     name: codespell
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -82,39 +83,105 @@ jobs:
           if new:
               raise SystemExit(1)
           PY
+  desktop:
+    if: ${{ github.repository == 'bitwisexornot/netbird-ha' && github.event.pull_request.draft == false }}
+    name: Reproduce embedded desktop frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      sha256: ${{ steps.bundle.outputs.sha256 }}
+      artifact: ${{ steps.publish.outputs.artifact-id }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install Go
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: '1.26.10'
+          cache: false
+      - name: Install Node
+        uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Provision Linux headers
+        run: bash .github/scripts/desktop-headers.sh
+      - name: Rebuild and compare two clean Git worktrees
+        id: bundle
+        run: bash .github/scripts/desktop-bundle.sh
+      - name: Publish verified frontend for this workflow run
+        id: publish
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: desktop-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/desktop.tar
+          retention-days: 1
+          if-no-files-found: error
   golangci:
+    needs: desktop
     if: ${{ github.repository == 'bitwisexornot/netbird-ha' && github.event.pull_request.draft == false }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        os: [macos-latest, windows-latest, ubuntu-24.04]
         include:
           - os: macos-latest
             display_name: Darwin
           - os: windows-latest
             display_name: Windows
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             display_name: Linux
     name: ${{ matrix.display_name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
       - name: Check for duplicate constants
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-24.04'
         run: |
           ! awk '/const \(/,/)/{print $0}' management/server/activity/codes.go | grep -o '= [0-9]*' | sort | uniq -d | grep .
       - name: Install Go
         uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
         with:
-          go-version-file: "go.mod"
+          go-version: '1.26.10'
           cache: false
+      - name: Download desktop bundle by artifact ID
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.desktop.outputs.artifact }}
+          path: ${{ runner.temp }}/embedded
+          merge-multiple: true
+      - name: Verify and extract only regular embedded files
+        shell: bash
+        env:
+          DIGEST: ${{ needs.desktop.outputs.sha256 }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, os, pathlib, tarfile
+          source = pathlib.Path(os.environ["RUNNER_TEMP"], "embedded", "desktop.tar")
+          if hashlib.sha256(source.read_bytes()).hexdigest() != os.environ["DIGEST"]:
+              raise SystemExit("desktop bundle digest mismatch")
+          root = pathlib.Path("client/ui/frontend")
+          if (root / "dist").exists():
+              raise SystemExit("unexpected prior desktop assets")
+          with tarfile.open(source, "r:") as archive:
+              for entry in archive:
+                  path = pathlib.PurePosixPath(entry.name)
+                  if (not (entry.isdir() or entry.isfile()) or not path.parts or path.parts[0] != "dist"
+                          or ".." in path.parts or "\\" in entry.name or ":" in entry.name):
+                      raise SystemExit("invalid desktop artifact entry")
+                  archive.extract(entry, root, filter="data")
+          if not (root / "dist/index.html").stat().st_size:
+              raise SystemExit("empty embedded desktop frontend")
+          PY
       - name: Install dependencies
-        if: matrix.os == 'ubuntu-latest'
-        run: sudo apt update && sudo apt install -y -q libgtk-3-dev libayatana-appindicator3-dev libgl1-mesa-dev xorg-dev libpcap-dev
+        if: matrix.os == 'ubuntu-24.04'
+        run: bash .github/scripts/desktop-headers.sh
       - name: golangci-lint
         uses: golangci/golangci-lint-action@4afd733a84b1f43292c63897423277bb7f4313a9 # v8.0.0
         with:

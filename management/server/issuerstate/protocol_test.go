@@ -16,6 +16,23 @@ import (
 func sample() Scope {
 	return Scope{1, uuid.NewString(), uuid.NewString(), uuid.NewString(), "https://issuer.example", "netbird-cli", 1}
 }
+func TestPairedScope(t *testing.T) {
+	s := sample()
+	s.Audience = "netbird-proxy-a123456789"
+	if !s.valid() {
+		t.Fatal("valid reader rejected")
+	}
+	s.Audience = "netbird-proxy-a1234567890"
+	if s.valid() {
+		t.Fatal("reader name too long")
+	}
+	s.Audience = "netbird-dashboard"
+	s.Issuer += "/tenant"
+	if s.valid() {
+		t.Fatal("path-bearing issuer")
+	}
+}
+
 func TestCorrelation(t *testing.T) {
 	for _, v := range []struct{ issuer, audience, jti, want string }{
 		{"https://issuer.example", "netbird-cli", "00000000-0000-4000-8000-00000000000a", "f112c366ccf8bc12c11197ab2aa3e1b734f58912523be77bf824139b5f9b9cf7"},

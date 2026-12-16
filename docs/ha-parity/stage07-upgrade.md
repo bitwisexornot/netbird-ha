@@ -1,6 +1,8 @@
 <!-- stage07-upgrade.md|docs/ha-parity/stage07-upgrade.md|rev 0.85.1 -->
 
-# Legacy cutover and recovery
+# Historical cutover and recovery
+
+This document records a retired migration rehearsal. Its identity, credential and mixed-client procedures do not apply to 3.0.0. For a current deployment follow the [native installer](../../infrastructure_files/native/INSTALLER.md) and the [Signal HA guide](stage04-signal-configuration.md). Start a fresh namespace with mandatory signed peer credentials. Never route an uncredentialed client to the new cluster.
 
 The frozen legacy fork is `f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442`. The current fork uses NetBird `v0.85.1` with native deployment, PostgreSQL-backed Management authority and a separately configured Signal namespace. Plan a maintenance cutover between those generations. Existing accounts, peer keys, policy, routes, Dex identity and audit rows are persistent data. Legacy Redis lease, peer registry, login-filter and notification keys belong to the old protocol generation. Allocate a fresh target namespace and keep the old Redis deployment available for rollback.
 

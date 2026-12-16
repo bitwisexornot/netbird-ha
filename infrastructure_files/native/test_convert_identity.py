@@ -1,4 +1,4 @@
-# test_convert_identity.py|infrastructure_files/native/test_convert_identity.py|rev 1.0.0
+# test_convert_identity.py|infrastructure_files/native/test_convert_identity.py|rev 3.0.0
 
 """Guest-only tests for the offline identity configuration planner."""
 
@@ -74,6 +74,13 @@ class Conversion(unittest.TestCase):
         self.assertFalse(report["automaticMappings"])
         return report
 
+    def test_mcp_private_listener_reference(self):
+        initial = self.ha.read_text()
+        for value, expected in (("/private/mcp.json", True), ("/private/cache", False),
+                                ("relative.json", False), ("/a/../b", False)):
+            self.put(self.ha, initial + f"mcpConfigFile: {value}\n")
+            self.run_cli(success=expected)
+
     def test_combined_dry_run_and_exclusive_candidate(self):
         self.run_cli()
         self.assertFalse(self.output.exists())
@@ -143,6 +150,16 @@ class Conversion(unittest.TestCase):
         self.put(self.profile, json.dumps(self.identity))
         self.put(self.ca, "no trust")
         self.run_cli(success=False)
+
+    def test_paired_issuer(self):
+        maximum = "https://" + "a" * 63 + "." + "b" * 56
+        for issuer in (maximum, "https://auth.example:443", "https://a1.b-c.example:65535"):
+            planner.check_profile(dict(self.identity, issuer=issuer))
+        for issuer in (maximum + "b", "opaque", "https://AUTH.example", "https://localhost", "https://127.0.0.1",
+                       "https://id.example/path", "https://id.example/", "https://a.b1", "https://id.example:0",
+                       "https://id.example:0443", "https://id.example:65536", "https://id.example?key"):
+            with self.subTest(issuer=issuer), self.assertRaises(planner.Blocked):
+                planner.check_profile(dict(self.identity, issuer=issuer))
 
     def test_candidate_cannot_replace_or_follow_link(self):
         self.output.symlink_to(self.config)

@@ -1,4 +1,4 @@
-<!-- README.md|README.md|rev 2.1.0 -->
+<!-- README.md|README.md|rev 3.0.0 -->
 
 <div align="center">
   <img width="234" src="docs/media/logo-full.png" alt="NetBird logo"/>
@@ -8,17 +8,27 @@
 
 **A dockerless implementation of self-hosted NetBird for sites with a third party vendor identity service.** This fork combines the [NetBird v0.85.1 network stack](https://github.com/netbirdio/netbird/tree/v0.85.1) with native systemd deployment, active-active Management and Signal, and separate human and private service authorization paths. Administrators approve existing accounts before users sign in. The network stores no portal passwords or TOTP seeds.
 
-**Breaking change.** This revision is incompatible with stock NetBird and with the parent NetBird HA deployment. Deploy the matching Management server, browser application, CLI and daemon together. An old client cannot negotiate the new peer lease. An old server cannot enforce it. Block mixed traffic and complete the [offline transition](docs/IDENTITY_CUTOVER.md) before opening ingress. Version 2.1.0 is an engineering release for controlled qualification. Existing 2.0 sites must follow the additive migration instructions before enabling new roles. [Current results and limitations](docs/QUALIFICATION-261215-v3.md) · [2.0 results](docs/QUALIFICATION-261215-v2.md) · [Previous user-only results](docs/QUALIFICATION-261215.md).
+**Breaking change.** This revision is incompatible with stock NetBird and with the parent NetBird HA deployment. Deploy the matching Management server, browser application, CLI and daemon together. An old client cannot negotiate the new peer lease. An old server cannot enforce it. Block mixed traffic and complete the [offline transition](docs/IDENTITY_CUTOVER.md) before opening ingress. The 3.0.0 engineering release requires a coordinated clean cutover. There is no mixed-version service or compatibility fallback. Review the [current results and recovery plan](docs/QUALIFICATION-261215-v4.md) and [v3 baseline](docs/QUALIFICATION-261215-v3.md).
 
-## What changed in 2.1.0
+## What changed in 3.0.0
 
-Use the complete 2.1.0 source distribution for the features below. The public maintenance change supplies [signed site observations](docs/SITE_OBSERVATION_V1.md) and independent verification repairs. A source checkout containing only those changes lacks the paired authorization services.
+Signal HA now requires peer-bound authentication. Provision the signing key and verify every client's enrollment before the cutover. A Combined HA node refuses to create a missing signing key on its own. Standalone Signal no longer opens a second listener on TCP 10000 when another primary port is configured.
+
+The [offline checkpoint handoff](docs/MCP.md#fenced-profile-handoff) preserves the last signed retirement record when a commissioned profile changes. It requires two independent signatures and a separately confirmed fence. An emergency stop retains the original operation and profile even if a new profile is installed.
+
+An optional [private MCP service](docs/MCP.md) exposes six bounded network queries and twelve individually authorized operational inspections. Both standalone and Combined Management require an explicitly enrolled deployment, a separate client certificate, a short-lived signed assertion and a fresh signed checkpoint. A shared rate limit and local account checks apply even when a client already has a valid assertion. The dedicated TLS endpoint is closed by default. No ordinary Dashboard or CLI credential grants tool access.
+
+A separate human administrator surface reports current scope and supports emergency suspension. The application keeps grant issuance, profile review and two-person decisions with the external authority. Only a disposable review label can be changed with the offline demonstration executable. It has no effect on routes, identities or permissions. The [reviewed catalog](management/internals/modules/mcpapi/README.md) explains omitted operations and unavailable measurements.
+
+Native deployment adds named service readers and an authenticated [placement handoff](infrastructure_files/native/placement.md). A signed handoff reports gateway eligibility. Independent route, DNS and return-path checks are still required. The [source inventory](ALTERATIONS.md) tracks all additions and changes against NetBird v0.85.1.
+
+## Network and identity behavior
 
 The Management writer now accepts signed, sequential deployment changes while the site is drained. The private readers isolate database logins by stream and keep durable retry state. A third party vendor can publish signed sponsor decisions without an interactive user session. Each optional family remains independently gated.
 
 For directly connected Linux peers, a reviewed deployment can require the client to acknowledge the exact installed policy and enforce separate packet deadlines for each remote. The private proxy supports dedicated sign-in and readback tools and a durable receipt protocol for uncertain outcomes. A separate local publisher can sign short-lived placement observations for an independent site operator.
 
-Read the [rollout and recovery instructions](docs/QUALIFICATION-261215-v3.md) before installing. A tested control or receipt does not independently approve the full deployment.
+Read the [rollout and recovery instructions](docs/QUALIFICATION-261215-v4.md) before installing. A tested control or receipt does not independently approve the full deployment.
 
 ## Deployment capabilities
 
@@ -72,7 +82,7 @@ flowchart TD
 | Persistence | PostgreSQL retains local ownership, replay receipts, key publication epochs, network revisions and session deadlines. Redis supports HA notification, login throttling and Signal ownership. A cache miss grants no rights. |
 | Withdrawal | An acknowledged peer logout at Management withdraws that peer lease. Portal or Dashboard logout alone cannot revoke an existing peer lease. In generation one, a bearer may remain usable until its expiry. Generation two also checks the imported retirement state and a separate short policy deadline. Verify endpoint coverage on every supported platform. |
 
-This release removes embedded Dex, discovery, browser callbacks, password administration, device and PKCE grants and the Model Context Protocol service. It disables personal-token authentication and setup-key enrollment in the user-only profile. Existing local administrator rights come only from the reviewed migration. A Dashboard bearer cannot authorize a tunnel, SSH, browser RDP, or reverse-proxy single sign-on. Keep protected applications offline until the target, backend, proxy, reader and one-request authority are enrolled and tested together. Never change them to anonymous access as a workaround.
+Embedded Dex, discovery, browser callbacks, password administration, device grants and PKCE remain absent. The separately commissioned MCP endpoint implements a restricted private profile. The human-only profile disables personal-token authentication and setup-key enrollment. Existing local administrator rights come only from the reviewed migration. A Dashboard bearer cannot authorize a tunnel, SSH, browser RDP, or reverse-proxy single sign-on. Keep protected applications offline until the target, backend, proxy, reader and one-request authority are enrolled and tested together. Never change them to anonymous access as a workaround.
 
 [Private reverse proxy](proxy/README.md) requests require the account's tunnel listener, a roster match, an enabled private service, allowed groups and a current peer lease. Each new request goes back to Management. A timeout or unavailable authority closes access. The five-second limit applies to the decision. The dedicated route checks its protected deadlines and refuses upgrades and unbounded application streams. This path still requires an independently qualified proxy deployment.
 

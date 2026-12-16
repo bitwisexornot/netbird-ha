@@ -4,6 +4,7 @@
 
 import argparse
 import base64
+import errno
 import hashlib
 import ipaddress
 import json
@@ -50,7 +51,7 @@ def load_config(path):
         raise LabError("Signal fixture requires two private guest NIC addresses")
     ports = [config[field] for field in PORTS]
     if any(type(val) is not int or not 1024 <= val <= 65535 or val == 10000 for val in ports) or len(set(ports)) != len(ports):
-        raise LabError("Signal fixture ports must be distinct and reserve compatibility port 10000")
+        raise LabError("Signal fixture ports must be distinct and leave TCP 10000 unused for refusal checks")
     root = path.resolve().parent
     for field in ("signal", "combined", "redis", "probe", "credentials"):
         value = config[field]
@@ -176,6 +177,11 @@ def start_signal(config, role, mode):
         return
     run_unit(SERVICE, combined(config, cfg) if mode == "combined" else standalone(config, cfg))
     wait_ready(config[role], config["signal_port"])
+    if mode != "combined":
+        with socket.socket() as check:
+            check.settimeout(3)
+            if check.connect_ex((config[role], 10000)) != errno.ECONNREFUSED:
+                raise LabError("standalone Signal must refuse unconfigured TCP 10000")
 
 
 def redis_command(config):

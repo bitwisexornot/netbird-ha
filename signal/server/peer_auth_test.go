@@ -223,7 +223,13 @@ func TestSignalHARequiresPeerAuthKeysBeforeRedisSetup(t *testing.T) {
 	// would produce a different error.
 	s, err := NewServerWithHA(context.Background(), otel.Meter(""), PeerAuthConfig{}, &distributed.Config{})
 	require.Nil(t, s)
-	require.EqualError(t, err, "Signal HA requires configured peer authentication keys")
+	require.EqualError(t, err, "signal HA requires configured peer authentication keys")
+	s, err = NewServerWithHA(context.Background(), otel.Meter(""), PeerAuthConfig{Keys: signalAuthTestKeys(t)}, &distributed.Config{})
+	require.Nil(t, s)
+	require.ErrorContains(t, err, "--peer-auth-required")
+	s, err = NewServerWithHA(context.Background(), otel.Meter(""), PeerAuthConfig{Required: true}, &distributed.Config{})
+	require.Nil(t, s)
+	require.ErrorContains(t, err, "without keys")
 }
 
 func TestSignal_LegacyCannotTakeOverAuthenticatedPeer(t *testing.T) {

@@ -88,7 +88,10 @@ func TestPeerLeaseOnlineHorizon(t *testing.T) {
 func TestPeerLeaseMapRevision(t *testing.T) {
 	var r policyRevision
 	a := &mgmProto.NetworkMap{Serial: 7, FirewallRulesIsEmpty: true, RoutesFirewallRulesIsEmpty: true}
-	if !r.accept(a) || !r.accept(a) {
+	if !r.accept(a) {
+		t.Fatal("initial revision refused")
+	}
+	if !r.accept(a) {
 		t.Fatal("idempotent replay refused")
 	}
 	a.Serial = 6

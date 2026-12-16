@@ -33,12 +33,24 @@ func TestSignalHAConfigFileIsFileOnly(t *testing.T) {
 	require.Empty(t, withNoHA.Server.SignalHAConfigFile)
 
 	haPath := filepath.Join(t.TempDir(), "signal-ha.yaml")
-	yaml := legacyCombinedServerFile + "  signalHAConfigFile: " + strconv.Quote(haPath) + "\n"
+	keyPath := filepath.Join(t.TempDir(), "issuer.pem")
+	source, err := os.ReadFile(writeSecretEnvConfig(t, "", ""))
+	require.NoError(t, err)
+	yaml := string(source) + "  signalHAConfigFile: " + strconv.Quote(haPath) + "\n  peerAuth:\n    required: true\n    signingKeyFile: " + strconv.Quote(keyPath) + "\n"
 	cfg, err := LoadConfig(writeCombinedConfig(t, "with-ha.yaml", yaml))
 	require.NoError(t, err)
 	require.Equal(t, haPath, cfg.Server.SignalHAConfigFile)
 	require.NoError(t, cfg.Validate())
 
+	cfg.Server.PeerAuth.Required = false
+	require.ErrorContains(t, cfg.Validate(), "server.peerAuth.required")
+	cfg.Server.PeerAuth.Required = true
+	cfg.Server.PeerAuth.SigningKeyFile = "relative/issuer.pem"
+	require.ErrorContains(t, cfg.Validate(), "absolute server.peerAuth.signingKeyFile")
+	cfg.Server.PeerAuth.SigningKeyFile = keyPath
+	cfg.Server.AuthSecret = "old-secret"
+	require.ErrorContains(t, cfg.Validate(), "mutually exclusive")
+	cfg.Server.AuthSecret = ""
 	cfg.Server.SignalHAConfigFile = "relative/signal-ha.yaml"
 	require.ErrorContains(t, cfg.Validate(), "absolute path")
 	cfg.Server.SignalHAConfigFile = haPath

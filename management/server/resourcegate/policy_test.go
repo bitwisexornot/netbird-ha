@@ -34,7 +34,7 @@ func fixture(t *testing.T) (*Manager, Policy, *pb.ResourceIntent, *pb.ResourcePr
 	p := Policy{ListenerAddress: "100.89.0.9:8443", ListenerDevice: "wt0", ListenerKey: base64.StdEncoding.EncodeToString(listener), Mode: "resource", Account: "a", Service: "s", Proxy: "proxy", Cluster: "proxy.example.test", ProxyTokenID: "registered",
 		ClientLeaf: deployment.SHA([]byte("caller")), ManagementKey: hex.EncodeToString(pub), Origin: "https://api.example.test:8443",
 		Deployment: uuid.NewString(), Org: uuid.NewString(), Resource: uuid.NewString(), Stream: uuid.NewString(), Epoch: 1,
-		Issuer: "issuer", DecisionKey: deployment.SHA([]byte("decision")), ReceiptKey: deployment.SHA([]byte("receipt")), Audience: "netbird-proxy-sales", Revision: 17, Until: now + 60000, BackendIP: "10.22.5.9", BackendPort: 8443, SAN: "app.example.test", Leaf: deployment.SHA([]byte("server")),
+		Issuer: "https://auth.example", DecisionKey: deployment.SHA([]byte("decision")), ReceiptKey: deployment.SHA([]byte("receipt")), Audience: "netbird-proxy-sales", Revision: 17, Until: now + 60000, BackendIP: "10.22.5.9", BackendPort: 8443, SAN: "app.example.test", Leaf: deployment.SHA([]byte("server")),
 		Routes: []Route{{"POST", "/api/v2/dispatch"}}}
 	if e = p.Validate(); e != nil {
 		t.Fatal(e)
@@ -104,6 +104,16 @@ func TestSignedResource(t *testing.T) {
 
 func TestPolicyScope(t *testing.T) {
 	_, p, _, _, _ := fixture(t)
+	q := p
+	q.Issuer += "/tenant"
+	if q.Validate() == nil {
+		t.Fatal("path-bearing issuer")
+	}
+	q = p
+	q.Audience = "netbird-proxy-sales-team"
+	if q.Validate() == nil {
+		t.Fatal("audience without a matching reader name")
+	}
 	for _, route := range []string{"/a//x", "/a.", "/../", "/a/%2e", "/.a", "/a?", "/a\\b", "/session", "/private/v1/decide"} {
 		q := p
 		q.Routes = []Route{{"POST", route}}
@@ -259,7 +269,7 @@ func TestResourceIsolation(t *testing.T) {
 	_, p, _, _, _ := fixture(t)
 	q := p
 	q.Origin = "https://x.example.test:8443"
-	q.Audience = "netbird-proxy-service-2"
+	q.Audience = "netbird-proxy-service2"
 	q.Resource = uuid.NewString()
 	q.Stream = uuid.NewString()
 	q.Service = "reports"
@@ -360,7 +370,8 @@ func testDecisionJournal(t *testing.T, db *sql.DB) {
 	}
 	d := Decision{Protocol: 1, ID: uuid.NewString(), Operation: i.OperationId, Allowed: true, Expires: g.ExpiresMs, Revision: g.Revision, PolicyRevision: p.Revision, Evidence: commitment}
 	raw, _ := json.Marshal(d)
-	i.DecisionReply = append(raw, '\n')
+	raw = append(raw, '\n')
+	i.DecisionReply = raw
 	i.DecisionRequestSha256 = deployment.SHA([]byte("wire bytes"))
 	i.DecisionSha256 = commitment
 	i.ProofSha256 = g.ProofSha256

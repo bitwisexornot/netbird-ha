@@ -161,7 +161,7 @@ func applyManagementListener(cfg *nbconfig.Config, flagPort int, portSet, tlsEna
 	if cfg.ListenAddress != "" {
 		configuredHost, configuredPort, err := nbconfig.ParseListenAddress(cfg.ListenAddress)
 		if err != nil {
-			return 0, fmt.Errorf("Management ListenAddress: %w", err)
+			return 0, fmt.Errorf("management ListenAddress: %w", err)
 		}
 		host, port = configuredHost, configuredPort
 	}
@@ -169,7 +169,7 @@ func applyManagementListener(cfg *nbconfig.Config, flagPort int, portSet, tlsEna
 		port = flagPort
 	}
 	if port < 1 || port > 65535 {
-		return 0, errors.New("Management port must be between 1 and 65535")
+		return 0, errors.New("management port must be between 1 and 65535")
 	}
 	portText := strconv.Itoa(port)
 	cfg.ListenAddress = net.JoinHostPort(host, portText)
@@ -263,7 +263,7 @@ func EnsureEncryptionKey(ctx context.Context, configPath string, cfg *nbconfig.C
 		return nil
 	}
 	if cfg.ManagementHAConfigFile != "" {
-		return errors.New("Management HA requires a shared DataStoreEncryptionKey in the configuration file")
+		return errors.New("management HA requires a shared DataStoreEncryptionKey in the configuration file")
 	}
 
 	log.WithContext(ctx).Infof("DataStoreEncryptionKey is not set, generating a new key")

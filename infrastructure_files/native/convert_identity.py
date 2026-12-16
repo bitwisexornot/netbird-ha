@@ -1,4 +1,4 @@
-# convert_identity.py|infrastructure_files/native/convert_identity.py|rev 1.0.0
+# convert_identity.py|infrastructure_files/native/convert_identity.py|rev 3.0.0
 
 """Plan an offline identity migration. Never emit a copy of a service configuration."""
 
@@ -129,8 +129,13 @@ def check_profile(p):
         require(type(p[name]) is int, "identity_types")
     require(p["version"] == 1 and 1 <= p["refreshSeconds"] < p["maxStaleSeconds"] <= 300
             and 15 <= p["peerLeaseSeconds"] <= 3600, "identity_limits")
-    for key in ("issuer", "tenant"):
-        require(type(p[key]) is str and re.fullmatch("[!-~]{1,512}", p[key]), "invalid_scope")
+    require(type(p["tenant"]) is str and re.fullmatch("[!-~]{1,512}", p["tenant"]), "invalid_scope")
+    # This converter runs in isolated mode. Match the service preparer's
+    # paired issuer grammar without importing from the working directory.
+    require(type(p["issuer"]) is str and len(p["issuer"]) <= 128, "invalid_issuer")
+    issuer = re.fullmatch(r"https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"
+                          r"(?::([1-9][0-9]{0,4}))?", p["issuer"])
+    require(issuer and (issuer[1] is None or int(issuer[1]) <= 65535), "invalid_issuer")
     require(p["dashboardOrigin"] != p["clientOrigin"], "identical_origins")
     check_origin(p["dashboardOrigin"])
     check_origin(p["clientOrigin"])
@@ -148,9 +153,13 @@ def check_ha(value):
     require(value, "management_ha_required")
     ha = document(value, 16 << 10)
     required = {"clusterID", "postgresDSNFile", "eventPostgresDSNFile", "redisURLFile"}
-    optional = {"accessLogPostgresDSNFile", "networkMapPrimaryDSNFile", "networkMapReplicaDSNFile"}
+    optional = {"accessLogPostgresDSNFile", "networkMapPrimaryDSNFile", "networkMapReplicaDSNFile", "mcpConfigFile"}
     require(required <= ha.keys() <= required | optional and
             re.fullmatch("[a-z0-9][a-z0-9._-]{0,63}", ha["clusterID"]), "ha_fields")
+    if "mcpConfigFile" in ha:
+        path(ha["mcpConfigFile"])
+        require(all(ha["mcpConfigFile"] != ref for key, ref in ha.items() if key != "mcpConfigFile"),
+                "distinct_listener_reference")
     for field in ha.keys() - {"clusterID"}:
         if field in required or ha[field]:
             path(ha[field])

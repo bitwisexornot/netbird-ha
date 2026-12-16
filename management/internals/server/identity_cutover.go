@@ -50,7 +50,7 @@ func IdentityCutover(parent context.Context, cfg *nbconfig.Config, apply bool, a
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", managementHABootstrapLock); err != nil {
 		return "", err
 	}
@@ -80,7 +80,7 @@ func IdentityCutover(parent context.Context, cfg *nbconfig.Config, apply bool, a
 	}
 	value, err := cache.Get(ctx, marker).Result()
 	if err != nil || value != id {
-		return "", errors.New("Redis deployment marker mismatch")
+		return "", errors.New("unexpected Redis deployment marker")
 	}
 	var recorded bool
 	if err = tx.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&recorded); err != nil {

@@ -67,11 +67,11 @@ type configuration struct {
 	Deleted   []retired  `json:"deleted,omitempty"`
 }
 
-var denied = errors.New("review or approval required")
+var errDenied = errors.New("review or approval required")
 
-func readProtected(path string, max int64) ([]byte, error) {
+func readProtected(path string, sizeLimit int64) ([]byte, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
-		return nil, denied
+		return nil, errDenied
 	}
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
@@ -80,12 +80,12 @@ func readProtected(path string, max int64) ([]byte, error) {
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || info.Sys().(*syscall.Stat_t).Uid != 0 ||
-		info.Sys().(*syscall.Stat_t).Nlink != 1 || info.Size() > max {
-		return nil, denied
+		info.Sys().(*syscall.Stat_t).Nlink != 1 || info.Size() > sizeLimit {
+		return nil, errDenied
 	}
-	raw, err := io.ReadAll(io.LimitReader(f, max+1))
-	if err != nil || int64(len(raw)) > max {
-		return nil, denied
+	raw, err := io.ReadAll(io.LimitReader(f, sizeLimit+1))
+	if err != nil || int64(len(raw)) > sizeLimit {
+		return nil, errDenied
 	}
 	return raw, nil
 }
@@ -102,13 +102,14 @@ func main() {
 	os.Clearenv()
 	log.SetOutput(io.Discard)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	defer cancel()
-	if err := run(ctx, *path, *action, *approval, *trust, *reviewPath); err != nil {
+	err := run(ctx, *path, *action, *approval, *trust, *reviewPath)
+	cancel()
+	if err != nil {
 		var pgErr *pgconn.PgError
 		switch {
 		case errors.As(err, &pgErr):
 			fmt.Fprintf(os.Stderr, "migration failed (SQLSTATE %s)\n", pgErr.Code)
-		case errors.Is(err, denied):
+		case errors.Is(err, errDenied):
 			fmt.Fprintln(os.Stderr, "migration refused; check protected input, review blockers and approval")
 		default:
 			fmt.Fprintln(os.Stderr, "migration unavailable; check input, database connectivity, schema and lock ownership")
@@ -120,20 +121,20 @@ func main() {
 func run(ctx context.Context, path, action, approval, trust, reviewPath string) error {
 	if os.Geteuid() != 0 || flag.NArg() != 0 || (action != "plan" && action != "apply") ||
 		(action == "apply") != (len(approval) == 64) || action == "plan" && approval != "" {
-		return denied
+		return errDenied
 	}
 	raw, err := readProtected(path, 16<<20)
 	if err != nil {
 		return err
 	}
 	if !utf8.Valid(raw) || !uniqueMembers(json.NewDecoder(bytes.NewReader(raw)), 0) {
-		return denied
+		return errDenied
 	}
 	var cfg configuration
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&cfg); err != nil || dec.Decode(new(any)) != io.EOF {
-		return denied
+		return errDenied
 	}
 	secret, err := readProtected(cfg.DSNFile, 64<<10)
 	if err != nil {
@@ -143,7 +144,7 @@ func run(ctx context.Context, path, action, approval, trust, reviewPath string) 
 	pg, err := pgx.ParseConfig(dsn)
 	if dsn == "" || err != nil || pg.Database == "" || pg.User == "" || len(pg.Fallbacks) != 0 ||
 		(!strings.HasPrefix(pg.Host, "/") && (pg.TLSConfig == nil || pg.TLSConfig.InsecureSkipVerify || pg.TLSConfig.ServerName == "")) {
-		return denied
+		return errDenied
 	}
 	leader, err := pgx.ConnectConfig(ctx, pg)
 	if err != nil {
@@ -176,12 +177,12 @@ func run(ctx context.Context, path, action, approval, trust, reviewPath string) 
 			return err
 		}
 		if len(report.Blockers) > 0 {
-			return denied
+			return errDenied
 		}
 		return nil
 	}
 	if len(report.Blockers) > 0 || report.Approval != approval {
-		return denied
+		return errDenied
 	}
 	verify := func(tx *gorm.DB, r review) (d.Evidence, error) {
 		b, e := json.Marshal(r)
@@ -190,7 +191,7 @@ func run(ctx context.Context, path, action, approval, trust, reviewPath string) 
 		}
 		b = append(b, '\n')
 		if len(b) > 16<<20 {
-			return d.Evidence{}, denied
+			return d.Evidence{}, errDenied
 		}
 		target, e := digest(cfg)
 		if e != nil {
@@ -209,7 +210,7 @@ func run(ctx context.Context, path, action, approval, trust, reviewPath string) 
 	}
 	first, err := verify(db, report)
 	if err != nil {
-		return denied
+		return errDenied
 	}
 	if cfg.NewSite != nil {
 		fresh, err := store.NewPostgresqlStore(ctx, dsn, nil, false)
@@ -225,11 +226,11 @@ func run(ctx context.Context, path, action, approval, trust, reviewPath string) 
 			return err
 		}
 		if r.Applied || len(r.Blockers) > 0 || r.Approval != approval {
-			return denied
+			return errDenied
 		}
 		proof, e := verify(tx, r)
 		if e != nil || proof != first {
-			return denied
+			return errDenied
 		}
 		if _, e = tx.Statement.ConnPool.ExecContext(ctx, d.EvidenceDDL); e != nil {
 			return e
@@ -248,7 +249,7 @@ func run(ctx context.Context, path, action, approval, trust, reviewPath string) 
 			return err
 		}
 		if !report.Applied {
-			return denied
+			return errDenied
 		}
 		return nil
 	}, &sql.TxOptions{Isolation: sql.LevelSerializable})

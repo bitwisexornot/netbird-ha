@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "issuer": "https://auth.example",
+  "tenant": "site-one",
+  "subject": "33333333-3333-4333-8333-333333333333",
+  "deployment": "44444444-4444-4444-8444-444444444444",
+  "epoch": 1,
+  "origin": "https://management.example:14443",
+  "client": "approved-client",
+  "accountID": "APPROVED_ACCOUNT",
+  "userID": "APPROVED_USER",
+  "rootKey": "REPLACE_WITH_COMMISSIONING_PUBLIC_KEY_HEX",
+  "profileSHA256": "REPLACE_WITH_SIGNED_PROFILE_SHA256",
+  "mode": 1,
+  "tools": ["list_peers"],
+  "profileFile": "/etc/netbird-ha/mcp/profile.signed",
+  "stateFile": "/var/lib/netbird-ha-mcp/feed/state",
+  "stateWriterUID": 1740,
+  "ledgerDir": "/opt/netbird-ha/service-state/netbird/mcp-ledger"
+}

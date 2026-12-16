@@ -9,8 +9,10 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"flag"
+	"net"
 	"net/http"
 	"os"
+	"syscall"
 	"testing"
 	"time"
 
@@ -90,9 +92,13 @@ func TestStage06StandaloneEdge(t *testing.T) {
 		legacy := dial(t, "127.0.0.2:33073", insecure.NewCredentials())
 		require.Equal(t, serverKey(t, external), serverKey(t, legacy))
 	})
-	t.Run("signal_stream_and_legacy_port", func(t *testing.T) {
+	t.Run("signal_stream_without_secondary_port", func(t *testing.T) {
 		verifySignal(t, external)
-		verifySignal(t, dial(t, "127.0.0.1:10000", insecure.NewCredentials()))
+		conn, err := net.DialTimeout("tcp4", "127.0.0.1:10000", 3*time.Second)
+		if conn != nil {
+			_ = conn.Close()
+		}
+		require.ErrorIs(t, err, syscall.ECONNREFUSED)
 	})
 	t.Run("relay_websocket_upgrade", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)

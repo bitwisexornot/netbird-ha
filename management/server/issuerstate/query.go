@@ -39,7 +39,7 @@ type Head struct {
 // update and a competing authorization can then never pass each other.
 func Current(ctx context.Context, db Queryer, audience string) (Head, error) {
 	var h Head
-	if !audiencePattern.MatchString(audience) || db == nil {
+	if !validAudience(audience) || db == nil {
 		return h, ErrDenied
 	}
 	var id string

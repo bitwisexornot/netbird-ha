@@ -1,6 +1,6 @@
-# stage07_upgrade.py|tests/integration/guest/stage07_upgrade.py|rev 0.1.0
+# stage07_upgrade.py|tests/integration/guest/stage07_upgrade.py|rev 3.0.0
 
-"""Rehearse PostgreSQL migration and rollback with the archived fork and real peers."""
+"""Retired pre-cutover rehearsal. Never use this to qualify current peer enrollment."""
 
 import argparse
 import contextlib
@@ -220,7 +220,7 @@ def require_backup(backup, manifest):
 def target_config(cfg):
     command = pg.management_cmd(cfg, "left", "normal")
     settings = json.loads(Path(command[-1]).read_text(encoding="utf-8"))
-    # Keep old client interoperability while activating the new Signal ownership format.
+    # Only a current client with a bound peer proof may use the target namespace.
     issuer = pg.WORK / "stage07-peer-issuer.pem"
     checked_command(["openssl", "genpkey", "-algorithm", "ed25519", "-out", str(issuer)],
                     "generate disposable candidate peer-authentication issuer", timeout=10)
@@ -235,7 +235,8 @@ def target_config(cfg):
     }))
     server = settings["server"]
     server["listenAddress"] = f"{cfg['left']}:{cfg['management_port']}"
-    server["peerAuth"] = {"signingKeyFile": str(issuer), "required": False}
+    server.pop("authSecret", None)
+    server["peerAuth"] = {"signingKeyFile": str(issuer), "required": True}
     server["signalHAConfigFile"] = str(signal_profile)
     return put(pg.WORK / "candidate-combined.yml", json.dumps(settings))
 
@@ -314,10 +315,8 @@ def open_owner(http, discovery, callback, state):
 
 
 def reconnect_peers(work, cfg, http, token, identities, old_server=False):
-    for index, (hostname, identity) in enumerate(identities.items()):
-        # A legacy agent stays authenticated during migration. The other agent also
-        # exercises the supported binary upgrade using the same profile.
-        client = cfg["legacy_client"] if old_server or index == 0 else cfg["client"]
+    for hostname, identity in identities.items():
+        client = cfg["legacy_client"] if old_server else cfg["client"]
         phase = "stage07_restored_peer_sync" if old_server else "stage07_upgraded_peer_sync"
         address, key = enroll_client(work / hostname, client, http.base, None, token, http, scenario=phase,
                                      hostname=hostname)
@@ -400,7 +399,7 @@ def migration(work, cfg, legacy_config, credential, state, backup, manifest, rec
         reconnect_peers(work, cfg, http, token, identities)
         proxy.verify(cfg["probe"], endpoint, credential, work, "upgraded")
         verify_stores(cfg, owner, event)
-        emit("stage07_postgres_maintenance_cutover", "PASS", legacy_and_new_peers_reused_profiles=True,
+        emit("stage07_postgres_maintenance_cutover", "PASS", current_clients_only=True,
              target_signal_ha=True, protected_control_files=True, preserved_owner_and_pat=True, policy_route_audit=True,
              recovery_seconds=round(time.monotonic() - recovery_point, 3))
         try:

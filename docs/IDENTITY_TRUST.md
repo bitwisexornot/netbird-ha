@@ -31,12 +31,17 @@ This fragment needs the rest of the service settings. Both launchers require the
 | Field | Contract |
 |---|---|
 | `version` | Integer 1. Reject incomplete or unknown identity settings. |
-| `issuer`, `tenant` | Each is 1–512 visible ASCII bytes. Match the signed issuer byte for byte. Map exactly one reviewed external organization to the local tenant. Treat the issuer as an identifier. |
+| `issuer` | In a paired deployment use exactly `https://` followed by a lowercase DNS name with at least two labels and an alphabetic final label of 2–63 characters. An optional decimal port must be 1–65535 without leading zeros. Limit the complete identifier to 128 ASCII bytes. Omit credentials, paths, trailing slash, query and fragment. An explicit `:443` is part of the signed issuer identifier. Preserve the exact spelling everywhere. |
+| `tenant` | Use 1–512 visible ASCII bytes and map exactly one reviewed external organization to the local tenant. MCP requires a tenant of 1–128 ASCII letters, digits or characters from `_.:-`. |
 | `dashboardOrigin`, `clientOrigin` | Two distinct canonical HTTPS origins. Lowercase DNS host or canonical IP literal, optional explicit non-default port, no credentials, slash, query or fragment. The audience is fixed to `netbird-dashboard` or `netbird-cli` by route. |
 | `jwksURL` | One HTTPS origin followed exactly by `/.well-known/jwks.json`. It can be a separate approved public mirror. |
 | `caFile` | Absolute clean path to a PEM bundle containing only trusted CA certificates. Every verifier needs trust for the server names it contacts. No discovery, public client certificate or automatic redirect. |
 | `refreshSeconds`, `maxStaleSeconds` | Integers satisfying `1 <= refreshSeconds < maxStaleSeconds <= 300`. Verified admissions trigger refresh on demand. The hard deadline runs from the beginning of a successful fetch. |
 | `peerLeaseSeconds` | Integer 15–3600. Further limited by the signed expiry and local policy. A new login generation alone cannot extend an existing tunnel lease. |
+
+The generic token verifier accepts opaque issuers for standalone use. Before pairing an existing site, check the identity profile, deployment, feed scopes, resource policies and MCP trust against the same signed issuer. The examples use `https://auth.example`. Changing a signed identifier requires a reviewed migration and fresh credentials. Never trim or rewrite an existing token to make it match.
+
+Sign in through the enrolled portal, using `POST /session` on `dashboardOrigin` for the browser or `clientOrigin` for native enrollment. The issuer identifies the signer and supplies no login route. The Dashboard and native gateways use separate service identities and origins. The native gateway requires a fresh one-time code.
 
 ### File ownership and credentials
 

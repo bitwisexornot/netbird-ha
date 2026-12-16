@@ -10,7 +10,7 @@ Use the locked Debian 13 amd64 cloud image and the fork's [QEMU harness](../READ
 | --- | --- |
 | [Paired edge](../qemu/stage06.example.json) | Independent Management and Signal replicas, TLS, encrypted gRPC, WebSocket Relay, OIDC, peers on separate guest networks, and the static Dashboard runtime |
 | [Dashboard browser](../qemu/stage06-dashboard.example.json) | Chromium against the native HTTPS edge, OIDC login, account and peer views, CSP, and pinned WASM |
-| [Standalone edge](../qemu/stage06-standalone.example.json) | Separate Management, Signal and Relay behind the same HTTPS edge, compatibility ports, local Relay readiness, and OIDC account setup |
+| [Standalone edge](../qemu/stage06-standalone.example.json) | Separate Management, Signal and Relay behind the same HTTPS edge, the Management compatibility port, Signal secondary refusal, local Relay readiness, and OIDC account setup |
 | [Native installer](../qemu/stage06-edge-install.example.json) | Protected edge configuration, service identity and readiness, certificate change and guest restart |
 | [TURN](../qemu/stage06-turn.example.json) | STUN and authenticated TURN with native coturn and Management-issued credentials |
 | [Forwarding trust and diagnostics](../qemu/stage06-trust.example.json) | Explicit trusted proxy hops, direct gRPC peers, malformed configuration, Relay forwarding and startup diagnostics |
@@ -30,7 +30,7 @@ python3 tests/integration/qemu/run.py \
   --output /absolute/path/to/new-evidence-directory --accel auto
 ```
 
-The standalone probe compares the Management server key through TLS-verified HTTP/2 and the scoped `33073` listener. It exchanges an encrypted test frame through Signal at the edge and on the `10000` compatibility listener, and verifies the Relay WebSocket handshake. The paired fixture separately exercises authenticated Relay traffic between real peers. The run manifest records the staged inputs and image hashes, and the guest log names each pass or failure.
+The standalone probe compares the Management server key through TLS-verified HTTP/2 and the scoped `33073` listener. It exchanges an encrypted test frame through Signal at the edge, checks that the unconfigured TCP port `10000` refuses connections, and verifies the Relay WebSocket handshake. The paired fixture separately exercises authenticated Relay traffic between real peers. The run manifest records the staged inputs and image hashes, and the guest log names each pass or failure.
 
 ## Paired edge and Dashboard
 

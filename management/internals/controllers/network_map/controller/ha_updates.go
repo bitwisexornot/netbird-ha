@@ -78,14 +78,14 @@ type haMapProjection struct {
 func (c *Controller) StartHAUpdates(ctx context.Context, authority store.Store, wake *redis.Client, topic string) error {
 	primary, ok := authority.(*store.SqlStore)
 	if !ok || primary.GetStoreEngine() != types.PostgresStoreEngine {
-		return errors.New("Management HA network-map updates require a PostgreSQL primary")
+		return errors.New("management HA network-map updates require a PostgreSQL primary")
 	}
 	sender, ok := c.peersUpdateManager.(sessionSender)
 	if !ok {
-		return errors.New("Management HA requires session-scoped network-map delivery")
+		return errors.New("management HA requires session-scoped network-map delivery")
 	}
 	if c.ha.Load() != nil {
-		return errors.New("Management HA network-map updates are already running")
+		return errors.New("management HA network-map updates are already running")
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -131,7 +131,7 @@ func (h *haMapProjection) initialize(ctx context.Context) error {
 			return err
 		}
 		if !writable {
-			return errors.New("Management HA network-map journal requires the writable PostgreSQL primary")
+			return errors.New("management HA network-map journal requires the writable PostgreSQL primary")
 		}
 		if err := tx.Exec("SELECT pg_advisory_xact_lock(?)", mapEventLock).Error; err != nil {
 			return err

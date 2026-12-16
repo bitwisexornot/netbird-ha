@@ -3,7 +3,7 @@ package link
 
 import (
 	"context"
-	"fmt"
+	"errors"
 )
 
 // credentials carries exactly one proof of identity to the embedded client.
@@ -17,5 +17,5 @@ func resolveCredentials(ctx context.Context, cfg *Config) (credentials, error) {
 	if err := ctx.Err(); err != nil {
 		return credentials{}, err
 	}
-	return credentials{}, fmt.Errorf("Link enrollment is unavailable in this user-only build")
+	return credentials{}, errors.New("link enrollment is unavailable in this user-only build")
 }

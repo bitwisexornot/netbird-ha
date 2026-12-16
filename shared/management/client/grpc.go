@@ -438,9 +438,13 @@ func (c *GrpcClient) handleSyncStream(ctx context.Context, serverPubKey wgtypes.
 	ctx, cancelStream := context.WithCancel(ctx)
 	defer cancelStream()
 
-	hello, err := endpointHello(ctx, c.key.PublicKey().String())
-	if err != nil {
-		return err
+	var hello *proto.EndpointHello
+	if ctx.Value(requireInstallation{}) == true {
+		var err error
+		hello, err = endpointHello(c.key.PublicKey().String())
+		if err != nil {
+			return err
+		}
 	}
 	stream, err := c.connectToSyncStream(ctx, serverPubKey, getInfo(ctx), hello)
 	if err != nil {

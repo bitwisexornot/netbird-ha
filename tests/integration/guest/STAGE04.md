@@ -3,7 +3,7 @@
 
 > **Historical test record.** These scenarios describe the pre-cutover branch. Local sign-in, enrollment and browser flows have been retired. For current checks, use the [revision fixtures](README.md#current-identity-and-installer-coverage).
 
-The [two-guest topology](../qemu/stage04.example.json) runs two Linux kernels and two independent Signal processes on a private QEMU link. Both replicas initially run the standalone binary and expose their fixed compatibility listener on port 10000. The right guest then runs the combined production server against the same Redis and exchanges encrypted peer messages with the remaining standalone replica. The left guest hosts the pinned native Redis instance and the authenticated Go client probe.
+The [two-guest topology](../qemu/stage04.example.json) runs two Linux kernels and two independent Signal processes on a private QEMU link. Both replicas initially run the standalone binary and serve only their selected Signal port while refusing TCP 10000. The right guest then runs the combined production server against the same Redis and exchanges encrypted peer messages with the remaining standalone replica. The left guest hosts the pinned native Redis instance and the authenticated Go client probe.
 
 The harness forwards only its existing per-guest host SSH ports. The disposable first guest receives a separate SSH key for six fixed Signal lifecycle actions on the right guest. The right guest pins the caller's private source address and disables SSH forwarding and interactive sessions on that key. These controls apply only to the supervised lab fixture.
 
@@ -46,7 +46,7 @@ python3 tests/integration/qemu/run.py \
 
 | Case | Assertion |
 | --- | --- |
-| Independent replicas | Each standalone process serves HA readiness and its fixed compatibility port. |
+| Independent replicas | Each standalone process serves HA readiness on its selected primary and refuses TCP 10000. |
 | Delivery | Real peer authentication and WireGuard-key encrypted protobuf traffic route in both directions across processes. A registration without proof cannot take over an authenticated identity. |
 | Invalid envelope | A malformed local Redis fixture reaches the subscriber, produces no peer frame, and is followed by successful signed delivery. |
 | Takeover | The old stream terminates and its cleanup leaves the replacement's registration and delivery intact. |

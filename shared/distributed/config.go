@@ -59,7 +59,7 @@ func ReadPrivateFile(path string, maxBytes int64) ([]byte, error) {
 func LoadConfig(path string) (Config, error) {
 	raw, err := readHAFile(path, true, maxConfigBytes)
 	if err != nil {
-		return Config{}, fmt.Errorf("Signal HA configuration: %w", err)
+		return Config{}, fmt.Errorf("signal HA configuration: %w", err)
 	}
 	decoder := yaml.NewDecoder(bytes.NewReader(raw))
 	decoder.KnownFields(true)
@@ -69,7 +69,7 @@ func LoadConfig(path string) (Config, error) {
 	}
 	var extra yaml.Node
 	if err := decoder.Decode(&extra); err != io.EOF {
-		return Config{}, errors.New("Signal HA configuration requires one YAML document")
+		return Config{}, errors.New("signal HA configuration requires one YAML document")
 	}
 	cfg = cfg.withDefaults()
 	if _, err := cfg.connectionSettings(); err != nil {
@@ -172,7 +172,7 @@ func (c Config) redisTLS(host string) (*tls.Config, error) {
 		}
 		pair, err := tls.X509KeyPair(cert, key)
 		if err != nil {
-			return nil, errors.New("Redis TLS client certificate or private key is invalid")
+			return nil, errors.New("invalid Redis TLS client certificate or private key")
 		}
 		result.Certificates = []tls.Certificate{pair}
 	}

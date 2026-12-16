@@ -39,7 +39,11 @@ func terminalPrompt(ctx context.Context, origin, subject string) (portal.Credent
 	}
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	defer term.Restore(fd, state)
+	defer func() {
+		if err := term.Restore(fd, state); err != nil {
+			fmt.Fprintln(output, "Warning: could not restore terminal settings.")
+		}
+	}()
 	fmt.Fprintf(output, "Sign in at %s\nAccount %s\n", origin, subject)
 	for i, field := range []*string{&c.Username, &c.Password, &c.TOTP} {
 		if err := ctx.Err(); err != nil {
