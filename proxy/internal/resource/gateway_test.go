@@ -185,7 +185,7 @@ func TestPrivateResourceTLS(t *testing.T) {
 	var handshakes atomic.Int32
 	server.TLS.GetConfigForClient = func(_ *tls.ClientHelloInfo) (*tls.Config, error) {
 		handshakes.Add(1)
-		return nil, nil
+		return server.TLS, nil
 	}
 	server.StartTLS()
 	defer server.Close()
@@ -271,18 +271,18 @@ func TestExplicitReadID(t *testing.T) {
 }
 
 func TestResponseBoundaries(t *testing.T) {
-	const max = 1 << 20
+	const maxBody = 1 << 20
 	const header = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
 	const chunk = "Transfer-Encoding: chunked\r\n"
 	const body = "\r\n1\r\n{\r\n1\r\n}\r\n0\r\n\r\n"
-	data := strings.Repeat("x", max)
+	data := strings.Repeat("x", maxBody)
 	p := resourcegate.Policy{Mode: "resource"}
 	for _, tc := range []struct {
 		name, wire string
 		size       int
 	}{
 		{"split", header + chunk + body, 2},
-		{"limit", header + chunk + "\r\n100000\r\n" + data + "\r\n0\r\n\r\n", max},
+		{"limit", header + chunk + "\r\n100000\r\n" + data + "\r\n0\r\n\r\n", maxBody},
 		{"oversize", header + chunk + "\r\n100001\r\n" + data + "x\r\n0\r\n\r\n", -1},
 		{"length", header + "Content-Length: 2\r\n\r\n{}", 2},
 		{"conflict", header + chunk + "Content-Length: 2\r\n" + body, -1},

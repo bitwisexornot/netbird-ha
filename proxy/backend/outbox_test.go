@@ -270,8 +270,10 @@ func TestDurableDelivery(t *testing.T) {
 		if e != nil || recovered.Disposition != mode {
 			t.Fatal("historical outcome unavailable")
 		}
-		if out.Confirm(ctx, operation, intent, d.Commitment(), recovered) != nil ||
-			out.Confirm(ctx, operation, intent, d.Commitment(), recovered) != nil {
+		if out.Confirm(ctx, operation, intent, d.Commitment(), recovered) != nil {
+			t.Fatal("first confirmation failed")
+		}
+		if out.Confirm(ctx, operation, intent, d.Commitment(), recovered) != nil {
 			t.Fatal("cannot confirm identical disposition")
 		}
 		recovered.Signature[0] ^= 1

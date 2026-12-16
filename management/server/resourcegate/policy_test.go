@@ -431,7 +431,10 @@ func testDecisionJournal(t *testing.T, db *sql.DB) {
 	}
 	i.Phase = pb.ResourceIntent_OBSERVED
 	i.ObservedStatus = 200
-	if !advance() || !advance() {
+	if !advance() {
+		t.Fatal("first observation")
+	}
+	if !advance() {
 		t.Fatal("exact observation recovery")
 	}
 	var count int

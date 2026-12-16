@@ -132,11 +132,11 @@ func runSignal(cmd *cobra.Command, _ []string) error {
 
 	primary, err := listenerHost(signalHostFile, cmd.Flags().Changed("listen-host-file"))
 	if err != nil {
-		return fmt.Errorf("Signal listener: %w", err)
+		return fmt.Errorf("signal listener: %w", err)
 	}
 	monitor, err := listenerHost(metricsHostFile, cmd.Flags().Changed("metrics-host-file"))
 	if err != nil {
-		return fmt.Errorf("Signal metrics: %w", err)
+		return fmt.Errorf("signal metrics: %w", err)
 	}
 	challenge := signalLetsencryptListen
 	if signalLetsencryptDomain != "" && signalPort != 443 && challenge != "" {
