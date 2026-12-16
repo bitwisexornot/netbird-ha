@@ -16,7 +16,7 @@ import (
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 // Metadata keys the broker reserves on the emitted SystemEvent. Callers

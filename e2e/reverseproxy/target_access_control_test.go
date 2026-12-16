@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/e2e/harness"
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/e2e/harness"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 const (
@@ -35,8 +35,8 @@ type targetAccessEcho struct {
 	ConfiguredAuth string `json:"configured_auth"`
 	Authorization  string `json:"authorization"`
 	Cookie         string `json:"cookie"`
-	NetBirdUser    string `json:"netbird_user"`
-	NetBirdGroups  string `json:"netbird_groups"`
+	NetBranchUser    string `json:"netbranch_user"`
+	NetBranchGroups  string `json:"netbranch_groups"`
 }
 
 func TestTargetAccessControl_PrivateServiceRejectsBypass(t *testing.T) {
@@ -236,8 +236,8 @@ func targetAccessForwardedHeaders(authValue string) http.Header {
 		targetAccessHeader: []string{authValue},
 		"Authorization":    []string{targetAccessApplicationAuth},
 		"Cookie":           []string{"nb_session=e2e-proxy-session; " + targetAccessApplicationCookie},
-		"X-NetBird-User":   []string{"spoofed@example.com"},
-		"X-NetBird-Groups": []string{"administrators"},
+		"X-NetBranch-User":   []string{"spoofed@example.com"},
+		"X-NetBranch-Groups": []string{"administrators"},
 	}
 }
 
@@ -285,15 +285,15 @@ func requireProxyEcho(
 	var echo targetAccessEcho
 	require.NoError(t, json.Unmarshal([]byte(body), &echo), "decode HTTP upstream observation")
 	wantPath := targetAccessEchoPrefix + marker
-	assert.Equal(t, "netbird-e2e-http-upstream", echo.Source, "response must come from the test upstream")
+	assert.Equal(t, "netbranch-e2e-http-upstream", echo.Source, "response must come from the test upstream")
 	assert.Equal(t, wantPath, echo.Path, "upstream must receive the routed subpath")
 	assert.Equal(t, wantPath, echo.RequestURI, "upstream request URI must not contain the matched target prefix")
 	assert.Empty(t, echo.ConfiguredAuth, "configured proxy authentication header must be stripped")
 	assert.Equal(t, targetAccessApplicationAuth, echo.Authorization, "application authorization must be preserved")
 	assert.NotContains(t, echo.Cookie, "nb_session=", "proxy session cookie must be stripped")
 	assert.Contains(t, echo.Cookie, targetAccessApplicationCookie, "application cookie must be preserved")
-	assert.Empty(t, echo.NetBirdUser, "client-supplied NetBird identity must be stripped")
-	assert.Empty(t, echo.NetBirdGroups, "client-supplied NetBird groups must be stripped")
+	assert.Empty(t, echo.NetBranchUser, "client-supplied NetBranch identity must be stripped")
+	assert.Empty(t, echo.NetBranchGroups, "client-supplied NetBranch groups must be stripped")
 }
 
 func requireProxyStatus(

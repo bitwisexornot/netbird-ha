@@ -7,10 +7,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/netbirdio/netbird/client/anonymize"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/routemanager/systemops"
-	"github.com/netbirdio/netbird/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/client/anonymize"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/systemops"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
 )
 
 func formatInterfaces(interfaces []net.Interface, anonymize bool, anonymizer *anonymize.Anonymizer) string {

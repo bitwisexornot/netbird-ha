@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/iface/wgbackend"
+	"github.com/bitwisexornot/netbranch/client/iface/wgbackend"
 )
 
 // startReceivers runs every receive function the way wireguard-go's device

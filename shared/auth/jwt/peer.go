@@ -19,7 +19,7 @@ func PeerSHA256(public string) (string, error) {
 	if err != nil || len(raw) != 32 || base64.StdEncoding.EncodeToString(raw) != public || [32]byte(raw) == [32]byte{} {
 		return "", ErrToken
 	}
-	sum := sha256.Sum256(append([]byte("netbird-ha/v1/resource-peer\x00"), raw...))
+	sum := sha256.Sum256(append([]byte("netbranch/resource-peer\x00"), raw...))
 	return hex.EncodeToString(sum[:]), nil
 }
 

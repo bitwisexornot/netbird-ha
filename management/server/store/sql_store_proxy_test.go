@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	rpproxy "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
-	"github.com/netbirdio/netbird/shared/management/status"
+	rpproxy "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

@@ -1,4 +1,4 @@
-// client.go | client/wasm/internal/ssh/client.go | rev 1.0.0
+// client.go | client/wasm/internal/ssh/client.go | rev 4.1.0
 //go:build js
 
 package ssh
@@ -6,6 +6,7 @@ package ssh
 import (
 	"context"
 	"fmt"
+	"github.com/bitwisexornot/netbranch/shared/auth/jwt"
 	"io"
 	"net"
 	"sync"
@@ -14,9 +15,9 @@ import (
 	"github.com/sirupsen/logrus"
 	"golang.org/x/crypto/ssh"
 
-	netbird "github.com/netbirdio/netbird/client/embed"
-	nbssh "github.com/netbirdio/netbird/client/ssh"
-	"github.com/netbirdio/netbird/client/wasm/internal/netutil"
+	netbranch "github.com/bitwisexornot/netbranch/client/embed"
+	nbssh "github.com/bitwisexornot/netbranch/client/ssh"
+	"github.com/bitwisexornot/netbranch/client/wasm/internal/netutil"
 )
 
 const (
@@ -32,7 +33,7 @@ func closeWithLog(c io.Closer, resource string) {
 }
 
 type Client struct {
-	nbClient  *netbird.Client
+	nbClient  *netbranch.Client
 	sshClient *ssh.Client
 	session   *ssh.Session
 	stdin     io.WriteCloser
@@ -42,13 +43,13 @@ type Client struct {
 }
 
 // NewClient creates a new SSH client
-func NewClient(nbClient *netbird.Client) *Client {
+func NewClient(nbClient *netbranch.Client) *Client {
 	return &Client{
 		nbClient: nbClient,
 	}
 }
 
-// Connect establishes an SSH connection through NetBird network.
+// Connect establishes an SSH connection through NetBranch network.
 // ipVersion may be 4, 6, or 0 for automatic selection.
 func (c *Client) Connect(host string, port int, username, jwtToken string, ipVersion int) error {
 	addr := net.JoinHostPort(host, fmt.Sprintf("%d", port))
@@ -87,30 +88,12 @@ func (c *Client) Connect(host string, port int, username, jwtToken string, ipVer
 	return nil
 }
 
-// A browser credential can never authorize a shell.
+// The mapped host key is verified before this password can be sent.
 func (c *Client) getAuthMethods(jwtToken string) ([]ssh.AuthMethod, error) {
-	if jwtToken != "" {
-		return nil, fmt.Errorf("browser SSH bearer authentication unavailable")
+	if !jwt.DashboardCandidate(jwtToken, time.Now()) {
+		return nil, fmt.Errorf("current Dashboard generation required")
 	}
-
-	logrus.Debugf("SSH: No JWT token, using public key authentication")
-
-	nbConfig, err := c.nbClient.GetConfig()
-	if err != nil {
-		return nil, fmt.Errorf("get NetBird config: %w", err)
-	}
-
-	if nbConfig.SSHKey == "" {
-		return nil, fmt.Errorf("no NetBird SSH key available")
-	}
-
-	signer, err := ssh.ParsePrivateKey([]byte(nbConfig.SSHKey))
-	if err != nil {
-		return nil, fmt.Errorf("parse NetBird SSH private key: %w", err)
-	}
-
-	logrus.Debugf("SSH: Added public key auth")
-	return []ssh.AuthMethod{ssh.PublicKeys(signer)}, nil
+	return []ssh.AuthMethod{ssh.Password(jwtToken)}, nil
 }
 
 // StartSession starts an SSH session with PTY. It holds the client lock for

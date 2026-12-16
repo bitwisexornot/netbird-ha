@@ -8,7 +8,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/client/internal/pqkem"
+	"github.com/bitwisexornot/netbranch/client/internal/pqkem"
 )
 
 // appliedGenerations records the newest PSK generation applied per peer, so an

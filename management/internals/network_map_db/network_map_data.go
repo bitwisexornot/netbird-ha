@@ -9,9 +9,9 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/exp/maps"
 
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/networkmap"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 )
 
 // GetNetworkMapData reads the network map data of the account. With a Replica

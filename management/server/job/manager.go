@@ -8,11 +8,11 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/management/internals/modules/peers"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/telemetry"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/peers"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 type Event struct {

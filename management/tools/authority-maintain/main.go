@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	d "github.com/netbirdio/netbird/management/server/deployment"
+	d "github.com/bitwisexornot/netbranch/management/server/deployment"
 )
 
 type change struct {
@@ -171,8 +171,8 @@ func run(ctx context.Context, action, dsn, trustFile, path, sigs string, after i
 	var a approvals
 	proof, err := d.Read(sigs)
 	if err != nil || d.Decode(proof, &a) != nil ||
-		!trust.Identity.Verify(append([]byte("netbird-ha/maintenance/identity/v2\x00"), data...), a.Identity) ||
-		!trust.Network.Verify(append([]byte("netbird-ha/maintenance/network/v2\x00"), data...), a.Network) {
+		!trust.Identity.Verify(append([]byte("netbranch/maintenance/identity/v2\x00"), data...), a.Identity) ||
+		!trust.Network.Verify(append([]byte("netbranch/maintenance/network/v2\x00"), data...), a.Network) {
 		return d.ErrInvalid
 	}
 	if err = apply(ctx, tx, op); err != nil {

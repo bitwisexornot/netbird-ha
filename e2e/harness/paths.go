@@ -13,9 +13,9 @@ import (
 
 // modulePath is this module, used both to recognise the repo when walking up
 // from the working directory and to locate it when the suite lives elsewhere.
-const modulePath = "github.com/netbirdio/netbird"
+const modulePath = "github.com/bitwisexornot/netbranch"
 
-// repoRoot returns the directory containing the NetBird component sources.
+// repoRoot returns the directory containing the NetBranch component sources.
 //
 // Walking up from the working directory finds it for any test inside this repo,
 // no matter which package it runs from. A suite in another module gets a

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"syscall/js"
 
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 // UpdateStaticInfoAsync is a no-op on JS as there is no static info to update
@@ -24,7 +24,7 @@ func GetInfo(ctx context.Context) *Info {
 		OS:             runtime.GOARCH,
 		Hostname:       "wasm-client",
 		CPUs:           runtime.NumCPU(),
-		NetbirdVersion: version.NetbirdVersion(),
+		NetbranchVersion: version.NetbranchVersion(),
 	}
 
 	collectBrowserInfo(info)

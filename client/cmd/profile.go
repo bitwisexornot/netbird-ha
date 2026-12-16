@@ -14,12 +14,12 @@ import (
 	"google.golang.org/grpc/codes"
 	gstatus "google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/internal"
-	"github.com/netbirdio/netbird/client/internal/getent"
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/internal"
+	"github.com/bitwisexornot/netbranch/client/internal/getent"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 var (
@@ -30,14 +30,14 @@ var (
 
 var profileCmd = &cobra.Command{
 	Use:   "profile",
-	Short: "Manage NetBird client profiles",
+	Short: "Manage NetBranch client profiles",
 	Long:  `Commands to list, add, remove, and switch profiles. Profiles allow you to maintain different accounts in one client app.`,
 }
 
 var profileListCmd = &cobra.Command{
 	Use:     "list",
 	Short:   "List all profiles",
-	Long:    `List all available profiles in the NetBird client.`,
+	Long:    `List all available profiles in the NetBranch client.`,
 	Aliases: []string{"ls"},
 	RunE:    listProfilesFunc,
 }
@@ -300,7 +300,7 @@ func addProfileFunc(cmd *cobra.Command, args []string) error {
 	dupCount, _ := countProfilesWithName(cmd.Context(), daemonClient, currUser.Username, profileName)
 	if dupCount > 1 {
 		cmd.Printf("Warning: %d other profile(s) already use the name %q.\n", dupCount-1, profileName)
-		cmd.Println("Use `netbird profile list --show-id` to disambiguate later.")
+		cmd.Println("Use `netbranch profile list --show-id` to disambiguate later.")
 	}
 
 	cmd.Printf("Profile added: %s  %s\n", id.ShortID(), profilemanager.StripCtrlChars(profileName))
@@ -340,7 +340,7 @@ func renameProfileFunc(cmd *cobra.Command, args []string) error {
 	dupCount, _ := countProfilesWithName(cmd.Context(), daemonClient, currUser.Username, newProfilename)
 	if dupCount > 1 {
 		cmd.Printf("Warning: %d other profile(s) already use the name %q.\n", dupCount-1, newProfilename)
-		cmd.Println("Use `netbird profile list --show-id` to disambiguate later.")
+		cmd.Println("Use `netbranch profile list --show-id` to disambiguate later.")
 	}
 
 	cmd.Printf("Profile renamed from %s to %s\n", profilemanager.StripCtrlChars(resp.OldProfileName), profilemanager.StripCtrlChars(newProfilename))
@@ -447,7 +447,7 @@ func selectProfileFunc(cmd *cobra.Command, args []string) error {
 // wrapAmbiguityError turns the daemon's gRPC InvalidArgument errors
 // (which carry the resolver's message and the candidates' full IDs) into
 // CLI-friendly text. retry names the command to run again by ID, as it would
-// be typed after `netbird profile`.
+// be typed after `netbranch profile`.
 func wrapAmbiguityError(err error, handle, retry string) error {
 	if err == nil {
 		return nil
@@ -460,7 +460,7 @@ func wrapAmbiguityError(err error, handle, retry string) error {
 	case codes.InvalidArgument:
 		msg := st.Message()
 		if strings.Contains(msg, "ambiguous") {
-			return errors.New(msg + "\nRetry with one of the IDs above, or a prefix of it long enough to be unique:\n  netbird profile " + retry)
+			return errors.New(msg + "\nRetry with one of the IDs above, or a prefix of it long enough to be unique:\n  netbranch profile " + retry)
 		}
 	case codes.NotFound:
 		return fmt.Errorf("profile %q not found", handle)
@@ -470,7 +470,7 @@ func wrapAmbiguityError(err error, handle, retry string) error {
 
 // addProfileOnDaemon issues the AddProfile RPC on an existing daemon client
 // and returns the new profile's ID. It is the single entry point for profile
-// creation, shared by `netbird profile add` and the `netbird up --profile
+// creation, shared by `netbranch profile add` and the `netbranch up --profile
 // <name>` auto-create path.
 func addProfileOnDaemon(ctx context.Context, client proto.DaemonServiceClient, profileName, username string) (profilemanager.ID, error) {
 	resp, err := client.AddProfile(ctx, &proto.AddProfileRequest{

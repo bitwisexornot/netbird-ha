@@ -2,11 +2,11 @@
 
 # Identity revision 261215 qualification
 
-**Engineering build `1.0.0-ha.1`, December 15, 2026. Hold production activation.** The new user identity protocol breaks compatibility with upstream NetBird and the preceding HA fork. The tests below use a disposable synthetic site. There is no independently approved production principal inventory, field recovery measurement or third party vendor attestation in this record.
+**Engineering build `1.0.0-ha.1`, December 15, 2026. Hold production activation.** The new user identity protocol breaks compatibility with upstream NetBranch and the preceding HA fork. The tests below use a disposable synthetic site. There is no independently approved production principal inventory, field recovery measurement or third party vendor attestation in this record.
 
 ## Reproduce the build and guest
 
-Use the [build instructions](BUILD_DEPLOY.md), [guest procedure](../tests/integration/guest/revision.md) and [installer observations](../tests/integration/guest/revision-evidence.md). The fork input was Git commit `47f81fd216715c028b701cb7dc6b7e21a0ebbb38`, tree `0632d38a42631c8abe673e264a1a4ddd72c4a4db`. The independent comparison of all 3,924 source paths found 3,892 ordinary files and 32 executables with matching blobs and modes. See [ALTERATIONS.md](../ALTERATIONS.md) for the separate comparison with the upstream NetBird tag.
+Use the [build instructions](BUILD_DEPLOY.md), [guest procedure](../tests/integration/guest/revision.md) and [installer observations](../tests/integration/guest/revision-evidence.md). The fork input was Git commit `47f81fd216715c028b701cb7dc6b7e21a0ebbb38`, tree `0632d38a42631c8abe673e264a1a4ddd72c4a4db`. The independent comparison of all 3,924 source paths found 3,892 ordinary files and 32 executables with matching blobs and modes. See [ALTERATIONS.md](../ALTERATIONS.md) for the separate comparison with the upstream NetBranch tag.
 
 Host activity included compilation, archive inspection, source comparison, packaging and guest orchestration. Test executables ran in full-system QEMU on Debian 13 Trixie amd64. The database was the Debian `17.12-0+deb13u1` package. These guests used private test keys, disposable data and a test publisher. TLS between the local application and PostgreSQL traversed TCP on guest loopback. There was no cross-host PostgreSQL exercise for this revision. No containers participated.
 
@@ -50,7 +50,7 @@ The original browser transfer and some SSH jobs failed under memory pressure. A 
 
 ## Release decision
 
-1. Keep public admission closed until both independent owners sign the configuration, mapping inventory and [cutover plan](IDENTITY_CUTOVER.md). Two equal plan hashes alone do not demonstrate two independent signers.
+1. Keep public admission closed until both independent owners sign the configuration, mapping inventory and [cutover plan](COMMISSIONING.md). Two equal plan hashes alone do not demonstrate two independent signers.
 2. Run the real two-origin identity service, key rollover, directory changes, live revocation, lost replies, account switching and recovery against matching clients. A previously issued JWT may remain acceptable through its bounded lifetime. Key freshness alone cannot reveal an individual logout.
 3. Qualify two independent Management and Signal hosts, external PostgreSQL and Redis, peer devices, NAT and relay paths. Measure denial and removal on both ends of a live tunnel, including disconnected clients, after restoring state and during partition. A database withdrawal receipt alone does not prove packet withdrawal.
 4. Validate real Firefox, Chromium, Windows, Linux desktop and Android behavior with a separate reviewer. Finish unattended renewal policy, signed builds, notice reconciliation, upgrade and isolated backout before releasing packages.

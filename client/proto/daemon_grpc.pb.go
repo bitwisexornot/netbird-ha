@@ -165,7 +165,7 @@ type DaemonServiceClient interface {
 	// StopCPUProfile stops CPU profiling in the daemon
 	StopCPUProfile(ctx context.Context, in *StopCPUProfileRequest, opts ...grpc.CallOption) (*StopCPUProfileResponse, error)
 	GetInstallerResult(ctx context.Context, in *InstallerResultRequest, opts ...grpc.CallOption) (*InstallerResultResponse, error)
-	// ExposeService exposes a local port via the NetBird reverse proxy
+	// ExposeService exposes a local port via the NetBranch reverse proxy
 	ExposeService(ctx context.Context, in *ExposeServiceRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ExposeServiceEvent], error)
 	// RespondApproval delivers the user's accept/deny decision for a
 	// pending user-approval prompt. The daemon pushes the prompt as a
@@ -799,7 +799,7 @@ type DaemonServiceServer interface {
 	// StopCPUProfile stops CPU profiling in the daemon
 	StopCPUProfile(context.Context, *StopCPUProfileRequest) (*StopCPUProfileResponse, error)
 	GetInstallerResult(context.Context, *InstallerResultRequest) (*InstallerResultResponse, error)
-	// ExposeService exposes a local port via the NetBird reverse proxy
+	// ExposeService exposes a local port via the NetBranch reverse proxy
 	ExposeService(*ExposeServiceRequest, grpc.ServerStreamingServer[ExposeServiceEvent]) error
 	// RespondApproval delivers the user's accept/deny decision for a
 	// pending user-approval prompt. The daemon pushes the prompt as a

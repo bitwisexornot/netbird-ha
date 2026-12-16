@@ -22,22 +22,22 @@ import (
 	"golang.org/x/net/http2/h2c" //nolint:staticcheck
 	"google.golang.org/grpc"
 
-	"github.com/netbirdio/netbird/encryption"
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/management/server/geolocation"
-	"github.com/netbirdio/netbird/management/server/metrics"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/shared/distributed"
-	"github.com/netbirdio/netbird/shared/lifecycle"
-	"github.com/netbirdio/netbird/shared/profiling"
-	"github.com/netbirdio/netbird/util/wsproxy"
-	wsproxyserver "github.com/netbirdio/netbird/util/wsproxy/server"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/encryption"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
+	"github.com/bitwisexornot/netbranch/management/server/geolocation"
+	"github.com/bitwisexornot/netbranch/management/server/metrics"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/shared/distributed"
+	"github.com/bitwisexornot/netbranch/shared/lifecycle"
+	"github.com/bitwisexornot/netbranch/shared/profiling"
+	"github.com/bitwisexornot/netbranch/util/wsproxy"
+	wsproxyserver "github.com/bitwisexornot/netbranch/util/wsproxy/server"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 const (
 	// DefaultSelfHostedDomain is the default domain used for self-hosted fresh installs.
-	DefaultSelfHostedDomain = "netbird.selfhosted"
+	DefaultSelfHostedDomain = "netbranch.selfhosted"
 
 	// h2cMaxReadFrameSize lowers the advertised HTTP/2 max frame size from Go's
 	// 1 MiB default to 16 KiB. Go-based proxies size their per-stream buffer from it.
@@ -329,7 +329,7 @@ func (s *BaseServer) startServing(ctx, srvCtx context.Context, listenAddress str
 		}
 	}
 
-	log.WithContext(ctx).Infof("management server version %s", version.NetbirdVersion())
+	log.WithContext(ctx).Infof("management server version %s", version.NetbranchVersion())
 	log.WithContext(ctx).Infof("running HTTP server and gRPC server on the same port: %s", s.listener.Addr().String())
 	if err = s.startMCP(srvCtx); err != nil {
 		_ = s.listener.Close()

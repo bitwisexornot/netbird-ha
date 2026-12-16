@@ -153,12 +153,12 @@ func TestWGDetectorDropsExpiredEntries(t *testing.T) {
 
 func TestWGDetectorOwnInterfaceIsWireGuardWithoutProbing(t *testing.T) {
 	d, calls := newCountingDetector(t, time.Minute, false)
-	d.ownIface = "NetBird"
+	d.ownIface = "NetBranch"
 
-	assert.True(t, d.IsWireGuard("NetBird"), "the agent's own interface is a WireGuard device")
+	assert.True(t, d.IsWireGuard("NetBranch"), "the agent's own interface is a WireGuard device")
 	assert.Equal(t, int64(0), calls.Load(), "the own interface must never reach the probe")
 
-	assert.False(t, d.IsWireGuard("NetBird2"), "only the exact own name is answered without probing")
+	assert.False(t, d.IsWireGuard("NetBranch2"), "only the exact own name is answered without probing")
 	assert.Equal(t, int64(1), calls.Load(), "a different interface is probed")
 }
 
@@ -171,10 +171,10 @@ func TestWGDetectorWithoutOwnInterfaceProbesEmptyName(t *testing.T) {
 
 func TestInterfaceFilterRejectsOwnInterfaceRegardlessOfDisallowList(t *testing.T) {
 	d, calls := newCountingDetector(t, time.Minute, false)
-	d.ownIface = "NetBird"
+	d.ownIface = "NetBranch"
 	filter := InterfaceFilter([]string{"wt"}, d)
 
-	assert.False(t, filter("NetBird"), "the own interface is rejected even when the disallow list does not cover it")
+	assert.False(t, filter("NetBranch"), "the own interface is rejected even when the disallow list does not cover it")
 	assert.Equal(t, int64(0), calls.Load(), "the own interface is not probed")
 
 	assert.True(t, filter("eth0"), "an ordinary interface stays available")
@@ -182,7 +182,7 @@ func TestInterfaceFilterRejectsOwnInterfaceRegardlessOfDisallowList(t *testing.T
 }
 
 func TestNewWGDetectorKeepsTheOwnInterface(t *testing.T) {
-	d := NewWGDetector("NetbirdWT")
+	d := NewWGDetector("NetbranchWT")
 
-	assert.True(t, d.IsWireGuard("NetbirdWT"), "the constructor records the own interface")
+	assert.True(t, d.IsWireGuard("NetbranchWT"), "the constructor records the own interface")
 }

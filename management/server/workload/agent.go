@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 )
 
 // ClientProfile is an independently installed, private device file. Authority
@@ -244,14 +244,14 @@ func Act(ctx context.Context, path, action string) (Result, error) {
 		}
 		defer clear(secret)
 		if g.Family == "setup" {
-			auth = "NBHA-Setup2 " + raw.EncodeToString(secret)
+			auth = "NetBranch-Setup " + raw.EncodeToString(secret)
 		} else {
 			rawProof, err := json.Marshal(p)
 			if err != nil {
 				return Result{}, errDenied
 			}
 			header = raw.EncodeToString(rawProof)
-			auth = "NBHA-PAT2 " + raw.EncodeToString(secret)
+			auth = "NetBranch-PAT " + raw.EncodeToString(secret)
 			payload = nil
 		}
 	}

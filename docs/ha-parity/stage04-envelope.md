@@ -2,7 +2,7 @@
 
 # Signal HA message transport
 
-Each Signal instance subscribes to one Redis inbox. The inbox name is `NamespaceKey(namespace, "signal", "inbox", instanceID)`. The `netbird:ha:v1:` prefix and unpadded Base64 URL encoding of each component keep namespaces, nodes and key types distinct. Give each live Signal instance a distinct `instanceID` within its namespace.
+Each Signal instance subscribes to one Redis inbox. The inbox name is `NamespaceKey(namespace, "signal", "inbox", instanceID)`. The `netbranch:ha:v1:` prefix and unpadded Base64 URL encoding of each component keep namespaces, nodes and key types distinct. Give each live Signal instance a distinct `instanceID` within its namespace.
 
 The sender looks up the recipient's current owner before publishing. The owner record supplies the instance ID, per-claim session token and peer authentication state. The receiver validates the envelope and checks local stream identity and current Redis ownership before handing the message to the recipient. The sender requires one Redis subscriber and a valid signed receipt from the recipient's owner. The owner sends a positive receipt only after a successful stream write while the lease remains valid. The receipt authenticates the exact request tag and a one-byte acceptance flag under an independent message prefix. The request already binds the namespace, node identities, session, nonce and ciphertext. Only a live request can consume a receipt. There are at most 4,096 pending receipts per process.
 

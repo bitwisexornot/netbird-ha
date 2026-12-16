@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/catalog"
-	sharedllm "github.com/netbirdio/netbird/shared/llm"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/catalog"
+	sharedllm "github.com/bitwisexornot/netbranch/shared/llm"
 )
 
 // listedModel is one entry lifted out of a vendor listing before the catalog
@@ -61,7 +61,7 @@ func parseOpenAIData(body []byte) ([]listedModel, error) {
 // profiles alongside its regional ones.
 //
 // Only ACTIVE profiles are offered: AWS reports others, and registering one
-// would produce a model that routes inside NetBird and fails at AWS.
+// would produce a model that routes inside NetBranch and fails at AWS.
 func parseBedrockInferenceProfiles(body []byte) ([]listedModel, error) {
 	var doc struct {
 		Summaries []struct {

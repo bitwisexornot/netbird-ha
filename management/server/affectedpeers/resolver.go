@@ -20,15 +20,15 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/exp/maps"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	"github.com/netbirdio/netbird/management/internals/modules/zones"
-	resourceTypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
-	routerTypes "github.com/netbirdio/netbird/management/server/networks/routers/types"
-	networkTypes "github.com/netbirdio/netbird/management/server/networks/types"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/route"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	rpservice "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/zones"
+	resourceTypes "github.com/bitwisexornot/netbranch/management/server/networks/resources/types"
+	routerTypes "github.com/bitwisexornot/netbranch/management/server/networks/routers/types"
+	networkTypes "github.com/bitwisexornot/netbranch/management/server/networks/types"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 // agentNetworkSynthesizer returns the account's synthesized (never-persisted)
@@ -917,7 +917,7 @@ func (r *resolver) collectFromSSHAuthorizedGroups() {
 	changed := toSet(r.change.UserGroupIDs)
 	for _, policy := range r.policies() {
 		for _, rule := range policy.Rules {
-			if !rule.Enabled || rule.Protocol != types.PolicyRuleProtocolNetbirdSSH {
+			if !rule.Enabled || rule.Protocol != types.PolicyRuleProtocolNetbranchSSH {
 				continue
 			}
 			if !anyInSet(maps.Keys(rule.AuthorizedGroups), changed) {
@@ -939,7 +939,7 @@ func (r *resolver) collectFromSSHAuthorizedUsers() {
 	changed := toSet(r.change.ChangedUserIDs)
 	for _, policy := range r.policies() {
 		for _, rule := range policy.Rules {
-			if !rule.Enabled || rule.Protocol != types.PolicyRuleProtocolNetbirdSSH || rule.Action != types.PolicyTrafficActionAccept {
+			if !rule.Enabled || rule.Protocol != types.PolicyRuleProtocolNetbranchSSH || rule.Action != types.PolicyTrafficActionAccept {
 				continue
 			}
 			if !isInSet(rule.AuthorizedUser, changed) {
@@ -977,7 +977,7 @@ func ruleShipsAllowedUsers(rule *types.PolicyRule) bool {
 	if rule.Action != types.PolicyTrafficActionAccept {
 		return false
 	}
-	if rule.Protocol == types.PolicyRuleProtocolNetbirdSSH {
+	if rule.Protocol == types.PolicyRuleProtocolNetbranchSSH {
 		return len(rule.AuthorizedGroups) == 0 && rule.AuthorizedUser == ""
 	}
 	return types.PolicyRuleImpliesLegacySSH(rule)

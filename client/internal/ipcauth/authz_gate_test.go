@@ -10,7 +10,7 @@ import (
 	"google.golang.org/grpc/codes"
 	gstatus "google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 // gateFor builds a gate over a stub daemon, with this process pinned to root so
@@ -204,7 +204,7 @@ func TestAuthorizeBlamesAHeldSession(t *testing.T) {
 	require.True(t, ok, "a caller kept out by somebody else's session got no explanation")
 	assert.Equal(t, ErrorReasonSessionHeld, denial.Reason,
 		"the caller owns the profile, so the refusal is about the connection, not ownership")
-	assert.Contains(t, denial.Command, "netbird down",
+	assert.Contains(t, denial.Command, "netbranch down",
 		"taking the connection down is the remedy this refusal points at")
 }
 

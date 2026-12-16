@@ -9,15 +9,15 @@ import (
 
 	"github.com/gorilla/mux"
 
-	nbcontext "github.com/netbirdio/netbird/management/server/context"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/permissions/modules"
-	"github.com/netbirdio/netbird/management/server/permissions/operations"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/http/api"
-	"github.com/netbirdio/netbird/shared/management/http/util"
-	"github.com/netbirdio/netbird/shared/management/status"
+	nbcontext "github.com/bitwisexornot/netbranch/management/server/context"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/modules"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/operations"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/shared/management/http/util"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 // RevocationGuard vetoes the tenant-facing revocation of a proxy access

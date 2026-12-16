@@ -1,0 +1,15 @@
+# netbranch-mcp-certs.socket|management/tools/mcp-observer/netbranch-mcp-certs.socket|rev 4.1.0
+[Unit]
+Description=Certificate inventory queries from Management
+
+[Socket]
+ListenStream=/run/netbranch-mcp-certs.sock
+SocketUser=root
+SocketGroup=netbranch-management
+SocketMode=0660
+RemoveOnStop=true
+Accept=false
+Backlog=4
+
+[Install]
+WantedBy=sockets.target

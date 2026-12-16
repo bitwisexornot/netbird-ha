@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 // PreSharedKeyRedactedSentinel is the redaction mask returned in place of a

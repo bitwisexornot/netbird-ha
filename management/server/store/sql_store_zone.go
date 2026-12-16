@@ -8,8 +8,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/netbirdio/netbird/management/internals/modules/zones"
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/zones"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 func (s *SqlStore) CreateZone(ctx context.Context, zone *zones.Zone) error {

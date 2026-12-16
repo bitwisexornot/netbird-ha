@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/netbirdio/netbird/shared/distributed"
+	"github.com/bitwisexornot/netbranch/shared/distributed"
 )
 
 func (r *nativeRedis) config(t *testing.T, name, namespace, instance string, overrides map[string]any) string {

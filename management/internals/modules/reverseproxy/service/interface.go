@@ -6,7 +6,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
 )
 
 type Manager interface {

@@ -17,11 +17,11 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
-	"github.com/netbirdio/netbird/management/internals/shared/db"
-	nbcontext "github.com/netbirdio/netbird/management/server/context"
-	"github.com/netbirdio/netbird/management/server/mcptrust"
-	"github.com/netbirdio/netbird/shared/auth"
-	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
+	"github.com/bitwisexornot/netbranch/management/internals/shared/db"
+	nbcontext "github.com/bitwisexornot/netbranch/management/server/context"
+	"github.com/bitwisexornot/netbranch/management/server/mcptrust"
+	"github.com/bitwisexornot/netbranch/shared/auth"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
 )
 
 var adminDSN = flag.String("mcp-admin-test-dsn-file", "", "protected disposable mcpadmin_test database file")
@@ -48,7 +48,7 @@ func TestAdminBoundary(t *testing.T) {
 		func(r *http.Request, u *auth.UserAuth) { u.ExpiresAt = time.Now() },
 		func(r *http.Request, u *auth.UserAuth) { u.IssuedAt = time.Now().Add(-61 * time.Second) },
 		func(r *http.Request, u *auth.UserAuth) { u.Audience = nbjwt.CLIAudience },
-		func(r *http.Request, u *auth.UserAuth) { u.Audience = "netbird-ha-mcp" },
+		func(r *http.Request, u *auth.UserAuth) { u.Audience = "netbranch-mcp" },
 		func(r *http.Request, u *auth.UserAuth) { r.Host = "other.example" },
 		func(r *http.Request, u *auth.UserAuth) { r.Header.Set("Origin", "https://other.example") },
 		func(r *http.Request, u *auth.UserAuth) { r.Header.Del("Origin") },

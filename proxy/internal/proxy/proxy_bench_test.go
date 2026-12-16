@@ -9,8 +9,8 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/netbirdio/netbird/proxy/internal/proxy"
-	"github.com/netbirdio/netbird/proxy/internal/types"
+	"github.com/bitwisexornot/netbranch/proxy/internal/proxy"
+	"github.com/bitwisexornot/netbranch/proxy/internal/types"
 )
 
 type nopTransport struct{}

@@ -1,4 +1,4 @@
-// mcp_test.go|management/internals/server/mcp_test.go|rev 4.0.0
+// mcp_test.go|management/internals/server/mcp_test.go|rev 4.1.0
 //go:build linux
 
 package server
@@ -25,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -34,14 +35,14 @@ import (
 	"github.com/gorilla/mux"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/netbirdio/netbird/management/internals/modules/mcpapi"
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/management/internals/shared/db"
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/http/handlers/routes"
-	"github.com/netbirdio/netbird/management/server/http/middleware"
-	"github.com/netbirdio/netbird/management/server/mock_server"
-	"github.com/netbirdio/netbird/route"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/mcpapi"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
+	"github.com/bitwisexornot/netbranch/management/internals/shared/db"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/http/handlers/routes"
+	"github.com/bitwisexornot/netbranch/management/server/http/middleware"
+	"github.com/bitwisexornot/netbranch/management/server/mock_server"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 var mcpQualification = flag.String("mcp-qualification", "", "protected absolute QEMU fixture file")
@@ -65,7 +66,7 @@ func mcpBytes(t *testing.T, v any) []byte {
 func signedRecord(t *testing.T, key ed25519.PrivateKey, kind string, v testRecord) []byte {
 	raw := mcpBytes(t, v)
 	enc := base64.RawURLEncoding.EncodeToString
-	return []byte(enc(raw) + "." + enc(ed25519.Sign(key, append([]byte("netbird-ha/mcp/v1/"+kind+"\x00"), raw...))))
+	return []byte(enc(raw) + "." + enc(ed25519.Sign(key, append([]byte("netbranch/mcp/"+kind+"\x00"), raw...))))
 }
 
 func mcpCertificate(t *testing.T, serial int64, ca *x509.Certificate, parent ed25519.PrivateKey) (*x509.Certificate, ed25519.PrivateKey, []byte, []byte) {
@@ -212,7 +213,7 @@ func TestMCPManagement(t *testing.T) {
 	cfg.Identity.Tenant = "tenant"
 	now := time.Now().Unix()
 	tools := []string{"list_routes"}
-	profile := signedRecord(t, rootKey, "profile", testRecord{"v": 1, "aud": "netbird-ha-mcp", "catalog": mcpapi.CatalogSHA256(), "client": "agent", "deployment": dep, "epoch": 1, "exp": now + 600, "iat": now - 10, "issuer": cfg.Identity.Issuer, "key": hex.EncodeToString(online), "leaf": deployment.SHA(leaf.Raw), "mode": 1, "origin": origin, "path": "/api/mcp", "policy": 1, "previous": strings.Repeat("0", 64), "stream": stream, "tenant": "tenant", "tools": tools})
+	profile := signedRecord(t, rootKey, "profile", testRecord{"v": 1, "aud": "netbranch-mcp", "catalog": mcpapi.CatalogSHA256(), "client": "agent", "deployment": dep, "epoch": 1, "exp": now + 600, "iat": now - 10, "issuer": cfg.Identity.Issuer, "key": hex.EncodeToString(online), "leaf": deployment.SHA(leaf.Raw), "mode": 1, "origin": origin, "path": "/api/mcp", "policy": 1, "previous": strings.Repeat("0", 64), "stream": stream, "tenant": "tenant", "tools": tools})
 	digest := deployment.SHA(profile)
 	if e := os.Mkdir(dir+"/ledger", 0700); e != nil {
 		t.Fatal(e)
@@ -254,7 +255,7 @@ func TestMCPManagement(t *testing.T) {
 	}}
 	routes.AddEndpoints(am, router.PathPrefix("/api").Subrouter())
 	Inject(s, router)
-	assertion := signedRecord(t, key, "assertion", testRecord{"v": 1, "aud": "netbird-ha-mcp", "client": "agent", "epoch": 1, "exp": now + 90, "grant": uuid.NewString(), "iat": now, "iss": cfg.Identity.Issuer, "jti": uuid.NewString(), "leaf": deployment.SHA(leaf.Raw), "mode": 1, "profile": digest, "session": uuid.NewString(), "sub": subject, "tenant": "tenant", "tools": tools})
+	assertion := signedRecord(t, key, "assertion", testRecord{"v": 1, "aud": "netbranch-mcp", "client": "agent", "epoch": 1, "exp": now + 90, "grant": uuid.NewString(), "iat": now, "iss": cfg.Identity.Issuer, "jti": uuid.NewString(), "leaf": deployment.SHA(leaf.Raw), "mode": 1, "profile": digest, "session": uuid.NewString(), "sub": subject, "tenant": "tenant", "tools": tools})
 	if e := s.startMCP(ctx); e != nil {
 		t.Fatal(e)
 	}
@@ -271,11 +272,19 @@ func TestMCPManagement(t *testing.T) {
 			active, revoked = revoked, active
 		}
 		put("state", signedRecord(t, key, "state", testRecord{"v": 1, "active": active, "revoked": revoked, "epoch": 1, "exp": at + 15, "iat": at, "profile": digest, "seq": seq, "stream": stream}))
-		r, e := http.NewRequestWithContext(ctx, "POST", origin+"/api/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_routes","arguments":{}}}`))
+		payload := mcpBytes(t, testRecord{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": testRecord{
+			"name": "list_routes", "arguments": testRecord{}, "_meta": testRecord{
+				"io.modelcontextprotocol/protocolVersion":    mcpapi.Protocol,
+				"io.modelcontextprotocol/clientCapabilities": testRecord{},
+			},
+		}})
+		r, e := http.NewRequestWithContext(ctx, "POST", origin+"/api/mcp", strings.NewReader(string(payload)))
 		if e != nil {
 			t.Fatal(e)
 		}
 		r.Header.Set("MCP-Protocol-Version", mcpapi.Protocol)
+		r.Header.Set("Mcp-Method", "tools/call")
+		r.Header.Set("Mcp-Name", "list_routes")
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Accept", "application/json, text/event-stream")
 		r.Header.Set("Authorization", token)
@@ -287,6 +296,25 @@ func TestMCPManagement(t *testing.T) {
 		raw, e := io.ReadAll(resp.Body)
 		if e != nil || resp.StatusCode != want || strings.Contains(string(raw), "private") || strings.Contains(string(raw), "r1") != (want == 200) {
 			t.Fatalf("status %d, expected %d or projection wrong", resp.StatusCode, want)
+		}
+		if want == http.StatusOK {
+			var rpc struct {
+				Result struct {
+					ResultType string `json:"resultType"`
+					Content    []struct {
+						Type string `json:"type"`
+						Text string `json:"text"`
+					} `json:"content"`
+					Structured map[string]any `json:"structuredContent"`
+					IsError    bool           `json:"isError"`
+				} `json:"result"`
+			}
+			var text map[string]any
+			if json.Unmarshal(raw, &rpc) != nil || rpc.Result.ResultType != "complete" || rpc.Result.IsError || len(rpc.Result.Content) != 1 ||
+				rpc.Result.Content[0].Type != "text" || json.Unmarshal([]byte(rpc.Result.Content[0].Text), &text) != nil || text == nil ||
+				!reflect.DeepEqual(text, rpc.Result.Structured) {
+				t.Fatal("inconsistent MCP projected result")
+			}
 		}
 	}
 	r := httptest.NewRequest("GET", "/api/routes", nil)

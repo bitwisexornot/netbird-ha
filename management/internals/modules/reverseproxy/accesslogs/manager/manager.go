@@ -7,15 +7,15 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork"
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/accesslogs"
-	"github.com/netbirdio/netbird/management/internals/shared/db"
-	"github.com/netbirdio/netbird/management/server/geolocation"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/permissions/modules"
-	"github.com/netbirdio/netbird/management/server/permissions/operations"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/accesslogs"
+	"github.com/bitwisexornot/netbranch/management/internals/shared/db"
+	"github.com/bitwisexornot/netbranch/management/server/geolocation"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/modules"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/operations"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 type managerImpl struct {

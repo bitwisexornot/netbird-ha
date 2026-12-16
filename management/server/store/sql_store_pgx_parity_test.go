@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm/schema"
 
-	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
+	rpservice "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
 )
 
 // TestPgxServiceColumnsMatchGorm guards the Postgres pgx read path against

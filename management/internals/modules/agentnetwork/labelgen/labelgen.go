@@ -6,7 +6,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/netbirdio/netbird/management/server/util"
+	"github.com/bitwisexornot/netbranch/management/server/util"
 )
 
 // pickAttempts caps the random retries before falling back to the

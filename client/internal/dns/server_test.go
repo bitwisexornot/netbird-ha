@@ -17,24 +17,24 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/client/firewall/uspfilter"
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/client/iface/configurer"
-	"github.com/netbirdio/netbird/client/iface/device"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	"github.com/netbirdio/netbird/client/iface/wgbackend"
-	"github.com/netbirdio/netbird/client/internal/dns/local"
-	"github.com/netbirdio/netbird/client/internal/dns/test"
-	"github.com/netbirdio/netbird/client/internal/dns/types"
-	"github.com/netbirdio/netbird/client/internal/netflow"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/statemanager"
-	"github.com/netbirdio/netbird/client/internal/stdnet"
-	"github.com/netbirdio/netbird/client/proto"
-	nbdns "github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/formatter"
-	"github.com/netbirdio/netbird/route"
-	"github.com/netbirdio/netbird/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/client/firewall/uspfilter"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/client/iface/configurer"
+	"github.com/bitwisexornot/netbranch/client/iface/device"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/iface/wgbackend"
+	"github.com/bitwisexornot/netbranch/client/internal/dns/local"
+	"github.com/bitwisexornot/netbranch/client/internal/dns/test"
+	"github.com/bitwisexornot/netbranch/client/internal/dns/types"
+	"github.com/bitwisexornot/netbranch/client/internal/netflow"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/stdnet"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	"github.com/bitwisexornot/netbranch/formatter"
+	"github.com/bitwisexornot/netbranch/route"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
 )
 
 var flowLogger = netflow.NewManager(nil, []byte{}, nil).GetLogger()
@@ -89,7 +89,7 @@ func (w *mocWGIface) GetNet() *wgbackend.NetstackNet {
 
 var zoneRecords = []nbdns.SimpleRecord{
 	{
-		Name:  "peera.netbird.cloud",
+		Name:  "peera.netbranch.cloud",
 		Type:  1,
 		Class: nbdns.DefaultClass,
 		TTL:   300,
@@ -140,7 +140,7 @@ func TestDNSServerStartStop(t *testing.T) {
 				t.Error(err)
 			}
 
-			dnsServer.registerHandler([]string{"netbird.cloud"}, dnsServer.localResolver, 1)
+			dnsServer.registerHandler([]string{"netbranch.cloud"}, dnsServer.localResolver, 1)
 
 			resolver := &net.Resolver{
 				PreferGo: true,
@@ -202,7 +202,7 @@ func TestDNSPermanent_updateHostDNS_emptyUpstream(t *testing.T) {
 	dnsServer.OnUpdatedHostDNSServer([]netip.AddrPort{addrPort})
 
 	resolver := newDnsResolver(dnsServer.service.RuntimeIP(), dnsServer.service.RuntimePort())
-	_, err = resolver.LookupHost(context.Background(), "netbird.io")
+	_, err = resolver.LookupHost(context.Background(), "netbranch.io")
 	if err != nil {
 		t.Errorf("failed to resolve: %s", err)
 	}
@@ -227,7 +227,7 @@ func TestDNSPermanent_updateUpstream(t *testing.T) {
 
 	// check initial state
 	resolver := newDnsResolver(dnsServer.service.RuntimeIP(), dnsServer.service.RuntimePort())
-	_, err = resolver.LookupHost(context.Background(), "netbird.io")
+	_, err = resolver.LookupHost(context.Background(), "netbranch.io")
 	if err != nil {
 		t.Errorf("failed to resolve: %s", err)
 	}
@@ -236,7 +236,7 @@ func TestDNSPermanent_updateUpstream(t *testing.T) {
 		ServiceEnable: true,
 		CustomZones: []nbdns.CustomZone{
 			{
-				Domain:  "netbird.cloud",
+				Domain:  "netbranch.cloud",
 				Records: zoneRecords,
 			},
 		},
@@ -260,7 +260,7 @@ func TestDNSPermanent_updateUpstream(t *testing.T) {
 		t.Errorf("failed to update dns server: %s", err)
 	}
 
-	_, err = resolver.LookupHost(context.Background(), "netbird.io")
+	_, err = resolver.LookupHost(context.Background(), "netbranch.io")
 	if err != nil {
 		t.Errorf("failed to resolve: %s", err)
 	}
@@ -276,7 +276,7 @@ func TestDNSPermanent_updateUpstream(t *testing.T) {
 		ServiceEnable: true,
 		CustomZones: []nbdns.CustomZone{
 			{
-				Domain:  "netbird.cloud",
+				Domain:  "netbranch.cloud",
 				Records: zoneRecords,
 			},
 		},
@@ -288,7 +288,7 @@ func TestDNSPermanent_updateUpstream(t *testing.T) {
 		t.Errorf("failed to update dns server: %s", err)
 	}
 
-	_, err = resolver.LookupHost(context.Background(), "netbird.io")
+	_, err = resolver.LookupHost(context.Background(), "netbranch.io")
 	if err != nil {
 		t.Errorf("failed to resolve: %s", err)
 	}
@@ -321,7 +321,7 @@ func TestDNSPermanent_matchOnly(t *testing.T) {
 
 	// check initial state
 	resolver := newDnsResolver(dnsServer.service.RuntimeIP(), dnsServer.service.RuntimePort())
-	_, err = resolver.LookupHost(context.Background(), "netbird.io")
+	_, err = resolver.LookupHost(context.Background(), "netbranch.io")
 	if err != nil {
 		t.Errorf("failed to resolve: %s", err)
 	}
@@ -330,7 +330,7 @@ func TestDNSPermanent_matchOnly(t *testing.T) {
 		ServiceEnable: true,
 		CustomZones: []nbdns.CustomZone{
 			{
-				Domain:  "netbird.cloud",
+				Domain:  "netbranch.cloud",
 				Records: zoneRecords,
 			},
 		},
@@ -359,7 +359,7 @@ func TestDNSPermanent_matchOnly(t *testing.T) {
 		t.Errorf("failed to update dns server: %s", err)
 	}
 
-	_, err = resolver.LookupHost(context.Background(), "netbird.io")
+	_, err = resolver.LookupHost(context.Background(), "netbranch.io")
 	if err != nil {
 		t.Errorf("failed to resolve: %s", err)
 	}
@@ -1014,7 +1014,7 @@ func TestDefaultServer_UpdateMux_SharedHandlerZoneRemoval(t *testing.T) {
 func TestDefaultServer_UpdateMux_PreservesLocalResolver(t *testing.T) {
 	resolver := local.NewResolver()
 	require.NoError(t, resolver.RegisterRecord(nbdns.SimpleRecord{
-		Name:  "peer.netbird.cloud.",
+		Name:  "peer.netbranch.cloud.",
 		Type:  int(dns.TypeA),
 		Class: nbdns.DefaultClass,
 		TTL:   300,
@@ -1028,7 +1028,7 @@ func TestDefaultServer_UpdateMux_PreservesLocalResolver(t *testing.T) {
 	}
 
 	server.updateMux([]handlerWrapper{
-		{domain: "netbird.cloud", handler: resolver, priority: PriorityLocal},
+		{domain: "netbranch.cloud", handler: resolver, priority: PriorityLocal},
 	})
 
 	// Remove the zone. The resolver must survive so its records and lookup
@@ -1041,7 +1041,7 @@ func TestDefaultServer_UpdateMux_PreservesLocalResolver(t *testing.T) {
 			response = m
 			return nil
 		},
-	}, &dns.Msg{Question: []dns.Question{{Name: "peer.netbird.cloud.", Qtype: dns.TypeA, Qclass: dns.ClassINET}}})
+	}, &dns.Msg{Question: []dns.Question{{Name: "peer.netbranch.cloud.", Qtype: dns.TypeA, Qclass: dns.ClassINET}}})
 
 	require.NotNil(t, response, "local resolver should answer after teardown")
 	assert.Equal(t, dns.RcodeSuccess, response.Rcode,

@@ -9,10 +9,10 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
-	"github.com/netbirdio/netbird/management/server/activity"
-	"github.com/netbirdio/netbird/management/server/migration"
-	"github.com/netbirdio/netbird/management/server/testutil"
-	"github.com/netbirdio/netbird/util/crypt"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	"github.com/bitwisexornot/netbranch/management/server/migration"
+	"github.com/bitwisexornot/netbranch/management/server/testutil"
+	"github.com/bitwisexornot/netbranch/util/crypt"
 )
 
 const (

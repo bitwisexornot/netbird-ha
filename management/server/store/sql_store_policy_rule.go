@@ -9,8 +9,8 @@ import (
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm/clause"
 
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 func (s *SqlStore) getPolicyRules(ctx context.Context, policyIDs []string) ([]*types.PolicyRule, error) {

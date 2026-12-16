@@ -14,7 +14,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/zcalusic/sysinfo"
 
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 var (
@@ -56,7 +56,7 @@ func GetInfo(ctx context.Context) *Info {
 		Hostname:           extractDeviceName(ctx, systemHostname),
 		GoOS:               runtime.GOOS,
 		CPUs:               runtime.NumCPU(),
-		NetbirdVersion:     version.NetbirdVersion(),
+		NetbranchVersion:     version.NetbranchVersion(),
 		UIVersion:          extractUserAgent(ctx),
 		KernelVersion:      kernelVersion,
 		NetworkAddresses:   addrs,

@@ -23,8 +23,8 @@ import (
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 
-	"github.com/netbirdio/netbird/proxy/internal/llm"
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
+	"github.com/bitwisexornot/netbranch/proxy/internal/llm"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
 )
 
 // gcpScope is the OAuth2 scope minted for Vertex AI service-account auth.
@@ -856,7 +856,7 @@ func explicitlyClaiming(routes []ProviderRoute, model string) []ProviderRoute {
 // the given model identifier. An empty Models list is treated as
 // "claim every model" — used by gateway-style providers (LiteLLM,
 // custom OpenAI-compatible endpoints) that proxy an open-ended set of
-// upstream models the operator can't enumerate in NetBird's provider
+// upstream models the operator can't enumerate in NetBranch's provider
 // config.
 func routeClaimsModel(route ProviderRoute, model string) bool {
 	if len(route.Models) == 0 {

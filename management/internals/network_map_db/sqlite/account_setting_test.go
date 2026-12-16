@@ -7,16 +7,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	networkmap_sqlite "github.com/netbirdio/netbird/management/internals/network_map_db/sqlite"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
+	networkmap_sqlite "github.com/bitwisexornot/netbranch/management/internals/network_map_db/sqlite"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 )
 
 func TestGetAccountSettings_ReadsPQMLKEMMode(t *testing.T) {
 	const accountID = "bf1c8084-ba50-4ce7-9439-34653001fc3b"
 	ctx := context.Background()
 	dir := t.TempDir()
-	t.Setenv("NETBIRD_STORE_ENGINE", string(types.SqliteStoreEngine))
+	t.Setenv("NETBRANCH_STORE_ENGINE", string(types.SqliteStoreEngine))
 
 	s, cleanup, err := store.NewTestStoreFromSQL(ctx, "../../../server/testdata/store.sql", dir)
 	require.NoError(t, err)

@@ -1,7 +1,7 @@
 <!-- stage03-dependencies.md|docs/ha-parity/stage03-dependencies.md|rev 1.0.0 -->
 # Stage 3 Dependency graph
 
-The NetBird module graph upgrades grpc-go to 1.86.0 and go-redis to 9.24.1. The Stage 02 comparison uses the module manifests in commit `0069fbab4239d7e4e7c5b3fe702f3ff1b873b4cd`. The NetBird Go language version remains 1.26.0 and the preferred toolchain remains Go 1.26.10. The verified official Linux amd64 toolchain archive has SHA-256 `ccfe7ae822d2c2f41f4fe7c956199967a4dac22d0ee0d2b2bfdb440aab3b20c5`. [Go toolchain downloads](https://go.dev/dl/)
+The NetBranch module graph upgrades grpc-go to 1.86.0 and go-redis to 9.24.1. The Stage 02 comparison uses the module manifests in commit `0069fbab4239d7e4e7c5b3fe702f3ff1b873b4cd`. The NetBranch Go language version remains 1.26.0 and the preferred toolchain remains Go 1.26.10. The verified official Linux amd64 toolchain archive has SHA-256 `ccfe7ae822d2c2f41f4fe7c956199967a4dac22d0ee0d2b2bfdb440aab3b20c5`. [Go toolchain downloads](https://go.dev/dl/)
 
 ## Direct pins and provenance
 
@@ -14,7 +14,7 @@ Both module archives and module manifests match the public Go checksum database.
 
 ## Selected production modules
 
-The Linux amd64 package graph uses CGO and the default build tags for the command packages `./client`, `./combined`, `./management`, `./signal`, `./relay`, `./proxy` and `./upload-server`. The command package closure moves from 274 to 275 external modules. The inventory excludes the Go standard library and the main NetBird module.
+The Linux amd64 package graph uses CGO and the default build tags for the command packages `./client`, `./combined`, `./management`, `./signal`, `./relay`, `./proxy` and `./upload-server`. The command package closure moves from 274 to 275 external modules. The inventory excludes the Go standard library and the main NetBranch module.
 
 | Runtime dependency | Stage 02 | Stage 03 |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ OpenTelemetry 1.47.0 imports its separately versioned logging package. The updat
 
 ## License preservation and changed modules
 
-Stage 03 preserves the tracked NetBird license texts, AUTHORS, contributor agreement, REUSE mapping, Inter OFL, notice collectors, and license workflow from the Stage 02 tree byte-for-byte. [Stage 02 license and asset provenance](licenses-v0.85.1.md)
+Stage 03 preserves the tracked NetBranch license texts, AUTHORS, contributor agreement, REUSE mapping, Inter OFL, notice collectors, and license workflow from the Stage 02 tree byte-for-byte. [Stage 02 license and asset provenance](licenses-v0.85.1.md)
 
 The inventory below covers every module added or upgraded in the new build list. The root license and notice files of all 19 upgraded modules match their Stage 02 versions byte-for-byte. The two newly selected modules carry Apache-2.0 and MIT terms, respectively. The versions are in the direct pin and dependency-delta sections.
 

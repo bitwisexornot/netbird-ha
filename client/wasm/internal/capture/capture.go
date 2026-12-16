@@ -8,18 +8,18 @@ import (
 	"sync"
 	"syscall/js"
 
-	netbird "github.com/netbirdio/netbird/client/embed"
+	netbranch "github.com/bitwisexornot/netbranch/client/embed"
 )
 
 // Handle holds a running capture session so it can be stopped later.
 type Handle struct {
-	cs      *netbird.CaptureSession
+	cs      *netbranch.CaptureSession
 	stopFn  js.Func
 	stopped bool
 }
 
 // Stop ends the capture and returns stats.
-func (h *Handle) Stop() netbird.CaptureStats {
+func (h *Handle) Stop() netbranch.CaptureStats {
 	if h.stopped {
 		return h.cs.Stats()
 	}
@@ -30,7 +30,7 @@ func (h *Handle) Stop() netbird.CaptureStats {
 	return h.cs.Stats()
 }
 
-func statsToJS(s netbird.CaptureStats) js.Value {
+func statsToJS(s netbranch.CaptureStats) js.Value {
 	obj := js.Global().Get("Object").Call("create", js.Null())
 	obj.Set("packets", js.ValueOf(s.Packets))
 	obj.Set("bytes", js.ValueOf(s.Bytes))
@@ -69,12 +69,12 @@ func parseOpts(jsOpts js.Value) (filter string, verbose, ascii bool) {
 //	stop()              - stop capture and return stats { packets, bytes, dropped }
 //
 // Options: { filter: string, verbose: bool, ascii: bool } or just a filter string.
-func Start(client *netbird.Client, jsOpts js.Value) (js.Value, error) {
+func Start(client *netbranch.Client, jsOpts js.Value) (js.Value, error) {
 	filter, verbose, ascii := parseOpts(jsOpts)
 
 	cb := &jsCallbackWriter{}
 
-	cs, err := client.StartCapture(netbird.CaptureOptions{
+	cs, err := client.StartCapture(netbranch.CaptureOptions{
 		TextOutput: cb,
 		Filter:     filter,
 		Verbose:    verbose,
@@ -99,12 +99,12 @@ func Start(client *netbird.Client, jsOpts js.Value) (js.Value, error) {
 
 // StartConsole starts a capture that logs every packet line to console.log.
 // Returns a Handle so the caller can stop it later.
-func StartConsole(client *netbird.Client, jsOpts js.Value) (*Handle, error) {
+func StartConsole(client *netbranch.Client, jsOpts js.Value) (*Handle, error) {
 	filter, verbose, ascii := parseOpts(jsOpts)
 
 	cb := &jsCallbackWriter{}
 
-	cs, err := client.StartCapture(netbird.CaptureOptions{
+	cs, err := client.StartCapture(netbranch.CaptureOptions{
 		TextOutput: cb,
 		Filter:     filter,
 		Verbose:    verbose,

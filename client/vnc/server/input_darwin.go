@@ -254,7 +254,7 @@ func initPowerAssertions() {
 	purego.RegisterLibFunc(&iopmAssertionCreateWithName, iokit, "IOPMAssertionCreateWithName")
 	purego.RegisterLibFunc(&iopmAssertionRelease, iokit, "IOPMAssertionRelease")
 
-	pmAssertionNameCFStr = cfStringCreateWithCString(0, "NetBird VNC input", kCFStringEncodingUTF8)
+	pmAssertionNameCFStr = cfStringCreateWithCString(0, "NetBranch VNC input", kCFStringEncodingUTF8)
 	pmPreventIdleDisplayCFStr = cfStringCreateWithCString(0, "PreventUserIdleDisplaySleep", kCFStringEncodingUTF8)
 }
 
@@ -498,13 +498,13 @@ func (m *MacInputInjector) askAccessibility() {
 		// Nothing here can prompt, so Settings is the only route.
 		openPrivacyPane("Privacy_Accessibility")
 		log.Warn("cannot ask for input permission on this macOS. Opened System Settings > " +
-			"Privacy & Security > Accessibility; enable netbird there.")
+			"Privacy & Security > Accessibility; enable netbranch there.")
 		return
 	}
 	log.Warn("asked for input permission; granting it makes remote input work right away")
 }
 
-// axProcessIsTrusted asks macOS whether netbird has Accessibility access,
+// axProcessIsTrusted asks macOS whether netbranch has Accessibility access,
 // and triggers the native prompt the first time when not trusted. Returns
 // the current trust status either way.
 func axProcessIsTrusted() bool {

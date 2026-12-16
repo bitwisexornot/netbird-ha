@@ -4,7 +4,7 @@ import (
 	"net/netip"
 	"slices"
 
-	"github.com/netbirdio/netbird/client/internal/routemanager/systemops"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/systemops"
 )
 
 // ChangeKind classifies how the underlay default route moved.

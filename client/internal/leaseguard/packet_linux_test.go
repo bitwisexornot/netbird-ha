@@ -28,7 +28,7 @@ var packetWorker = flag.Bool("lease-packet-worker", false, "internal child of Te
 
 func requireIsolatedGuest(t *testing.T) {
 	t.Helper()
-	marker, err := os.Stat("/run/netbird-ha-qemu-stage01")
+	marker, err := os.Stat("/run/netbranch-qemu-stage01")
 	if os.Geteuid() != 0 || err != nil || !marker.Mode().IsRegular() || marker.Mode().Perm() != 0600 {
 		t.Skip("requires the marked, disposable root QEMU fixture")
 	}

@@ -8,9 +8,9 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/client/ui/updater"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/client/ui/updater"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 // UpdateResult mirrors TriggerUpdateResponse.

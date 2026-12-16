@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "install_root": "/opt/netbird-ha",
-  "artifact_dir": "/srv/netbird-ha-build",
-  "release": "4.0.0",
+  "install_root": "/opt/netbranch",
+  "artifact_dir": "/srv/netbranch-build",
+  "release": "4.1.0",
   "tools": [
-    "principal-migrate", "identity-cutover", "authority-upgrade", "authority-maintain",
-    "issuer-sync", "mcp-bridge", "mcp-observer", "credential-agent", "credential-gateway", "netbird", "netbird-proxy", "netbird-roster", "resource-client", "resource-status", "portalguard"
+    "netbranch-commission", "netbranch-management", "netbranch-signal", "netbranch-relay", "authority-maintain",
+    "issuer-sync", "mcp-bridge", "mcp-observer", "credential-agent", "credential-gateway", "netbranch", "netbranch-proxy", "netbranch-roster", "resource-client", "resource-status", "portalguard"
   ]
 }

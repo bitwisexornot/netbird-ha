@@ -12,11 +12,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork"
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/modeldiscovery"
-	nbcontext "github.com/netbirdio/netbird/management/server/context"
-	"github.com/netbirdio/netbird/shared/auth"
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/modeldiscovery"
+	nbcontext "github.com/bitwisexornot/netbranch/management/server/context"
+	"github.com/bitwisexornot/netbranch/shared/auth"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 // discoveryManagerStub records what the handler asked for and returns a canned

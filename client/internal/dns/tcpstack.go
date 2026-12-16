@@ -21,7 +21,7 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/waiter"
 
-	"github.com/netbirdio/netbird/client/iface/wgbackend"
+	"github.com/bitwisexornot/netbranch/client/iface/wgbackend"
 )
 
 const (

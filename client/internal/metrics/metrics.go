@@ -12,7 +12,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/metrics/remoteconfig"
+	"github.com/bitwisexornot/netbranch/client/internal/metrics/remoteconfig"
 )
 
 // AgentInfo holds static information about the client

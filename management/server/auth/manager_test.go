@@ -4,14 +4,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
-	shared "github.com/netbirdio/netbird/shared/auth"
+	shared "github.com/bitwisexornot/netbranch/shared/auth"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 )
 
 func TestAuthManager_GetAccountInfoFromPAT(t *testing.T) {

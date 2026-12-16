@@ -1,0 +1,1006 @@
+diff --git a/src/app/(remote-access)/layout.tsx b/src/app/(remote-access)/layout.tsx
+index cd98859..67a24a2 100644
+--- a/src/app/(remote-access)/layout.tsx
++++ b/src/app/(remote-access)/layout.tsx
+@@ -2,0 +3 @@
++import { SessionStatus } from "@/auth/Session";
+@@ -9 +10,4 @@ export default function Layout({ children }: { children: React.ReactNode }) {
+-      <UsersProvider>{children}</UsersProvider>
++      <UsersProvider>
++        <div className="fixed right-3 top-1 z-50 bg-slate-900 text-white rounded px-2 py-1"><SessionStatus /></div>
++        {children}
++      </UsersProvider>
+diff --git a/src/app/(remote-access)/peer/ssh/page.tsx b/src/app/(remote-access)/peer/ssh/page.tsx
+index 22303bf..41b649c 100644
+--- a/src/app/(remote-access)/peer/ssh/page.tsx
++++ b/src/app/(remote-access)/peer/ssh/page.tsx
+@@ -15,5 +14,0 @@ import {
+-import {
+-  usesStandardSSHPort,
+-  isNetbranchSSHProtocolSupported,
+-} from "@utils/version";
+-
+@@ -117,5 +112 @@ function SSHTerminal({ username, port, peer, ipVersion }: Props) {
+-      const aclPort = usesStandardSSHPort(peer.version) ? "22022" : port;
+-      const protocol = isNetbranchSSHProtocolSupported(peer.version)
+-        ? "netbranch-ssh"
+-        : "tcp";
+-      const rules = [`${protocol}/${aclPort}`];
++      const rules = ["netbranch-ssh/22"];
+@@ -176,5 +167 @@ function SSHTerminal({ username, port, peer, ipVersion }: Props) {
+-        const aclPort = usesStandardSSHPort(peer.version) ? "22022" : port;
+-        const protocol = isNetbranchSSHProtocolSupported(peer.version)
+-          ? "netbranch-ssh"
+-          : "tcp";
+-        const rules = [`${protocol}/${aclPort}`];
++        const rules = ["netbranch-ssh/22"];
+diff --git a/src/app/(remote-access)/peer/vnc/page.tsx b/src/app/(remote-access)/peer/vnc/page.tsx
+index e78e3c7..eeb9e9e 100644
+--- a/src/app/(remote-access)/peer/vnc/page.tsx
++++ b/src/app/(remote-access)/peer/vnc/page.tsx
+@@ -38,2 +37,0 @@ import {
+-import { VNCPasswordModal } from "@/modules/remote-access/vnc/VNCPasswordModal";
+-import VNCToolbar from "@/modules/remote-access/vnc/VNCToolbar";
+@@ -41,3 +39 @@ import VNCToolbar from "@/modules/remote-access/vnc/VNCToolbar";
+-// Network range exposed by the NetBranch agent for the embedded VNC server.
+-// Must match the listener registered in client/vnc/server on the peer side.
+-const VNC_NETWORK_RANGE = "netbranch-vnc/25900";
++import VNCToolbar from "@/modules/remote-access/vnc/VNCToolbar";
+@@ -45,5 +41,2 @@ const VNC_NETWORK_RANGE = "netbranch-vnc/25900";
+-// temporaryAccessRules names the port the grant has to open. NetBranch's server
+-// is behind its own named range; a third-party one is an ordinary TCP port on
+-// the peer, so the grant is scoped to exactly that port and nothing else.
+-const temporaryAccessRules = (target: VNCTarget, port: number) =>
+-  target === "external" ? [`tcp/${port}`] : [VNC_NETWORK_RANGE];
++const temporaryAccessRules = (_target: VNCTarget, _port: number) =>
++  ["netbranch-vnc/5900"];
+@@ -178 +171 @@ function VNCSession({
+-    target: netbranchAvailable ? initialTarget : "external",
++    target: "netbranch",
+@@ -334 +327 @@ function VNCSession({
+-          hostname: peer.dns_label || peer.ip,
++          hostname: ipVer==="6" && peer.ipv6 ? peer.ipv6 : peer.ip,
+@@ -555,14 +547,0 @@ function VNCSession({
+-      {vnc.credentialsRequired && (
+-        <VNCPasswordModal
+-          open={true}
+-          peerName={peer.name}
+-          port={portNumber}
+-          rejected={passwordRejected}
+-          onSubmit={(password) => {
+-            setPasswordRejected(false);
+-            return vnc.sendPassword(password);
+-          }}
+-          onCancel={handlePasswordCancel}
+-        />
+-      )}
+-
+diff --git a/src/auth/Session.tsx b/src/auth/Session.tsx
+index e34fcab..1020b60 100644
+--- a/src/auth/Session.tsx
++++ b/src/auth/Session.tsx
+@@ -25,0 +26 @@ type SessionContext = {
++  startHost: Portal["startHost"];
+@@ -130,0 +132 @@ export default function Session({ children }: { children: React.ReactNode }) {
++        startHost: session.startHost,
+diff --git a/src/auth/portal.ts b/src/auth/portal.ts
+index 27a2979..ea717f9 100644
+--- a/src/auth/portal.ts
++++ b/src/auth/portal.ts
+@@ -209 +209,4 @@ export class Portal {
+-    const { exp, sub, jti, aud } = JSON.parse(atob(encoded));
++    const claims = JSON.parse(atob(encoded));
++    if ("peer_sha256" in claims || ("mcp_stop_sha256" in claims && !this.rotating))
++      throw new SessionIssue(UNKNOWN);
++    const { exp, sub, jti, aud } = claims;
+@@ -235,0 +239,3 @@ export class Portal {
++    // A host tab is a single interactive generation. A silent change would
++    // strand the ephemeral peer and violate withdrawal on Dashboard logout.
++    if (window.location.pathname === "/peer/ssh" || window.location.pathname === "/peer/vnc") return;
+@@ -275,0 +282,48 @@ export class Portal {
++  // Only the scoped WASM constructor receives the same generation as the POST.
++  // The private key and bearer never enter React state, URLs or storage.
++  startHost = async (peerId: string, rule: string, keys: {publicKey: string; privateKey: string}, session?: string) => {
++    const shell = rule === "netbranch-ssh/22";
++    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(peerId) ||
++        (!shell && rule !== "netbranch-vnc/5900") ||
++        window.location.pathname !== (shell ? "/peer/ssh" : "/peer/vnc") ||
++        (shell ? session !== undefined : !session) ||
++        this.rotating || this.signingOut || !this.current || !this.remaining())
++      throw new SessionIssue("Host access unavailable.");
++    const claims = JSON.parse(atob(this.current.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));
++    if ("mcp_stop_sha256" in claims || "peer_sha256" in claims ||
++        claims.aud !== "netbranch-dashboard" || !Number.isSafeInteger(claims.iat) ||
++        Date.now() >= (claims.iat + 600)*1000)
++      throw new SessionIssue("Sign in again to open a host session.");
++    clearTimeout(this.renewal);
++    const generation = this.serial;
++    const response = await this.api(this.origin + "/api/peers/" + peerId + "/temporary-access", {
++      method: "POST",
++      body: JSON.stringify({name: "dashboard-browser", wg_pub_key: keys.publicKey, rules: [rule],
++                             ...(session ? {session_pub_key: session} : {})}),
++    });
++    if (!response.ok) throw new SessionIssue("Host access denied.");
++    const {target_pub_key: target} = await response.json();
++    if (typeof target !== "string" || atob(target).length !== 32 ||
++        this.signingOut || this.serial !== generation || !this.remaining())
++      throw new SessionIssue("Host session changed.");
++    const client = await (window as any).NetBranchClient({
++      privateKey: keys.privateKey, managementURL: this.origin,
++      jwtToken: this.current, lazyConnectionEnabled: false,
++    });
++    const close = () => {void client.stop().catch(() => {});};
++    if (this.stop.signal.aborted) {
++      close();
++      throw new SessionIssue(EXPIRED);
++    }
++    this.stop.signal.addEventListener("abort",close,{once:true});
++    try {
++      await client.start();
++      this.stop.signal.throwIfAborted();
++      return {client,target};
++    } catch {
++      this.stop.signal.removeEventListener("abort",close);
++      close();
++      throw new SessionIssue("Temporary peer login failed.");
++    }
++  };
++
+diff --git a/src/modules/peers/PeerActionCell.tsx b/src/modules/peers/PeerActionCell.tsx
+index 5a497ff..e02ad96 100644
+--- a/src/modules/peers/PeerActionCell.tsx
++++ b/src/modules/peers/PeerActionCell.tsx
+@@ -30,0 +31,3 @@ import { useIntegrations } from "@/modules/integrations/edr/useIntegrations";
++import { isSSHSupportedOnOS } from "@/modules/remote-access/osSupport";
++import { SSHButton } from "@/modules/remote-access/ssh/SSHButton";
++import { VNCButton } from "@/modules/remote-access/vnc/VNCButton";
+@@ -125,9 +128 @@ export default function PeerActionCell() {
+-  const isSSHSupported = false;
+-
+-  const showSSHButton = useMemo(() => {
+-    if (!isSSHSupported) return false;
+-    const isClientSSHEnabled = peer?.local_flags?.server_ssh_allowed;
+-    const isDashboardSSHEnabled = peer?.ssh_enabled;
+-    if (isDashboardSSHEnabled) return true;
+-    return !isClientSSHEnabled;
+-  }, [peer, isSSHSupported]);
++  const showSSHButton = false;
+@@ -247,0 +243,7 @@ export default function PeerActionCell() {
++          {peer.connected && (
++            <>
++              <DropdownMenuSeparator />
++              <SSHButton peer={peer} isDropdown={true} />
++              <VNCButton peer={peer} isDropdown={true} />
++            </>
++          )}
+diff --git a/src/modules/peers/PeerConnectButton.tsx b/src/modules/peers/PeerConnectButton.tsx
+index 802b624..f794705 100644
+--- a/src/modules/peers/PeerConnectButton.tsx
++++ b/src/modules/peers/PeerConnectButton.tsx
+@@ -1 +1,74 @@
+-export const PeerConnectButton = () => null;
++import {
++  DropdownMenu,
++  DropdownMenuContent,
++  DropdownMenuTrigger,
++} from "@components/DropdownMenu";
++import FullTooltip from "@components/FullTooltip";
++import { IconChevronDown } from "@tabler/icons-react";
++import * as React from "react";
++import { usePeer } from "@/contexts/PeerProvider";
++import { VNCButton } from "@/modules/remote-access/vnc/VNCButton";
++import { SSHButton } from "@/modules/remote-access/ssh/SSHButton";
++import { cn } from "@utils/helpers";
++
++export const PeerConnectButton = () => {
++  const { peer } = usePeer();
++  const isConnected = peer.connected;
++
++  return isConnected ? (
++    <>
++      <DropdownMenu modal={false}>
++        <DropdownMenuTrigger
++          asChild={true}
++          onClick={(e) => {
++            e.stopPropagation();
++            e.preventDefault();
++          }}
++        >
++          <div className={"group"}>
++            <ConnectButton />
++          </div>
++        </DropdownMenuTrigger>
++        <DropdownMenuContent
++          className="w-auto"
++          align="start"
++          side={"bottom"}
++          sideOffset={8}
++        >
++          <SSHButton peer={peer} isDropdown={true} />
++          <VNCButton peer={peer} isDropdown={true} />
++        </DropdownMenuContent>
++      </DropdownMenu>
++    </>
++  ) : (
++    <FullTooltip
++      content={
++        <div className={"max-w-[200px] text-xs"}>
++          Connecting via SSH or VNC is only available when the peer is online.
++        </div>
++      }
++    >
++      <ConnectButton disabled={true} />
++    </FullTooltip>
++  );
++};
++
++const ConnectButton = ({ disabled }: { disabled?: boolean }) => {
++  return (
++    <button
++      className={cn(
++        "flex gap-2 items-center text-sm text-nb-gray-300 hover:text-nb-gray-100 dark:hover:text-white disabled:cursor-not-allowed enabled:cursor-pointer enabled:hover:bg-nb-gray-800/60 rounded-md py-2 px-3 disabled:text-nb-gray-700",
++        // group data state open
++        "group-data-[state=open]:bg-nb-gray-800/30",
++      )}
++      disabled={disabled}
++      onClick={(e) => {
++        e.stopPropagation();
++        e.preventDefault();
++      }}
++    >
++      Connect
++      <IconChevronDown size={14} />
++    </button>
++  );
++};
+diff --git a/src/modules/remote-access/ssh/SSHButton.tsx b/src/modules/remote-access/ssh/SSHButton.tsx
+index e655f4a..ae5f4f9 100644
+--- a/src/modules/remote-access/ssh/SSHButton.tsx
++++ b/src/modules/remote-access/ssh/SSHButton.tsx
+@@ -22,2 +22,2 @@ export const SSHButton = ({ peer, isDropdown = false }: Props) => {
+-    peer?.local_flags?.server_ssh_allowed || peer?.ssh_enabled;
+-  const disabled = !peer.connected || !permission.peers.update || !isSSHEnabled;
++    peer?.local_flags?.server_ssh_allowed;
++  const disabled = !peer.connected || !permission.peers.read || !isSSHEnabled;
+@@ -25 +25 @@ export const SSHButton = ({ peer, isDropdown = false }: Props) => {
+-  const hasPermission = permission.peers.update;
++  const hasPermission = permission.peers.read;
+diff --git a/src/modules/remote-access/ssh/SSHCredentialsModal.tsx b/src/modules/remote-access/ssh/SSHCredentialsModal.tsx
+index 019a827..8b918e7 100644
+--- a/src/modules/remote-access/ssh/SSHCredentialsModal.tsx
++++ b/src/modules/remote-access/ssh/SSHCredentialsModal.tsx
+@@ -40,7 +40,2 @@ export const SSHCredentialsModal = ({ open, onOpenChange, peer }: Props) => {
+-  const [username, setUsername] = useState(
+-    getOperatingSystem(peer.os) === OperatingSystem.WINDOWS
+-      ? "Administrator"
+-      : "root",
+-  );
+-
+-  const initialPort = usesStandardSSHPort(peer.version) ? "22" : "44338";
++  const [username, setUsername] = useState("");
++  const initialPort = "22";
+@@ -51 +46 @@ export const SSHCredentialsModal = ({ open, onOpenChange, peer }: Props) => {
+-    if (username?.length === 0) return "Username cannot be empty";
++    if (username.trim().length === 0) return "Username cannot be empty";
+@@ -98 +93 @@ export const SSHCredentialsModal = ({ open, onOpenChange, peer }: Props) => {
+-                placeholder={"root"}
++                placeholder={"Authorized OS account"}
+@@ -115 +110 @@ export const SSHCredentialsModal = ({ open, onOpenChange, peer }: Props) => {
+-                placeholder={initialPort}
++                disabled placeholder={initialPort}
+diff --git a/src/modules/remote-access/ssh/useSSH.ts b/src/modules/remote-access/ssh/useSSH.ts
+index c7e8ae3..69992f4 100644
+--- a/src/modules/remote-access/ssh/useSSH.ts
++++ b/src/modules/remote-access/ssh/useSSH.ts
+@@ -2 +2 @@ import { useCallback, useRef, useState } from "react";
+-import { useOidcAccessToken } from "@axa-fr/react-oidc";
++
+@@ -28,9 +27,0 @@ export const SSH_DOCS_LINK =
+-const SSH_DETECTION_TIMEOUT_MS = 20000;
+-// A cold peer connection (lazy wake, relay fallback) can take longer than one
+-// probe, and the probe itself is what triggers it. Keep probing until the
+-// budget is spent instead of guessing the server type.
+-const SSH_DETECTION_BUDGET_MS = 60000;
+-const SSH_DETECTION_RETRY_DELAY_MS = 1000;
+-
+-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+-
+@@ -42 +33 @@ export const useSSH = (client: any) => {
+-  const { accessToken } = useOidcAccessToken();
++
+@@ -54,31 +44,0 @@ export const useSSH = (client: any) => {
+-        const deadline = Date.now() + SSH_DETECTION_BUDGET_MS;
+-        let requiresJwt: boolean | undefined;
+-        let lastErr: unknown;
+-        while (requiresJwt === undefined) {
+-          const remaining = deadline - Date.now();
+-          if (remaining <= 0) break;
+-          try {
+-            requiresJwt = await client.detectSSHServerType(
+-              config.hostname,
+-              config.port,
+-              Math.min(SSH_DETECTION_TIMEOUT_MS, remaining),
+-            );
+-            console.log("Detection:", { requiresJwt, hasToken: !!accessToken });
+-          } catch (detectionErr) {
+-            lastErr = detectionErr;
+-            console.warn("Detection attempt failed:", detectionErr);
+-            await sleep(SSH_DETECTION_RETRY_DELAY_MS);
+-          }
+-        }
+-        if (requiresJwt === undefined) {
+-          throw new Error(`SSH server detection failed: ${lastErr}`);
+-        }
+-
+-        if (requiresJwt && !accessToken) {
+-          console.error("No access token available");
+-          setError("No access token available");
+-          setStatus(SSHStatus.DISCONNECTED);
+-          setConfig(null);
+-          return SSHStatus.DISCONNECTED;
+-        }
+-
+@@ -89 +48,0 @@ export const useSSH = (client: any) => {
+-          requiresJwt ? accessToken : undefined,
+@@ -112 +71 @@ export const useSSH = (client: any) => {
+-    [client, status, accessToken],
++    [client, status],
+diff --git a/src/modules/remote-access/ssh/useSSHQueryParams.ts b/src/modules/remote-access/ssh/useSSHQueryParams.ts
+index 9febf0e..4ea56b4 100644
+--- a/src/modules/remote-access/ssh/useSSHQueryParams.ts
++++ b/src/modules/remote-access/ssh/useSSHQueryParams.ts
+@@ -1,77 +1,6 @@
+-import { useLocalStorage } from "@hooks/useLocalStorage";
+-import { useRouter, useSearchParams } from "next/navigation";
+-import { useEffect, useState } from "react";
+-
+-interface SSHQueryParams {
+-  peerId: string | null;
+-  username: string | null;
+-  port: string | null;
+-  ipVersion: string | null;
+-}
+-
+-export function useSSHQueryParams() {
+-  const searchParams = useSearchParams();
+-  const router = useRouter();
+-  const [params, setParams] = useState<SSHQueryParams>({
+-    peerId: null,
+-    username: null,
+-    port: null,
+-    ipVersion: null,
+-  });
+-  const [, setLocalQueryParams] = useLocalStorage("netbranch-query-params", "");
+-
+-  useEffect(() => {
+-    const peerId = searchParams.get("id");
+-    const username = searchParams.get("user");
+-    const port = searchParams.get("port");
+-    const ipVersion = searchParams.get("ip_version");
+-
+-    // If all params are present in URL, use them
+-    if (peerId && username && port) {
+-      setParams({ peerId, username, port, ipVersion });
+-      return;
+-    }
+-
+-    // Otherwise, try to restore from localStorage
+-    const storedParams = localStorage.getItem("netbranch-query-params");
+-    if (!storedParams) return;
+-
+-    // Handle JSON encoded strings from localStorage
+-    let paramsString = storedParams;
+-    if (storedParams.startsWith('"') && storedParams.endsWith('"')) {
+-      try {
+-        paramsString = JSON.parse(storedParams);
+-      } catch (e) {
+-        return;
+-      }
+-    }
+-
+-    const urlParams = new URLSearchParams(paramsString);
+-    const storedPeerId = urlParams.get("id");
+-    const storedUsername = urlParams.get("user");
+-    const storedPort = urlParams.get("port");
+-    const storedIpVersion = urlParams.get("ip_version");
+-
+-    if (storedPeerId && storedUsername && storedPort) {
+-      const newSearchParams = new URLSearchParams();
+-      newSearchParams.set("id", storedPeerId);
+-      newSearchParams.set("user", storedUsername);
+-      newSearchParams.set("port", storedPort);
+-      if (storedIpVersion) {
+-        newSearchParams.set("ip_version", storedIpVersion);
+-      }
+-
+-      router.replace(`/peer/ssh?${newSearchParams.toString()}`);
+-      setParams({
+-        peerId: storedPeerId,
+-        username: storedUsername,
+-        port: storedPort,
+-        ipVersion: storedIpVersion,
+-      });
+-
+-      // Clear stored params after restoring
+-      setLocalQueryParams("");
+-    }
+-  }, [searchParams, router]);
+-
+-  return params;
++import { useSearchParams } from "next/navigation";
++export function useSSHQueryParams(){
++  const query=useSearchParams();
++  const id=query?.get("id") ?? "";
++  const valid=/^[a-zA-Z0-9_-]{1,128}$/.test(id) && query?.get("port")==="22";
++  return {peerId:valid?id:null,username:query?.get("user")?.trim()??"",port:"22",ipVersion:query?.get("ip_version")??null};
+diff --git a/src/modules/remote-access/useNetBranchClient.ts b/src/modules/remote-access/useNetBranchClient.ts
+index 4f449fa..f1b67e0 100644
+--- a/src/modules/remote-access/useNetBranchClient.ts
++++ b/src/modules/remote-access/useNetBranchClient.ts
+@@ -1,3 +1,3 @@
+-import { useApiCall } from "@utils/api";
+-import loadConfig from "@utils/config";
+-import { getBrowserInfo } from "@utils/helpers";
++import { useSession } from "@/auth/Session";
++import { wasmIntegrity, runtimeIntegrity } from "./hostIntegrity";
++import { hostMessage, waitForHostRuntime } from "./HostRuntime";
+@@ -5 +4,0 @@ import { generateKeypair } from "@utils/wireguard";
+-import { trim } from "lodash";
+@@ -7,11 +5,0 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+-import { IronRDPWASMBridge } from "@/modules/remote-access/rdp/ironrdp-wasm-bridge";
+-import { installWebSocketProxy } from "@/modules/remote-access/rdp/websocket-proxy";
+-
+-const config = loadConfig();
+-
+-const WASM_CONFIG = {
+-  SCRIPT_PATH: "/wasm_exec.js",
+-  WASM_PATH: config.wasmPath,
+-  INIT_TIMEOUT: 10000,
+-  RETRY_DELAY: 100,
+-} as const;
+@@ -81,19 +69 @@ export const useNetBranchClient = () => {
+-  const peerRequest = useApiCall(`/peers`);
+-
+-  const rdpComponents = useRef<{
+-    bridge: IronRDPWASMBridge | null;
+-  }>({ bridge: null });
+-
+-  const loadWASMRuntime = useCallback((): Promise<void> => {
+-    if (document.querySelector(`script[src="${WASM_CONFIG.SCRIPT_PATH}"]`)) {
+-      return Promise.resolve();
+-    }
+-
+-    return new Promise((resolve, reject) => {
+-      const script = document.createElement("script");
+-      script.src = WASM_CONFIG.SCRIPT_PATH;
+-      script.onload = () => resolve();
+-      script.onerror = () => reject(new Error("Failed to load WASM runtime"));
+-      document.head.appendChild(script);
+-    });
+-  }, []);
++  const { startHost } = useSession();
+@@ -101 +71 @@ export const useNetBranchClient = () => {
+-  const loadGoClient = useCallback(async (): Promise<void> => {
++  const initialize = useCallback(async () => {
+@@ -102,17 +72,2 @@ export const useNetBranchClient = () => {
+-    if ((window as any).NetBranchClient) return;
+-
+-    const go = new (window as any).Go();
+-    const wasmModule = await WebAssembly.instantiateStreaming(
+-      fetch(WASM_CONFIG.WASM_PATH),
+-      go.importObject,
+-    );
+-    go.run(wasmModule.instance);
+-
+-    const start = Date.now();
+-    while (Date.now() - start < WASM_CONFIG.INIT_TIMEOUT) {
+-      if ((window as any).NetBranchClient) return;
+-      await new Promise((resolve) =>
+-        setTimeout(resolve, WASM_CONFIG.RETRY_DELAY),
+-      );
+-    }
+-    throw new Error("NetBranch WASM failed to initialize in time");
++    if (!runtime) runtime = loadRuntime();
++    await runtime;
+@@ -121,7 +76,5 @@ export const useNetBranchClient = () => {
+-  const initIronRDP = useCallback(() => {
+-    if (rdpComponents.current.bridge) return;
+-
+-    installWebSocketProxy();
+-    rdpComponents.current = {
+-      bridge: new IronRDPWASMBridge(),
+-    };
++  const disconnect = useCallback(async () => {
++    const client = netBranchClient.current;
++    netBranchClient.current = null;
++    netBranchStore.setState({status: NetBranchStatus.DISCONNECTED});
++    if (client) await client.stop();
+@@ -130,14 +83,8 @@ export const useNetBranchClient = () => {
+-  const initialize = useCallback(async (): Promise<WASMStatus> => {
+-    const currentStatus = netBranchStore.getState().wasmStatus;
+-    if (currentStatus === WASMStatus.INITIALIZED) return currentStatus;
+-
+-    if (currentStatus === WASMStatus.INITIALIZING) {
+-      while (netBranchStore.getState().wasmStatus === WASMStatus.INITIALIZING) {
+-        await new Promise((resolve) => setTimeout(resolve, 50));
+-      }
+-      const finalStatus = netBranchStore.getState().wasmStatus;
+-      if (finalStatus === WASMStatus.INITIALIZED) return finalStatus;
+-      throw new Error("WASM initialization failed");
+-    }
+-
+-    netBranchStore.setState({ wasmStatus: WASMStatus.INITIALIZING });
++  const connectTemporary = useCallback(async (
++    peerId: string, rules: string[], options?: {vncSessionKey?: boolean}
++  ): Promise<TemporaryConnectResult> => {
++    if (rules.length === 1 && rules[0] === "netbranch-ssh/22" && netBranchClient.current)
++      return {connected:true,targetPubKey:null,keySessionId:null};
++    if (rules.length !== 1 || netBranchStore.getState().status !== NetBranchStatus.DISCONNECTED)
++      throw new Error("A temporary connection is already active.");
++    netBranchStore.setState({status: NetBranchStatus.CONNECTING,error:""});
+@@ -145,5 +92,8 @@ export const useNetBranchClient = () => {
+-      await loadWASMRuntime();
+-      await loadGoClient();
+-      initIronRDP();
+-      netBranchStore.setState({ wasmStatus: WASMStatus.INITIALIZED });
+-      return WASMStatus.INITIALIZED;
++      await initialize();
++      const session = options?.vncSessionKey ? (window as any).netbranchGenerateVNCSessionKey() : null;
++      if (options?.vncSessionKey && (!session?.sessionId || !session?.publicKey))
++        throw new Error("Could not create a VNC session key.");
++      const {client,target} = await startHost(peerId,rules[0],generateKeypair(),session?.publicKey);
++      netBranchClient.current = client;
++      netBranchStore.setState({ status:NetBranchStatus.CONNECTED });
++      return {connected:true,targetPubKey:target,keySessionId: session?.sessionId ?? null};
+@@ -151,6 +101,3 @@ export const useNetBranchClient = () => {
+-      netBranchStore.setState({
+-        wasmStatus: WASMStatus.UNINITIALIZED,
+-        error:
+-          error instanceof Error ? error.message : "Failed to initialize WASM",
+-      });
+-      throw error;
++      const message = hostMessage(error, netBranchStore.getState().wasmStatus === WASMStatus.INITIALIZED);
++      netBranchStore.setState({status: NetBranchStatus.DISCONNECTED, error:message});
++      throw new Error(message);
+@@ -158,11 +105 @@ export const useNetBranchClient = () => {
+-  }, [loadWASMRuntime, loadGoClient, initIronRDP]);
+-
+-  const initializeIronRDP = useCallback(async (): Promise<boolean> => {
+-    if (!rdpComponents.current.bridge) return false;
+-    try {
+-      await rdpComponents.current.bridge.initialize();
+-      return true;
+-    } catch {
+-      return false;
+-    }
+-  }, []);
++  }, [initialize,startHost]);
+@@ -170,188 +107,4 @@ export const useNetBranchClient = () => {
+-  const connect = useCallback(
+-    async (privateKey: string): Promise<boolean> => {
+-      await initialize();
+-
+-      if (typeof (window as any).NetBranchClient !== "function") {
+-        netBranchStore.setState({
+-          status: NetBranchStatus.DISCONNECTED,
+-          error: "NetBranchClient is not available or not a function",
+-        });
+-        return false;
+-      }
+-
+-      netBranchStore.setState({ status: NetBranchStatus.CONNECTING });
+-
+-      try {
+-        netBranchClient.current = await (window as any).NetBranchClient({
+-          privateKey,
+-          logLevel: "info",
+-          managementURL: config.apiOrigin,
+-        });
+-
+-        await netBranchClient.current.start();
+-        (window as any).netbranch = netBranchClient.current;
+-        netBranchStore.setState({ status: NetBranchStatus.CONNECTED });
+-        return true;
+-      } catch (error) {
+-        netBranchStore.setState({
+-          status: NetBranchStatus.DISCONNECTED,
+-          error: error instanceof Error ? error.message : "Connection failed",
+-        });
+-        console.log(error);
+-        return false;
+-      }
+-    },
+-    [initialize],
+-  );
+-
+-  const disconnect = useCallback(async (): Promise<void> => {
+-    if (!netBranchClient.current?.stop) {
+-      throw new Error("Go client not ready");
+-    }
+-
+-    netBranchStore.setState({ status: NetBranchStatus.DISCONNECTED });
+-    await netBranchClient.current.stop();
+-    netBranchClient.current = null;
+-    delete (window as any).netbranch;
+-    return Promise.resolve();
+-  }, []);
+-
+-  // A terminal that mounts while another one's overlay is already up never ran
+-  // initialize, so its own ref is empty; the connected client is published on
+-  // window for exactly that case.
+-  const connectedClient = () =>
+-    netBranchClient.current ?? (window as any).netbranch;
+-
+-  const detectSSHServerType = useCallback(
+-    async (host: string, port: number, timeoutMs: number): Promise<boolean> => {
+-      const goClient = connectedClient();
+-      if (!goClient?.detectSSHServerType) {
+-        throw new Error("NetBranch client not ready");
+-      }
+-      return goClient.detectSSHServerType(host, port, timeoutMs);
+-    },
+-    [],
+-  );
+-
+-  const createSSHConnection = useCallback(
+-    async (
+-      host: string,
+-      port: number,
+-      username: string,
+-      jwtToken?: string,
+-      ipVersion?: string,
+-    ): Promise<any> => {
+-      const goClient = connectedClient();
+-      if (!goClient?.createSSHConnection) {
+-        throw new Error("Go client not ready");
+-      }
+-      return goClient.createSSHConnection(
+-        host,
+-        port,
+-        username,
+-        jwtToken,
+-        ipVersion,
+-      );
+-    },
+-    [],
+-  );
+-
+-  const makeRequest = useCallback(async (url: string): Promise<any> => {
+-    if (!netBranchClient.current?.makeRequest) {
+-      throw new Error("Go client not ready");
+-    }
+-    return netBranchClient.current.makeRequest(url);
+-  }, []);
+-
+-  const proxyRequest = useCallback(async (request: any): Promise<any> => {
+-    if (!netBranchClient.current?.proxyRequest) {
+-      throw new Error("Go client not ready");
+-    }
+-    return netBranchClient.current.proxyRequest(request);
+-  }, []);
+-
+-  const setupRDPProxy = useCallback(
+-    async (hostname: string, port: string): Promise<string> => {
+-      if (!netBranchClient.current?.setupRDPProxy) {
+-        throw new Error("Go client not ready");
+-      }
+-      return netBranchClient.current.setupRDPProxy(hostname, port);
+-    },
+-    [],
+-  );
+-
+-  const connectTemporary = useCallback(
+-    async (
+-      peerId: string,
+-      rules?: string[],
+-      // vncSessionKey asks for the per-session keypair a NetBranch VNC session
+-      // authenticates with. SSH, RDP and VNC to an external server do not use
+-      // it, so it is minted only on request.
+-      options?: { vncSessionKey?: boolean },
+-    ): Promise<TemporaryConnectResult> => {
+-      const currentStatus = netBranchStore.getState().status;
+-      if (
+-        currentStatus === NetBranchStatus.CONNECTING ||
+-        currentStatus === NetBranchStatus.CONNECTED
+-      ) {
+-        return {
+-          connected: currentStatus === NetBranchStatus.CONNECTED,
+-          targetPubKey: null,
+-          keySessionId: null,
+-        };
+-      }
+-
+-      netBranchStore.setState({ status: NetBranchStatus.CONNECTING });
+-
+-      try {
+-        const keyPairs = generateKeypair();
+-        const browser = getBrowserInfo();
+-        const name =
+-          browser.name === ""
+-            ? "browser-client"
+-            : trim(
+-                `${browser.name.toLowerCase()}-${browser.version.toLowerCase()}-browser-client`,
+-              );
+-        // Mint a per-session X25519 keypair inside wasm; only the
+-        // session-id handle and the public key cross the JS boundary.
+-        // The wasm bundle must be initialized first.
+-        await initialize();
+-        let sessionPub: string | undefined;
+-        let keySessionId: string | null = null;
+-        const wasmGenerate = options?.vncSessionKey
+-          ? (window as any).netbranchGenerateVNCSessionKey
+-          : undefined;
+-        if (typeof wasmGenerate === "function") {
+-          const sk = wasmGenerate();
+-          if (
+-            sk &&
+-            typeof sk === "object" &&
+-            typeof sk.publicKey === "string"
+-          ) {
+-            sessionPub = sk.publicKey;
+-            keySessionId = sk.sessionId ?? null;
+-          }
+-        }
+-        const resp = (await peerRequest.post(
+-          {
+-            name,
+-            wg_pub_key: keyPairs.publicKey,
+-            rules: rules ?? ["tcp/22022", "tcp/3389", "tcp/44338", "netbranch-ssh/22"],
+-            ...(sessionPub ? { session_pub_key: sessionPub } : {}),
+-          },
+-          `/${peerId}/temporary-access`,
+-        )) as { target_pub_key?: string } | undefined;
+-        const targetPubKey = resp?.target_pub_key ?? null;
+-        const connected = await connect(keyPairs.privateKey);
+-        return { connected, targetPubKey, keySessionId };
+-      } catch (error) {
+-        netBranchStore.setState({ status: NetBranchStatus.DISCONNECTED });
+-        throw error;
+-      }
+-    },
+-    [connect, peerRequest, initialize],
+-  );
+-
+-  useEffect(() => {
+-    initialize().catch(console.error);
+-  }, [initialize]);
++  const createSSHConnection = useCallback((host:string,port:number,user:string,ipVersion?:string) => {
++    if (!netBranchClient.current) throw new Error("Temporary peer missing.");
++    return netBranchClient.current.createSSHConnection(host,port,user,ipVersion);
++  },[]);
+@@ -358,0 +112 @@ export const useNetBranchClient = () => {
++  useEffect(()=> () => { void disconnect().catch(()=>{}); },[disconnect]);
+@@ -364,11 +118 @@ export const useNetBranchClient = () => {
+-    ironRDPBridge: rdpComponents.current.bridge,
+-    initialize,
+-    initializeIronRDP,
+-    connect,
+-    connectTemporary,
+-    disconnect,
+-    detectSSHServerType,
+-    createSSHConnection,
+-    makeRequest,
+-    proxyRequest,
+-    setupRDPProxy,
++    initialize, connectTemporary, disconnect, createSSHConnection,
+@@ -376,0 +121,23 @@ export const useNetBranchClient = () => {
++
++let runtime: Promise<void> | undefined;
++async function loadRuntime(){
++  netBranchStore.setState({wasmStatus: WASMStatus.INITIALIZING});
++  await new Promise<void>((resolve,reject) => {
++    const script=document.createElement("script");
++    script.src="/wasm_exec.js";
++    script.integrity=runtimeIntegrity;
++    script.onload=()=>resolve();
++    script.onerror=()=>reject(new Error("Cannot verify the browser runtime."));
++    document.head.appendChild(script);
++  });
++  const go = new (window as any).Go();
++  const wasm = await WebAssembly.instantiateStreaming(
++    fetch("/netbranch.wasm",{integrity:wasmIntegrity,credentials:"omit",redirect:"error",mode:"same-origin"}),
++    go.importObject
++  );
++  await waitForHostRuntime(go.run(wasm.instance), () =>
++    typeof (window as any).NetBranchClient === "function" &&
++    typeof (window as any).netbranchGenerateVNCSessionKey === "function"
++  );
++  netBranchStore.setState({wasmStatus: WASMStatus.INITIALIZED});
++}
+diff --git a/src/modules/remote-access/vnc/VNCButton.tsx b/src/modules/remote-access/vnc/VNCButton.tsx
+index e7642d3..32a842e 100644
+--- a/src/modules/remote-access/vnc/VNCButton.tsx
++++ b/src/modules/remote-access/vnc/VNCButton.tsx
+@@ -48,6 +48,2 @@ export const VNCButton = ({ peer, isDropdown = false }: Props) => {
+-  // Enabled without NetBranch screen sharing too: the viewer can still offer a
+-  // third-party VNC server on the peer, and its setup screen is where that
+-  // choice belongs. A button disabled behind a tooltip could only describe the
+-  // one option, and would hide the other entirely.
+-  const disabled = !peer.connected || !permission.peers.update;
+-  const hasPermission = permission.peers.update;
++  const disabled = !netbranchVNCAvailable || !peer.connected || !permission.peers.read;
++  const hasPermission = permission.peers.read;
+diff --git a/src/modules/remote-access/vnc/VNCConnectModal.tsx b/src/modules/remote-access/vnc/VNCConnectModal.tsx
+index 5b45136..ec9f0b6 100644
+--- a/src/modules/remote-access/vnc/VNCConnectModal.tsx
++++ b/src/modules/remote-access/vnc/VNCConnectModal.tsx
+@@ -69 +69 @@ export const VNCConnectModal = ({
+-    netbranchAvailable ? initial.target : "external",
++    "netbranch",
+@@ -97 +97 @@ export const VNCConnectModal = ({
+-  const hasError = portError !== undefined || usernameError !== undefined;
++  const hasError = !netbranchAvailable || isExternal || portError !== undefined || usernameError !== undefined;
+@@ -139,23 +139 @@ export const VNCConnectModal = ({
+-            <HelpText>
+-              {isExternal
+-                ? "Requires a VNC server already running on the peer. Not authenticated by NetBranch, and its user is not asked to approve."
+-                : "Built into the client. Authenticated, and the peer's user is asked to approve."}
+-            </HelpText>
+-            <SegmentedTabs
+-              value={target}
+-              onChange={(value) => setTarget(value as VNCTarget)}
+-            >
+-              <SegmentedTabs.List className="rounded-lg border">
+-                <SegmentedTabs.Trigger
+-                  value="netbranch"
+-                  disabled={!netbranchAvailable}
+-                >
+-                  <ShieldCheckIcon size={16} />
+-                  NetBranch
+-                </SegmentedTabs.Trigger>
+-                <SegmentedTabs.Trigger value="external">
+-                  <ServerIcon size={16} />
+-                  External
+-                </SegmentedTabs.Trigger>
+-              </SegmentedTabs.List>
+-            </SegmentedTabs>
++            <HelpText>Authenticated NetBranch VNC requires your session key and the peer's approval.</HelpText>
+diff --git a/src/modules/remote-access/vnc/VNCTooltip.tsx b/src/modules/remote-access/vnc/VNCTooltip.tsx
+index d23bdb3..2f01b57 100644
+--- a/src/modules/remote-access/vnc/VNCTooltip.tsx
++++ b/src/modules/remote-access/vnc/VNCTooltip.tsx
+@@ -46 +46 @@ export const VNCTooltip = ({
+-              system. An external server can still be used.
++              system.
+@@ -52,2 +52,2 @@ export const VNCTooltip = ({
+-              <span className="font-mono">netbranch up --allow-server-vnc</span>,
+-              or use an external server.
++              <span className="font-mono">netbranch up --allow-server-vnc</span>.
++
+diff --git a/src/modules/remote-access/vnc/useVNC.ts b/src/modules/remote-access/vnc/useVNC.ts
+index 5ddc89e..08e0310 100644
+--- a/src/modules/remote-access/vnc/useVNC.ts
++++ b/src/modules/remote-access/vnc/useVNC.ts
+@@ -307,0 +308,2 @@ export const useVNC = (client: VNCClient) => {
++      if (isExternal || !config.peerPublicKey || !config.keySessionId || config.port !== 5900)
++        throw new Error("Authenticated session required.");
+@@ -457,5 +459 @@ export const useVNC = (client: VNCClient) => {
+-        // Only a third-party server reaches this: NetBranch's own advertises
+-        // no password security type. noVNC keeps the connection open until
+-        // sendCredentials answers, so the timeout above is cleared to stop it
+-        // tearing down a session that is merely waiting on the operator.
+-        rfb.addEventListener("credentialsrequired", (e: Event) => {
++        rfb.addEventListener("credentialsrequired", () => {
+@@ -463,12 +461,2 @@ export const useVNC = (client: VNCClient) => {
+-          const types = (e as CustomEvent<{ types?: string[] }>).detail?.types;
+-          if (!asksOnlyForPassword(types)) {
+-            reportError({
+-              message: `unsupported credentials: ${(types ?? []).join(", ")}`,
+-              friendly: `This VNC server asked for credentials the viewer cannot supply (${(types ?? []).join(", ")}).`,
+-            });
+-            try {
+-              rfb.disconnect();
+-            } catch {}
+-            return;
+-          }
+-          setCredentialsRequired(true);
++          reportError({message:"unexpected VNC credential request",friendly:"Only authenticated NetBranch VNC is supported."});
++          rfb.disconnect();
+@@ -697,12 +684,0 @@ export const useVNC = (client: VNCClient) => {
+-  // sendPassword answers a pending credentials request. Reports false when no
+-  // request is outstanding, so a caller cannot mistake a discarded password
+-  // for one the server received.
+-  const sendPassword = useCallback((password: string): boolean => {
+-    if (!rfbRef.current || !credentialsRequired) return false;
+-    setCredentialsRequired(false);
+-    passwordSentRef.current = true;
+-    rfbRef.current.sendCredentials({ password });
+-    restartConnectTimeoutRef.current?.();
+-    return true;
+-  }, [credentialsRequired]);
+-
+@@ -720 +695,0 @@ export const useVNC = (client: VNCClient) => {
+-    sendPassword,
+diff --git a/src/modules/remote-access/vnc/useVNCQueryParams.ts b/src/modules/remote-access/vnc/useVNCQueryParams.ts
+index d8a49f8..1b57522 100644
+--- a/src/modules/remote-access/vnc/useVNCQueryParams.ts
++++ b/src/modules/remote-access/vnc/useVNCQueryParams.ts
+@@ -97,2 +97,2 @@ function paramsFrom(p: URLSearchParams, peerId: string): VNCQueryParams {
+-    target: parseTarget(p.get("target")),
+-    port: parsePort(p.get("port")),
++    target: "netbranch",
++    port: 5900,
+@@ -105,77 +105,6 @@ export function useVNCQueryParams() {
+-  const searchParams = useSearchParams();
+-  const router = useRouter();
+-  const [, setLocalQueryParams] = useLocalStorage("netbranch-query-params", "");
+-
+-  // The ordinary case: the parameters are in the URL, so they are derived
+-  // during render rather than pushed into state from an effect.
+-  const fromURL = useMemo(() => {
+-    const peerId = searchParams.get("id");
+-    if (!peerId) return null;
+-    return paramsFrom(new URLSearchParams(searchParams.toString()), peerId);
+-  }, [searchParams]);
+-
+-  // The restore case: an auth redirect dropped the query string, so it has to
+-  // be read back from localStorage and put on the URL again. That genuinely
+-  // belongs in an effect — localStorage cannot be read during render on a page
+-  // Next prerenders, and the branch also rewrites the URL and clears the stored
+-  // value. Only this branch sets state.
+-  const [restored, setRestored] = useState<VNCQueryParams | null>(null);
+-
+-  useEffect(() => {
+-    if (fromURL) return;
+-
+-    // Reading storage throws outright where the browser blocks it, rather
+-    // than returning nothing, and an exception here would take the whole
+-    // viewer down instead of landing on the no-peer screen.
+-    let storedParams: string | null = null;
+-    try {
+-      storedParams = localStorage.getItem("netbranch-query-params");
+-    } catch {
+-      // eslint-disable-next-line react-hooks/set-state-in-effect -- see above
+-      setRestored({ ...emptyParams, ready: true });
+-      return;
+-    }
+-    if (!storedParams) {
+-      setRestored({ ...emptyParams, ready: true });
+-      return;
+-    }
+-
+-    // SecureProvider stores {path, params}; a bare JSON string is the older
+-    // form of the same value.
+-    let paramsString = storedParams;
+-    if (storedParams.startsWith('"') || storedParams.startsWith("{")) {
+-      try {
+-        const parsed: unknown = JSON.parse(storedParams);
+-        if (typeof parsed === "string") {
+-          paramsString = parsed;
+-        } else if (
+-          parsed &&
+-          typeof parsed === "object" &&
+-          (parsed as { path?: unknown }).path === "/peer/vnc" &&
+-          typeof (parsed as { params?: unknown }).params === "string"
+-        ) {
+-          paramsString = (parsed as { params: string }).params;
+-        } else {
+-          setRestored({ ...emptyParams, ready: true });
+-          return;
+-        }
+-      } catch {
+-        setRestored({ ...emptyParams, ready: true });
+-        return;
+-      }
+-    }
+-
+-    const urlParams = new URLSearchParams(paramsString);
+-    const storedPeerId = urlParams.get("id");
+-    if (!storedPeerId) {
+-      setRestored({ ...emptyParams, ready: true });
+-      return;
+-    }
+-
+-    router.replace(`/peer/vnc?${urlParams.toString()}`);
+-
+-    setRestored(paramsFrom(urlParams, storedPeerId));
+-    setLocalQueryParams("");
+-  }, [fromURL, router, setLocalQueryParams]);
+-
+-  return fromURL ?? restored ?? emptyParams;
++  const q=useSearchParams();
++  const id=q?.get("id")??"";
++  return useMemo(() => {
++    if (!q || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) return {...emptyParams, ready:true};
++    return paramsFrom(new URLSearchParams(q.toString()),id);
++  },[q,id]);

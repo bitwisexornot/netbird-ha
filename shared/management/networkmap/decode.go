@@ -12,10 +12,10 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/shared/management/domain"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	"github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/shared/management/types"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/types"
 )
 
 // DecodeEnvelope converts a NetworkMapEnvelope into a NetworkMapComponents
@@ -605,10 +605,10 @@ func protocolFromProto(p proto.RuleProtocol) (types.PolicyRuleProtocolType, bool
 		return types.PolicyRuleProtocolICMP, true
 	case proto.RuleProtocol_ALL:
 		return types.PolicyRuleProtocolALL, true
-	case proto.RuleProtocol_NETBIRD_SSH:
-		return types.PolicyRuleProtocolNetbirdSSH, true
-	case proto.RuleProtocol_NETBIRD_VNC:
-		return types.PolicyRuleProtocolNetbirdVNC, true
+	case proto.RuleProtocol_NETBRANCH_SSH:
+		return types.PolicyRuleProtocolNetbranchSSH, true
+	case proto.RuleProtocol_NETBRANCH_VNC:
+		return types.PolicyRuleProtocolNetbranchVNC, true
 	default:
 		return "", false
 	}

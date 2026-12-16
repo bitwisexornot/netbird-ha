@@ -17,13 +17,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	nbcontext "github.com/netbirdio/netbird/management/server/context"
-	"github.com/netbirdio/netbird/management/server/mock_server"
-	"github.com/netbirdio/netbird/management/server/settings"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/auth"
-	"github.com/netbirdio/netbird/shared/management/http/api"
-	"github.com/netbirdio/netbird/shared/management/status"
+	nbcontext "github.com/bitwisexornot/netbranch/management/server/context"
+	"github.com/bitwisexornot/netbranch/management/server/mock_server"
+	"github.com/bitwisexornot/netbranch/management/server/settings"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/auth"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 func initAccountsTestData(t *testing.T, account *types.Account) *handler {

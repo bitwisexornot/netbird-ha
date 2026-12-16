@@ -4,7 +4,7 @@
 
 Management keeps account, policy and peer state in the writable PostgreSQL
 primary. A committed update records its account revision, affected peer IDs and
-ordinary update reason in `netbird_management_map_events_v1`. An account-wide
+ordinary update reason in `netbranch_management_map_events_v1`. An account-wide
 reason applies to the account's connected sessions. A targeted reason applies
 only to its listed peers. Records carry no network maps, credentials or tokens.
 

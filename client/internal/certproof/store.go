@@ -17,7 +17,7 @@ import (
 
 const (
 	StoreDirEnv     = "NB_CERT_STORE_DIR"
-	defaultStoreDir = "/etc/netbird/certs"
+	defaultStoreDir = "/etc/netbranch/certs"
 
 	// maxStoreFileSize bounds a certificate or key file of the PEM directory. A chain with
 	// its key is a few kilobytes.
@@ -54,7 +54,7 @@ type Store interface {
 
 // Config selects where the daemon looks for certificates. PKCS11 names a token whose keys
 // sign for certificates on the token or in the PEM directory, which NB_CERT_STORE_DIR
-// names on Linux, /etc/netbird/certs by default.
+// names on Linux, /etc/netbranch/certs by default.
 //
 // ProfileOwner names the account the active profile belongs to, a uid on macOS and a SID
 // or account name on Windows. On macOS and Windows only that account's certificate store

@@ -10,28 +10,28 @@ import (
 	"go.uber.org/mock/gomock"
 	"google.golang.org/grpc"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/controller"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/update_channel"
-	"github.com/netbirdio/netbird/management/internals/controllers/peerliveness/peerlivenesstest"
-	"github.com/netbirdio/netbird/management/internals/modules/peers"
-	"github.com/netbirdio/netbird/management/internals/modules/peers/ephemeral/manager"
-	networkmapdb "github.com/netbirdio/netbird/management/internals/network_map_db"
-	networkmapdbfactory "github.com/netbirdio/netbird/management/internals/network_map_db/factory"
-	"github.com/netbirdio/netbird/management/internals/server/config"
-	nbgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
-	mgmt "github.com/netbirdio/netbird/management/server"
-	"github.com/netbirdio/netbird/management/server/activity"
-	nbcache "github.com/netbirdio/netbird/management/server/cache"
-	"github.com/netbirdio/netbird/management/server/groups"
-	"github.com/netbirdio/netbird/management/server/integrations/integrated_validator/validator"
-	"github.com/netbirdio/netbird/management/server/job"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/settings"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/telemetry"
-	"github.com/netbirdio/netbird/management/server/types"
-	mgmtProto "github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/controller"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/update_channel"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/peerliveness/peerlivenesstest"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/peers"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/peers/ephemeral/manager"
+	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
+	networkmapdbfactory "github.com/bitwisexornot/netbranch/management/internals/network_map_db/factory"
+	"github.com/bitwisexornot/netbranch/management/internals/server/config"
+	nbgrpc "github.com/bitwisexornot/netbranch/management/internals/shared/grpc"
+	mgmt "github.com/bitwisexornot/netbranch/management/server"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	nbcache "github.com/bitwisexornot/netbranch/management/server/cache"
+	"github.com/bitwisexornot/netbranch/management/server/groups"
+	"github.com/bitwisexornot/netbranch/management/server/integrations/integrated_validator/validator"
+	"github.com/bitwisexornot/netbranch/management/server/job"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/settings"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	mgmtProto "github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 const testSetupKey = "A2C8E62B-38F5-4553-B31E-DD66C696CEBB"
@@ -168,7 +168,7 @@ func startManagement(t *testing.T, signalAddr string) string {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = nmapDbStore.Store.Close() })
 
-	networkMapController := controller.NewController(context.Background(), testStore, metrics, updateManager, requestBuffer, mgmt.MockIntegratedValidator{}, settingsMockManager, "netbird.selfhosted", manager.NewEphemeralManager(testStore, peersManager), cfg, nmapDbStore)
+	networkMapController := controller.NewController(context.Background(), testStore, metrics, updateManager, requestBuffer, mgmt.MockIntegratedValidator{}, settingsMockManager, "netbranch.selfhosted", manager.NewEphemeralManager(testStore, peersManager), cfg, nmapDbStore)
 	accountManager, err := mgmt.BuildManager(context.Background(), cfg, testStore, networkMapController, jobManager, nil, "", eventStore, nil, false, iv, metrics, settingsMockManager, permissionsManager, false, cacheStore, peerLiveness)
 	require.NoError(t, err)
 

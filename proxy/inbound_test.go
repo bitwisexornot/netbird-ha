@@ -19,12 +19,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 
-	"github.com/netbirdio/netbird/proxy/internal/auth"
-	"github.com/netbirdio/netbird/proxy/internal/proxy"
-	"github.com/netbirdio/netbird/proxy/internal/roundtrip"
-	nbtcp "github.com/netbirdio/netbird/proxy/internal/tcp"
-	"github.com/netbirdio/netbird/proxy/internal/types"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/proxy/internal/auth"
+	"github.com/bitwisexornot/netbranch/proxy/internal/proxy"
+	"github.com/bitwisexornot/netbranch/proxy/internal/roundtrip"
+	nbtcp "github.com/bitwisexornot/netbranch/proxy/internal/tcp"
+	"github.com/bitwisexornot/netbranch/proxy/internal/types"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // bufioReader wraps the connection in a buffered reader so http.ReadResponse
@@ -105,14 +105,14 @@ func TestServer_PrivateInbound_NotEnabled_NoManager(t *testing.T) {
 }
 
 // TestServer_PrivateInbound_Enabled_WiresLifecycle confirms that
-// --private alone wires the manager into the NetBird transport, so
+// --private alone wires the manager into the NetBranch transport, so
 // AddPeer / RemovePeer drive the lifecycle.
 func TestServer_PrivateInbound_Enabled_WiresLifecycle(t *testing.T) {
 	s := &Server{Logger: quietLogger(), Private: true}
-	// Construct a NetBird transport. We can't actually start the embedded
+	// Construct a NetBranch transport. We can't actually start the embedded
 	// client here (that needs a real management server), but we can
 	// confirm that the lifecycle callbacks are registered.
-	s.netbird = roundtrip.NewNetBird(t.Context(), "test", "test", roundtrip.ClientConfig{
+	s.netbranch = roundtrip.NewNetBranch(t.Context(), "test", "test", roundtrip.ClientConfig{
 		MgmtAddr: "http://invalid.test",
 	}, quietLogger(), nil, fakeMgmtClient{})
 
@@ -244,7 +244,7 @@ func TestRouter_PlainHTTP_ForwardedProtoIsHTTP(t *testing.T) {
 // flowing through the per-account handler wrapper carry the peerstore
 // lookup function. Phase 3's local-first deny path depends on this.
 func TestWithTunnelLookup_AttachesLookupToContext(t *testing.T) {
-	expected := auth.PeerIdentity{TunnelIP: netip.MustParseAddr("100.64.0.10"), FQDN: "peer.netbird"}
+	expected := auth.PeerIdentity{TunnelIP: netip.MustParseAddr("100.64.0.10"), FQDN: "peer.netbranch"}
 	lookup := auth.TunnelLookupFunc(func(_ netip.Addr) (auth.PeerIdentity, bool) {
 		return expected, true
 	})

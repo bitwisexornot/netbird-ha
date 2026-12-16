@@ -13,7 +13,7 @@ import (
 func TestShortExecPath(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "Net Bird Dir")
 	require.NoError(t, os.Mkdir(dir, 0755))
-	path := filepath.Join(dir, "netbird.exe")
+	path := filepath.Join(dir, "netbranch.exe")
 	require.NoError(t, os.WriteFile(path, nil, 0644))
 
 	short, err := shortExecPath(path)

@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	"github.com/netbirdio/netbird/shared/management/types"
+	"github.com/bitwisexornot/netbranch/dns"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/types"
 	"github.com/stretchr/testify/assert"
 )
 

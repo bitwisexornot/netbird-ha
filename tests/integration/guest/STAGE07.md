@@ -8,9 +8,9 @@ Use the pinned Debian 13 amd64 image and [QEMU harness](../README.md). Use the e
 
 | Guest input path | Input |
 | --- | --- |
-| `bin/netbird-server-legacy`, `bin/netbird-legacy` | Legacy comparison executables identified in the [historical qualification record](../../../docs/ha-parity/stage08-evidence.md) |
-| `bin/netbird-server-stage06` | Previous compatible Combined SHA-256 `f97cf38efde0eae607096ff92297341094a39d8a575942b96bc1b9fe44da93ca` |
-| `bin/netbird-server`, `bin/netbird` | Current Combined and qualified Linux client |
+| `bin/netbranch-server-legacy`, `bin/netbranch-legacy` | Legacy comparison executables identified in the [historical qualification record](../../../docs/ha-parity/stage08-evidence.md) |
+| `bin/netbranch-server-stage06` | Previous compatible Combined SHA-256 `f97cf38efde0eae607096ff92297341094a39d8a575942b96bc1b9fe44da93ca` |
+| `bin/netbranch-server`, `bin/netbranch` | Current Combined and qualified Linux client |
 | `bin/redis-server` | Redis 8.12.2 built from its [pinned source](../../../infrastructure_files/native/sources.lock.json) |
 | `bin/stage07-proxy-probe` | Host build of `./tests/integration/guest/stage07proxy` using the shared compile budget |
 | `packages/`, `geo/` | Pinned PostgreSQL and ICU packages and [geographic fixtures](STAGE05.md) |

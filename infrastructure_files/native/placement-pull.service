@@ -3,11 +3,11 @@
 Description=Restricted delivery of a signed placement observation
 After=network-online.target time-sync.target
 Wants=network-online.target time-sync.target
-ConditionPathExists=/etc/netbird/placement/pull.json
+ConditionPathExists=/etc/netbranch/placement/pull.json
 
 [Service]
 Type=exec
-ExecStart=/usr/bin/python3 -IB /usr/libexec/netbird-ha/placement_pull.py serve
+ExecStart=/usr/bin/python3 -IB /usr/libexec/netbranch/placement_pull.py serve
 Restart=on-failure
 RestartSec=5
 UMask=0077

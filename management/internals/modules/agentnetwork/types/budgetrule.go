@@ -5,7 +5,7 @@ import (
 
 	"github.com/rs/xid"
 
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 // AccountBudgetRule is an account-level, limit-only rule bound to groups

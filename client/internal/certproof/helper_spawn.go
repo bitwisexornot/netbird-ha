@@ -3,7 +3,7 @@
 package certproof
 
 import (
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func helperRequest(challenges []*proto.CertificateChallenge, peerKey []byte) HelperRequest {

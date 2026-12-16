@@ -18,12 +18,12 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/netbirdio/netbird/client/iface/configurer"
-	"github.com/netbirdio/netbird/client/internal/relay"
-	"github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/route"
-	"github.com/netbirdio/netbird/shared/management/domain"
-	relayClient "github.com/netbirdio/netbird/shared/relay/client"
+	"github.com/bitwisexornot/netbranch/client/iface/configurer"
+	"github.com/bitwisexornot/netbranch/client/internal/relay"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/route"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
+	relayClient "github.com/bitwisexornot/netbranch/shared/relay/client"
 )
 
 const eventQueueSize = 10

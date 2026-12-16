@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/shared/peerauth"
-	"github.com/netbirdio/netbird/shared/relay/messages"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
+	"github.com/bitwisexornot/netbranch/shared/relay/messages"
 )
 
 // peerAuthTestMgmtKey is the Management signing key the test Relays trust.

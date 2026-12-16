@@ -1,4 +1,4 @@
-// common.go | client/ssh/common.go | rev 1.0.0
+// common.go | client/ssh/common.go | rev 4.1.0
 package ssh
 
 import (
@@ -6,17 +6,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"time"
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 const (
-	NetBirdSSHConfigFile = "99-netbird.conf"
+	NetBranchSSHConfigFile = "99-netbranch.conf"
 
 	UnixSSHConfigDir    = "/etc/ssh/ssh_config.d"
 	WindowsSSHConfigDir = "ssh/ssh_config.d"
@@ -47,7 +46,7 @@ func (l PeerKeyLookup) VerifySSHHostKey(peerAddress string, presentedKey []byte)
 	return VerifyHostKey(storedKey, presentedKey, peerAddress)
 }
 
-// DaemonHostKeyVerifier implements HostKeyVerifier using the NetBird daemon
+// DaemonHostKeyVerifier implements HostKeyVerifier using the NetBranch daemon
 type DaemonHostKeyVerifier struct {
 	client proto.DaemonServiceClient
 }
@@ -59,7 +58,7 @@ func NewDaemonHostKeyVerifier(client proto.DaemonServiceClient) *DaemonHostKeyVe
 	}
 }
 
-// VerifySSHHostKey verifies an SSH host key by querying the NetBird daemon
+// VerifySSHHostKey verifies an SSH host key by querying the NetBranch daemon
 func (d *DaemonHostKeyVerifier) VerifySSHHostKey(peerAddress string, presentedKey []byte) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -78,11 +77,6 @@ func (d *DaemonHostKeyVerifier) VerifySSHHostKey(peerAddress string, presentedKe
 	storedKeyData := response.GetSshHostKey()
 
 	return VerifyHostKey(storedKeyData, presentedKey, peerAddress)
-}
-
-// RequestJWTToken is intentionally unavailable without a dedicated SSH grant.
-func RequestJWTToken(context.Context, proto.DaemonServiceClient, io.Writer, io.Writer, bool, string, func(string) error) (string, error) {
-	return "", errors.New("SSH token authentication is unavailable")
 }
 
 // VerifyHostKey verifies an SSH host key against stored peer key data.
@@ -106,11 +100,10 @@ func VerifyHostKey(storedKeyData []byte, presentedKey []byte, peerAddress string
 	return nil
 }
 
-// AddJWTAuth prepends JWT password authentication to existing auth methods.
-// This ensures JWT auth is tried first while preserving any existing auth methods.
+// AddJWTAuth replaces all auth methods. Never fall back to a peer key.
 func AddJWTAuth(config *ssh.ClientConfig, jwtToken string) *ssh.ClientConfig {
 	configWithJWT := *config
-	configWithJWT.Auth = append([]ssh.AuthMethod{ssh.Password(jwtToken)}, config.Auth...)
+	configWithJWT.Auth = []ssh.AuthMethod{ssh.Password(jwtToken)}
 	return &configWithJWT
 }
 

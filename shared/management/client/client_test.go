@@ -27,34 +27,34 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	ephemeral_manager "github.com/netbirdio/netbird/management/internals/modules/peers/ephemeral/manager"
-	networkmapdb "github.com/netbirdio/netbird/management/internals/network_map_db"
-	networkmapdbfactory "github.com/netbirdio/netbird/management/internals/network_map_db/factory"
-	"github.com/netbirdio/netbird/management/server/integrations/integrated_validator/validator"
+	ephemeral_manager "github.com/bitwisexornot/netbranch/management/internals/modules/peers/ephemeral/manager"
+	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
+	networkmapdbfactory "github.com/bitwisexornot/netbranch/management/internals/network_map_db/factory"
+	"github.com/bitwisexornot/netbranch/management/server/integrations/integrated_validator/validator"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/controller"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/update_channel"
-	"github.com/netbirdio/netbird/management/internals/controllers/peerliveness/peerlivenesstest"
-	"github.com/netbirdio/netbird/management/internals/modules/peers"
-	nbgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
-	"github.com/netbirdio/netbird/management/server/job"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/controller"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/update_channel"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/peerliveness/peerlivenesstest"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/peers"
+	nbgrpc "github.com/bitwisexornot/netbranch/management/internals/shared/grpc"
+	"github.com/bitwisexornot/netbranch/management/server/job"
 
-	"github.com/netbirdio/netbird/client/system"
-	"github.com/netbirdio/netbird/encryption"
-	"github.com/netbirdio/netbird/management/internals/server/config"
-	mgmt "github.com/netbirdio/netbird/management/server"
-	"github.com/netbirdio/netbird/management/server/activity"
-	nbcache "github.com/netbirdio/netbird/management/server/cache"
-	"github.com/netbirdio/netbird/management/server/groups"
-	"github.com/netbirdio/netbird/management/server/mock_server"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/settings"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/telemetry"
-	"github.com/netbirdio/netbird/management/server/types"
-	mgmtProto "github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/shared/peerauth"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/system"
+	"github.com/bitwisexornot/netbranch/encryption"
+	"github.com/bitwisexornot/netbranch/management/internals/server/config"
+	mgmt "github.com/bitwisexornot/netbranch/management/server"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	nbcache "github.com/bitwisexornot/netbranch/management/server/cache"
+	"github.com/bitwisexornot/netbranch/management/server/groups"
+	"github.com/bitwisexornot/netbranch/management/server/mock_server"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/settings"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	mgmtProto "github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 const ValidKey = "A2C8E62B-38F5-4553-B31E-DD66C696CEBB"
@@ -164,7 +164,7 @@ func startManagement(t *testing.T, configure ...func(*config.Config)) (*grpc.Ser
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = nmapDbStore.Store.Close() })
 
-	networkMapController := controller.NewController(ctx, testStore, metrics, updateManager, requestBuffer, mgmt.MockIntegratedValidator{}, settingsMockManager, "netbird.selfhosted", ephemeral_manager.NewEphemeralManager(testStore, peersManger), config, nmapDbStore)
+	networkMapController := controller.NewController(ctx, testStore, metrics, updateManager, requestBuffer, mgmt.MockIntegratedValidator{}, settingsMockManager, "netbranch.selfhosted", ephemeral_manager.NewEphemeralManager(testStore, peersManger), config, nmapDbStore)
 	accountManager, err := mgmt.BuildManager(context.Background(), config, testStore, networkMapController, jobManager, nil, "", eventStore, nil, false, ia, metrics, settingsMockManager, permissionsManagerMock, false, cacheStore, peerLiveness)
 	if err != nil {
 		t.Fatal(err)
@@ -357,8 +357,8 @@ func TestClient_Sync(t *testing.T) {
 		if resp.GetPeerConfig() == nil && resp.GetNetworkMap().GetPeerConfig() == nil {
 			t.Error("expecting non nil PeerConfig got nil")
 		}
-		if resp.GetNetbirdConfig() == nil {
-			t.Error("expecting non nil NetbirdConfig got nil")
+		if resp.GetNetbranchConfig() == nil {
+			t.Error("expecting non nil NetbranchConfig got nil")
 		}
 		// Top-level RemotePeers is deprecated and must stay empty for
 		// v0.29.3+ (and dev) clients — the field rides inside NetworkMap
@@ -581,7 +581,7 @@ func Test_SystemMetaDataFromClient(t *testing.T) {
 		OS:             info.OS,
 		Core:           info.OSVersion,
 		OSVersion:      info.OSVersion,
-		NetbirdVersion: info.NetbirdVersion,
+		NetbranchVersion: info.NetbranchVersion,
 		KernelVersion:  info.KernelVersion,
 
 		NetworkAddresses: protoNetAddr,
@@ -704,7 +704,7 @@ func TestClient_PeerAuthTokenIssuance(t *testing.T) {
 				t.Fatal("no sync received")
 			}
 
-			for kind, cfg := range map[string]*mgmtProto.NetbirdConfig{"login": loginResp.GetNetbirdConfig(), "sync": syncResp.GetNetbirdConfig()} {
+			for kind, cfg := range map[string]*mgmtProto.NetbranchConfig{"login": loginResp.GetNetbranchConfig(), "sync": syncResp.GetNetbranchConfig()} {
 				require.NotNil(t, cfg.GetRelay(), "%s must carry the relay config", kind)
 				if opts == nil {
 					assert.Nil(t, cfg.GetAuthToken(), "%s must not give a legacy peer the bound token", kind)
@@ -749,7 +749,7 @@ func isEqual(a, b *mgmtProto.PeerSystemMeta) bool {
 		a.GetPlatform() == b.GetPlatform() &&
 		a.GetOS() == b.GetOS() &&
 		a.GetOSVersion() == b.GetOSVersion() &&
-		a.GetNetbirdVersion() == b.GetNetbirdVersion() &&
+		a.GetNetbranchVersion() == b.GetNetbranchVersion() &&
 		a.GetUiVersion() == b.GetUiVersion() &&
 		a.GetSysSerialNumber() == b.GetSysSerialNumber() &&
 		a.GetSysProductName() == b.GetSysProductName() &&

@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	relayClient "github.com/netbirdio/netbird/shared/relay/client"
-	signal "github.com/netbirdio/netbird/shared/signal/client"
-	sProto "github.com/netbirdio/netbird/shared/signal/proto"
+	relayClient "github.com/bitwisexornot/netbranch/shared/relay/client"
+	signal "github.com/bitwisexornot/netbranch/shared/signal/client"
+	sProto "github.com/bitwisexornot/netbranch/shared/signal/proto"
 )
 
 // bootstrapPQ is a fakePQ whose controller decisions are set by the test.

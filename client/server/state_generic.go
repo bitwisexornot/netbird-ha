@@ -3,10 +3,10 @@
 package server
 
 import (
-	"github.com/netbirdio/netbird/client/internal/dns"
-	"github.com/netbirdio/netbird/client/internal/routemanager/systemops"
-	"github.com/netbirdio/netbird/client/internal/statemanager"
-	"github.com/netbirdio/netbird/client/ssh/config"
+	"github.com/bitwisexornot/netbranch/client/internal/dns"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/systemops"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
+	"github.com/bitwisexornot/netbranch/client/ssh/config"
 )
 
 // registerStates registers all states that need crash recovery cleanup.

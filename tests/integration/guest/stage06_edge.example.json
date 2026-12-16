@@ -1,7 +1,7 @@
 {
-  "combined": "bin/netbird-server",
-  "relay": "bin/netbird-relay",
-  "client": "bin/netbird",
+  "combined": "bin/netbranch-server",
+  "relay": "bin/netbranch-relay",
+  "client": "bin/netbranch",
   "traefik": "bin/traefik",
   "redis": "bin/redis-server",
   "postgres": "packages/postgresql-17-root_17.11-1+root1.0.0_amd64.deb",

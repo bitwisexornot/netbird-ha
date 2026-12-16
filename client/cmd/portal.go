@@ -10,7 +10,7 @@ import (
 	"runtime"
 	"syscall"
 
-	"github.com/netbirdio/netbird/client/internal/portal"
+	"github.com/bitwisexornot/netbranch/client/internal/portal"
 	"golang.org/x/term"
 )
 
@@ -66,7 +66,7 @@ func terminalPrompt(ctx context.Context, origin, subject string) (portal.Credent
 }
 
 func daemonEnrollment(ctx context.Context, origin, operation string, extend bool, submit func(context.Context, string) error) error {
-	if daemonAddr != "unix:///var/run/netbird.sock" && daemonAddr != "unix:///run/netbird.sock" && daemonAddr != "npipe://netbird" {
+	if daemonAddr != "unix:///var/run/netbranch.sock" && daemonAddr != "unix:///run/netbranch.sock" && daemonAddr != "npipe://netbranch" {
 		return errors.New("native enrollment requires the protected system daemon socket or pipe")
 	}
 	return portal.InteractiveHandoff(ctx, origin, operation, extend, terminalPrompt, submit)

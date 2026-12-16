@@ -14,7 +14,7 @@ import (
 
 	"github.com/gobwas/ws"
 	"github.com/gobwas/ws/wsutil"
-	netbird "github.com/netbirdio/netbird/client/embed"
+	netbranch "github.com/bitwisexornot/netbranch/client/embed"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -36,7 +36,7 @@ type bufferedConn struct {
 
 func (c *bufferedConn) Read(p []byte) (int, error) { return c.r.Read(p) }
 
-// Conn wraps a WebSocket connection over a NetBird TCP connection.
+// Conn wraps a WebSocket connection over a NetBranch TCP connection.
 type Conn struct {
 	conn      net.Conn
 	mu        sync.Mutex
@@ -45,9 +45,9 @@ type Conn struct {
 	closeErr  error
 }
 
-// Dial establishes a WebSocket connection to the given URL through the NetBird network.
+// Dial establishes a WebSocket connection to the given URL through the NetBranch network.
 // Optional protocols are sent via the Sec-WebSocket-Protocol header.
-func Dial(ctx context.Context, client *netbird.Client, rawURL string, protocols []string) (*Conn, error) {
+func Dial(ctx context.Context, client *netbranch.Client, rawURL string, protocols []string) (*Conn, error) {
 	d := ws.Dialer{
 		NetDial:   client.Dial,
 		Protocols: protocols,

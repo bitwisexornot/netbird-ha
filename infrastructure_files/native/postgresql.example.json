@@ -3,9 +3,9 @@
   "host": "127.0.0.1",
   "port": 5432,
   "sslmode": "disable",
-  "passfile": "/etc/netbird-ha/postgresql.pgpass",
+  "passfile": "/etc/netbranch/postgresql.pgpass",
   "databases": {
-    "management": {"name": "netbird", "user": "netbird_main"},
-    "events": {"name": "netbird_events", "user": "netbird_events"}
+    "management": {"name": "netbranch", "user": "netbranch_main"},
+    "events": {"name": "netbranch_events", "user": "netbranch_events"}
   }
 }

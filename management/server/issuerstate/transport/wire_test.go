@@ -49,8 +49,8 @@ func TestExactResponse(t *testing.T) {
 	c := Client{key: key, c: Config{ClientSHA256: SHA256([]byte("client")), SigningSHA256: SHA256(key)}}
 	req := []byte("{}\n")
 	reply := "{\"ok\":true}\n"
-	path := "/private/v1/poll"
-	msg := "WAVE-EXCHANGE/1\n" + path + "\n" + c.c.ClientSHA256 + "\n" + SHA256(req) + "\n" + SHA256([]byte(reply)) + "\n"
+	path := "/private/poll"
+	msg := "WAVE-EXCHANGE\n" + path + "\n" + c.c.ClientSHA256 + "\n" + SHA256(req) + "\n" + SHA256([]byte(reply)) + "\n"
 	sig := base64.RawURLEncoding.EncodeToString(ed25519.Sign(priv, []byte(msg)))
 	raw := fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-WAVE-Signing-Key: %s\r\nX-WAVE-Content-SHA256: %s\r\nX-WAVE-Signature: %s\r\n\r\n%s", len(reply), c.c.SigningSHA256, SHA256([]byte(reply)), sig, reply)
 	for i, v := range []string{raw, raw + "\n", strings.Replace(raw, "Content-Type:", "Transfer-Encoding: chunked\r\nContent-Type:", 1), strings.Replace(raw, "Content-Length: ", "Content-Length: 0", 1), strings.Replace(raw, "Connection:", "Connection: close\r\nConnection:", 1), strings.Replace(raw, "true", "true ", 1), strings.Replace(raw, sig, strings.Repeat("a", 86), 1)} {
@@ -71,10 +71,10 @@ func TestExactResponse(t *testing.T) {
 			t.Fatal("case", i, e)
 		}
 	}
-	if Verify(key, path, c.c.ClientSHA256, []byte("{}"), []byte(reply), sig) || Verify(key, "/private/v1/ack", c.c.ClientSHA256, req, []byte(reply), sig) {
+	if Verify(key, path, c.c.ClientSHA256, []byte("{}"), []byte(reply), sig) || Verify(key, "/private/ack", c.c.ClientSHA256, req, []byte(reply), sig) {
 		t.Fatal("response reused")
 	}
-	if _, e = c.Post(context.Background(), "/private/v1/decide?bad", req); e == nil {
+	if _, e = c.Post(context.Background(), "/private/decide?bad", req); e == nil {
 		t.Fatal("unapproved path")
 	}
 }
@@ -85,10 +85,10 @@ func TestTranscriptDomains(t *testing.T) {
 		t.Fatal(err)
 	}
 	leaf, req, res := SHA256([]byte("leaf")), SHA256([]byte("request")), SHA256([]byte("response"))
-	for _, path := range []string{"/private/v2/sponsor", "/private/v2/resource-status", "/private/v2/credential-status", "/private/v2/unapproved"} {
-		for _, domain := range []string{"WAVE-EXCHANGE/1", "WAVE-EXCHANGE/2"} {
+	for _, path := range []string{"/private/credential-check", "/private/sponsor", "/private/resource-status", "/private/credential-status", "/private/unapproved"} {
+		for _, domain := range []string{"WAVE-EXCHANGE", "WAVE-EXCHANGE/1", "WAVE-EXCHANGE/2"} {
 			sig := base64.RawURLEncoding.EncodeToString(ed25519.Sign(priv, []byte(strings.Join([]string{domain, path, leaf, req, res, ""}, "\n"))))
-			want := domain == "WAVE-EXCHANGE/2" && !strings.Contains(path, "unapproved")
+			want := domain == "WAVE-EXCHANGE" && !strings.Contains(path, "unapproved")
 			if want != VerifyDigests(key, path, leaf, req, res, sig) || VerifyDigests(key, path, leaf, res, req, sig) || VerifyDigests(key, path, leaf, req, res+"\n", sig) {
 				t.Fatal(domain, path)
 			}
@@ -100,7 +100,7 @@ func TestInterruptedHeaders(t *testing.T) {
 	a, b := net.Pipe()
 	defer a.Close()
 	go func() { defer b.Close(); _, _ = io.WriteString(b, "HTTP/1.1 200 OK\r\nContent-Length: ") }()
-	_, err := (&Client{}).reply(a, time.Now().Add(time.Second), "/private/v1/poll", nil, &Evidence{})
+	_, err := (&Client{}).reply(a, time.Now().Add(time.Second), "/private/poll", nil, &Evidence{})
 	if err != ErrUnavailable {
 		t.Fatal("interruption must not consume or latch", err)
 	}

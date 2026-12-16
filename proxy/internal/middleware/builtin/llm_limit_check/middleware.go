@@ -7,9 +7,9 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
-	"github.com/netbirdio/netbird/proxy/internal/middleware/builtin"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // Version is reported via Middleware.Version().

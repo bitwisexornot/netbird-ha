@@ -7,12 +7,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/internal/routeselector"
-	"github.com/netbirdio/netbird/route"
+	"github.com/bitwisexornot/netbranch/client/internal/routeselector"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 // TestUpdateRouteSelectorFromManagement_MirrorsV6ExitPair reproduces the bug seen
-// in netbird-engine.log: persisted selector state has the v4 exit node deselected
+// in netbranch-engine.log: persisted selector state has the v4 exit node deselected
 // but its synthesized "-v6" pair explicitly selected (orphaned), so the ::/0 route
 // leaked onto the tunnel. The management update must mirror the v4 deselect onto the
 // v6 pair so FilterSelectedExitNodes drops it.

@@ -13,8 +13,8 @@ import (
 	gcodes "google.golang.org/grpc/codes"
 	gstatus "google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/client/ui/i18n"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/ui/i18n"
 )
 
 func TestErrorClassifier_Classify(t *testing.T) {
@@ -71,15 +71,15 @@ func TestErrorClassifier_Classify(t *testing.T) {
 	// The OS denial on the socket must not be read as a management sign-in
 	// rejection.
 	t.Run("socket denial maps to daemon_access_denied", func(t *testing.T) {
-		unix := gstatus.Error(gcodes.Unavailable, `connection error: desc = "transport: Error while dialing: dial unix /var/run/netbird.sock: connect: permission denied"`)
+		unix := gstatus.Error(gcodes.Unavailable, `connection error: desc = "transport: Error while dialing: dial unix /var/run/netbranch.sock: connect: permission denied"`)
 		assert.Equal(t, "daemon_access_denied", c.classify(unix).Code, "unix EACCES")
 
-		pipe := gstatus.Error(gcodes.Unavailable, `connection error: desc = "transport: Error while dialing: open \\.\pipe\ProtectedPrefix\Administrators\netbird: Access is denied."`)
+		pipe := gstatus.Error(gcodes.Unavailable, `connection error: desc = "transport: Error while dialing: open \\.\pipe\ProtectedPrefix\Administrators\netbranch: Access is denied."`)
 		assert.Equal(t, "daemon_access_denied", c.classify(pipe).Code, "windows ERROR_ACCESS_DENIED")
 	})
 
 	t.Run("missing socket stays daemon_unreachable", func(t *testing.T) {
-		err := gstatus.Error(gcodes.Unavailable, `connection error: desc = "transport: Error while dialing: dial unix /var/run/netbird.sock: connect: no such file or directory"`)
+		err := gstatus.Error(gcodes.Unavailable, `connection error: desc = "transport: Error while dialing: dial unix /var/run/netbranch.sock: connect: no such file or directory"`)
 		assert.Equal(t, "daemon_unreachable", c.classify(err).Code, "a stopped daemon is not a denial")
 	})
 
@@ -105,7 +105,7 @@ func TestClassifyMapsEveryDaemonReason(t *testing.T) {
 		code    string
 		command bool
 	}{
-		{"privilege", ipcauth.PrivilegeError("Claiming a profile requires root.", "sudo netbird profile claim"), "privilege_required", true},
+		{"privilege", ipcauth.PrivilegeError("Claiming a profile requires root.", "sudo netbranch profile claim"), "privilege_required", true},
 		{"session held", ipcauth.SessionHeldError("switching profile"), "session_held", true},
 		{"not owner", ipcauth.NotOwnerError("reading the profile configuration"), "not_profile_owner", false},
 		{"unowned", ipcauth.UnownedError("connecting", "default", false), "profile_unowned", true},
@@ -139,7 +139,7 @@ func TestDenialHeadlinesResolveInTheShippedBundle(t *testing.T) {
 	}{
 		{
 			"privilege",
-			ipcauth.PrivilegeError("Claiming a profile requires root.", "sudo netbird profile claim"),
+			ipcauth.PrivilegeError("Claiming a profile requires root.", "sudo netbranch profile claim"),
 			"This action requires elevated privileges.",
 			"Claiming a profile requires root.",
 		},

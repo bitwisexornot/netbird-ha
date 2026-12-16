@@ -8,7 +8,7 @@ import (
 	v "github.com/hashicorp/go-version"
 )
 
-// DevelopmentVersion is the value of NetbirdVersion() for non-release builds.
+// DevelopmentVersion is the value of NetbranchVersion() for non-release builds.
 // Wire-format consumers (management server, dashboard) match against this
 // string, so it must not change without coordinating those consumers.
 const DevelopmentVersion = "development"
@@ -29,18 +29,18 @@ var (
 	SemverRegexp  = regexp.MustCompile("^" + v.SemverRegexpRaw + "$")
 )
 
-// NetbirdVersion returns the Netbird version. For non-release builds the
+// NetbranchVersion returns the Netbranch version. For non-release builds the
 // value is the literal DevelopmentVersion constant; the VCS revision is
-// exposed separately via NetbirdCommit so the wire format stays stable.
-func NetbirdVersion() string {
+// exposed separately via NetbranchCommit so the wire format stays stable.
+func NetbranchVersion() string {
 	return version
 }
 
-// NetbirdCommit returns the VCS revision (truncated to 12 chars) of the
+// NetbranchCommit returns the VCS revision (truncated to 12 chars) of the
 // build, with a "-dirty" suffix when the working tree was modified.
 // Returns an empty string when no build info is embedded (e.g. release
 // builds compiled by goreleaser without -buildvcs).
-func NetbirdCommit() string {
+func NetbranchCommit() string {
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
 		return ""

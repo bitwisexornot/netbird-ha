@@ -1,6 +1,6 @@
 package iptables
 
-import "github.com/netbirdio/netbird/client/firewall/manager"
+import "github.com/bitwisexornot/netbranch/client/firewall/manager"
 
 // Rule to handle management of rules. Source set membership (when the
 // rule was built against a shared hash:net ipset) is encoded in specs;

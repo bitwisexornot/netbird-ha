@@ -11,9 +11,9 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/internal"
-	"github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/util/capture"
+	"github.com/bitwisexornot/netbranch/client/internal"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/util/capture"
 )
 
 const maxBundleCaptureDuration = 10 * time.Minute
@@ -202,7 +202,7 @@ func (s *Server) StartBundleCapture(_ context.Context, req *proto.StartBundleCap
 		timeout = maxBundleCaptureDuration
 	}
 
-	f, err := os.CreateTemp("", "netbird.capture.*.pcap")
+	f, err := os.CreateTemp("", "netbranch.capture.*.pcap")
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "create temp file: %v", err)
 	}

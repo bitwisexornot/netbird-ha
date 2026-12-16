@@ -6,9 +6,9 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/routemanager/common"
-	"github.com/netbirdio/netbird/client/internal/routemanager/refcounter"
-	"github.com/netbirdio/netbird/route"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/common"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/refcounter"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 type Route struct {

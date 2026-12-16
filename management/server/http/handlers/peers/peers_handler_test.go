@@ -17,22 +17,22 @@ import (
 	"go.uber.org/mock/gomock"
 	"golang.org/x/exp/maps"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/nmaptest"
-	nbcontext "github.com/netbirdio/netbird/management/server/context"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/permissions/modules"
-	"github.com/netbirdio/netbird/management/server/permissions/operations"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/auth"
-	"github.com/netbirdio/netbird/shared/management/http/api"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/nmaptest"
+	nbcontext "github.com/bitwisexornot/netbranch/management/server/context"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/modules"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/operations"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/auth"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/server/mock_server"
+	"github.com/bitwisexornot/netbranch/management/server/mock_server"
 )
 
 const (
@@ -200,7 +200,7 @@ func initTestMetaData(t *testing.T, peers ...*nbpeer.Peer) *Handler {
 				}, nil
 			},
 			GetDNSDomainFunc: func(settings *types.Settings) string {
-				return "netbird.selfhosted"
+				return "netbranch.selfhosted"
 			},
 			GetAccountFunc: func(ctx context.Context, accountID string) (*types.Account, error) {
 				return account, nil
@@ -590,11 +590,11 @@ func TestPeersHandlerUpdatePeerIP(t *testing.T) {
 		IP:                     netip.MustParseAddr("100.64.0.1"),
 		IPv6:                   netip.MustParseAddr("fd00::1"),
 		Status:                 &nbpeer.PeerStatus{Connected: false, LastSeen: time.Now()},
-		Name:                   "test-host@netbird.io",
+		Name:                   "test-host@netbranch.io",
 		LoginExpirationEnabled: false,
 		UserID:                 regularUser,
 		Meta: nbpeer.PeerSystemMeta{
-			Hostname: "test-host@netbird.io",
+			Hostname: "test-host@netbranch.io",
 			Core:     "22.04",
 		},
 	}
@@ -662,14 +662,14 @@ func TestToAccessiblePeersHidesEmbeddedProxyPeers(t *testing.T) {
 			Name:      "proxy-online",
 			IP:        netip.MustParseAddr("100.64.0.2"),
 			Status:    &nbpeer.PeerStatus{},
-			ProxyMeta: nbpeer.ProxyMeta{Embedded: true, Cluster: "eu.proxy.netbird.io"},
+			ProxyMeta: nbpeer.ProxyMeta{Embedded: true, Cluster: "eu.proxy.netbranch.io"},
 		},
 		"proxy-offline": {
 			ID:        "proxy-offline",
 			Name:      "proxy-offline",
 			IP:        netip.MustParseAddr("100.64.0.3"),
 			Status:    &nbpeer.PeerStatus{},
-			ProxyMeta: nbpeer.ProxyMeta{Embedded: true, Cluster: "eu.proxy.netbird.io"},
+			ProxyMeta: nbpeer.ProxyMeta{Embedded: true, Cluster: "eu.proxy.netbranch.io"},
 		},
 	}
 	netMap := &types.NetworkMap{
@@ -677,7 +677,7 @@ func TestToAccessiblePeersHidesEmbeddedProxyPeers(t *testing.T) {
 		OfflinePeers: []*nmdata.Peer{{ID: "proxy-offline"}},
 	}
 
-	got := toAccessiblePeers(accountPeers, netMap, "netbird.cloud")
+	got := toAccessiblePeers(accountPeers, netMap, "netbranch.cloud")
 
 	ids := make([]string, 0, len(got))
 	for _, p := range got {

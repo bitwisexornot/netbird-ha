@@ -20,13 +20,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/sessionkey"
-	"github.com/netbirdio/netbird/proxy/auth"
-	"github.com/netbirdio/netbird/proxy/internal/proxy"
-	"github.com/netbirdio/netbird/proxy/internal/restrict"
-	"github.com/netbirdio/netbird/proxy/internal/types"
-	"github.com/netbirdio/netbird/shared/hash/argon2id"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/sessionkey"
+	"github.com/bitwisexornot/netbranch/proxy/auth"
+	"github.com/bitwisexornot/netbranch/proxy/internal/proxy"
+	"github.com/bitwisexornot/netbranch/proxy/internal/restrict"
+	"github.com/bitwisexornot/netbranch/proxy/internal/types"
+	"github.com/bitwisexornot/netbranch/shared/hash/argon2id"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func generateTestKeyPair(t *testing.T) *sessionkey.KeyPair {

@@ -21,16 +21,16 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 )
 
 const (
-	domain        = "netbird-ha/credential/v1"
+	domain        = "netbranch/credential/v1"
 	protocol      = "WAVE-CREDENTIAL-MANAGEMENT/1"
-	issuerPath    = "/private/v1/credential"
-	challengePath = "/private/v2/challenge"
-	statusPath    = "/private/v2/status"
-	audience      = "netbird-cli"
+	issuerPath    = "/private/credential"
+	challengePath = "/private/challenge"
+	statusPath    = "/private/status"
+	audience      = "netbranch-cli"
 )
 
 var (
@@ -74,7 +74,7 @@ func id(s string) bool                   { u, e := uuid.Parse(s); return e == ni
 func random() []byte                     { b := make([]byte, 32); rand.Read(b); return b }
 func keyHash(k ed25519.PublicKey) string { b, _ := x509.MarshalPKIXPublicKey(k); return digest(b) }
 func peerHash(b []byte) string {
-	return digest(append([]byte("netbird-ha/v1/resource-peer\x00"), b...))
+	return digest(append([]byte("netbranch/resource-peer\x00"), b...))
 }
 func originOK(s string) bool {
 	u, err := url.Parse(s)
@@ -193,7 +193,7 @@ func (g Grant) valid(now int64) bool {
 		return false
 	}
 	if g.Family == "pat" {
-		return g.Method == "GET" && g.Path == "/private/v2/peer-status/"+g.Target && opaque(g.LocalTarget) && g.LeaseCap == 0 && g.Link == "" && g.PeerKey == ""
+		return g.Method == "GET" && g.Path == "/private/peer-status/"+g.Target && opaque(g.LocalTarget) && g.LeaseCap == 0 && g.Link == "" && g.PeerKey == ""
 	}
 	if g.Method != "POST" || g.LocalTarget != "" || g.PeerKey == g.DeviceKey || g.Link == g.ID || g.Link != "" && !id(g.Link) {
 		return false
@@ -208,9 +208,9 @@ func (g Grant) valid(now int64) bool {
 		return false
 	}
 	if g.Family == "machine" {
-		return g.Path == "/private/v2/machine" && g.LeaseCap > 0 && g.LeaseCap <= 5000
+		return g.Path == "/private/machine" && g.LeaseCap > 0 && g.LeaseCap <= 5000
 	}
-	return g.Path == "/private/v2/setup" && g.LeaseCap == 0 && g.Link != ""
+	return g.Path == "/private/setup" && g.LeaseCap == 0 && g.Link != ""
 }
 func opaque(v string) bool {
 	return v != "" && len(v) <= 128 && strings.IndexFunc(v, func(r rune) bool { return r < 33 || r > 126 }) < 0

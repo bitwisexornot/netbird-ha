@@ -6,7 +6,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal"
+	"github.com/bitwisexornot/netbranch/client/internal"
 )
 
 type Agent interface {

@@ -11,8 +11,8 @@ import (
 	"github.com/miekg/dns"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/iface"
-	nbnet "github.com/netbirdio/netbird/client/net"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
 type ServiceViaMemory struct {

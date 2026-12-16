@@ -1,4 +1,4 @@
-// outbox_test.go|proxy/backend/outbox_test.go|rev 4.0.0
+// outbox_test.go|proxy/backend/outbox_test.go|rev 4.1.0
 package backend
 
 import (
@@ -19,13 +19,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/resourcegate"
 	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/resourcegate"
 )
 
-var deliveryPG = flag.Bool("delivery-local-pg", false, "requires private empty nbha_queue_v5_test and nbha_target_v5_test PostgreSQL databases")
+var deliveryPG = flag.Bool("delivery-local-pg", false, "requires private empty netbranch_queue_test and netbranch_target_test PostgreSQL databases")
 
 func testKey(t *testing.T) (ed25519.PublicKey, ed25519.PrivateKey) {
 	t.Helper()
@@ -109,8 +109,8 @@ func TestDurableDelivery(t *testing.T) {
 	if !*deliveryPG {
 		t.Skip("requires two disposable PostgreSQL writers")
 	}
-	from := state(t, "nbha_queue_v5_test", Schema+OutboxSchema)
-	to := state(t, "nbha_target_v5_test", RecipientSchema+"CREATE TABLE effects(payload bytea)")
+	from := state(t, "netbranch_queue_test", Schema+OutboxSchema)
+	to := state(t, "netbranch_target_test", RecipientSchema+"CREATE TABLE effects(payload bytea)")
 	sender, sendKey := testKey(t)
 	verifier, recipientKey := testKey(t)
 	entry, trust := clientIdentity(t)
@@ -133,7 +133,7 @@ func TestDurableDelivery(t *testing.T) {
 			w.WriteHeader(409)
 			return
 		}
-		w.Header().Set("X-NetBird-Receipt", c.Receipt)
+		w.Header().Set("X-NetBranch-Receipt", c.Receipt)
 		w.WriteHeader(c.Status)
 	})
 	server := httptest.NewUnstartedServer(handler)
@@ -163,10 +163,10 @@ func TestDurableDelivery(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			r.Header.Set("X-NetBird-Operation-ID", id)
-			r.Header.Set("X-NetBird-Backend-Operation", operation)
-			r.Header.Set("X-NetBird-Intent", intent)
-			r.Header.Set("X-NetBird-Expires-Ms", strconv.FormatInt(time.Now().Add(4800*time.Millisecond).UnixMilli(), 10))
+			r.Header.Set("X-NetBranch-Operation-ID", id)
+			r.Header.Set("X-NetBranch-Backend-Operation", operation)
+			r.Header.Set("X-NetBranch-Intent", intent)
+			r.Header.Set("X-NetBranch-Expires-Ms", strconv.FormatInt(time.Now().Add(4800*time.Millisecond).UnixMilli(), 10))
 			if mode != "denied" {
 				r.Header.Set("X-Application-Authorization", "granted")
 			}
@@ -231,6 +231,11 @@ func TestDurableDelivery(t *testing.T) {
 		if mode == "network" {
 			ref := Reference{Operation: operation, Commitment: d.Commitment()}
 			current.Store(true)
+			send(DispatchPath+"/v1", d, 404)
+			send(ConfirmationPath+"/v1", ref, 404)
+			if !current.Load() {
+				t.Fatal("obsolete route reached recipient")
+			}
 			send(DispatchPath, d, 404)
 			if current.Load() {
 				t.Fatal("recipient failed before business transaction")

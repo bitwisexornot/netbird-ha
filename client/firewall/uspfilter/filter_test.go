@@ -15,16 +15,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	fw "github.com/netbirdio/netbird/client/firewall/manager"
-	"github.com/netbirdio/netbird/client/firewall/uspfilter/conntrack"
-	"github.com/netbirdio/netbird/client/firewall/uspfilter/log"
-	nbiface "github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/client/iface/device"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	"github.com/netbirdio/netbird/client/iface/wgbackend"
-	"github.com/netbirdio/netbird/client/internal/netflow"
-	nftypes "github.com/netbirdio/netbird/client/internal/netflow/types"
-	"github.com/netbirdio/netbird/shared/management/domain"
+	fw "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	"github.com/bitwisexornot/netbranch/client/firewall/uspfilter/conntrack"
+	"github.com/bitwisexornot/netbranch/client/firewall/uspfilter/log"
+	nbiface "github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/client/iface/device"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/iface/wgbackend"
+	"github.com/bitwisexornot/netbranch/client/internal/netflow"
+	nftypes "github.com/bitwisexornot/netbranch/client/internal/netflow/types"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
 )
 
 var logger = log.NewFromLogrus(logrus.StandardLogger())
@@ -1285,10 +1285,10 @@ func TestShouldForward(t *testing.T) {
 			netstack:        false,
 			dstIP:           otherIP,
 			expected:        true,
-			description:     "should forward traffic to our other local interfaces (not NetBird IP)",
+			description:     "should forward traffic to our other local interfaces (not NetBranch IP)",
 		},
 		{
-			name:            "traffic to NetBird IP, no netstack",
+			name:            "traffic to NetBranch IP, no netstack",
 			localForwarding: true,
 			netstack:        false,
 			dstIP:           wgIP,

@@ -69,11 +69,11 @@ func (pd *PrivilegeDropper) log() *log.Entry {
 	return log.NewEntry(log.StandardLogger())
 }
 
-// CreateExecutorCommand creates a command that spawns netbird ssh exec for privilege dropping
+// CreateExecutorCommand creates a command that spawns netbranch ssh exec for privilege dropping
 func (pd *PrivilegeDropper) CreateExecutorCommand(ctx context.Context, config ExecutorConfig) (*exec.Cmd, error) {
-	netbirdPath, err := os.Executable()
+	netbranchPath, err := os.Executable()
 	if err != nil {
-		return nil, fmt.Errorf("get netbird executable path: %w", err)
+		return nil, fmt.Errorf("get netbranch executable path: %w", err)
 	}
 
 	if err := pd.validatePrivileges(config.UID, config.GID); err != nil {
@@ -114,8 +114,8 @@ func (pd *PrivilegeDropper) CreateExecutorCommand(ctx context.Context, config Ex
 			break
 		}
 	}
-	pd.log().Tracef("creating executor command: %s %v", netbirdPath, safeArgs)
-	return exec.CommandContext(ctx, netbirdPath, args...), nil
+	pd.log().Tracef("creating executor command: %s %v", netbranchPath, safeArgs)
+	return exec.CommandContext(ctx, netbranchPath, args...), nil
 }
 
 // DropPrivileges performs privilege dropping with thread locking for security

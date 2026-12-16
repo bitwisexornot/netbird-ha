@@ -11,8 +11,8 @@ import (
 	"github.com/lrh3321/ipset-go"
 	log "github.com/sirupsen/logrus"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	firewall "github.com/netbirdio/netbird/client/firewall/manager"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	firewall "github.com/bitwisexornot/netbranch/client/firewall/manager"
 )
 
 // probeIPSetSupport checks whether the kernel can create the ipset type

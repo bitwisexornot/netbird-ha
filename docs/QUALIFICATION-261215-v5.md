@@ -1,7 +1,7 @@
 <!-- QUALIFICATION-261215-v5.md|docs/QUALIFICATION-261215-v5.md|rev 4.0.0 -->
-# NetBird HA 4.0.0 qualification and rollout
+# NetBranch 4.0.0 qualification and rollout
 
-This is a breaking engineering release for self-hosted sites with a third party vendor identity service. Existing peer grants, previous CLI login requests and unbound bearer generations cannot be imported as current authorization. The [alterations inventory](../ALTERATIONS.md) compares the source against NetBird v0.85.1.
+This is a breaking engineering release for self-hosted sites with a third party vendor identity service. Existing peer grants, previous CLI login requests and unbound bearer generations cannot be imported as current authorization. The [alterations inventory](../ALTERATIONS.md) compares the source against NetBranch v0.85.1.
 
 ## Decisions that affect operators
 

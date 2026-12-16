@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
-	"github.com/netbirdio/netbird/proxy/internal/middleware/bodytap"
-	"github.com/netbirdio/netbird/proxy/internal/types"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware/bodytap"
+	"github.com/bitwisexornot/netbranch/proxy/internal/types"
 )
 
 // PathRewriteMode controls how the request path is rewritten before forwarding.
@@ -44,7 +44,7 @@ type PathTarget struct {
 	PathRewrite    PathRewriteMode
 	CustomHeaders  map[string]string
 	// DirectUpstream selects the stdlib HTTP transport (host network stack)
-	// over the embedded NetBird WireGuard client when forwarding requests
+	// over the embedded NetBranch WireGuard client when forwarding requests
 	// to this target. Default false → embedded client (existing behaviour).
 	DirectUpstream bool
 	// Middlewares is the validated per-target middleware chain. Nil or empty

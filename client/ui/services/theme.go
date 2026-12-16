@@ -10,12 +10,12 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
-	"github.com/netbirdio/netbird/client/ui/preferences"
+	"github.com/bitwisexornot/netbranch/client/ui/preferences"
 )
 
 // EventSystemThemeChanged fires when the OS appearance flips, payload SystemTheme.
 // The frontend resolves the "system" preference against it.
-const EventSystemThemeChanged = "netbird:system-theme:changed"
+const EventSystemThemeChanged = "netbranch:system-theme:changed"
 
 // SystemTheme is the EventSystemThemeChanged payload.
 type SystemTheme struct {

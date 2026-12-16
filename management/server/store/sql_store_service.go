@@ -14,8 +14,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	"github.com/netbirdio/netbird/shared/management/status"
+	rpservice "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 // serviceSelectColumns and targetSelectColumns are the column lists the Postgres

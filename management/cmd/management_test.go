@@ -7,11 +7,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
 )
 
 func TestRequiresExternalProfile(t *testing.T) {
-	for _, data := range []string{`{}`, `{"EmbeddedIdP":{"Enabled":false}}`, `{"HttpConfig":{"AuthAudience":"netbird-cli"}}`, `{"DeviceAuthorizationFlow":{}}`} {
+	for _, data := range []string{`{}`, `{"EmbeddedIdP":{"Enabled":false}}`, `{"HttpConfig":{"AuthAudience":"netbranch-cli"}}`, `{"DeviceAuthorizationFlow":{}}`} {
 		path, err := createConfig(data)
 		require.NoError(t, err)
 		_, err = LoadMgmtConfig(t.Context(), path)
@@ -40,9 +40,9 @@ func TestApplyCommandLineOverridesWithoutHttpConfig(t *testing.T) {
 		},
 		{
 			name:     "certificate files",
-			certFile: "/etc/netbird/tls/tls.crt",
-			certKey:  "/etc/netbird/tls/tls.key",
-			want:     nbconfig.HttpServerConfig{CertFile: "/etc/netbird/tls/tls.crt", CertKey: "/etc/netbird/tls/tls.key"},
+			certFile: "/etc/netbranch/tls/tls.crt",
+			certKey:  "/etc/netbranch/tls/tls.key",
+			want:     nbconfig.HttpServerConfig{CertFile: "/etc/netbranch/tls/tls.crt", CertKey: "/etc/netbranch/tls/tls.key"},
 		},
 	}
 	for _, tt := range tests {

@@ -254,7 +254,7 @@ func TestCheckPrivileges_ComprehensiveMatrix(t *testing.T) {
 			name:                      "windows_system_account_allowRoot_false",
 			os:                        "windows",
 			euid:                      1000,
-			currentUser:               createTestUser("NETBIRD\\WIN2K19-C2$", "S-1-5-18", "S-1-5-18", "C:\\Windows\\System32"),
+			currentUser:               createTestUser("NETBRANCH\\WIN2K19-C2$", "S-1-5-18", "S-1-5-18", "C:\\Windows\\System32"),
 			requestedUsername:         "root",
 			featureSupportsUserSwitch: true,
 			allowRoot:                 false,
@@ -265,7 +265,7 @@ func TestCheckPrivileges_ComprehensiveMatrix(t *testing.T) {
 			name:                      "windows_system_account_allowRoot_true",
 			os:                        "windows",
 			euid:                      1000,
-			currentUser:               createTestUser("NETBIRD\\WIN2K19-C2$", "S-1-5-18", "S-1-5-18", "C:\\Windows\\System32"),
+			currentUser:               createTestUser("NETBRANCH\\WIN2K19-C2$", "S-1-5-18", "S-1-5-18", "C:\\Windows\\System32"),
 			requestedUsername:         "root",
 			featureSupportsUserSwitch: true,
 			allowRoot:                 true,
@@ -395,7 +395,7 @@ func TestCheckPrivileges_ComprehensiveMatrix(t *testing.T) {
 			name:                      "windows_system_named_after_computer_empty_username",
 			os:                        "windows",
 			euid:                      1000,
-			currentUser:               createTestUser("NETBIRD\\WIN2K19-C2$", "S-1-5-18", "S-1-5-18", "C:\\Windows\\System32"),
+			currentUser:               createTestUser("NETBRANCH\\WIN2K19-C2$", "S-1-5-18", "S-1-5-18", "C:\\Windows\\System32"),
 			requestedUsername:         "", // Empty = current user
 			featureSupportsUserSwitch: true,
 			allowRoot:                 false,
@@ -406,7 +406,7 @@ func TestCheckPrivileges_ComprehensiveMatrix(t *testing.T) {
 			name:                      "windows_system_named_after_computer_empty_username_allowRoot_true",
 			os:                        "windows",
 			euid:                      1000,
-			currentUser:               createTestUser("NETBIRD\\WIN2K19-C2$", "S-1-5-18", "S-1-5-18", "C:\\Windows\\System32"),
+			currentUser:               createTestUser("NETBRANCH\\WIN2K19-C2$", "S-1-5-18", "S-1-5-18", "C:\\Windows\\System32"),
 			requestedUsername:         "", // Empty = current user
 			featureSupportsUserSwitch: true,
 			allowRoot:                 true,
@@ -466,7 +466,7 @@ func TestUsedFallback_MeansNoPrivilegeDropping(t *testing.T) {
 
 	// Set up mocks for fallback scenario
 	getCurrentUser = func() (*user.User, error) {
-		return createTestUser("netbird", "1000", "1000", "/var/lib/netbird"), nil
+		return createTestUser("netbranch", "1000", "1000", "/var/lib/netbranch"), nil
 	}
 	getIsProcessPrivileged = func() bool { return false } // Non-privileged
 
@@ -480,7 +480,7 @@ func TestUsedFallback_MeansNoPrivilegeDropping(t *testing.T) {
 	// Verify fallback occurred
 	assert.True(t, result.Allowed, "Should allow with fallback")
 	assert.True(t, result.UsedFallback, "Should indicate fallback was used")
-	assert.Equal(t, "netbird", result.User.Username, "Should return current user")
+	assert.Equal(t, "netbranch", result.User.Username, "Should return current user")
 	assert.False(t, result.RequiresUserSwitching, "Should not require switching when fallback is used")
 
 	// Key assertion: When UsedFallback is true, no privilege dropping should be needed
@@ -512,8 +512,8 @@ func TestPrivilegedUsernameDetection(t *testing.T) {
 		// Windows dispatch to the (mocked) account classifier
 		{"windows_administrator", "Administrator", "S-1-5-21-1-500", "windows", true},
 		{"windows_regular_user", "alice", "S-1-5-21-1-1001", "windows", false},
-		{"windows_system_named_after_computer", "NETBIRD\\WIN2K19-C2$", "S-1-5-18", "windows", true},
-		{"windows_computer_account", "NETBIRD\\WIN2K19-C2$", "S-1-5-21-1-1104", "windows", false},
+		{"windows_system_named_after_computer", "NETBRANCH\\WIN2K19-C2$", "S-1-5-18", "windows", true},
+		{"windows_computer_account", "NETBRANCH\\WIN2K19-C2$", "S-1-5-21-1-1104", "windows", false},
 	}
 
 	for _, tt := range tests {

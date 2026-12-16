@@ -20,7 +20,7 @@ from revision_postgresql import CA, WORK
 SUBJECT = "00000000-0000-4000-8000-000000000001"
 ISSUER = "https://auth.example"
 TENANT = "site-test"
-DASHBOARD = "netbird-dashboard"
+DASHBOARD = "netbranch-dashboard"
 JWKS = "/.well-known/jwks.json"
 ORIGIN = "https://console.example"
 PROFILE = {

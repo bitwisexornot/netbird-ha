@@ -7,9 +7,9 @@ import (
 	log "github.com/sirupsen/logrus"
 	goproto "google.golang.org/protobuf/proto"
 
-	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	rpservice "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // syntheticMapping pairs a synthesised proxy mapping with the address of the

@@ -16,10 +16,10 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/management/server"
-	"github.com/netbirdio/netbird/management/server/http/testing/testing_tools"
-	"github.com/netbirdio/netbird/management/server/http/testing/testing_tools/channel"
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/management/server"
+	"github.com/bitwisexornot/netbranch/management/server/http/testing/testing_tools"
+	"github.com/bitwisexornot/netbranch/management/server/http/testing/testing_tools/channel"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 const moduleUsers = "users"
@@ -157,7 +157,7 @@ func TestMain(m *testing.M) {
 
 	if exitCode == 0 && os.Getenv("CI") == "true" {
 		runID := os.Getenv("GITHUB_RUN_ID")
-		storeEngine := os.Getenv("NETBIRD_STORE_ENGINE")
+		storeEngine := os.Getenv("NETBRANCH_STORE_ENGINE")
 		err := push.New("http://localhost:9091", "api_benchmark").
 			Collector(testing_tools.BenchmarkDuration).
 			Grouping("ci_run", runID).

@@ -1,5 +1,5 @@
 # management-ha.example.yaml|infrastructure_files/native/management-ha.example.yaml|rev 1.0.0
 clusterID: site-one
-postgresDSNFile: /etc/netbird-ha/secrets/management.dsn
-eventPostgresDSNFile: /etc/netbird-ha/secrets/events.dsn
-redisURLFile: /etc/netbird-ha/secrets/management.redis
+postgresDSNFile: /etc/netbranch/secrets/management.dsn
+eventPostgresDSNFile: /etc/netbranch/secrets/events.dsn
+redisURLFile: /etc/netbranch/secrets/management.redis

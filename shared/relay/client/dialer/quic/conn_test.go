@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	nbRelay "github.com/netbirdio/netbird/shared/relay"
-	quictls "github.com/netbirdio/netbird/shared/relay/tls"
+	nbRelay "github.com/bitwisexornot/netbranch/shared/relay"
+	quictls "github.com/bitwisexornot/netbranch/shared/relay/tls"
 )
 
 // udpBlackhole forwards UDP between one client and a server until drop is set,

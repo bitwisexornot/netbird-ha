@@ -1,0 +1,35 @@
+# netbranch-front@.service|infrastructure_files/native/netbranch-front@.service|rev 4.1.0
+[Unit]
+Description=NetBranch enrolled TLS application %i
+Wants=network-online.target time-sync.target
+After=network-online.target time-sync.target netbranch.service
+ConditionPathExists=/var/lib/netbranch-fronts/%i.json
+
+[Service]
+User=nb-front
+Group=nb-front
+ExecStart=/usr/bin/python3 -IB /usr/libexec/netbranch/service_front.py serve %i
+Restart=on-failure
+RestartSec=10
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+UMask=0077
+TasksMax=16
+MemoryMax=128M
+LimitNOFILE=200
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

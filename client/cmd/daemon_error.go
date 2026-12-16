@@ -11,11 +11,11 @@ import (
 	"google.golang.org/grpc/metadata"
 	gstatus "google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
 )
 
 // errDaemonAccessDenied reports that the daemon socket refuses this user.
-var errDaemonAccessDenied = errors.New("this account is not allowed to use the NetBird daemon on this device: " +
+var errDaemonAccessDenied = errors.New("this account is not allowed to use the NetBranch daemon on this device: " +
 	"an administrator restricted it to other users or groups")
 
 // daemonConnectError explains a failed dial.
@@ -26,7 +26,7 @@ func daemonConnectError(err error) error {
 	// nolint
 	return fmt.Errorf("failed to connect to daemon error: %w\n"+
 		"If the daemon is not running please run: "+
-		"\nnetbird service install \nnetbird service start\n", err)
+		"\nnetbranch service install \nnetbranch service start\n", err)
 }
 
 // daemonCallError adds the context a failed daemon call happened in.

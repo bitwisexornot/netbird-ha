@@ -5,11 +5,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/domain"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/domain"
 )
 
 func TestExtractClusterFromFreeDomain(t *testing.T) {
-	clusters := []string{"eu1.proxy.netbird.io", "us1.proxy.netbird.io"}
+	clusters := []string{"eu1.proxy.netbranch.io", "us1.proxy.netbranch.io"}
 
 	tests := []struct {
 		name    string
@@ -19,21 +19,21 @@ func TestExtractClusterFromFreeDomain(t *testing.T) {
 	}{
 		{
 			name:    "subdomain of cluster matches",
-			domain:  "myapp.eu1.proxy.netbird.io",
+			domain:  "myapp.eu1.proxy.netbranch.io",
 			wantOK:  true,
-			wantVal: "eu1.proxy.netbird.io",
+			wantVal: "eu1.proxy.netbranch.io",
 		},
 		{
 			name:    "deep subdomain of cluster matches",
-			domain:  "foo.bar.eu1.proxy.netbird.io",
+			domain:  "foo.bar.eu1.proxy.netbranch.io",
 			wantOK:  true,
-			wantVal: "eu1.proxy.netbird.io",
+			wantVal: "eu1.proxy.netbranch.io",
 		},
 		{
 			name:    "bare cluster domain matches",
-			domain:  "eu1.proxy.netbird.io",
+			domain:  "eu1.proxy.netbranch.io",
 			wantOK:  true,
-			wantVal: "eu1.proxy.netbird.io",
+			wantVal: "eu1.proxy.netbranch.io",
 		},
 		{
 			name:   "unrelated domain does not match",
@@ -42,14 +42,14 @@ func TestExtractClusterFromFreeDomain(t *testing.T) {
 		},
 		{
 			name:   "partial suffix does not match",
-			domain: "fakeu1.proxy.netbird.io",
+			domain: "fakeu1.proxy.netbranch.io",
 			wantOK: false,
 		},
 		{
 			name:    "second cluster matches",
-			domain:  "app.us1.proxy.netbird.io",
+			domain:  "app.us1.proxy.netbranch.io",
 			wantOK:  true,
-			wantVal: "us1.proxy.netbird.io",
+			wantVal: "us1.proxy.netbranch.io",
 		},
 	}
 
@@ -66,8 +66,8 @@ func TestExtractClusterFromFreeDomain(t *testing.T) {
 
 func TestExtractClusterFromCustomDomains(t *testing.T) {
 	customDomains := []*domain.Domain{
-		{Domain: "example.com", TargetCluster: "eu1.proxy.netbird.io", Validated: true},
-		{Domain: "proxy.corp.io", TargetCluster: "us1.proxy.netbird.io", Validated: true},
+		{Domain: "example.com", TargetCluster: "eu1.proxy.netbranch.io", Validated: true},
+		{Domain: "proxy.corp.io", TargetCluster: "us1.proxy.netbranch.io", Validated: true},
 	}
 
 	tests := []struct {
@@ -80,31 +80,31 @@ func TestExtractClusterFromCustomDomains(t *testing.T) {
 			name:    "subdomain of custom domain matches",
 			domain:  "app.example.com",
 			wantOK:  true,
-			wantVal: "eu1.proxy.netbird.io",
+			wantVal: "eu1.proxy.netbranch.io",
 		},
 		{
 			name:    "bare custom domain matches",
 			domain:  "example.com",
 			wantOK:  true,
-			wantVal: "eu1.proxy.netbird.io",
+			wantVal: "eu1.proxy.netbranch.io",
 		},
 		{
 			name:    "deep subdomain of custom domain matches",
 			domain:  "a.b.example.com",
 			wantOK:  true,
-			wantVal: "eu1.proxy.netbird.io",
+			wantVal: "eu1.proxy.netbranch.io",
 		},
 		{
 			name:    "subdomain of multi-level custom domain matches",
 			domain:  "app.proxy.corp.io",
 			wantOK:  true,
-			wantVal: "us1.proxy.netbird.io",
+			wantVal: "us1.proxy.netbranch.io",
 		},
 		{
 			name:    "bare multi-level custom domain matches",
 			domain:  "proxy.corp.io",
 			wantOK:  true,
-			wantVal: "us1.proxy.netbird.io",
+			wantVal: "us1.proxy.netbranch.io",
 		},
 		{
 			name:   "unrelated domain does not match",
@@ -135,7 +135,7 @@ func TestExtractClusterFromCustomDomains(t *testing.T) {
 // controls the name, so no service may be bound to it.
 func TestExtractClusterFromCustomDomains_UnvalidatedDomainRefused(t *testing.T) {
 	customDomains := []*domain.Domain{
-		{Domain: "example.com", TargetCluster: "eu1.proxy.netbird.io", Validated: false},
+		{Domain: "example.com", TargetCluster: "eu1.proxy.netbranch.io", Validated: false},
 	}
 
 	for _, serviceDomain := range []string{"example.com", "app.example.com"} {

@@ -10,9 +10,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/relay/protocol"
-	"github.com/netbirdio/netbird/relay/server/listener/quic"
-	"github.com/netbirdio/netbird/relay/server/listener/ws"
+	"github.com/bitwisexornot/netbranch/relay/protocol"
+	"github.com/bitwisexornot/netbranch/relay/server/listener/quic"
+	"github.com/bitwisexornot/netbranch/relay/server/listener/ws"
 )
 
 type readinessListeners []protocol.Protocol

@@ -35,7 +35,7 @@ func stage(ctx context.Context) (artifacts, error) {
 	if os.Geteuid() != 0 {
 		return result, fmt.Errorf("E2E requires root inside a disposable QEMU guest")
 	}
-	info, err := os.Lstat("/run/netbird-ha-qemu-stage01")
+	info, err := os.Lstat("/run/netbranch-qemu-stage01")
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&022 != 0 || info.Sys().(*syscall.Stat_t).Uid != 0 {
 		return result, fmt.Errorf("E2E requires the QEMU harness marker")
 	}

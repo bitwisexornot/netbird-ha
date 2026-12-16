@@ -20,7 +20,7 @@ from stage01 import (
 
 GUEST_BRIDGE = "192.0.2.1"
 TUNNEL = "nbparity"
-_MOUNT_CLIENT_STATE = 'mount --bind "$1" /var/lib/netbird; shift; exec "$@"'
+_MOUNT_CLIENT_STATE = 'mount --bind "$1" /var/lib/netbranch; shift; exec "$@"'
 
 
 def guest_ip(*arguments):
@@ -95,14 +95,14 @@ def start_peer(work, namespace, binary, http, token, hostname, force_relay, enfo
 def overlay_address(options):
     status = local_status(options)
     if (status.get("management", {}).get("connected") and status.get("signal", {}).get("connected")
-            and status.get("netbirdIp")):
-        return str(ipaddress.ip_interface(status["netbirdIp"]).ip)
+            and status.get("netbranchIp")):
+        return str(ipaddress.ip_interface(status["netbranchIp"]).ip)
     return None
 
 
 def path_to(options, destination, transport):
     details = local_status(options).get("peers", {}).get("details", [])
-    return any(peer.get("netbirdIp", "").partition("/")[0] == destination
+    return any(peer.get("netbranchIp", "").partition("/")[0] == destination
                and peer.get("connectionType") == transport for peer in details)
 
 

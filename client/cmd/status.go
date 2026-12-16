@@ -12,11 +12,11 @@ import (
 	"github.com/spf13/cobra"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/internal"
-	"github.com/netbirdio/netbird/client/proto"
-	nbstatus "github.com/netbirdio/netbird/client/status"
-	"github.com/netbirdio/netbird/util"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/client/internal"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	nbstatus "github.com/bitwisexornot/netbranch/client/status"
+	"github.com/bitwisexornot/netbranch/util"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 var (
@@ -37,8 +37,8 @@ var (
 
 var statusCmd = &cobra.Command{
 	Use:   "status",
-	Short: "Display NetBird client status",
-	Long:  "Display the current status of the NetBird client, including connection status, peer information, and network details.",
+	Short: "Display NetBranch client status",
+	Long:  "Display the current status of the NetBranch client, including connection status, peer information, and network details.",
 	RunE:  statusFunc,
 }
 
@@ -49,11 +49,11 @@ func init() {
 	statusCmd.PersistentFlags().BoolVarP(&tableFlag, "table", "t", false, "display peers in a table, supports the --filter-by-* flags")
 	statusCmd.PersistentFlags().BoolVarP(&jsonFlag, "json", "j", false, "display detailed status information in json format")
 	statusCmd.PersistentFlags().BoolVarP(&yamlFlag, "yaml", "y", false, "display detailed status information in yaml format")
-	statusCmd.PersistentFlags().BoolVarP(&ipv4Flag, "ipv4", "4", false, "display only NetBird IPv4 of this peer, e.g., --ipv4 will output 100.64.0.33")
-	statusCmd.PersistentFlags().BoolVarP(&ipv6Flag, "ipv6", "6", false, "display only NetBird IPv6 of this peer")
+	statusCmd.PersistentFlags().BoolVarP(&ipv4Flag, "ipv4", "4", false, "display only NetBranch IPv4 of this peer, e.g., --ipv4 will output 100.64.0.33")
+	statusCmd.PersistentFlags().BoolVarP(&ipv6Flag, "ipv6", "6", false, "display only NetBranch IPv6 of this peer")
 	statusCmd.MarkFlagsMutuallyExclusive("detail", "table", "json", "yaml", "ipv4", "ipv6")
 	statusCmd.PersistentFlags().StringSliceVarP(&ipsFilter, "filter-by-ips", "I", []string{}, "filters the detailed output by a list of one or more IPs (v4 or v6), e.g., --filter-by-ips 100.64.0.100,fd00::1")
-	statusCmd.PersistentFlags().StringSliceVarP(&prefixNamesFilter, "filter-by-names", "N", []string{}, "filters the detailed output by a list of one or more peer FQDN or hostnames, e.g., --filter-by-names peer-a,peer-b.netbird.cloud")
+	statusCmd.PersistentFlags().StringSliceVarP(&prefixNamesFilter, "filter-by-names", "N", []string{}, "filters the detailed output by a list of one or more peer FQDN or hostnames, e.g., --filter-by-names peer-a,peer-b.netbranch.cloud")
 	statusCmd.PersistentFlags().StringVarP(&statusFilter, "filter-by-status", "S", "", "filters the detailed output by connection status(idle|connecting|connected), e.g., --filter-by-status connected")
 	statusCmd.PersistentFlags().StringVarP(&connectionTypeFilter, "filter-by-connection-type", "T", "", "filters the detailed output by connection type (P2P|Relayed), e.g., --filter-by-connection-type P2P")
 	statusCmd.Flags().AddFlagSet(anonymizeFlags)
@@ -91,7 +91,7 @@ func statusFunc(cmd *cobra.Command, args []string) error {
 
 	if needsAuth && !jsonFlag && !yamlFlag {
 		cmd.Printf("Daemon status: %s\n\n"+
-			"Run netbird up from the enrolled local session. If prompted, use the approved portal account and a current unused one-time code.\n",
+			"Run netbranch up from the enrolled local session. If prompted, use the approved portal account and a current unused one-time code.\n",
 			resp.GetStatus(),
 		)
 		return nil
@@ -100,7 +100,7 @@ func statusFunc(cmd *cobra.Command, args []string) error {
 	if resp.GetFullStatus() == nil {
 		output := nbstatus.OutputOverview{
 			DaemonVersion: resp.GetDaemonVersion(),
-			CliVersion:    version.NetbirdVersion(),
+			CliVersion:    version.NetbranchVersion(),
 			DaemonStatus:  nbstatus.DaemonStatus(status),
 		}
 		var outputString string
@@ -114,7 +114,7 @@ func statusFunc(cmd *cobra.Command, args []string) error {
 			outputString = fmt.Sprintf("Daemon status: %s\n"+
 				"Daemon version: %s\nCLI version: %s\n\n"+
 				"Detailed status is unavailable: the connection belongs to another user.\n",
-				status, resp.GetDaemonVersion(), version.NetbirdVersion())
+				status, resp.GetDaemonVersion(), version.NetbranchVersion())
 		}
 
 		if err != nil {

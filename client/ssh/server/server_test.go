@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	cryptossh "golang.org/x/crypto/ssh"
 
-	nbssh "github.com/netbirdio/netbird/client/ssh"
+	nbssh "github.com/bitwisexornot/netbranch/client/ssh"
 )
 
 func TestServer_StartStop(t *testing.T) {
@@ -135,10 +135,6 @@ func TestSSHServerIntegration(t *testing.T) {
 	hostKey, err := nbssh.GeneratePrivateKey(nbssh.ED25519)
 	require.NoError(t, err)
 
-	// Generate client key pair
-	clientPrivKey, err := nbssh.GeneratePrivateKey(nbssh.ED25519)
-	require.NoError(t, err)
-
 	// Create server with random port
 	serverConfig := &Config{
 		HostKeyPEM: hostKey,
@@ -146,49 +142,12 @@ func TestSSHServerIntegration(t *testing.T) {
 	}
 	server := New(serverConfig)
 
-	// Start server in background
-	serverAddr := "127.0.0.1:0"
-	started := make(chan string, 1)
-	errChan := make(chan error, 1)
-
-	go func() {
-		// Get a free port
-		ln, err := net.Listen("tcp", serverAddr)
-		if err != nil {
-			errChan <- err
-			return
-		}
-		actualAddr := ln.Addr().String()
-		if err := ln.Close(); err != nil {
-			errChan <- fmt.Errorf("close temp listener: %w", err)
-			return
-		}
-
-		addrPort, _ := netip.ParseAddrPort(actualAddr)
-		if err := server.Start(context.Background(), addrPort); err != nil {
-			errChan <- err
-			return
-		}
-		started <- actualAddr
-	}()
-
-	select {
-	case actualAddr := <-started:
-		serverAddr = actualAddr
-	case err := <-errChan:
-		t.Fatalf("Server failed to start: %v", err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("Server start timeout")
-	}
-
+	server.SetAllowRootLogin(true)
+	serverAddr := StartTestServer(t, server)
 	defer func() {
 		err := server.Stop()
 		require.NoError(t, err)
 	}()
-
-	// Parse client private key
-	signer, err := cryptossh.ParsePrivateKey(clientPrivKey)
-	require.NoError(t, err)
 
 	// Parse server host key for verification
 	hostPrivParsed, err := cryptossh.ParsePrivateKey(hostKey)
@@ -203,7 +162,7 @@ func TestSSHServerIntegration(t *testing.T) {
 	config := &cryptossh.ClientConfig{
 		User: currentUser.Username,
 		Auth: []cryptossh.AuthMethod{
-			cryptossh.PublicKeys(signer),
+			cryptossh.Password(fixtureFor(serverAddr).raw),
 		},
 		HostKeyCallback: cryptossh.FixedHostKey(hostPubKey),
 		Timeout:         3 * time.Second,
@@ -238,10 +197,6 @@ func TestSSHServerMultipleConnections(t *testing.T) {
 	hostKey, err := nbssh.GeneratePrivateKey(nbssh.ED25519)
 	require.NoError(t, err)
 
-	// Generate client key pair
-	clientPrivKey, err := nbssh.GeneratePrivateKey(nbssh.ED25519)
-	require.NoError(t, err)
-
 	// Create server
 	serverConfig := &Config{
 		HostKeyPEM: hostKey,
@@ -249,48 +204,12 @@ func TestSSHServerMultipleConnections(t *testing.T) {
 	}
 	server := New(serverConfig)
 
-	// Start server
-	serverAddr := "127.0.0.1:0"
-	started := make(chan string, 1)
-	errChan := make(chan error, 1)
-
-	go func() {
-		ln, err := net.Listen("tcp", serverAddr)
-		if err != nil {
-			errChan <- err
-			return
-		}
-		actualAddr := ln.Addr().String()
-		if err := ln.Close(); err != nil {
-			errChan <- fmt.Errorf("close temp listener: %w", err)
-			return
-		}
-
-		addrPort, _ := netip.ParseAddrPort(actualAddr)
-		if err := server.Start(context.Background(), addrPort); err != nil {
-			errChan <- err
-			return
-		}
-		started <- actualAddr
-	}()
-
-	select {
-	case actualAddr := <-started:
-		serverAddr = actualAddr
-	case err := <-errChan:
-		t.Fatalf("Server failed to start: %v", err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("Server start timeout")
-	}
-
+	server.SetAllowRootLogin(true)
+	serverAddr := StartTestServer(t, server)
 	defer func() {
 		err := server.Stop()
 		require.NoError(t, err)
 	}()
-
-	// Parse client private key
-	signer, err := cryptossh.ParsePrivateKey(clientPrivKey)
-	require.NoError(t, err)
 
 	// Parse server host key
 	hostPrivParsed, err := cryptossh.ParsePrivateKey(hostKey)
@@ -304,7 +223,7 @@ func TestSSHServerMultipleConnections(t *testing.T) {
 	config := &cryptossh.ClientConfig{
 		User: currentUser.Username,
 		Auth: []cryptossh.AuthMethod{
-			cryptossh.PublicKeys(signer),
+			cryptossh.Password(fixtureFor(serverAddr).raw),
 		},
 		HostKeyCallback: cryptossh.FixedHostKey(hostPubKey),
 		Timeout:         3 * time.Second,
@@ -349,138 +268,23 @@ func TestSSHServerMultipleConnections(t *testing.T) {
 	}
 }
 
-func TestSSHServerNoAuthMode(t *testing.T) {
-	// Generate host key for server
-	hostKey, err := nbssh.GeneratePrivateKey(nbssh.ED25519)
+func TestSSHServerNoAuthModeRejected(t *testing.T) {
+	key, err := nbssh.GeneratePrivateKey(nbssh.ED25519)
 	require.NoError(t, err)
-
-	// Create server
-	serverConfig := &Config{
-		HostKeyPEM: hostKey,
-		JWT:        nil,
-	}
-	server := New(serverConfig)
-
-	// Start server
-	serverAddr := "127.0.0.1:0"
-	started := make(chan string, 1)
-	errChan := make(chan error, 1)
-
-	go func() {
-		ln, err := net.Listen("tcp", serverAddr)
-		if err != nil {
-			errChan <- err
-			return
-		}
-		actualAddr := ln.Addr().String()
-		if err := ln.Close(); err != nil {
-			errChan <- fmt.Errorf("close temp listener: %w", err)
-			return
-		}
-
-		addrPort, _ := netip.ParseAddrPort(actualAddr)
-		if err := server.Start(context.Background(), addrPort); err != nil {
-			errChan <- err
-			return
-		}
-		started <- actualAddr
-	}()
-
-	select {
-	case actualAddr := <-started:
-		serverAddr = actualAddr
-	case err := <-errChan:
-		t.Fatalf("Server failed to start: %v", err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("Server start timeout")
-	}
-
-	defer func() {
-		err := server.Stop()
-		require.NoError(t, err)
-	}()
-
-	// Generate a client private key for SSH protocol (server doesn't check it)
-	clientPrivKey, err := nbssh.GeneratePrivateKey(nbssh.ED25519)
-	require.NoError(t, err)
-	clientSigner, err := cryptossh.ParsePrivateKey(clientPrivKey)
-	require.NoError(t, err)
-
-	// Parse server host key
-	hostPrivParsed, err := cryptossh.ParsePrivateKey(hostKey)
-	require.NoError(t, err)
-	hostPubKey := hostPrivParsed.PublicKey()
-
-	// Get current user for SSH connection
-	currentUser, err := user.Current()
-	require.NoError(t, err, "Should be able to get current user for test")
-
-	// Try to connect with client key
-	config := &cryptossh.ClientConfig{
-		User: currentUser.Username,
-		Auth: []cryptossh.AuthMethod{
-			cryptossh.PublicKeys(clientSigner),
-		},
-		HostKeyCallback: cryptossh.FixedHostKey(hostPubKey),
-		Timeout:         3 * time.Second,
-	}
-
-	// This should succeed in no-auth mode (server doesn't verify keys)
-	conn, err := cryptossh.Dial("tcp", serverAddr, config)
-	assert.NoError(t, err, "Connection should succeed in no-auth mode")
-	if conn != nil {
-		assert.NoError(t, conn.Close())
-	}
+	s := New(&Config{HostKeyPEM: key})
+	s.wgAddress.IP = netip.MustParseAddr("127.0.0.1")
+	s.wgAddress.Network = netip.MustParsePrefix("127.0.0.0/8")
+	require.ErrorIs(t, s.Start(context.Background(), netip.AddrPortFrom(s.wgAddress.IP, InternalSSHPort)), errSSHEligibility)
+	require.Nil(t, s.Addr())
 }
 
 func TestSSHServerStartStopCycle(t *testing.T) {
-	hostKey, err := nbssh.GeneratePrivateKey(nbssh.ED25519)
+	key, err := nbssh.GeneratePrivateKey(nbssh.ED25519)
 	require.NoError(t, err)
-
-	serverConfig := &Config{
-		HostKeyPEM: hostKey,
-		JWT:        nil,
-	}
-	server := New(serverConfig)
-	serverAddr := "127.0.0.1:0"
-
-	// Test multiple start/stop cycles
+	s := New(&Config{HostKeyPEM: key})
 	for i := 0; i < 3; i++ {
-		t.Logf("Start/stop cycle %d", i+1)
-
-		started := make(chan string, 1)
-		errChan := make(chan error, 1)
-
-		go func() {
-			ln, err := net.Listen("tcp", serverAddr)
-			if err != nil {
-				errChan <- err
-				return
-			}
-			actualAddr := ln.Addr().String()
-			if err := ln.Close(); err != nil {
-				errChan <- fmt.Errorf("close temp listener: %w", err)
-				return
-			}
-
-			addrPort, _ := netip.ParseAddrPort(actualAddr)
-			if err := server.Start(context.Background(), addrPort); err != nil {
-				errChan <- err
-				return
-			}
-			started <- actualAddr
-		}()
-
-		select {
-		case <-started:
-		case err := <-errChan:
-			t.Fatalf("Cycle %d: Server failed to start: %v", i+1, err)
-		case <-time.After(5 * time.Second):
-			t.Fatalf("Cycle %d: Server start timeout", i+1)
-		}
-
-		err = server.Stop()
-		require.NoError(t, err, "Cycle %d: Stop should succeed", i+1)
+		StartTestServer(t, s)
+		require.NoError(t, s.Stop())
 	}
 }
 

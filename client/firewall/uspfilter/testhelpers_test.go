@@ -4,7 +4,7 @@ import (
 	"net"
 	"net/netip"
 
-	firewall "github.com/netbirdio/netbird/client/firewall/manager"
+	firewall "github.com/bitwisexornot/netbranch/client/firewall/manager"
 )
 
 // countRulesForAddr reports how many rules in the given slice match

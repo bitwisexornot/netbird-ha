@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/trustedproxy"
+	"github.com/bitwisexornot/netbranch/trustedproxy"
 )
 
 func TestStage06RelayForwardedRemoteAddress(t *testing.T) {

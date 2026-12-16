@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/issuerstate"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 )
 
 // Isolated guest integration. The test account owns a disposable database
@@ -106,7 +106,7 @@ func TestLiveCredential(t *testing.T) {
 	keys := key()
 	_, e = db.Exec("UPDATE authority_site SET issuer=$1,jwks_sha256=$2", b.Issuer, keys)
 	must(t, e)
-	reader := issuerstate.Config{Transport: rollout.Reader, Scope: issuerstate.Scope{Protocol: 1, StreamID: b.Stream, DeploymentID: b.Deployment, OrgID: b.Org, Issuer: b.Issuer, Audience: "netbird-cli", Epoch: b.Epoch}, UncertaintyMS: 500, FloorFile: local("reader-floor.json")}
+	reader := issuerstate.Config{Transport: rollout.Reader, Scope: issuerstate.Scope{Protocol: 1, StreamID: b.Stream, DeploymentID: b.Deployment, OrgID: b.Org, Issuer: b.Issuer, Audience: "netbranch-cli", Epoch: b.Epoch}, UncertaintyMS: 500, FloorFile: local("reader-floor.json")}
 	save("reader-floor.json", issuerstate.Floor{Scope: reader.Scope, DeploymentSHA256: profile, MinimumDigest: issuerstate.Zero, MinimumEpoch: 1, MinimumKeyset: keys, ValidUntil: time.Now().Add(3 * time.Minute).UnixMilli()})
 	for _, f := range []string{"machine", "setup", "pat"} {
 		g := fixture.Grants[f]

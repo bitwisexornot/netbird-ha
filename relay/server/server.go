@@ -10,13 +10,13 @@ import (
 	"github.com/hashicorp/go-multierror"
 	log "github.com/sirupsen/logrus"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	"github.com/netbirdio/netbird/relay/protocol"
-	"github.com/netbirdio/netbird/relay/server/listener"
-	"github.com/netbirdio/netbird/relay/server/listener/quic"
-	"github.com/netbirdio/netbird/relay/server/listener/ws"
-	quictls "github.com/netbirdio/netbird/shared/relay/tls"
-	"github.com/netbirdio/netbird/trustedproxy"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	"github.com/bitwisexornot/netbranch/relay/protocol"
+	"github.com/bitwisexornot/netbranch/relay/server/listener"
+	"github.com/bitwisexornot/netbranch/relay/server/listener/quic"
+	"github.com/bitwisexornot/netbranch/relay/server/listener/ws"
+	quictls "github.com/bitwisexornot/netbranch/shared/relay/tls"
+	"github.com/bitwisexornot/netbranch/trustedproxy"
 )
 
 // ListenerConfig is the configuration for the listener.

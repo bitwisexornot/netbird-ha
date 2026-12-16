@@ -42,5 +42,5 @@ func TestDialClientGRPCServer_SocketRefusesCaller(t *testing.T) {
 
 func TestDaemonConnectError_KeepsServiceHintOtherwise(t *testing.T) {
 	err := daemonConnectError(errors.New("context deadline exceeded"))
-	assert.Contains(t, err.Error(), "netbird service start", "a daemon that did not answer keeps the hint to start it")
+	assert.Contains(t, err.Error(), "netbranch service start", "a daemon that did not answer keeps the hint to start it")
 }

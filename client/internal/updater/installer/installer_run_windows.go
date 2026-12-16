@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 	"unsafe"
@@ -17,8 +16,8 @@ import (
 )
 
 const (
-	daemonName    = "netbird.exe"
-	uiName        = "netbird-ui.exe"
+	daemonName    = "netbranch.exe"
+	uiName        = "netbranch-ui.exe"
 	updaterBinary = "updater.exe"
 
 	msiLogFile = "msi.log"
@@ -28,13 +27,10 @@ const (
 	msiRebootInitiated = 1641
 
 	processExitWait = 10 * time.Second
-
-	msiDownloadURL = "https://github.com/netbirdio/netbird/releases/download/v%version/netbird_installer_%version_windows_%arch.msi"
-	exeDownloadURL = "https://github.com/netbirdio/netbird/releases/download/v%version/netbird_installer_%version_windows_%arch.exe"
 )
 
 var (
-	defaultTempDir = filepath.Join(os.Getenv("ProgramData"), "Netbird", "tmp-install")
+	defaultTempDir = filepath.Join(os.Getenv("ProgramData"), "Netbranch", "tmp-install")
 
 	// for the cleanup
 	binaryExtensions = []string{"msi", "exe"}
@@ -43,6 +39,9 @@ var (
 // Setup runs the installer with appropriate arguments and manages the daemon/UI state
 // This will be run by the updater process
 func (u *Installer) Setup(ctx context.Context, dryRun bool, installerFile string, daemonFolder string) (resultErr error) {
+	if !SelfUpdateEnabled() {
+		return ErrSelfUpdateDisabled
+	}
 	resultHandler := NewResultHandler(u.tempDir)
 
 	var uiSessions []uint32
@@ -127,22 +126,22 @@ func (u *Installer) Setup(ctx context.Context, dryRun bool, installerFile string
 }
 
 func (u *Installer) startDaemon(daemonFolder string) error {
-	log.Infof("starting netbird service")
+	log.Infof("starting netbranch service")
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, filepath.Join(daemonFolder, daemonName), "service", "start")
 	if output, err := cmd.CombinedOutput(); err != nil {
-		log.Debugf("failed to start netbird service: %v, output: %s", err, string(output))
+		log.Debugf("failed to start netbranch service: %v, output: %s", err, string(output))
 		return err
 	}
-	log.Infof("netbird service started successfully")
+	log.Infof("netbranch service started successfully")
 	return nil
 }
 
 func (u *Installer) startUI(daemonFolder string, sessionIDs []uint32) error {
 	uiPath := filepath.Join(daemonFolder, uiName)
-	log.Infof("starting netbird-ui: %s", uiPath)
+	log.Infof("starting netbranch-ui: %s", uiPath)
 
 	if len(sessionIDs) == 0 {
 		sessionID := windows.WTSGetActiveConsoleSessionId()
@@ -158,7 +157,7 @@ func (u *Installer) startUI(daemonFolder string, sessionIDs []uint32) error {
 			errs = append(errs, fmt.Errorf("session %d: %w", sessionID, err))
 			continue
 		}
-		log.Infof("netbird-ui started successfully in session %d", sessionID)
+		log.Infof("netbranch-ui started successfully in session %d", sessionID)
 	}
 	return errors.Join(errs...)
 }
@@ -180,7 +179,7 @@ func isRebootPending(err error) bool {
 	}
 }
 
-// killUI terminates any running netbird-ui process and returns the IDs of the
+// killUI terminates any running netbranch-ui process and returns the IDs of the
 // interactive sessions the terminated processes belonged to. Setup starts the
 // UI again in those sessions once the installer is done.
 func killUI() []uint32 {
@@ -359,13 +358,4 @@ func startUIInSession(uiPath string, sessionID uint32) error {
 	return nil
 }
 
-func urlWithVersionArch(it Type, version string) string {
-	var url string
-	if it == TypeExe {
-		url = exeDownloadURL
-	} else {
-		url = msiDownloadURL
-	}
-	url = strings.ReplaceAll(url, "%version", version)
-	return strings.ReplaceAll(url, "%arch", runtime.GOARCH)
-}
+func urlWithVersionArch(_ Type, _ string) string { return "" }

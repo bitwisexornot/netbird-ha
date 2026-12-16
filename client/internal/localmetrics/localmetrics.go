@@ -16,7 +16,7 @@ import (
 	dto "github.com/prometheus/client_model/go"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
 )
 
 // DefaultListenAddress is used when local metrics are enabled without an explicit address.
@@ -170,27 +170,27 @@ func newCollector(status statusSource) *collector {
 	return &collector{
 		status: status,
 		managementConnected: prometheus.NewDesc(
-			"netbird_management_connected",
+			"netbranch_management_connected",
 			"Whether the client is connected to the management service (1 connected, 0 disconnected).",
 			nil, nil,
 		),
 		signalConnected: prometheus.NewDesc(
-			"netbird_signal_connected",
+			"netbranch_signal_connected",
 			"Whether the client is connected to the signal service (1 connected, 0 disconnected).",
 			nil, nil,
 		),
 		peersTotal: prometheus.NewDesc(
-			"netbird_peers",
+			"netbranch_peers",
 			"Number of peers known to this client.",
 			nil, nil,
 		),
 		peersConnected: prometheus.NewDesc(
-			"netbird_peers_connected",
+			"netbranch_peers_connected",
 			"Number of connected peers by connection type.",
 			[]string{"connection_type"}, nil,
 		),
 		peerLatency: prometheus.NewDesc(
-			"netbird_peer_latency_seconds",
+			"netbranch_peer_latency_seconds",
 			"Round-trip latency per directly connected peer; relayed connections have no latency measurement.",
 			[]string{"peer"}, nil,
 		),

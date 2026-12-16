@@ -5,7 +5,7 @@ package services
 import (
 	"context"
 
-	"github.com/netbirdio/netbird/client/ui/i18n"
+	"github.com/bitwisexornot/netbranch/client/ui/i18n"
 )
 
 // I18n is the Wails-bound facade over i18n.Bundle; the translation logic lives

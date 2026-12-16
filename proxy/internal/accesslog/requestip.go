@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"net/netip"
 
-	"github.com/netbirdio/netbird/trustedproxy"
+	"github.com/bitwisexornot/netbranch/trustedproxy"
 )
 
 // extractSourceIP resolves the real client IP from the request using trusted

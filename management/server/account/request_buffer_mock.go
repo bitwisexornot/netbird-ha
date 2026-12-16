@@ -13,7 +13,7 @@ import (
 	context "context"
 	reflect "reflect"
 
-	types "github.com/netbirdio/netbird/management/server/types"
+	types "github.com/bitwisexornot/netbranch/management/server/types"
 	gomock "go.uber.org/mock/gomock"
 )
 

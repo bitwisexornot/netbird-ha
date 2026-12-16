@@ -15,12 +15,12 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	agentNetworkTypes "github.com/netbirdio/netbird/management/internals/modules/agentnetwork/types"
-	"github.com/netbirdio/netbird/management/server/migration"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/testutil"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/route"
+	agentNetworkTypes "github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/types"
+	"github.com/bitwisexornot/netbranch/management/server/migration"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/testutil"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 func setupDatabase(t *testing.T) *gorm.DB {
@@ -28,7 +28,7 @@ func setupDatabase(t *testing.T) *gorm.DB {
 
 	var db *gorm.DB
 	var err error
-	if os.Getenv("NETBIRD_STORE_ENGINE") == "postgres" {
+	if os.Getenv("NETBRANCH_STORE_ENGINE") == "postgres" {
 		db, err = gorm.Open(postgres.Open(testutil.PostgresTestDatabase(t)), &gorm.Config{})
 	} else {
 		db, err = gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
@@ -47,7 +47,7 @@ func TestMigrateFieldFromGobToJSON_EmptyDB(t *testing.T) {
 }
 
 func TestMigrateFieldFromGobToJSON_WithGobData(t *testing.T) {
-	t.Setenv("NETBIRD_STORE_ENGINE", "sqlite")
+	t.Setenv("NETBRANCH_STORE_ENGINE", "sqlite")
 	db := setupDatabase(t)
 
 	err := db.AutoMigrate(&types.Account{}, &route.Route{})
@@ -111,7 +111,7 @@ func TestMigrateNetIPFieldFromBlobToJSON_EmptyDB(t *testing.T) {
 }
 
 func TestMigrateNetIPFieldFromBlobToJSON_WithBlobData(t *testing.T) {
-	t.Setenv("NETBIRD_STORE_ENGINE", "sqlite")
+	t.Setenv("NETBRANCH_STORE_ENGINE", "sqlite")
 	db := setupDatabase(t)
 
 	err := db.AutoMigrate(&types.Account{}, &nbpeer.Peer{})
@@ -570,7 +570,7 @@ func TestCleanupOrphanedResources_Idempotent(t *testing.T) {
 }
 
 func TestCleanupOrphanedResources_SkipsWhenForeignKeyExists(t *testing.T) {
-	if os.Getenv("NETBIRD_STORE_ENGINE") != "postgres" {
+	if os.Getenv("NETBRANCH_STORE_ENGINE") != "postgres" {
 		t.Skip("FK constraint early-exit test requires postgres")
 	}
 
@@ -716,10 +716,10 @@ func TestMigrateAgentNetworkSettingsToDomain_BackfillsAndDropsLegacyColumns(t *t
 	require.NoError(t, db.Migrator().DropTable(&legacyAgentNetworkSettings{}))
 	require.NoError(t, db.AutoMigrate(&legacyAgentNetworkSettings{}))
 	require.NoError(t, db.Create(&legacyAgentNetworkSettings{
-		AccountID: "acct-1", Cluster: "eu.proxy.netbird.io", Subdomain: "violet", EnableLogCollection: true,
+		AccountID: "acct-1", Cluster: "eu.proxy.netbranch.io", Subdomain: "violet", EnableLogCollection: true,
 	}).Error)
 	require.NoError(t, db.Create(&legacyAgentNetworkSettings{
-		AccountID: "acct-2", Cluster: "us.proxy.netbird.io", Subdomain: "violet",
+		AccountID: "acct-2", Cluster: "us.proxy.netbranch.io", Subdomain: "violet",
 	}).Error)
 
 	require.NoError(t, migration.MigrateAgentNetworkSettingsToDomain(ctx, db))
@@ -728,11 +728,11 @@ func TestMigrateAgentNetworkSettingsToDomain_BackfillsAndDropsLegacyColumns(t *t
 
 	var one, two agentNetworkTypes.Settings
 	require.NoError(t, db.First(&one, "account_id = ?", "acct-1").Error)
-	assert.Equal(t, "violet.eu.proxy.netbird.io", one.Domain, "domain must combine subdomain and cluster")
-	assert.Equal(t, "eu.proxy.netbird.io", one.ProxyAddress, "proxy address must carry the cluster")
+	assert.Equal(t, "violet.eu.proxy.netbranch.io", one.Domain, "domain must combine subdomain and cluster")
+	assert.Equal(t, "eu.proxy.netbranch.io", one.ProxyAddress, "proxy address must carry the cluster")
 	assert.True(t, one.EnableLogCollection, "non-identity fields must ride through")
 	require.NoError(t, db.First(&two, "account_id = ?", "acct-2").Error)
-	assert.Equal(t, "violet.us.proxy.netbird.io", two.Domain,
+	assert.Equal(t, "violet.us.proxy.netbranch.io", two.Domain,
 		"duplicate labels on different clusters are distinct hostnames and must both survive")
 
 	migrator := db.Migrator()
@@ -800,7 +800,7 @@ func TestMigrateAgentNetworkSettingsToDomain_ResumesAfterPartialDrop(t *testing.
 	require.NoError(t, db.AutoMigrate(&partialAgentNetworkSettings{}))
 	require.NoError(t, db.Create(&partialAgentNetworkSettings{
 		AccountID: "acct-1", Subdomain: "violet",
-		Domain: "violet.eu.proxy.netbird.io", ProxyAddress: "eu.proxy.netbird.io",
+		Domain: "violet.eu.proxy.netbranch.io", ProxyAddress: "eu.proxy.netbranch.io",
 	}).Error)
 
 	require.NoError(t, migration.MigrateAgentNetworkSettingsToDomain(ctx, db),
@@ -812,8 +812,8 @@ func TestMigrateAgentNetworkSettingsToDomain_ResumesAfterPartialDrop(t *testing.
 
 	var row agentNetworkTypes.Settings
 	require.NoError(t, db.First(&row, "account_id = ?", "acct-1").Error)
-	assert.Equal(t, "violet.eu.proxy.netbird.io", row.Domain, "migrated values must be untouched")
-	assert.Equal(t, "eu.proxy.netbird.io", row.ProxyAddress, "migrated values must be untouched")
+	assert.Equal(t, "violet.eu.proxy.netbranch.io", row.Domain, "migrated values must be untouched")
+	assert.Equal(t, "eu.proxy.netbranch.io", row.ProxyAddress, "migrated values must be untouched")
 }
 
 type legacyLivenessPeer struct {

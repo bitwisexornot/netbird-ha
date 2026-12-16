@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/netbirdio/netbird/client/internal/auth/sessionwatch"
-	"github.com/netbirdio/netbird/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/auth/sessionwatch"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
 )
 
 // TestApplySessionDeadline_ThreeState pins down the 3-state semantics of the

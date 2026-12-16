@@ -3,7 +3,7 @@ package networkmap_sqlite
 import (
 	"context"
 
-	networkmapdb "github.com/netbirdio/netbird/management/internals/network_map_db"
+	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
 )
 
 const (

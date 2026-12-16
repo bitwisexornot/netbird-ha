@@ -14,12 +14,12 @@ import (
 	"github.com/stretchr/testify/require"
 	goproto "google.golang.org/protobuf/proto"
 
-	mgmtgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
-	"github.com/netbirdio/netbird/management/server/types"
-	nbnetworkmap "github.com/netbirdio/netbird/shared/management/networkmap"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	"github.com/netbirdio/netbird/shared/management/proto"
-	sharedtypes "github.com/netbirdio/netbird/shared/management/types"
+	mgmtgrpc "github.com/bitwisexornot/netbranch/management/internals/shared/grpc"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	nbnetworkmap "github.com/bitwisexornot/netbranch/shared/management/networkmap"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
+	sharedtypes "github.com/bitwisexornot/netbranch/shared/management/types"
 )
 
 // TestEnvelopeToNetworkMap_RoundTrip exercises the full client-side pipeline:
@@ -31,7 +31,7 @@ func TestEnvelopeToNetworkMap_RoundTrip(t *testing.T) {
 
 	envelope := mgmtgrpc.EncodeNetworkMapEnvelope(mgmtgrpc.ComponentsEnvelopeInput{
 		Components: c,
-		DNSDomain:  "netbird.cloud",
+		DNSDomain:  "netbranch.cloud",
 	})
 
 	wire, err := goproto.Marshal(envelope)
@@ -40,7 +40,7 @@ func TestEnvelopeToNetworkMap_RoundTrip(t *testing.T) {
 	var decoded proto.NetworkMapEnvelope
 	require.NoError(t, goproto.Unmarshal(wire, &decoded), "unmarshal envelope")
 
-	result, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), &decoded, localPeerKey, "netbird.cloud", false)
+	result, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), &decoded, localPeerKey, "netbranch.cloud", false)
 	require.NoError(t, err, "EnvelopeToNetworkMap")
 	require.NotNil(t, result)
 	require.NotNil(t, result.NetworkMap, "decoded NetworkMap must be non-nil")
@@ -50,22 +50,22 @@ func TestEnvelopeToNetworkMap_RoundTrip(t *testing.T) {
 	require.NotEmpty(t, result.NetworkMap.FirewallRules, "two-peer allow policy should produce firewall rules")
 }
 
-// TestCalculate_FirewallRuleProtocol_NeverNetbirdSSH guards against the
-// scenario where a rule with Protocol=NetbirdSSH leaks the enum value into
-// proto.FirewallRule.Protocol. Calculate() must rewrite NetbirdSSH → TCP
+// TestCalculate_FirewallRuleProtocol_NeverNetbranchSSH guards against the
+// scenario where a rule with Protocol=NetbranchSSH leaks the enum value into
+// proto.FirewallRule.Protocol. Calculate() must rewrite NetbranchSSH → TCP
 // before forming firewall rules. Without that rewrite, agents fall into
 // UNKNOWN-protocol handling, which on some platforms downgrades to
 // allow-all — a real security regression.
-func TestCalculate_FirewallRuleProtocol_NeverNetbirdSSH(t *testing.T) {
+func TestCalculate_FirewallRuleProtocol_NeverNetbranchSSH(t *testing.T) {
 	c, localPeerKey := buildSmokeComponents(t)
-	// Replace the smoke policy with a NetbirdSSH-protocol allow.
+	// Replace the smoke policy with a NetbranchSSH-protocol allow.
 	c.Policies = []*nmdata.Policy{{
 		ID: "pol-ssh", PublicID: "2", Enabled: true,
 		Rules: []*nmdata.PolicyRule{{
 			ID:            "rule-ssh",
 			Enabled:       true,
 			Action:        string(types.PolicyTrafficActionAccept),
-			Protocol:      string(types.PolicyRuleProtocolNetbirdSSH),
+			Protocol:      string(types.PolicyRuleProtocolNetbranchSSH),
 			Bidirectional: true,
 			Sources:       []string{"group-all"},
 			Destinations:  []string{"group-all"},
@@ -74,23 +74,23 @@ func TestCalculate_FirewallRuleProtocol_NeverNetbirdSSH(t *testing.T) {
 
 	envelope := mgmtgrpc.EncodeNetworkMapEnvelope(mgmtgrpc.ComponentsEnvelopeInput{
 		Components: c,
-		DNSDomain:  "netbird.cloud",
+		DNSDomain:  "netbranch.cloud",
 	})
 	wire, err := goproto.Marshal(envelope)
 	require.NoError(t, err)
 	var decoded proto.NetworkMapEnvelope
 	require.NoError(t, goproto.Unmarshal(wire, &decoded))
 
-	result, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), &decoded, localPeerKey, "netbird.cloud", false)
+	result, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), &decoded, localPeerKey, "netbranch.cloud", false)
 	require.NoError(t, err)
 	require.NotEmpty(t, result.NetworkMap.FirewallRules, "ssh policy should produce firewall rules")
 	for i, fr := range result.NetworkMap.FirewallRules {
-		require.NotEqualf(t, proto.RuleProtocol_NETBIRD_SSH, fr.Protocol,
-			"FirewallRules[%d].Protocol must be the rewritten TCP, not NETBIRD_SSH", i)
+		require.NotEqualf(t, proto.RuleProtocol_NETBRANCH_SSH, fr.Protocol,
+			"FirewallRules[%d].Protocol must be the rewritten TCP, not NETBRANCH_SSH", i)
 	}
 }
 
-// A netbird-vnc policy must survive the components round trip and come out as
+// A netbranch-vnc policy must survive the components round trip and come out as
 // VncAuth on the client side. The daemon's VNC authorizer reads only that
 // field, so a components-path peer without it refuses every VNC connection —
 // the feature would be silently dead for capability-advertising peers while
@@ -104,7 +104,7 @@ func TestEnvelopeToNetworkMap_VNCPolicyProducesVncAuth(t *testing.T) {
 			ID:                 "rule-vnc",
 			Enabled:            true,
 			Action:             string(types.PolicyTrafficActionAccept),
-			Protocol:           string(types.PolicyRuleProtocolNetbirdVNC),
+			Protocol:           string(types.PolicyRuleProtocolNetbranchVNC),
 			Bidirectional:      true,
 			Sources:            []string{"group-all"},
 			Destinations:       []string{"group-all"},
@@ -116,7 +116,7 @@ func TestEnvelopeToNetworkMap_VNCPolicyProducesVncAuth(t *testing.T) {
 
 	result := roundTripComponents(t, c, localPeerKey)
 
-	require.NotNil(t, result.NetworkMap.VncAuth, "netbird-vnc policy must produce VncAuth")
+	require.NotNil(t, result.NetworkMap.VncAuth, "netbranch-vnc policy must produce VncAuth")
 	require.NotEmpty(t, result.NetworkMap.VncAuth.AuthorizedUsers, "authorized users must survive the round trip")
 	require.Len(t, result.NetworkMap.VncAuth.SessionPubKeys, 1, "the session pubkey must survive the round trip")
 	pk := result.NetworkMap.VncAuth.SessionPubKeys[0]
@@ -125,15 +125,15 @@ func TestEnvelopeToNetworkMap_VNCPolicyProducesVncAuth(t *testing.T) {
 	require.Equal(t, "Alice", pk.DisplayName)
 
 	// The VNC marker protocol must not reach the firewall rules, for the same
-	// reason NetbirdSSH must not: agents fall into UNKNOWN-protocol handling.
-	// And the rewrite must stay scoped to the VNC port: a portless netbird-vnc
+	// reason NetbranchSSH must not: agents fall into UNKNOWN-protocol handling.
+	// And the rewrite must stay scoped to the VNC port: a portless netbranch-vnc
 	// rule that degraded into plain TCP would open every port on the peer.
 	// Requiring rules at all is what keeps the loop from passing vacuously.
-	require.NotEmpty(t, result.NetworkMap.FirewallRules, "a netbird-vnc policy must produce firewall rules")
+	require.NotEmpty(t, result.NetworkMap.FirewallRules, "a netbranch-vnc policy must produce firewall rules")
 	wantPort := strconv.Itoa(sharedtypes.VNCInternalPort)
 	for i, fr := range result.NetworkMap.FirewallRules {
 		require.Equalf(t, proto.RuleProtocol_TCP, fr.Protocol,
-			"FirewallRules[%d].Protocol must be the rewritten TCP, not NETBIRD_VNC", i)
+			"FirewallRules[%d].Protocol must be the rewritten TCP, not NETBRANCH_VNC", i)
 		require.Equalf(t, wantPort, firewallRulePort(fr),
 			"FirewallRules[%d] must be scoped to the VNC port", i)
 	}
@@ -167,14 +167,14 @@ func roundTripComponents(t *testing.T, c *types.NetworkMapComponents, localPeerK
 	t.Helper()
 	envelope := mgmtgrpc.EncodeNetworkMapEnvelope(mgmtgrpc.ComponentsEnvelopeInput{
 		Components: c,
-		DNSDomain:  "netbird.cloud",
+		DNSDomain:  "netbranch.cloud",
 	})
 	wire, err := goproto.Marshal(envelope)
 	require.NoError(t, err, "marshal envelope")
 	var decoded proto.NetworkMapEnvelope
 	require.NoError(t, goproto.Unmarshal(wire, &decoded), "unmarshal envelope")
 
-	result, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), &decoded, localPeerKey, "netbird.cloud", false)
+	result, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), &decoded, localPeerKey, "netbranch.cloud", false)
 	require.NoError(t, err, "EnvelopeToNetworkMap")
 	require.NotNil(t, result)
 	require.NotNil(t, result.NetworkMap)
@@ -182,13 +182,13 @@ func roundTripComponents(t *testing.T, c *types.NetworkMapComponents, localPeerK
 }
 
 func TestEnvelopeToNetworkMap_NilEnvelope(t *testing.T) {
-	_, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), nil, "key", "netbird.cloud", false)
+	_, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), nil, "key", "netbranch.cloud", false)
 	require.Error(t, err, "nil envelope must produce an error rather than panic")
 }
 
 func TestEnvelopeToNetworkMap_FullPayloadMissing(t *testing.T) {
 	env := &proto.NetworkMapEnvelope{}
-	_, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), env, "key", "netbird.cloud", false)
+	_, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), env, "key", "netbranch.cloud", false)
 	require.Error(t, err, "envelope with no Full payload must produce an error")
 }
 
@@ -201,7 +201,7 @@ func TestDecodeEnvelope_MalformedWgKeyPeerSkipped(t *testing.T) {
 	c, localPeerKey := buildSmokeComponents(t)
 	envelope := mgmtgrpc.EncodeNetworkMapEnvelope(mgmtgrpc.ComponentsEnvelopeInput{
 		Components: c,
-		DNSDomain:  "netbird.cloud",
+		DNSDomain:  "netbranch.cloud",
 	})
 	require.NotNil(t, envelope.GetFull())
 
@@ -220,7 +220,7 @@ func TestDecodeEnvelope_MalformedWgKeyPeerSkipped(t *testing.T) {
 	var decoded proto.NetworkMapEnvelope
 	require.NoError(t, goproto.Unmarshal(wire, &decoded), "unmarshal envelope")
 
-	result, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), &decoded, localPeerKey, "netbird.cloud", false)
+	result, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), &decoded, localPeerKey, "netbranch.cloud", false)
 	require.NoError(t, err, "EnvelopeToNetworkMap must tolerate one bad peer key")
 	require.NotNil(t, result)
 	require.NotNil(t, result.Components)
@@ -238,14 +238,14 @@ func TestEnvelopeToNetworkMap_LoginExpiredFlagPeerIsOffline(t *testing.T) {
 
 	envelope := mgmtgrpc.EncodeNetworkMapEnvelope(mgmtgrpc.ComponentsEnvelopeInput{
 		Components: c,
-		DNSDomain:  "netbird.cloud",
+		DNSDomain:  "netbranch.cloud",
 	})
 	wire, err := goproto.Marshal(envelope)
 	require.NoError(t, err)
 	var decoded proto.NetworkMapEnvelope
 	require.NoError(t, goproto.Unmarshal(wire, &decoded))
 
-	result, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), &decoded, localPeerKey, "netbird.cloud", false)
+	result, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), &decoded, localPeerKey, "netbranch.cloud", false)
 	require.NoError(t, err)
 
 	require.Len(t, result.NetworkMap.OfflinePeers, 1)
@@ -260,14 +260,14 @@ func TestEnvelopeToNetworkMap_CarriesRemotePeerPQMLKEMMode(t *testing.T) {
 
 	envelope := mgmtgrpc.EncodeNetworkMapEnvelope(mgmtgrpc.ComponentsEnvelopeInput{
 		Components: c,
-		DNSDomain:  "netbird.cloud",
+		DNSDomain:  "netbranch.cloud",
 	})
 	wire, err := goproto.Marshal(envelope)
 	require.NoError(t, err)
 	var decoded proto.NetworkMapEnvelope
 	require.NoError(t, goproto.Unmarshal(wire, &decoded))
 
-	result, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), &decoded, localPeerKey, "netbird.cloud", false)
+	result, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), &decoded, localPeerKey, "netbranch.cloud", false)
 	require.NoError(t, err)
 
 	modes := map[string]proto.PQMLKEMMode{}
@@ -339,14 +339,14 @@ func TestEnvelopeRoundTrip_AllGroupShortCircuitParity(t *testing.T) {
 
 	envelope := mgmtgrpc.EncodeNetworkMapEnvelope(mgmtgrpc.ComponentsEnvelopeInput{
 		Components: c,
-		DNSDomain:  "netbird.cloud",
+		DNSDomain:  "netbranch.cloud",
 	})
 	wire, err := goproto.Marshal(envelope)
 	require.NoError(t, err, "marshal envelope")
 	var decodedEnv proto.NetworkMapEnvelope
 	require.NoError(t, goproto.Unmarshal(wire, &decodedEnv), "unmarshal envelope")
 
-	result, err := nbnetworkmap.EnvelopeToNetworkMap(ctx, &decodedEnv, peers["peer-T"].Key, "netbird.cloud", false)
+	result, err := nbnetworkmap.EnvelopeToNetworkMap(ctx, &decodedEnv, peers["peer-T"].Key, "netbranch.cloud", false)
 	require.NoError(t, err, "EnvelopeToNetworkMap")
 	clientNM := result.NetworkMap
 
@@ -396,7 +396,7 @@ func TestEnvelopeToNetworkMap_EmptyComponents(t *testing.T) {
 	envelope := mgmtgrpc.EncodeNetworkMapEnvelope(mgmtgrpc.ComponentsEnvelopeInput{
 		Peer:       &nmdata.Peer{ID: "peer-A", Key: localPeerKey, IP: netip.AddrFrom4([4]byte{100, 64, 0, 1})},
 		Components: c,
-		DNSDomain:  "netbird.cloud",
+		DNSDomain:  "netbranch.cloud",
 	})
 	require.NotNil(t, envelope.GetFull().Network, "empty envelope must carry the account Network")
 
@@ -405,7 +405,7 @@ func TestEnvelopeToNetworkMap_EmptyComponents(t *testing.T) {
 	var decoded proto.NetworkMapEnvelope
 	require.NoError(t, goproto.Unmarshal(wire, &decoded), "unmarshal envelope")
 
-	result, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), &decoded, localPeerKey, "netbird.cloud", false)
+	result, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), &decoded, localPeerKey, "netbranch.cloud", false)
 	require.NoError(t, err, "EnvelopeToNetworkMap must degrade gracefully on empty components")
 	require.Equal(t, uint64(7), result.NetworkMap.Serial)
 	require.Empty(t, result.NetworkMap.RemotePeers, "unvalidated peer connects to nobody")
@@ -419,7 +419,7 @@ func TestEnvelopeToNetworkMap_MissingNetwork(t *testing.T) {
 
 	envelope := mgmtgrpc.EncodeNetworkMapEnvelope(mgmtgrpc.ComponentsEnvelopeInput{
 		Components: c,
-		DNSDomain:  "netbird.cloud",
+		DNSDomain:  "netbranch.cloud",
 	})
 	envelope.GetFull().Network = nil
 
@@ -428,7 +428,7 @@ func TestEnvelopeToNetworkMap_MissingNetwork(t *testing.T) {
 	var decoded proto.NetworkMapEnvelope
 	require.NoError(t, goproto.Unmarshal(wire, &decoded), "unmarshal envelope")
 
-	result, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), &decoded, localPeerKey, "netbird.cloud", false)
+	result, err := nbnetworkmap.EnvelopeToNetworkMap(context.Background(), &decoded, localPeerKey, "netbranch.cloud", false)
 	require.NoError(t, err, "a missing AccountNetwork must not panic the client")
 	require.NotNil(t, result.Components.Network)
 	require.NotEmpty(t, result.NetworkMap.RemotePeers, "the rest of the snapshot stays usable")
@@ -517,14 +517,14 @@ func TestEnvelopeToNetworkMap_SkipRouteFirewallRules(t *testing.T) {
 
 	envelope := mgmtgrpc.EncodeNetworkMapEnvelope(mgmtgrpc.ComponentsEnvelopeInput{
 		Components: c,
-		DNSDomain:  "netbird.cloud",
+		DNSDomain:  "netbranch.cloud",
 	})
 	wire, err := goproto.Marshal(envelope)
 	require.NoError(t, err, "marshal envelope")
 	var decoded proto.NetworkMapEnvelope
 	require.NoError(t, goproto.Unmarshal(wire, &decoded), "unmarshal envelope")
 
-	full, err := nbnetworkmap.EnvelopeToNetworkMap(ctx, &decoded, routerKey, "netbird.cloud", false)
+	full, err := nbnetworkmap.EnvelopeToNetworkMap(ctx, &decoded, routerKey, "netbranch.cloud", false)
 	require.NoError(t, err, "EnvelopeToNetworkMap without skip")
 	require.NotEmpty(t, full.NetworkMap.RoutesFirewallRules,
 		"baseline: the router peer must receive route firewall rules")
@@ -533,7 +533,7 @@ func TestEnvelopeToNetworkMap_SkipRouteFirewallRules(t *testing.T) {
 
 	var decodedSkip proto.NetworkMapEnvelope
 	require.NoError(t, goproto.Unmarshal(wire, &decodedSkip), "unmarshal envelope")
-	skipped, err := nbnetworkmap.EnvelopeToNetworkMap(ctx, &decodedSkip, routerKey, "netbird.cloud", true)
+	skipped, err := nbnetworkmap.EnvelopeToNetworkMap(ctx, &decodedSkip, routerKey, "netbranch.cloud", true)
 	require.NoError(t, err, "EnvelopeToNetworkMap with skip")
 
 	assert.Empty(t, skipped.NetworkMap.RoutesFirewallRules,

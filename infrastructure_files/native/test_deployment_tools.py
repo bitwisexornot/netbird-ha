@@ -34,7 +34,7 @@ class DeploymentTools(unittest.TestCase):
                                 ("organizationID", "deploymentID", "dashboardStream", "cliStream")})
 
         self.identity = dict(version=1, issuer=self.deployment["issuer"],
-            jwksURL="https://keys.example/.well-known/jwks.json",
+            jwksURL="https://issuer.example/.well-known/jwks.json",
             caFile="/etc/ssl/certs/ca-certificates.crt", dashboardOrigin="https://console.example",
             clientOrigin="https://login.example", tenant=self.deployment["tenant"],
             refreshSeconds=240, maxStaleSeconds=300, peerLeaseSeconds=900)
@@ -44,7 +44,7 @@ class DeploymentTools(unittest.TestCase):
     def server_yaml(self):
         return (f"server:\n  deploymentFile: {self.root}/service-config/deployment.json\n"
                 "  listenAddress: 127.0.0.1:18080\n  healthcheckAddress: 127.0.0.1:19000\n"
-                "  managementHAConfigFile: /etc/netbird-ha/secrets/management-ha.yaml\n"
+                "  managementHAConfigFile: /etc/netbranch/secrets/management-ha.yaml\n"
                 "  store: {engine: postgres}\n"
                 f"  identity: {json.dumps(self.identity)}\n")
 
@@ -100,7 +100,7 @@ class DeploymentTools(unittest.TestCase):
         installed.chmod(0o640)
 
         def guard(candidate):
-            configs = {"netbird": {"deployment.json": json.dumps(candidate)}}
+            configs = {"netbranch": {"deployment.json": json.dumps(candidate)}}
             services.guard_mcp_pin(self.root, configs)
 
         guard(live)
@@ -110,10 +110,10 @@ class DeploymentTools(unittest.TestCase):
             with self.subTest(candidate=candidate), self.assertRaises(services.ServiceError):
                 guard(candidate)
         with self.assertRaises(services.ServiceError):
-            services.guard_mcp_pin(self.root, {"netbird": {}})
+            services.guard_mcp_pin(self.root, {"netbranch": {}})
 
     def test_inventory_and_pins(self):
-        for binary in ["netbird-server", *install.TOOLS]:
+        for binary in ["netbranch-server", *install.TOOLS]:
             shutil.copyfile("/usr/bin/true", self.build / "bin" / binary)
         filename = self.write("install.json", self.install)
         payloads = install.install(install.settings_from_file(filename, "inventory"), "inventory")
@@ -135,7 +135,7 @@ class DeploymentTools(unittest.TestCase):
     def test_local_service_readiness(self):
         for role, kind in (("issuer-dashboard", "issuer"), ("issuer-cli", "issuer"),
                            ("issuer-resource-site1", "issuer"), ("roster", "roster")):
-            service = {"unit": "netbird-ha-" + role + ".service", "ports": [], "readiness": {"kind": kind}}
+            service = {"unit": "netbranch-" + role + ".service", "ports": [], "readiness": {"kind": kind}}
             profile = {"schema": 1, "services": [service]}
             self.assertEqual(activation.validate_runtime(profile)["services"], [service])
             service["readiness"]["command"] = "/bin/true"
@@ -159,7 +159,7 @@ class DeploymentTools(unittest.TestCase):
         entries = []
         for n, name in enumerate(("docs", "help"), 1):
             role = "issuer-resource-" + name
-            scope = {"stream_id": str(uuid.uuid4()), "audience": "netbird-proxy-" + name, "epoch": 1,
+            scope = {"stream_id": str(uuid.uuid4()), "audience": "netbranch-proxy-" + name, "epoch": 1,
                      "org_id": self.deployment["organizationID"], "deployment_id": self.deployment["deploymentID"],
                      "issuer": self.deployment["issuer"]}
             key = str(n) * 64
@@ -181,12 +181,12 @@ class DeploymentTools(unittest.TestCase):
             return self.write("deployment.json", dict(self.deployment, resourceFile=ref,
                 resourceSHA256=hashlib.sha256(Path(ref).read_bytes()).hexdigest(), mcpSHA256="f"*64, mcpEpoch=1))
 
-        services_by_role["netbird"] = self.write("server.yaml", self.server_yaml())
+        services_by_role["netbranch"] = self.write("server.yaml", self.server_yaml())
         profile = {"schema": 1, "install_root": str(self.root), "postgresql": "/root/pg.json",
                    "deployment": update(entries), "services": services_by_role}
         path = self.write("site.json", profile)
         root, configs, _ = services.load_profile(path)
-        roles = [services.native_layout(root, role, configs[role]) for role in sorted(configs) if role != "netbird"]
+        roles = [services.native_layout(root, role, configs[role]) for role in sorted(configs) if role != "netbranch"]
         for column in range(4):
             self.assertNotEqual(roles[0][column], roles[1][column])
         other = json.loads((self.base / "docs.json").read_text())
@@ -202,7 +202,7 @@ class DeploymentTools(unittest.TestCase):
         reader_only = self.write("readers.json", {"schema": 1, "install_root": str(self.root),
             "postgresql": "/root/pg.json", "services": {"issuer-resource-help": services_by_role["issuer-resource-help"]}})
         services.load_profile(reader_only)
-        for edit in ({"audience": "netbird-proxy-docs"}, {"audience": "netbird-proxy-help-2"},
+        for edit in ({"audience": "netbranch-proxy-docs"}, {"audience": "netbranch-proxy-help-2"},
                      {"issuer": "https://issuer.example/tenant"}):
             self.write("help.json", dict(reader, scope=dict(reader["scope"], **edit)))
             with self.subTest(edit=edit), self.assertRaises(services.ServiceError):
@@ -214,14 +214,14 @@ class DeploymentTools(unittest.TestCase):
             services.load_profile(path)
         for name in ("issuer-resource", "issuer-resource-bad-name", "issuer-resource-aaaaaaaaaaa"):
             with self.assertRaises(activation.InstallerError):
-                activation.validate_runtime({"services": [{"unit": f"netbird-ha-{name}.service",
+                activation.validate_runtime({"services": [{"unit": f"netbranch-{name}.service",
                     "ports": [{"address":"127.0.0.1","port":1234,"protocol":"tcp"}],
                     "readiness": {"kind":"tcp","address":"127.0.0.1","port":1234}}]})
 
 
     def test_server_requires_deployment(self):
         profile = {"schema": 1, "install_root": str(self.root), "postgresql": "/root/pg.json",
-                   "services": {"netbird": self.write("server.yaml", "server: {}\n")}}
+                   "services": {"netbranch": self.write("server.yaml", "server: {}\n")}}
         with self.assertRaisesRegex(services.ServiceError, "generation-two deployment"):
             services.load_profile(self.write("services.json", profile))
 
@@ -234,7 +234,8 @@ class DeploymentTools(unittest.TestCase):
             with self.subTest(listener=listener), self.assertRaises(services.ServiceError):
                 services.check_combined(valid.replace("127.0.0.1:18080", listener).encode(),
                                          destination, self.deployment)
-        for extra in ("  listenAddress: 127.0.0.1:18080", "  auth: {}", "  metricsPort: false",
+        for extra in ("  activityStore: {dsn: other}", "  accessLogStore: {file: other}",
+                      "  cacheRedisURLFile: /etc/other", "  listenAddress: 127.0.0.1:18080", "  auth: {}", "  metricsPort: false",
                       "  host: alias", "  stunPorts: [1, 1]", "  identity: &bad {}"):
             with self.subTest(extra=extra), self.assertRaises(services.ServiceError):
                 services.check_combined((valid + extra).encode(), destination, self.deployment)
@@ -245,25 +246,25 @@ class DeploymentTools(unittest.TestCase):
     def test_reader_scoping(self):
         profile = {"schema": 1, "install_root": str(self.root), "postgresql": "/root/pg.json",
                    "deployment": self.write("deployment.json", self.deployment),
-                   "services": {"netbird": self.write("server.yaml", self.server_yaml())}}
+                   "services": {"netbranch": self.write("server.yaml", self.server_yaml())}}
         cfg = {"dsnFile": "/root/connection", "floorFile": "/root/reader-floor", "transport": {
             "keyFile": "/root/k", "certFile": "/root/c", "clientSHA256": "a" * 64}, "scope": {
-            "audience": "netbird-cli", "deployment_id": self.deployment["deploymentID"],
+            "audience": "netbranch-cli", "deployment_id": self.deployment["deploymentID"],
             "org_id": self.deployment["organizationID"], "issuer": self.deployment["issuer"],
             "stream_id": self.deployment["cliStream"]}}
         profile["services"]["issuer-cli"] = self.write("reader.json", cfg)
         path = self.write("services.json", profile)
         root, files, _ = services.load_profile(path)
-        self.assertEqual(files["netbird"]["deployment.json"], Path(profile["deployment"]).read_bytes())
+        self.assertEqual(files["netbranch"]["deployment.json"], Path(profile["deployment"]).read_bytes())
         _, user, _, _, unit = services.native_layout(root, "issuer-cli", files["issuer-cli"])
-        self.assertEqual(user, "nbha-issuer-cli")
+        self.assertEqual(user, "nb-issuer-cli")
         self.assertIn(b"issuer-sync --action run --config", unit)
         self.assertNotIn(b"--action init", unit)
         cfg["scope"]["stream_id"] = self.deployment["dashboardStream"]
         self.write("reader.json", cfg)
         with self.assertRaises(services.ServiceError):
             services.load_profile(path)
-        cfg["scope"]["audience"] = "netbird-dashboard"
+        cfg["scope"]["audience"] = "netbranch-dashboard"
         self.write("reader.json", cfg)
         with self.assertRaises(services.ServiceError):
             services.load_profile(path)
@@ -271,14 +272,14 @@ class DeploymentTools(unittest.TestCase):
     def test_profiles_and_units(self):
         for name in services.GATEWAYS:
             _, user, _, _, unit = services.native_layout(self.root, name, {})
-            self.assertEqual(user, f"nbha-{name}")
+            self.assertEqual(user, f"nb-{name}")
             self.assertIn(f"--family {name.split('-')[1]} --config".encode(), unit)
             self.assertNotIn(b"--import", unit)
-            self.assertIn(b"SupplementaryGroups=nbha-credentials", unit)
+            self.assertIn(b"SupplementaryGroups=nb-credentials", unit)
         _, _, _, _, unit = services.native_layout(self.root, "proxy", {})
         self.assertIn(b"--private --health-addr 127.0.0.1:18446", unit)
         self.assertNotIn(b"CAP_NET_ADMIN", unit)
-        self.assertIn(b"Requires=netbird-ha-roster.service", unit)
+        self.assertIn(b"Requires=netbranch-roster.service", unit)
         _, _, _, _, helper = services.native_layout(self.root, "roster", {"roster.conf": b"wt0"})
         self.assertIn(b"--device wt0", helper)
         self.assertIn(b"RestrictAddressFamilies=AF_UNIX AF_NETLINK", helper)

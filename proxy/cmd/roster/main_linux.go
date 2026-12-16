@@ -18,7 +18,7 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
-const socket = "/run/netbird-ha-roster/peer.sock"
+const socket = "/run/netbranch-roster/peer.sock"
 
 func evidence(d *wgtypes.Device, local, remote netip.Addr, now time.Time) []byte {
 	if d == nil || d.Type != wgtypes.LinuxKernel || d.PublicKey == (wgtypes.Key{}) || !local.Is4() || !remote.Is4() || local == remote {

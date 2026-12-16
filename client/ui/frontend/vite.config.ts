@@ -11,7 +11,7 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
       "@bindings": path.resolve(
         __dirname,
-        "./bindings/github.com/netbirdio/netbird/client/ui",
+        "./bindings/github.com/bitwisexornot/netbranch/client/ui",
       ),
     },
   },

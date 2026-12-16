@@ -11,7 +11,7 @@ import (
 	"github.com/pion/randutil"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/stdnet"
+	"github.com/bitwisexornot/netbranch/client/internal/stdnet"
 )
 
 const (
@@ -85,7 +85,7 @@ func (a *ThreadSafeAgent) Close() error {
 	a.once.Do(func() {
 		// Defensive check to prevent nil pointer dereference
 		// This can happen during sleep/wake transitions or memory corruption scenarios
-		// github.com/netbirdio/netbird/client/internal/peer/ice.(*ThreadSafeAgent).Close(0x40006883f0?)
+		// github.com/bitwisexornot/netbranch/client/internal/peer/ice.(*ThreadSafeAgent).Close(0x40006883f0?)
 		//  [signal 0xc0000005 code=0x0 addr=0x0 pc=0x7ff7e73af83c]
 		agent := a.Agent
 		if agent == nil {

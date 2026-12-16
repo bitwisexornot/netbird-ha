@@ -14,8 +14,8 @@ import (
 	"go.uber.org/mock/gomock"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func TestSendPeerUpdates_FirstUpdate(t *testing.T) {
@@ -181,5 +181,35 @@ func TestHeartbeatCannotRefreshSupersededMap(t *testing.T) {
 	pu.deliveredUntil = time.Now().Unix()
 	if err := pu.SendUpdate(t.Context(), msg); err != errStaleMap {
 		t.Fatal("stale map retained after deadline", err)
+	}
+}
+
+func TestMapSupersededBeforeWrite(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	secrets := NewMockSecretsManager(ctrl)
+	secrets.EXPECT().GetWGKey().Times(2).Return(mustGenerateKey(t), nil)
+	sender := NewMocksyncSender(ctrl)
+	sender.EXPECT().Send(gomock.Any()).Times(1).Return(nil)
+	prior := time.Now().Add(8 * time.Second).Unix()
+	checks := 0
+	pu := PeerUpdateHandler{peerKey: mustGenerateKey(t), secretsManager: secrets, hasMap: true, delivered: 7, deliveredUntil: prior,
+		lease: func(context.Context, string) (time.Time, error) { return time.Now().Add(time.Minute), nil },
+		policy: func(context.Context, string, uint64) (int64, error) {
+			checks++
+			if checks == 2 {
+				return 0, errStaleMap
+			}
+			return prior + 1, nil
+		},
+		sessionCheck: func(context.Context) error { return nil }, encrypter: testEncrypter{}, srv: sender,
+		cleanupFunc: func() { t.Error("healthy stream closed") }}
+	send := func(serial uint64) error {
+		return pu.SendUpdate(t.Context(), &network_map.UpdateMessage{Update: &proto.SyncResponse{NetworkMap: &proto.NetworkMap{Serial: serial}}})
+	}
+	if err := send(8); err != nil || pu.delivered != 7 || pu.deliveredUntil != prior {
+		t.Fatal("unsent map changed stream", err)
+	}
+	if err := send(9); err != nil || pu.delivered != 9 || pu.deliveredUntil != prior+1 {
+		t.Fatal("new full map not delivered", err)
 	}
 }

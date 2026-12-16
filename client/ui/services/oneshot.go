@@ -13,10 +13,10 @@ import (
 
 	gstatus "google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/internal/elevate"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/internal/elevate"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 // The other end of SetGuardedSettings: the mode this binary runs itself in,
@@ -54,7 +54,7 @@ type guardedField struct {
 	// thing that validates the value, so it fails on anything it does not
 	// recognise rather than guessing.
 	write func(*proto.SetConfigRequest, string) error
-	// up renders the equivalent `netbird up` flag, for the fallback command shown
+	// up renders the equivalent `netbranch up` flag, for the fallback command shown
 	// when there is no prompt to raise.
 	up func(value string) string
 }
@@ -76,7 +76,7 @@ var guardedFields = []guardedField{
 		// The daemon names this one as `-m <url>` in its own refusals.
 		up: func(value string) string { return "-m " + value },
 	},
-	boolField(FlagAllowServerSSH, "Run the NetBird SSH server.",
+	boolField(FlagAllowServerSSH, "Run the NetBranch SSH server.",
 		func(p GuardedSettings) *bool { return p.ServerSSHAllowed },
 		func(req *proto.SetConfigRequest, v *bool) { req.ServerSSHAllowed = v }),
 	boolField(FlagEnableSSHRoot, "Allow SSH sessions to privileged accounts.",
@@ -85,7 +85,7 @@ var guardedFields = []guardedField{
 	boolField(FlagDisableSSHAuth, "Accept SSH sessions without authentication.",
 		func(p GuardedSettings) *bool { return p.DisableSSHAuth },
 		func(req *proto.SetConfigRequest, v *bool) { req.DisableSSHAuth = v }),
-	boolField(FlagAllowServerVNC, "Run the NetBird VNC server.",
+	boolField(FlagAllowServerVNC, "Run the NetBranch VNC server.",
 		func(p GuardedSettings) *bool { return p.ServerVNCAllowed },
 		func(req *proto.SetConfigRequest, v *bool) { req.ServerVNCAllowed = v }),
 	boolField(FlagDisableVNCApproval, "Accept VNC sessions without asking the console user.",
@@ -162,7 +162,7 @@ func IsPrivilegedSettingsRun(args []string) bool {
 // platform lets it. On success it says so on standard output, because macOS gives
 // the parent no exit status to read: see elevate.AppliedMarker.
 func RunPrivilegedSettings(args []string, connect func(addr string) (proto.DaemonServiceClient, error)) int {
-	fs := flag.NewFlagSet("netbird-ui --"+FlagApplyPrivilegedSettings, flag.ContinueOnError)
+	fs := flag.NewFlagSet("netbranch-ui --"+FlagApplyPrivilegedSettings, flag.ContinueOnError)
 	fs.Bool(FlagApplyPrivilegedSettings, false, "Apply the settings the daemon restricts to root/administrator and exit.")
 	daemonAddr := fs.String(FlagDaemonAddr, "", "Daemon gRPC address: unix:///path, npipe://name or tcp://host:port (deprecated)")
 	logLevel := fs.String(FlagLogLevel, "info", "Log level: trace|debug|info|warn|error.")

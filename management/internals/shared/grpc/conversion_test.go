@@ -11,14 +11,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/controller/cache"
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/networkmap"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/controller/cache"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func TestToProtocolDNSConfigWithCache(t *testing.T) {
@@ -213,18 +213,18 @@ func TestEncodeSessionExpiresAt(t *testing.T) {
 	})
 }
 
-// TestToNetbirdConfig_RelayInvariant guards against the v0.74.0 relay-wipe regression.
-// Clients treat any non-nil NetbirdConfig as authoritative and interpret a missing relay
-// section as relay disabled, wiping their relay URLs. toNetbirdConfig must therefore
+// TestToNetbranchConfig_RelayInvariant guards against the v0.74.0 relay-wipe regression.
+// Clients treat any non-nil NetbranchConfig as authoritative and interpret a missing relay
+// section as relay disabled, wiping their relay URLs. toNetbranchConfig must therefore
 // return nil when no server config is set (the fan-out network-map path) instead of a
 // partial config, and a result built from a relay-enabled config must carry the relay
 // section.
-func TestToNetbirdConfig_RelayInvariant(t *testing.T) {
+func TestToNetbranchConfig_RelayInvariant(t *testing.T) {
 	settings := &types.Settings{MetricsPushEnabled: true}
 
 	t.Run("nil server config returns nil config", func(t *testing.T) {
-		nbCfg := toNetbirdConfig(nil, nil, nil, nil, types.TwinAccountSettings(settings))
-		assert.Nil(t, nbCfg, "fan-out updates must not carry a partial NetbirdConfig even when settings are present")
+		nbCfg := toNetbranchConfig(nil, nil, nil, nil, types.TwinAccountSettings(settings))
+		assert.Nil(t, nbCfg, "fan-out updates must not carry a partial NetbranchConfig even when settings are present")
 	})
 
 	t.Run("relay-enabled config carries relay section", func(t *testing.T) {
@@ -238,9 +238,9 @@ func TestToNetbirdConfig_RelayInvariant(t *testing.T) {
 		}
 		relayToken := &Token{Payload: "token-payload", Signature: "token-signature"}
 
-		nbCfg := toNetbirdConfig(cfg, nil, relayToken, nil, types.TwinAccountSettings(settings))
+		nbCfg := toNetbranchConfig(cfg, nil, relayToken, nil, types.TwinAccountSettings(settings))
 		require.NotNil(t, nbCfg)
-		require.NotNil(t, nbCfg.Relay, "non-nil NetbirdConfig must include the relay section")
+		require.NotNil(t, nbCfg.Relay, "non-nil NetbranchConfig must include the relay section")
 		assert.Equal(t, cfg.Relay.Addresses, nbCfg.Relay.Urls, "relay URLs should match the server config")
 		assert.Equal(t, relayToken.Payload, nbCfg.Relay.TokenPayload, "relay token payload should be set")
 		assert.Equal(t, relayToken.Signature, nbCfg.Relay.TokenSignature, "relay token signature should be set")
@@ -274,7 +274,7 @@ func TestToPeerConfig_RoutingPeerDNSResolution(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			settings := &types.Settings{RoutingPeerDNSResolutionEnabled: tt.globalFlag}
-			cfg := toPeerConfig(types.TwinPeer(newPeer(tt.embedded)), types.TwinNetwork(network), "netbird.selfhosted", types.TwinAccountSettings(settings), nil, nil, false, tt.forceParam)
+			cfg := toPeerConfig(types.TwinPeer(newPeer(tt.embedded)), types.TwinNetwork(network), "netbranch.selfhosted", types.TwinAccountSettings(settings), nil, nil, false, tt.forceParam)
 			assert.Equal(t, tt.wantEnabled, cfg.RoutingPeerDnsResolutionEnabled,
 				"RoutingPeerDnsResolutionEnabled should reflect global || embedded || forced")
 		})
@@ -309,7 +309,7 @@ func TestToPeerConfig_PQMLKEMMode(t *testing.T) {
 			}
 			settings := &types.Settings{PQMLKEMMode: tt.mode}
 
-			cfg := toPeerConfig(types.TwinPeer(peer), types.TwinNetwork(network), "netbird.selfhosted", types.TwinAccountSettings(settings), nil, nil, false, false)
+			cfg := toPeerConfig(types.TwinPeer(peer), types.TwinNetwork(network), "netbranch.selfhosted", types.TwinAccountSettings(settings), nil, nil, false, false)
 			assert.Equal(t, tt.want, cfg.PqMlkemMode)
 		})
 	}

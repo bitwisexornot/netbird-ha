@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/netbirdio/netbird/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
 )
 
 // NetworkType mirrors route.NetworkType iota values.

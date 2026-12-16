@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/vishvananda/netlink"
 
-	"github.com/netbirdio/netbird/client/internal/routemanager/vars"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/vars"
 )
 
 func init() {

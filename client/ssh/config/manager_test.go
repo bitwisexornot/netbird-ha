@@ -15,14 +15,14 @@ import (
 
 func TestManager_SetupSSHClientConfig(t *testing.T) {
 	// Create temporary directory for test
-	tempDir, err := os.MkdirTemp("", "netbird-ssh-config-test")
+	tempDir, err := os.MkdirTemp("", "netbranch-ssh-config-test")
 	require.NoError(t, err)
 	defer func() { assert.NoError(t, os.RemoveAll(tempDir)) }()
 
 	// Override manager paths to use temp directory
 	manager := &Manager{
 		sshConfigDir:  filepath.Join(tempDir, "ssh_config.d"),
-		sshConfigFile: "99-netbird.conf",
+		sshConfigFile: "99-netbranch.conf",
 	}
 
 	// Test SSH config generation with peers
@@ -50,7 +50,7 @@ func TestManager_SetupSSHClientConfig(t *testing.T) {
 	configStr := string(content)
 
 	// Verify the basic SSH config structure exists
-	assert.Contains(t, configStr, "# NetBird SSH client configuration")
+	assert.Contains(t, configStr, "# NetBranch SSH client configuration")
 	assert.Contains(t, configStr, "Generated automatically - do not edit manually")
 
 	// Check that peer hostnames are included
@@ -87,14 +87,14 @@ func TestGetSystemSSHConfigDir(t *testing.T) {
 
 func TestManager_PeerLimit(t *testing.T) {
 	// Create temporary directory for test
-	tempDir, err := os.MkdirTemp("", "netbird-ssh-config-test")
+	tempDir, err := os.MkdirTemp("", "netbranch-ssh-config-test")
 	require.NoError(t, err)
 	defer func() { assert.NoError(t, os.RemoveAll(tempDir)) }()
 
 	// Override manager paths to use temp directory
 	manager := &Manager{
 		sshConfigDir:  filepath.Join(tempDir, "ssh_config.d"),
-		sshConfigFile: "99-netbird.conf",
+		sshConfigFile: "99-netbranch.conf",
 	}
 
 	// Generate many peers (more than limit)
@@ -118,13 +118,13 @@ func TestManager_PeerLimit(t *testing.T) {
 }
 
 func TestManager_MatchHostFormat(t *testing.T) {
-	tempDir, err := os.MkdirTemp("", "netbird-ssh-config-test")
+	tempDir, err := os.MkdirTemp("", "netbranch-ssh-config-test")
 	require.NoError(t, err)
 	defer func() { assert.NoError(t, os.RemoveAll(tempDir)) }()
 
 	manager := &Manager{
 		sshConfigDir:  filepath.Join(tempDir, "ssh_config.d"),
-		sshConfigFile: "99-netbird.conf",
+		sshConfigFile: "99-netbranch.conf",
 	}
 
 	peers := []PeerSSHInfo{
@@ -157,7 +157,7 @@ func TestManager_ClientAuthMethodsDisabled(t *testing.T) {
 	tempDir := t.TempDir()
 	manager := &Manager{
 		sshConfigDir:  filepath.Join(tempDir, "ssh_config.d"),
-		sshConfigFile: "99-netbird.conf",
+		sshConfigFile: "99-netbranch.conf",
 	}
 
 	peers := []PeerSSHInfo{
@@ -183,13 +183,13 @@ func TestManager_ClientAuthMethodsDisabled(t *testing.T) {
 }
 
 func TestManager_HostPatternInjection(t *testing.T) {
-	tempDir, err := os.MkdirTemp("", "netbird-ssh-config-test")
+	tempDir, err := os.MkdirTemp("", "netbranch-ssh-config-test")
 	require.NoError(t, err)
 	defer func() { assert.NoError(t, os.RemoveAll(tempDir)) }()
 
 	manager := &Manager{
 		sshConfigDir:  filepath.Join(tempDir, "ssh_config.d"),
-		sshConfigFile: "99-netbird.conf",
+		sshConfigFile: "99-netbranch.conf",
 	}
 
 	// A malicious peer FQDN/hostname attempts to break out of the Match host
@@ -226,14 +226,14 @@ func TestManager_ForcedSSHConfig(t *testing.T) {
 	t.Setenv(EnvForceSSHConfig, "true")
 
 	// Create temporary directory for test
-	tempDir, err := os.MkdirTemp("", "netbird-ssh-config-test")
+	tempDir, err := os.MkdirTemp("", "netbranch-ssh-config-test")
 	require.NoError(t, err)
 	defer func() { assert.NoError(t, os.RemoveAll(tempDir)) }()
 
 	// Override manager paths to use temp directory
 	manager := &Manager{
 		sshConfigDir:  filepath.Join(tempDir, "ssh_config.d"),
-		sshConfigFile: "99-netbird.conf",
+		sshConfigFile: "99-netbranch.conf",
 	}
 
 	// Generate many peers (more than limit)
@@ -283,8 +283,8 @@ func TestRenderPeerConfig(t *testing.T) {
 	// A path with a space cannot be fixed on the Match line (ssh_config has no portable
 	// nested quoting), so the block is dead. The output must say so in a comment, and
 	// the ProxyCommand path is quoted so it works if the exec guard is ever dropped.
-	spaceWarning := "# WARNING: the NetBird executable path contains a space, so OpenSSH skips this block\n" +
-		"# and native ssh bypasses the NetBird proxy for these peers.\n"
+	spaceWarning := "# WARNING: the NetBranch executable path contains a space, so OpenSSH skips this block\n" +
+		"# and native ssh bypasses the NetBranch proxy for these peers.\n"
 
 	tests := []struct {
 		name      string
@@ -292,8 +292,8 @@ func TestRenderPeerConfig(t *testing.T) {
 		proxyExec string
 		prefix    string
 	}{
-		{"path without space", `C:\PROGRA~1\NetBird\netbird.exe`, `C:\PROGRA~1\NetBird\netbird.exe`, ""},
-		{"path with space", `C:\Program Files\NetBird\netbird.exe`, `"C:\Program Files\NetBird\netbird.exe"`, spaceWarning},
+		{"path without space", `C:\PROGRA~1\NetBranch\netbranch.exe`, `C:\PROGRA~1\NetBranch\netbranch.exe`, ""},
+		{"path with space", `C:\Program Files\NetBranch\netbranch.exe`, `"C:\Program Files\NetBranch\netbranch.exe"`, spaceWarning},
 	}
 
 	for _, tt := range tests {

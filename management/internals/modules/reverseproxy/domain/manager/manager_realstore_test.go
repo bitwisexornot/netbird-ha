@@ -10,14 +10,14 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/metric/noop"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/domain"
-	proxymanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy/manager"
-	"github.com/netbirdio/netbird/management/server/activity"
-	"github.com/netbirdio/netbird/management/server/mock_server"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	nbstore "github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/domain"
+	proxymanager "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy/manager"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	"github.com/bitwisexornot/netbranch/management/server/mock_server"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	nbstore "github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 const (

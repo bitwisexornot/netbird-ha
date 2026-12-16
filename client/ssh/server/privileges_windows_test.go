@@ -185,7 +185,7 @@ func TestIsWindowsAccountPrivilegedOrUnknown(t *testing.T) {
 		{"builtin_administrator", accountByName(t, localAccountNameByRID(t, 500)), true},
 		{"guest", accountByName(t, guest), false},
 		// Unresolvable accounts fail closed.
-		{"nonexistent_user", &user.User{Username: "netbird-no-such-user"}, true},
+		{"nonexistent_user", &user.User{Username: "netbranch-no-such-user"}, true},
 		{"empty_username", &user.User{}, true},
 		// On a domain member os/user names LocalSystem after the computer
 		// account, an unprivileged domain account. Guest stands in for it here:

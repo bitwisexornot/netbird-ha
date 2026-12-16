@@ -15,7 +15,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/sys/unix"
 
-	nbnet "github.com/netbirdio/netbird/client/net"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
 var errProbeClosed = errors.New("source probe closed")

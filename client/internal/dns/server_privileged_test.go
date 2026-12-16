@@ -14,14 +14,14 @@ import (
 	"go.uber.org/mock/gomock"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/client/iface"
-	pfmock "github.com/netbirdio/netbird/client/iface/mocks"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	"github.com/netbirdio/netbird/client/internal/dns/local"
-	"github.com/netbirdio/netbird/client/internal/dns/test"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/stdnet"
-	nbdns "github.com/netbirdio/netbird/dns"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	pfmock "github.com/bitwisexornot/netbranch/client/iface/mocks"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/internal/dns/local"
+	"github.com/bitwisexornot/netbranch/client/internal/dns/test"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/stdnet"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
 )
 
 // testIFaceBlackList mirrors the overlay prefixes profilemanager.DefaultInterfaceBlacklist
@@ -63,13 +63,13 @@ func TestUpdateDNSServer(t *testing.T) {
 				ServiceEnable: true,
 				CustomZones: []nbdns.CustomZone{
 					{
-						Domain:  "netbird.cloud",
+						Domain:  "netbranch.cloud",
 						Records: zoneRecords,
 					},
 				},
 				NameServerGroups: []*nbdns.NameServerGroup{
 					{
-						Domains:     []string{"netbird.io"},
+						Domains:     []string{"netbranch.io"},
 						NameServers: nameServers,
 					},
 					{
@@ -80,11 +80,11 @@ func TestUpdateDNSServer(t *testing.T) {
 			},
 			expectedUpstreamMap: []handlerWrapper{
 				{
-					domain:   "netbird.io",
+					domain:   "netbranch.io",
 					priority: PriorityUpstream,
 				},
 				{
-					domain:   "netbird.cloud",
+					domain:   "netbranch.cloud",
 					priority: PriorityLocal,
 				},
 				{
@@ -92,14 +92,14 @@ func TestUpdateDNSServer(t *testing.T) {
 					priority: PriorityDefault,
 				},
 			},
-			expectedLocalQs: []dns.Question{{Name: "peera.netbird.cloud.", Qtype: dns.TypeA, Qclass: dns.ClassINET}},
+			expectedLocalQs: []dns.Question{{Name: "peera.netbranch.cloud.", Qtype: dns.TypeA, Qclass: dns.ClassINET}},
 		},
 		{
 			name:           "New Config Should Succeed",
-			initLocalZones: []nbdns.CustomZone{{Domain: "netbird.cloud", Records: []nbdns.SimpleRecord{{Name: "netbird.cloud", Type: 1, Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"}}}},
+			initLocalZones: []nbdns.CustomZone{{Domain: "netbranch.cloud", Records: []nbdns.SimpleRecord{{Name: "netbranch.cloud", Type: 1, Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"}}}},
 			initUpstreamMap: []handlerWrapper{
 				{
-					domain:   "netbird.cloud",
+					domain:   "netbranch.cloud",
 					handler:  &mockHandler{},
 					priority: PriorityUpstream,
 				},
@@ -110,24 +110,24 @@ func TestUpdateDNSServer(t *testing.T) {
 				ServiceEnable: true,
 				CustomZones: []nbdns.CustomZone{
 					{
-						Domain:  "netbird.cloud",
+						Domain:  "netbranch.cloud",
 						Records: zoneRecords,
 					},
 				},
 				NameServerGroups: []*nbdns.NameServerGroup{
 					{
-						Domains:     []string{"netbird.io"},
+						Domains:     []string{"netbranch.io"},
 						NameServers: nameServers,
 					},
 				},
 			},
 			expectedUpstreamMap: []handlerWrapper{
 				{
-					domain:   "netbird.io",
+					domain:   "netbranch.io",
 					priority: PriorityUpstream,
 				},
 				{
-					domain:   "netbird.cloud",
+					domain:   "netbranch.cloud",
 					priority: PriorityLocal,
 				},
 			},
@@ -151,7 +151,7 @@ func TestUpdateDNSServer(t *testing.T) {
 				ServiceEnable: true,
 				CustomZones: []nbdns.CustomZone{
 					{
-						Domain:  "netbird.cloud",
+						Domain:  "netbranch.cloud",
 						Records: zoneRecords,
 					},
 				},
@@ -173,7 +173,7 @@ func TestUpdateDNSServer(t *testing.T) {
 				ServiceEnable: true,
 				CustomZones: []nbdns.CustomZone{
 					{
-						Domain:  "netbird.cloud",
+						Domain:  "netbranch.cloud",
 						Records: zoneRecords,
 					},
 				},
@@ -195,7 +195,7 @@ func TestUpdateDNSServer(t *testing.T) {
 				ServiceEnable: true,
 				CustomZones: []nbdns.CustomZone{
 					{
-						Domain: "netbird.cloud",
+						Domain: "netbranch.cloud",
 					},
 				},
 				NameServerGroups: []*nbdns.NameServerGroup{
@@ -212,7 +212,7 @@ func TestUpdateDNSServer(t *testing.T) {
 		},
 		{
 			name:           "Empty Config Should Succeed and Clean Maps",
-			initLocalZones: []nbdns.CustomZone{{Domain: "netbird.cloud", Records: []nbdns.SimpleRecord{{Name: "netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"}}}},
+			initLocalZones: []nbdns.CustomZone{{Domain: "netbranch.cloud", Records: []nbdns.SimpleRecord{{Name: "netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"}}}},
 			initUpstreamMap: []handlerWrapper{
 				{
 					domain:   zoneRecords[0].Name,
@@ -228,7 +228,7 @@ func TestUpdateDNSServer(t *testing.T) {
 		},
 		{
 			name:           "Disabled Service Should clean map",
-			initLocalZones: []nbdns.CustomZone{{Domain: "netbird.cloud", Records: []nbdns.SimpleRecord{{Name: "netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"}}}},
+			initLocalZones: []nbdns.CustomZone{{Domain: "netbranch.cloud", Records: []nbdns.SimpleRecord{{Name: "netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"}}}},
 			initUpstreamMap: []handlerWrapper{
 				{
 					domain:   zoneRecords[0].Name,
@@ -421,7 +421,7 @@ func TestDNSFakeResolverHandleUpdates(t *testing.T) {
 			priority: PriorityUpstream,
 		},
 	}
-	dnsServer.localResolver.Update([]nbdns.CustomZone{{Domain: "netbird.cloud", Records: []nbdns.SimpleRecord{{Name: "netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"}}}})
+	dnsServer.localResolver.Update([]nbdns.CustomZone{{Domain: "netbranch.cloud", Records: []nbdns.SimpleRecord{{Name: "netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"}}}})
 	dnsServer.updateSerial = 0
 
 	nameServers := []nbdns.NameServer{
@@ -441,13 +441,13 @@ func TestDNSFakeResolverHandleUpdates(t *testing.T) {
 		ServiceEnable: true,
 		CustomZones: []nbdns.CustomZone{
 			{
-				Domain:  "netbird.cloud",
+				Domain:  "netbranch.cloud",
 				Records: zoneRecords,
 			},
 		},
 		NameServerGroups: []*nbdns.NameServerGroup{
 			{
-				Domains:     []string{"netbird.io"},
+				Domains:     []string{"netbranch.io"},
 				NameServers: nameServers,
 			},
 			{

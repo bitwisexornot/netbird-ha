@@ -1,3 +1,4 @@
+// server.go|client/vnc/server/server.go|rev 4.1.0
 //go:build !js && !ios && !android
 
 package server
@@ -20,8 +21,8 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/crypto/curve25519"
 
-	"github.com/netbirdio/netbird/client/iface/wgbackend"
-	sshauth "github.com/netbirdio/netbird/shared/sessionauth"
+	"github.com/bitwisexornot/netbranch/client/iface/wgbackend"
+	sshauth "github.com/bitwisexornot/netbranch/shared/sessionauth"
 )
 
 // Connection modes sent by the client in the session header.
@@ -179,9 +180,9 @@ type Server struct {
 	injector    InputInjector
 	serviceMode bool
 	disableAuth bool
-	// localAddr is the NetBird WireGuard IP this server is bound to.
+	// localAddr is the NetBranch WireGuard IP this server is bound to.
 	localAddr netip.Addr
-	// network is the NetBird overlay network.
+	// network is the NetBranch overlay network.
 	network netip.Prefix
 	// localAddr6 and network6 are the v6 overlay address and network, set
 	// when a v6 listener is added; zero when the overlay has no v6.
@@ -292,6 +293,7 @@ type Server struct {
 // authorization was revoked. clientStatic is empty when auth was disabled
 // for this connection, which signals that revocation does not apply.
 type connAuthInfo struct {
+	subject      string
 	clientStatic []byte
 	mode         byte
 	username     string
@@ -693,33 +695,41 @@ func sourceIPString(addr net.Addr) string {
 	return host
 }
 
-// registerConnAuth records the verified Noise_IK identity for a live
-// connection so UpdateVNCAuth can later revoke it if policy changes.
-// No-op when auth is disabled (e.g. agent-mode loopback connections).
-//
-// The original authorization check in authorizeSession and this
-// registration are not atomic, so a concurrent UpdateVNCAuth can revoke
-// the client's pubkey in between (revokeUnauthorizedSessions iterates
-// connAuth and would miss this connection because it isn't registered
-// yet). To close that window we re-run authenticateSession here under
-// the same sessionsMu that revokeUnauthorizedSessions holds; if the
-// caller's pubkey is no longer authorized at registration time, we
-// refuse the registration and the caller tears the connection down.
-func (s *Server) registerConnAuth(c net.Conn, header *connectionHeader) error {
-	if s.disableAuth || header == nil || len(header.clientStatic) != 32 {
+// registerConnAuth binds the original Noise key and subject to the connection.
+// A policy change between the handshake and registration cannot substitute a
+// different user, even when both users may access the requested OS account.
+func (s *Server) registerConnAuth(c net.Conn, header *connectionHeader, expected string) error {
+	if s.disableAuth {
 		return nil
+	}
+	if header == nil || expected == "" {
+		return errors.New("missing verified VNC identity")
 	}
 	s.sessionsMu.Lock()
 	defer s.sessionsMu.Unlock()
-	if _, err := s.authenticateSession(header); err != nil {
-		return fmt.Errorf("authorization revoked before session registration: %w", err)
+	current, err := s.authenticateSession(header)
+	if err != nil || current != expected {
+		return errors.New("authorization revoked before session registration")
 	}
-	s.connAuth[c] = connAuthInfo{
-		clientStatic: append([]byte(nil), header.clientStatic...),
-		mode:         header.mode,
-		username:     header.username,
-	}
+	s.connAuth[c] = connAuthInfo{subject: expected, clientStatic: append([]byte(nil), header.clientStatic...), mode: header.mode, username: header.username}
 	return nil
+}
+
+// A local response may arrive after revocation. Never use that response
+// to launch a desktop, even if a newer map has since regranted the key.
+func (s *Server) approveRegistered(c net.Conn, header *connectionHeader) (ApprovalDecision, error) {
+	decision, err := s.gateApproval(c, header)
+	if err != nil || s.disableAuth {
+		return decision, err
+	}
+	s.sessionsMu.Lock()
+	_, active := s.connAuth[c]
+	s.sessionsMu.Unlock()
+	if !active || s.ctx.Err() != nil {
+		_ = c.Close()
+		return ApprovalDecision{}, errors.New("VNC authorization revoked during approval")
+	}
+	return decision, nil
 }
 
 // tryAcquireConnSlot returns true when a connection slot was successfully
@@ -741,44 +751,25 @@ func (s *Server) releaseConnSlot() {
 	}
 }
 
-// revokeUnauthorizedSessions closes every live connection whose Noise-
-// verified identity no longer authenticates under the current authorizer
-// configuration. Called by UpdateVNCAuth after the new policy is applied.
-func (s *Server) revokeUnauthorizedSessions() {
-	if s.disableAuth {
-		return
-	}
+// UpdateVNCAuth serializes map replacement with registration and approval.
+// Invalidate revoked registrations under the lock and close sockets outside
+// it so no network operation can delay subsequent policy updates.
+func (s *Server) UpdateVNCAuth(config *sshauth.Config) {
 	s.sessionsMu.Lock()
-	victims := make([]net.Conn, 0)
+	s.authorizer.Update(config)
+	var victims []net.Conn
 	for c, info := range s.connAuth {
-		if len(info.clientStatic) != 32 {
-			continue
-		}
-		hdr := &connectionHeader{
-			identityVerified: true,
-			clientStatic:     info.clientStatic,
-			mode:             info.mode,
-			username:         info.username,
-		}
-		if _, err := s.authenticateSession(hdr); err != nil {
+		current, err := s.authenticateSession(&connectionHeader{identityVerified: true, clientStatic: info.clientStatic, mode: info.mode, username: info.username})
+		if err != nil || current != info.subject {
+			delete(s.connAuth, c)
 			victims = append(victims, c)
-			s.log.Infof("revoking VNC session from %s: %v", c.RemoteAddr(), err)
 		}
 	}
 	s.sessionsMu.Unlock()
 	for _, c := range victims {
+		s.log.Infof("revoking VNC session from %s", c.RemoteAddr())
 		_ = c.Close()
 	}
-}
-
-// UpdateVNCAuth updates the fine-grained authorization configuration and
-// closes any live session whose identity no longer authenticates under
-// the new policy. Revocation is event-driven: there is no periodic
-// re-check, so a session stays open until either the next UpdateVNCAuth
-// call or normal disconnect.
-func (s *Server) UpdateVNCAuth(config *sshauth.Config) {
-	s.authorizer.Update(config)
-	s.revokeUnauthorizedSessions()
 }
 
 // VNCAuth returns the authorization currently in force, in a form that can be
@@ -792,7 +783,7 @@ func (s *Server) VNCAuth() *sshauth.Config {
 }
 
 // Start begins listening for VNC connections on the given address.
-// network is the NetBird overlay prefix used to validate connection sources.
+// network is the NetBranch overlay prefix used to validate connection sources.
 // When Config.Listener was supplied, addr and network are ignored and the
 // pre-built listener is used (the per-session agent path). A Server cannot be
 // started again after Stop; build a new one instead.
@@ -1071,7 +1062,7 @@ func (s *Server) validateCapturer(capturer ScreenCapturer) error {
 	return errors.New("no display available (check X11 / framebuffer on Linux/FreeBSD or Screen Recording permission on macOS)")
 }
 
-// isAllowedSource rejects connections from outside the NetBird overlay network
+// isAllowedSource rejects connections from outside the NetBranch overlay network
 // and from the local WireGuard IP (prevents local privilege escalation).
 // Matches the SSH server's connectionValidator logic.
 func (s *Server) isAllowedSource(addr net.Addr) bool {
@@ -1109,7 +1100,7 @@ func (s *Server) isAllowedSource(addr net.Addr) bool {
 	inV4 := s.network.IsValid() && s.network.Contains(remoteIP)
 	inV6 := s.network6.IsValid() && s.network6.Contains(remoteIP)
 	if !inV4 && !inV6 {
-		s.log.Warnf("connection rejected from non-NetBird IP %s", remoteIP)
+		s.log.Warnf("connection rejected from non-NetBranch IP %s", remoteIP)
 		return false
 	}
 
@@ -1154,13 +1145,13 @@ func (s *Server) handleConnection(conn net.Conn) {
 		connLog.Info("VNC connection rejected: auth failed")
 		return
 	}
-	if err := s.registerConnAuth(conn, header); err != nil {
+	if err := s.registerConnAuth(conn, header, sessionUserID); err != nil {
 		rejectConnection(conn, codeMessage(RejectCodeAuthForbidden, err.Error()))
 		connLog.Warnf("VNC connection rejected: %v", err)
 		return
 	}
 
-	decision, err := s.gateApproval(conn, header)
+	decision, err := s.approveRegistered(conn, header)
 	if err != nil {
 		connLog.Infof("VNC connection rejected: %v", err)
 		return
@@ -1268,6 +1259,10 @@ func (s *Server) acquireSessionResources(conn net.Conn, header *connectionHeader
 	case ModeSession:
 		return s.acquireVirtualSession(conn, header, connLog)
 	default:
+		if s.capturer == nil || s.injector == nil {
+			rejectConnection(conn, codeMessage(RejectCodeCapturerError, "no console is available"))
+			return nil, nil, nil, false
+		}
 		capturer, cleanup := s.acquireAttachSession()
 		return capturer, s.injector, cleanup, true
 	}

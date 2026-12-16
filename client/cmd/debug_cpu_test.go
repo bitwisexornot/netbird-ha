@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/internal"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/internal"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
 )
 
 // startDebugTestDaemon starts an in-process daemon with an isolated profile
@@ -57,7 +57,7 @@ func startDebugTestDaemon(t *testing.T) string {
 	return "tcp://" + lis.Addr().String()
 }
 
-// runDebugCmd runs `netbird debug <args>` against the daemon at addr and
+// runDebugCmd runs `netbranch debug <args>` against the daemon at addr and
 // returns everything the command printed.
 func runDebugCmd(addr string, args ...string) (string, error) {
 	daemonAddr = addr
@@ -158,7 +158,7 @@ func TestDebugForNoUpDown(t *testing.T) {
 
 	out, err := runDebugCmd(addr, "for", "1s", "-S=false", "--no-updown")
 	require.NoError(t, err, "output: %s", out)
-	assert.NotContains(t, out, "netbird down", "--no-updown must not bring the daemon down")
-	assert.NotContains(t, out, "netbird up", "--no-updown must not bring the daemon up")
+	assert.NotContains(t, out, "netbranch down", "--no-updown must not bring the daemon down")
+	assert.NotContains(t, out, "netbranch up", "--no-updown must not bring the daemon up")
 	assert.Contains(t, out, "Local file:", "the bundle must still be created")
 }

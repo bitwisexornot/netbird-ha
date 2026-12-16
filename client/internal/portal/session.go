@@ -1,4 +1,4 @@
-// session.go | client/internal/portal/session.go | rev 4.0.0
+// session.go | client/internal/portal/session.go | rev 4.1.0
 package portal
 
 import (
@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/netbirdio/netbird/shared/auth/jwt"
+	"github.com/bitwisexornot/netbranch/shared/auth/jwt"
 )
 
 type Failure string
@@ -44,7 +44,11 @@ type Credentials struct {
 }
 
 func (c Credentials) encode(peer string) ([]byte, error) {
-	if !jwt.ValidPeerSHA256(peer) {
+	return c.encodeFor(peer, false)
+}
+
+func (c Credentials) encodeFor(peer string, dashboard bool) ([]byte, error) {
+	if dashboard && peer != "" || !dashboard && !jwt.ValidPeerSHA256(peer) {
 		return nil, ErrInvalid
 	}
 	if c.TOTP == "" {
@@ -63,7 +67,7 @@ func (c Credentials) encode(peer string) ([]byte, error) {
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(struct {
 		Credentials
-		PeerSHA256 string `json:"peer_sha256"`
+		PeerSHA256 string `json:"peer_sha256,omitempty"`
 	}{c, peer}); err != nil || buf.Len() > 4096 {
 		return nil, ErrInvalid
 	}
@@ -71,6 +75,7 @@ func (c Credentials) encode(peer string) ([]byte, error) {
 }
 
 type grant struct {
+	tokenID          string
 	compact          []byte
 	deadline, signed time.Time
 }
@@ -78,14 +83,15 @@ type grant struct {
 // Session belongs exclusively to the foreground process. It never persists tokens.
 // A write consumes the only generation before it leaves the process.
 type Session struct {
-	site     *Site
-	peer     string
-	client   *http.Client
-	mu       sync.Mutex
-	current  grant
-	serial   uint64
-	inflight bool
-	cancel   context.CancelFunc
+	site      *Site
+	dashboard bool
+	peer      string
+	client    *http.Client
+	mu        sync.Mutex
+	current   grant
+	serial    uint64
+	inflight  bool
+	cancel    context.CancelFunc
 }
 
 func (s *Site) NewSession(peer string) (*Session, error) {
@@ -112,7 +118,7 @@ func (s *Session) Close() {
 }
 
 func (s *Session) Login(ctx context.Context, c Credentials) error {
-	payload, err := c.encode(s.peer)
+	payload, err := c.encodeFor(s.peer, s.dashboard)
 	if err != nil {
 		return err
 	}
@@ -155,7 +161,11 @@ func (s *Session) write(ctx context.Context, path string, body []byte) error {
 		s.mu.Unlock()
 		return ErrStale
 	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	limit := 15 * time.Second
+	if path == "/session" && body != nil {
+		limit = jwt.PasswordTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	s.serial++
 	n := s.serial
@@ -187,13 +197,17 @@ func (s *Session) exchange(ctx context.Context, path string, body []byte, old gr
 	if body != nil {
 		reader = bytes.NewReader(body)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.site.Origin()+path, reader)
+	origin := s.site.Origin()
+	if s.dashboard {
+		origin = s.site.config.Identity.DashboardOrigin
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, origin+path, reader)
 	if err != nil {
 		return grant{}, ErrSite
 	}
 	req.GetBody = nil
 	req.Close = true
-	req.Header.Set("Origin", s.site.Origin())
+	req.Header.Set("Origin", origin)
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Cache-Control", "no-store")
 	if body != nil {
@@ -201,7 +215,7 @@ func (s *Session) exchange(ctx context.Context, path string, body []byte, old gr
 	} else {
 		req.Header.Set("Authorization", "Bearer "+string(old.compact))
 	}
-	resp, err := s.client.Do(req)
+	resp, err := jwt.DoPortalRequest(s.client, req)
 	if err != nil {
 		return grant{}, ErrUnknown
 	}
@@ -234,15 +248,23 @@ func (s *Session) exchange(ctx context.Context, path string, body []byte, old gr
 	if len(fields) != 3 || json.Unmarshal(fields["access_token"], &raw) != nil || len(raw) == 0 || len(raw) > 7168 || json.Unmarshal(fields["token_type"], &kind) != nil || kind != "Bearer" || json.Unmarshal(fields["expires_in"], &seconds) != nil || seconds < 1 || seconds > 3600 {
 		return grant{}, ErrUnknown
 	}
-	claims, err := s.site.Verify(ctx, raw)
+	check := s.site.Verify
+	if s.dashboard {
+		check = s.site.VerifyDashboard
+	}
+	claims, err := check(ctx, raw)
 	if err != nil || claims.PeerSHA256 != s.peer {
 		return grant{}, ErrIdentity
 	}
+	// The signed lifetime starts at issuance, after password and factor
+	// verification. A full-hour token signed several seconds into the
+	// request must still be usable. Keep the local deadline anchored to
+	// the start of the request, so that latency can only shorten it.
 	remaining := min(time.Duration(seconds)*time.Second, claims.ExpiresAt.Sub(started))
-	if remaining <= 0 || !time.Now().Before(started.Add(remaining)) || !time.Now().Before(claims.ExpiresAt) || claims.ExpiresAt.After(started.Add(time.Hour+time.Second)) {
+	if remaining <= 0 || !time.Now().Before(started.Add(remaining)) || !time.Now().Before(claims.ExpiresAt) || claims.ExpiresAt.After(claims.IssuedAt.Add(time.Hour)) {
 		return grant{}, ErrStale
 	}
-	return grant{compact: []byte(raw), deadline: started.Add(remaining), signed: claims.ExpiresAt}, nil
+	return grant{compact: []byte(raw), deadline: started.Add(remaining), signed: claims.ExpiresAt, tokenID: claims.TokenID}, nil
 }
 
 // Decode exactly one flat JSON object and reject duplicate keys before typing.

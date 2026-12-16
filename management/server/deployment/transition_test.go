@@ -38,7 +38,7 @@ func testTransitionWriter(t *testing.T, enrolled bool) {
 	defer exec("DROP SCHEMA " + schema + " CASCADE")
 	exec("SET search_path=" + schema + ",pg_catalog")
 	exec(`CREATE TABLE authority_deployment(id bool,active bool,config_digest text,trust_sha256 text,deployment_id uuid,organization_id uuid,dashboard_stream uuid,cli_stream uuid,operation_id uuid);
- CREATE TABLE netbird_management_ha_deployment(singleton bool,initialized bool,cluster_id text,authority_id text,fingerprint text);
+ CREATE TABLE netbranch_management_ha_deployment(singleton bool,initialized bool,cluster_id text,authority_id text,fingerprint text);
  CREATE TABLE authority_site(singleton bool,version int,tenant text,issuer text,operation_id uuid,jwks_epoch bigint,jwks_sha256 text);
  CREATE TABLE issuer_scope(stream_id uuid,deployment_id uuid,org_id uuid,issuer text,fault bool,acknowledged bigint,cursor bigint,head_cursor bigint,digest text,head_digest text,blocked bool,deadline timestamptz,anchor_digest text,audience text UNIQUE,epoch bigint);
  CREATE TABLE authority_bindings(subject uuid);
@@ -76,8 +76,8 @@ func testTransitionWriter(t *testing.T, enrolled bool) {
 	r := TransitionRequest{uuid.NewString(), "prev", h("backup"), h("release"), h("arms"), time.Now().Unix() + 600}
 	exec(`INSERT INTO authority_deployment VALUES(true,true,$1,$2,$3,$4,$5,$6,gen_random_uuid())`, a.Digest, in.TrustDigest, a.DeploymentID, a.OrganizationID, a.DashboardStream, a.CLIStream)
 	exec(`INSERT INTO authority_site VALUES(true,2,$1,$2,gen_random_uuid(),1,$3)`, a.Tenant, a.Issuer, a.MinimumKeyset)
-	exec(`INSERT INTO netbird_management_ha_deployment VALUES(true,true,$1,$2,$3)`, tr.Cluster, in.RedisID, in.CurrentMarker)
-	exec(`INSERT INTO issuer_scope SELECT s,deployment_id,organization_id,$1,false,1,1,1,'anchor','anchor',false,now()+interval '2 minutes',$2,CASE WHEN s=dashboard_stream THEN 'netbird-dashboard' ELSE 'netbird-cli' END,1 FROM authority_deployment,unnest(array[dashboard_stream,cli_stream]) AS s`, a.Issuer, h("anchor"))
+	exec(`INSERT INTO netbranch_management_ha_deployment VALUES(true,true,$1,$2,$3)`, tr.Cluster, in.RedisID, in.CurrentMarker)
+	exec(`INSERT INTO issuer_scope SELECT s,deployment_id,organization_id,$1,false,1,1,1,'anchor','anchor',false,now()+interval '2 minutes',$2,CASE WHEN s=dashboard_stream THEN 'netbranch-dashboard' ELSE 'netbranch-cli' END,1 FROM authority_deployment,unnest(array[dashboard_stream,cli_stream]) AS s`, a.Issuer, h("anchor"))
 	exec("UPDATE authority_receipts SET outcome='done'")
 	_, err = Rotate(ctx, db, in, r, "plan", nil)
 	require.Error(t, err, "missing endpoint migration")
@@ -106,7 +106,7 @@ func testTransitionWriter(t *testing.T, enrolled bool) {
 	plan, err := Rotate(ctx, db, in, r, "plan", nil)
 	require.NoError(t, err)
 	sign := func(k ed25519.PrivateKey, duty string) string {
-		return hex.EncodeToString(ed25519.Sign(k, append([]byte("netbird-ha/deployment-transition/v1\x00"+duty+"\x00"), plan...)))
+		return hex.EncodeToString(ed25519.Sign(k, append([]byte("netbranch/deployment-transition/v1\x00"+duty+"\x00"), plan...)))
 	}
 	proof, err := json.Marshal(rotationProof{sign(ik, "identity"), sign(nk, "network"), sign(ck, "custodian")})
 	require.NoError(t, err)
@@ -127,7 +127,7 @@ func testTransitionWriter(t *testing.T, enrolled bool) {
 	_, err = db.Exec(ctx, "DELETE FROM authority_rotations")
 	require.Error(t, err)
 	var ok bool
-	require.NoError(t, db.QueryRow(ctx, `SELECT config_digest=$1 AND fingerprint=$2 AND authority_id=$3 AND (SELECT bool_and(blocked) FROM issuer_scope) AND (SELECT dirty AND deadline IS NULL AND revision=2 FROM authority_leases) AND (SELECT count(*)=1 FROM authority_audit) FROM authority_deployment CROSS JOIN netbird_management_ha_deployment`, b.Digest, in.NextMarker, in.RedisID).Scan(&ok))
+	require.NoError(t, db.QueryRow(ctx, `SELECT config_digest=$1 AND fingerprint=$2 AND authority_id=$3 AND (SELECT bool_and(blocked) FROM issuer_scope) AND (SELECT dirty AND deadline IS NULL AND revision=2 FROM authority_leases) AND (SELECT count(*)=1 FROM authority_audit) FROM authority_deployment CROSS JOIN netbranch_management_ha_deployment`, b.Digest, in.NextMarker, in.RedisID).Scan(&ok))
 	require.True(t, ok)
 	next := in
 	next.Old = b
@@ -170,8 +170,8 @@ func testTransitionWriter(t *testing.T, enrolled bool) {
 	next.Old = b
 	exec("UPDATE authority_deployment SET config_digest=$1", b.Digest)
 	exec("CREATE TABLE resource_dispatch(phase text)")
-	scopeA := RotationResource{uuid.NewString(), "netbird-proxy-sales", uuid.NewString(), 4}
-	scopeB := RotationResource{uuid.NewString(), "netbird-proxy-support", uuid.NewString(), 9}
+	scopeA := RotationResource{uuid.NewString(), "netbranch-proxy-sales", uuid.NewString(), 4}
+	scopeB := RotationResource{uuid.NewString(), "netbranch-proxy-support", uuid.NewString(), 9}
 	add := func(item RotationResource) {
 		exec(`INSERT INTO issuer_scope SELECT $1,deployment_id,organization_id,$2,false,7,7,7,'cursor','cursor',false,now(),$3,$4,$5 FROM authority_deployment`, item.Stream, a.Issuer, h("resource"), item.Audience, item.Epoch)
 	}
@@ -193,11 +193,11 @@ func testTransitionWriter(t *testing.T, enrolled bool) {
 	require.NoError(t, json.Unmarshal(resourcePlan, &reviewed))
 	require.Equal(t, []RotationResource{scopeA, scopeB}, reviewed.ResourceScopes)
 	require.Equal(t, next.MCP, reviewed.MCP)
-	for _, mutation := range []string{"epoch=epoch+1", "org_id=gen_random_uuid()", "stream_id=gen_random_uuid()", "issuer='other'", "fault=true", "anchor_digest=''", "acknowledged=0", "head_cursor=9", "head_digest='other'", "audience='netbird-proxy-swapped'"} {
+	for _, mutation := range []string{"epoch=epoch+1", "org_id=gen_random_uuid()", "stream_id=gen_random_uuid()", "issuer='other'", "fault=true", "anchor_digest=''", "acknowledged=0", "head_cursor=9", "head_digest='other'", "audience='netbranch-proxy-swapped'"} {
 		exec("UPDATE issuer_scope SET "+mutation+" WHERE stream_id=$1", scopeA.Stream)
 		_, err = Rotate(ctx, db, next, nextRequest, "plan", nil)
 		require.Error(t, err, mutation)
-		exec("DELETE FROM issuer_scope WHERE audience IN ('netbird-proxy-sales','netbird-proxy-swapped')")
+		exec("DELETE FROM issuer_scope WHERE audience IN ('netbranch-proxy-sales','netbranch-proxy-swapped')")
 		add(scopeA)
 	}
 	// A second, identical arm enrollment must not generate a second reader.
@@ -225,7 +225,7 @@ func TestRotationPreservesResourceEnrollment(t *testing.T) {
 	profile := Profile{CLIStream: uuid.NewString(), DashboardStream: uuid.NewString(), ResourceFile: "/old", ResourceSHA256: SHA([]byte("a"))}
 	in := TransitionInputs{Old: profile, Next: profile}
 	in.Next.ResourceFile = "/new"
-	prior := RotationResource{uuid.NewString(), "netbird-proxy-sales", uuid.NewString(), 9}
+	prior := RotationResource{uuid.NewString(), "netbranch-proxy-sales", uuid.NewString(), 9}
 	var proposed []RotationResource
 	in.Resources = func(p Profile, until int64) ([]RotationResource, error) {
 		if p.ResourceFile == "/old" {

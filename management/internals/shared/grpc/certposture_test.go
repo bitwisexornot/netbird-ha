@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/shared/management/certposture"
-	"github.com/netbirdio/netbird/shared/management/certposture/certtest"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/certposture"
+	"github.com/bitwisexornot/netbranch/shared/management/certposture/certtest"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func TestCertificateChallenge_StampAndVerifyRoundTrip(t *testing.T) {

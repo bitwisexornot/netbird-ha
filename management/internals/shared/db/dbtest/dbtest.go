@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/internals/shared/db"
+	"github.com/bitwisexornot/netbranch/management/internals/shared/db"
 )
 
 // NewConn opens a fresh SQLite database in a temporary directory, migrates the

@@ -3,7 +3,7 @@ package dns
 import (
 	"net/netip"
 
-	"github.com/netbirdio/netbird/client/internal/statemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
 )
 
 // androidHostManager is a noop on the OS side (Android's VPN service handles

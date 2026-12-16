@@ -14,11 +14,11 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/netevents/sweep"
-	"github.com/netbirdio/netbird/shared/peerauth"
-	auth "github.com/netbirdio/netbird/shared/relay/auth/hmac"
-	"github.com/netbirdio/netbird/shared/relay/client/dialer"
-	"github.com/netbirdio/netbird/shared/relay/messages"
+	"github.com/bitwisexornot/netbranch/client/netevents/sweep"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
+	auth "github.com/bitwisexornot/netbranch/shared/relay/auth/hmac"
+	"github.com/bitwisexornot/netbranch/shared/relay/client/dialer"
+	"github.com/bitwisexornot/netbranch/shared/relay/messages"
 )
 
 const (

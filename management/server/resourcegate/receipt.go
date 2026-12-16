@@ -10,14 +10,14 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/netbirdio/netbird/management/server/deployment"
-	pb "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	pb "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // BackendOperation is a separate, stable application idempotency key scoped
 // to this deployment and resource. It conveys no authority.
 func BackendOperation(deploymentID, resourceID, operationID string) string {
-	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("netbird-ha/backend-operation/1\n"+deploymentID+"\n"+resourceID+"\n"+operationID+"\n")).String()
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("netbranch/backend-operation/1\n"+deploymentID+"\n"+resourceID+"\n"+operationID+"\n")).String()
 }
 
 func Mutating(method string) bool { return method != "GET" && method != "HEAD" }
@@ -48,7 +48,7 @@ func (p Policy) VerifyReceipt(operation, digest, header string) (ApplicationOutc
 	}
 	key, err := hex.DecodeString(p.ReceiptKey)
 	sig, se := base64.RawURLEncoding.Strict().DecodeString(fields[3])
-	msg := "netbird-ha/application-receipt/1\n" + operation + "\n" + digest + "\n" + strings.Join(fields[:3], ".") + "\n"
+	msg := "netbranch/application-receipt/1\n" + operation + "\n" + digest + "\n" + strings.Join(fields[:3], ".") + "\n"
 	if err != nil || se != nil || !ed25519.Verify(key, []byte(msg), sig) {
 		return zero, ErrDenied
 	}

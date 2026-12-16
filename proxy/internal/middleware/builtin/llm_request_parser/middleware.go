@@ -12,10 +12,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/netbirdio/netbird/proxy/internal/llm"
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
-	"github.com/netbirdio/netbird/proxy/internal/middleware/builtin"
-	"github.com/netbirdio/netbird/proxy/internal/middleware/builtin/llm_guardrail"
+	"github.com/bitwisexornot/netbranch/proxy/internal/llm"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin/llm_guardrail"
 )
 
 // ID is the registry key for this middleware.

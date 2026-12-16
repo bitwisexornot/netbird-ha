@@ -5,17 +5,17 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/util"
 
 	"github.com/spf13/cobra"
 
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 var downCmd = &cobra.Command{
 	Use:   "down",
-	Short: "Disconnect from the NetBird network",
-	Long:  "Disconnect the NetBird client from the network and management service. This will terminate all active connections with the remote peers.",
+	Short: "Disconnect from the NetBranch network",
+	Long:  "Disconnect the NetBranch client from the network and management service. This will terminate all active connections with the remote peers.",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cmd.SetOut(cmd.OutOrStdout())
 

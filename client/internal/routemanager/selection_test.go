@@ -9,11 +9,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/exp/maps"
 
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/routemanager/client"
-	"github.com/netbirdio/netbird/client/internal/routemanager/notifier"
-	"github.com/netbirdio/netbird/client/internal/routeselector"
-	"github.com/netbirdio/netbird/route"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/client"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/notifier"
+	"github.com/bitwisexornot/netbranch/client/internal/routeselector"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 func v6ExitRoute(netID, peer string) *route.Route {

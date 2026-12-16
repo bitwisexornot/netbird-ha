@@ -31,7 +31,7 @@ import { useProfile } from "@/contexts/ProfileContext";
 import { useConfirm } from "@/contexts/DialogContext";
 import { Settings as SettingsSvc } from "@bindings/services";
 import { SetConfigParams } from "@bindings/services/models.js";
-import { isNetbirdCloud } from "@/hooks/useManagementUrl.ts";
+import { isNetbranchCloud } from "@/hooks/useManagementUrl.ts";
 import { SectionGroup, SettingsBottomBar } from "@/modules/settings/SettingsSection.tsx";
 import { cn } from "@/lib/cn";
 import { reconcileOrder } from "@/lib/sorting";
@@ -130,7 +130,7 @@ export function ProfilesTab() {
             const id = await addProfile(name);
             // SetConfig is keyed by the new profile's ID, so it writes the
             // not-yet-active profile before the switch makes it current.
-            if (!isNetbirdCloud(managementUrl)) {
+            if (!isNetbranchCloud(managementUrl)) {
                 await SettingsSvc.SetConfig(
                     new SetConfigParams({ profileName: id, username, managementUrl }),
                 );

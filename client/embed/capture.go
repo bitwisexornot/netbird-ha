@@ -3,8 +3,8 @@ package embed
 import (
 	"io"
 
-	"github.com/netbirdio/netbird/client/internal"
-	"github.com/netbirdio/netbird/util/capture"
+	"github.com/bitwisexornot/netbranch/client/internal"
+	"github.com/bitwisexornot/netbranch/util/capture"
 )
 
 // CaptureOptions configures a packet capture session.

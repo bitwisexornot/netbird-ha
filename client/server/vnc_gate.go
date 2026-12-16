@@ -3,8 +3,8 @@ package server
 import (
 	"context"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
 )
 
 // The VNC half of the privilege gate described in ssh_gate.go. The daemon runs
@@ -23,7 +23,7 @@ func requirePrivilegeForVNCChange(ctx context.Context, stored *profilemanager.Co
 	}
 
 	if enables(storedFlag(stored, func(c *profilemanager.Config) *bool { return c.ServerVNCAllowed }), change.serverVNCAllowed) {
-		return denyPrivileged(ctx, "enabling the NetBird VNC server", ipcauth.UpCommand("--allow-server-vnc"))
+		return denyPrivileged(ctx, "enabling the NetBranch VNC server", ipcauth.UpCommand("--allow-server-vnc"))
 	}
 
 	return nil

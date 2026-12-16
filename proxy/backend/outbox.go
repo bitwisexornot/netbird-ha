@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/resourcegate"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/resourcegate"
 )
 
 // OutboxSchema adds immutable application-owned delivery records after Schema.
@@ -74,17 +74,17 @@ type Recipient struct {
 
 // Commitment binds the recipient and bounded command to this one operation.
 func (d Delivery) Commitment() string {
-	return deployment.SHA([]byte("netbird-ha/application-command/1\n" + d.Deployment + "\n" +
+	return deployment.SHA([]byte("netbranch/application-command/1\n" + d.Deployment + "\n" +
 		d.Resource + "\n" + d.Destination + "\n" + d.Operation + "\n" + d.Intent + "\n" +
 		strconv.FormatInt(d.ExpiresMS, 10) + "\n" + deployment.SHA(d.Command) + "\n"))
 }
 
 func (d Delivery) transcript() []byte {
-	return []byte("netbird-ha/application-dispatch/1\n" + d.Commitment() + "\n")
+	return []byte("netbranch/application-dispatch/1\n" + d.Commitment() + "\n")
 }
 
 func (c Confirmation) transcript(commitment string) []byte {
-	return []byte("netbird-ha/application-confirmation/1\n" + commitment + "\n" + c.Disposition + "\n")
+	return []byte("netbranch/application-confirmation/1\n" + commitment + "\n" + c.Disposition + "\n")
 }
 
 func (c Confirmation) verify(public ed25519.PublicKey, commitment string) bool {
@@ -113,12 +113,12 @@ func (o Outbox) Enqueue(r *http.Request, command []byte, authorize func(context.
 		return Outcome{}, ErrUnavailable
 	}
 	j := o.Journal
-	expires, err := strconv.ParseInt(one(r, "X-NetBird-Expires-Ms"), 10, 64)
+	expires, err := strconv.ParseInt(one(r, "X-NetBranch-Expires-Ms"), 10, 64)
 	if err != nil {
 		return Outcome{}, ErrUnavailable
 	}
 	d := Delivery{Deployment: j.Deployment, Resource: j.Resource, Destination: o.Destination,
-		Operation: one(r, "X-NetBird-Backend-Operation"), Intent: one(r, "X-NetBird-Intent"),
+		Operation: one(r, "X-NetBranch-Backend-Operation"), Intent: one(r, "X-NetBranch-Intent"),
 		ExpiresMS: expires, Command: append([]byte(nil), command...)}
 	return j.Apply(r, func(ctx context.Context, tx *sql.Tx) (int, error) {
 		commitment := d.Commitment()

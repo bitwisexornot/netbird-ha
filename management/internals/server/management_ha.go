@@ -1,4 +1,4 @@
-// management_ha.go|management/internals/server/management_ha.go|rev 4.0.0
+// management_ha.go|management/internals/server/management_ha.go|rev 4.1.0
 
 package server
 
@@ -10,8 +10,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/mcptrust"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/mcptrust"
 	"net/http"
 	"os"
 	"strconv"
@@ -25,15 +25,14 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/accesslogs"
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/management/internals/shared/db"
-	"github.com/netbirdio/netbird/management/server/activity"
-	activitystore "github.com/netbirdio/netbird/management/server/activity/store"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/distributed"
-	"github.com/netbirdio/netbird/shared/peerauth"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
+	"github.com/bitwisexornot/netbranch/management/internals/shared/db"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	activitystore "github.com/bitwisexornot/netbranch/management/server/activity/store"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/distributed"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
 )
 
 const (
@@ -122,10 +121,9 @@ func (s *BaseServer) prepareManagementHA(parent context.Context) (_ func(), resu
 		return nil, errors.New("file-backed PostgreSQL and Redis settings are required")
 	}
 
-	// Offline conversion still has to read the predecessor fingerprint.
-	// Runtime startup must never initialize a marker for that predecessor.
+	// Both replicas must present the same commissioned deployment.
 	if s.Config.DeploymentFile == "" {
-		return nil, errors.New("reviewed generation-two deployment file is required")
+		return nil, errors.New("reviewed deployment file is required")
 	}
 
 	cfg, err := nbconfig.LoadManagementHA(s.Config.ManagementHAConfigFile)
@@ -183,6 +181,29 @@ func (s *BaseServer) prepareManagementHA(parent context.Context) (_ func(), resu
 	if primary, err := postgresWritablePrimary(ctx, lockConn); err != nil || !primary {
 		return nil, errors.New("management HA authority must be a writable PostgreSQL primary")
 	}
+	// The production listener must never create or migrate a site. Verify the
+	// original commission record before acquiring the shared service marker.
+	profile, err := deployment.Load(s.Config.DeploymentFile)
+	if err != nil || profile.Match(s.Config.Identity) != nil {
+		return nil, deployment.ErrInvalid
+	}
+	var approved bool
+	if lockConn.QueryRow(ctx, `SELECT EXISTS (
+ SELECT FROM authority_deployment d JOIN authority_site s ON s.operation_id=d.operation_id
+ JOIN authority_audit a ON a.action='deployment.commission' AND a.operation_digest=s.plan_sha256 AND a.principal_digest=d.trust_sha256
+ WHERE d.id AND d.active AND d.deployment_id=$1 AND d.organization_id=$2
+ AND d.config_digest=$3 AND d.cli_stream=$4 AND d.dashboard_stream=$5 AND s.singleton
+ AND d.review_sha256=s.plan_sha256 AND d.readback_sha256=s.approval_sha256
+ AND s.issuer=$6 AND s.tenant=$7 AND s.version=2 AND s.jwks_epoch >= $8
+ AND (s.jwks_epoch > $8 OR s.jwks_sha256=$9)
+ AND (SELECT count(*) FROM pg_index WHERE indrelid='peers'::regclass
+ AND indisvalid AND indisunique AND indexrelid IN ('idx_account_ip'::regclass,
+ 'idx_account_dnslabel'::regclass,'idx_peers_key_unique'::regclass))=3)`,
+		profile.DeploymentID, profile.OrganizationID, profile.Digest, profile.CLIStream,
+		profile.DashboardStream, profile.Issuer, profile.Tenant, profile.MinimumEpoch,
+		profile.MinimumKeyset).Scan(&approved) != nil || !approved {
+		return nil, errors.New("management HA requires a confirmed signed commission and current peer constraints")
+	}
 	if !probeWritableDatabase(ctx, inputs.activityDSN) {
 		return nil, errors.New("management HA activity store must be a reachable writable PostgreSQL database")
 	}
@@ -218,7 +239,7 @@ func (s *BaseServer) prepareManagementHA(parent context.Context) (_ func(), resu
 	}
 	schemaCtx, stopSchema := context.WithTimeout(parent, managementHASchemaWait)
 	defer stopSchema()
-	h.activity, err = activitystore.NewPostgresStore(schemaCtx, inputs.activityDSN, s.Config.DataStoreEncryptionKey)
+	h.activity, err = activitystore.OpenCommissioned(schemaCtx, inputs.activityDSN, s.Config.DataStoreEncryptionKey)
 	if err != nil {
 		return nil, errors.New("management HA could not initialize the PostgreSQL activity store")
 	}
@@ -232,12 +253,11 @@ func (s *BaseServer) prepareManagementHA(parent context.Context) (_ func(), resu
 			return nil, errors.New("management HA could not initialize the PostgreSQL access log store")
 		}
 	}
-	if err := h.accessLogs.DB(nil).WithContext(schemaCtx).AutoMigrate(&accesslogs.AccessLogEntry{}); err != nil {
-		return nil, errors.New("management HA could not migrate the PostgreSQL access log store")
+	if err := h.accessLogs.DB(nil).WithContext(schemaCtx).Exec("SELECT account_id, timestamp FROM access_log_entries LIMIT 0").Error; err != nil {
+		return nil, errors.New("management HA requires the commissioned PostgreSQL access log store")
 	}
 
-	// Migrations run while the startup lock is held. Reuse the resulting
-	// store throughout Management and its domain repositories.
+	// Reuse the commissioned schema without running historical backfills.
 	mainStore, err := s.newMainStore(schemaCtx, h.authority)
 	if err != nil {
 		return nil, errors.New("management HA could not initialize the primary store")
@@ -263,7 +283,7 @@ func managementHATransportKey(dataStoreKey, authorityID string) (wgtypes.Key, er
 	if err != nil || len(rawKey) != len(key) || authorityID == "" {
 		return key, errors.New("management HA cannot derive the transport key without a datastore key and authority identity")
 	}
-	material, err := hkdf.Key(sha256.New, rawKey, []byte(authorityID), "netbird-management-ha-rpc-wireguard-v1", len(key))
+	material, err := hkdf.Key(sha256.New, rawKey, []byte(authorityID), "netbranch-management-ha-rpc-wireguard-v1", len(key))
 	if err != nil {
 		return key, errors.New("management HA could not derive the transport key")
 	}
@@ -326,18 +346,15 @@ func managementHAFingerprint(cfg *nbconfig.Config, ha nbconfig.ManagementHA, inp
 	if err != nil || len(roots) == 0 {
 		return "", errors.New("management HA cannot read identity CA bundle")
 	}
-	original := digest("management-ha-v2", cfg.DataStoreEncryptionKey, primary, activity, accessLogs, peerKey,
-		"principal-v1", "user-only", "netbird-dashboard", "netbird-cli", strconv.Itoa(profile.Version),
+	settings := digest("netbranch/management", cfg.DataStoreEncryptionKey, primary, activity, accessLogs, peerKey,
+		"host-grants", "user-only", "netbranch-dashboard", "netbranch-cli", strconv.Itoa(profile.Version),
 		profile.Issuer, profile.Tenant, profile.JWKSURL, digest(string(roots)), profile.DashboardOrigin, profile.ClientOrigin,
 		strconv.Itoa(profile.RefreshSeconds), strconv.Itoa(profile.MaxStaleSeconds), strconv.Itoa(profile.PeerLeaseSeconds))
-	if cfg.DeploymentFile == "" {
-		return original, nil
-	}
 	d, err := deployment.Load(cfg.DeploymentFile)
 	if err != nil || d.Match(profile) != nil {
 		return "", deployment.ErrInvalid
 	}
-	return digest("management-ha-v3", original, d.Digest), nil
+	return digest("netbranch/deployment", settings, d.Digest), nil
 }
 
 func postgresEndpoint(dsn string) (string, error) {
@@ -436,7 +453,7 @@ func bindManagementHA(parent context.Context, db *pgx.Conn, cache *redis.Client,
 		return "", errors.New("management HA could not reach the shared Redis cache")
 	}
 
-	const table = "netbird_management_ha_deployment"
+	const table = "netbranch_management_ha_deployment"
 	if _, err := db.Exec(ctx, "CREATE TABLE IF NOT EXISTS "+table+" ("+
 		"singleton BOOLEAN PRIMARY KEY CHECK (singleton), cluster_id TEXT NOT NULL, "+
 		"fingerprint TEXT NOT NULL, authority_id TEXT NOT NULL, "+
@@ -502,7 +519,7 @@ func verifyManagementHAMapPrimary(parent context.Context, dsn, expected string) 
 	var replica bool
 	var id string
 	if err := conn.QueryRow(ctx, "SELECT pg_is_in_recovery(), authority_id "+
-		"FROM netbird_management_ha_deployment WHERE singleton").Scan(&replica, &id); err != nil || replica || id != expected {
+		"FROM netbranch_management_ha_deployment WHERE singleton").Scan(&replica, &id); err != nil || replica || id != expected {
 		return errors.New("management HA network-map primary must read the same PostgreSQL authority")
 	}
 	return nil
@@ -518,7 +535,7 @@ func openManagementHAMapReplica(parent context.Context, dsn, expected string) (*
 	var replica bool
 	var id string
 	if err := pool.QueryRow(ctx, "SELECT pg_is_in_recovery(), authority_id "+
-		"FROM netbird_management_ha_deployment WHERE singleton").Scan(&replica, &id); err != nil || !replica || id != expected {
+		"FROM netbranch_management_ha_deployment WHERE singleton").Scan(&replica, &id); err != nil || !replica || id != expected {
 		pool.Close()
 		return nil, errors.New("management HA network-map replica must follow the same PostgreSQL authority")
 	}

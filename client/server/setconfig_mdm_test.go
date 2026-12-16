@@ -13,10 +13,10 @@ import (
 	gstatus "google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/durationpb"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/mdm"
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 // fakeMDMFetcher implements mdm.PolicyFetcher returning a pre-set
@@ -85,7 +85,7 @@ func setupServerWithProfile(t *testing.T) (s *Server, ctx context.Context, profN
 
 	_, err = profilemanager.UpdateOrCreateConfig(profilemanager.ConfigInput{
 		ConfigPath:    cfgPath,
-		ManagementURL: "https://api.netbird.io:443",
+		ManagementURL: "https://api.netbranch.invalid:443",
 		Owner:         testProfileOwner(),
 	})
 	require.NoError(t, err)
@@ -366,9 +366,9 @@ func TestSetConfig_MDMAllow_ManagementURLPortNormalized(t *testing.T) {
 		mdmURL    string
 		submitURL string
 	}{
-		{"policy_no_port_submit_with_443", "https://netbird.corp.example", "https://netbird.corp.example:443"},
-		{"policy_with_443_submit_no_port", "https://netbird.corp.example:443", "https://netbird.corp.example"},
-		{"http_policy_no_port_submit_with_80", "http://netbird.corp.example", "http://netbird.corp.example:80"},
+		{"policy_no_port_submit_with_443", "https://netbranch.corp.example", "https://netbranch.corp.example:443"},
+		{"policy_with_443_submit_no_port", "https://netbranch.corp.example:443", "https://netbranch.corp.example"},
+		{"http_policy_no_port_submit_with_80", "http://netbranch.corp.example", "http://netbranch.corp.example:80"},
 	}
 
 	for _, tc := range tests {

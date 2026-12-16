@@ -7,10 +7,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork"
-	agenttypes "github.com/netbirdio/netbird/management/internals/modules/agentnetwork/types"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork"
+	agenttypes "github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/types"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/store"
 )
 
 // TestAgentNetwork_BudgetRuleCRUD_RealManager is the GC-1 no-mock guard for the
@@ -78,7 +78,7 @@ func TestAgentNetwork_UpdateSettings_PreservesImmutableAndTogglesCollection(t *t
 	const (
 		accountID   = "agent-net-settings-acct"
 		adminUserID = "agent-net-settings-admin"
-		clusterAddr = "eu.proxy.netbird.io"
+		clusterAddr = "eu.proxy.netbranch.io"
 	)
 	account := newAccountWithId(ctx, accountID, adminUserID, "agent-net.test", "", "", false)
 	require.NoError(t, am.Store.SaveAccount(ctx, account), "SaveAccount must succeed")

@@ -21,10 +21,10 @@ import (
 
 	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/resourcegate"
-	"github.com/netbirdio/netbird/proxy/backend"
-	pb "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/resourcegate"
+	"github.com/bitwisexornot/netbranch/proxy/backend"
+	pb "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 var useAppPG = flag.Bool("backend-local-pg", false, "use isolated disposable nbha_outcomes_v3_test guest database")
@@ -110,7 +110,7 @@ func TestApplicationOutcome(t *testing.T) {
 		if r.URL.Path == "/lost" {
 			panic(http.ErrAbortHandler)
 		}
-		w.Header().Set("X-NetBird-Receipt", result.Receipt)
+		w.Header().Set("X-NetBranch-Receipt", result.Receipt)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(result.Status)
 		_, _ = io.WriteString(w, "{}")

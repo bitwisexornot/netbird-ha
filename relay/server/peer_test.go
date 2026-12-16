@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/shared/relay/auth/allow"
-	"github.com/netbirdio/netbird/shared/relay/messages"
+	"github.com/bitwisexornot/netbranch/shared/relay/auth/allow"
+	"github.com/bitwisexornot/netbranch/shared/relay/messages"
 )
 
 func TestPeer_DropsFramesItCannotHandle(t *testing.T) {

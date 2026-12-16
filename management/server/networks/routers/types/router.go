@@ -5,9 +5,9 @@ import (
 
 	"github.com/rs/xid"
 
-	"github.com/netbirdio/netbird/management/server/networks/types"
-	"github.com/netbirdio/netbird/management/server/util"
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/management/server/networks/types"
+	"github.com/bitwisexornot/netbranch/management/server/util"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 type NetworkRouter struct {

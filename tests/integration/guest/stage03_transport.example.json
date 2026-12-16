@@ -1,7 +1,7 @@
 {
-  "client": "bin/netbird",
-  "client_stage02": "bin/netbird-stage02",
-  "server": "bin/netbird-server",
+  "client": "bin/netbranch",
+  "client_stage02": "bin/netbranch-stage02",
+  "server": "bin/netbranch-server",
   "redis_server": "bin/redis-server",
   "probe": "bin/stage03-transport.test",
   "management_port": 23370,

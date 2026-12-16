@@ -3,7 +3,7 @@ package types
 import (
 	"testing"
 
-	"github.com/netbirdio/netbird/management/server/testutil"
+	"github.com/bitwisexornot/netbranch/management/server/testutil"
 )
 
 func TestNetwork_EqualComparesAllFields(t *testing.T) {

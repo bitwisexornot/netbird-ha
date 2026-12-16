@@ -130,7 +130,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "netbird_management_connected{job=~\"$job\",instance=~\"$instance\"}",
+          "expr": "netbranch_management_connected{job=~\"$job\",instance=~\"$instance\"}",
           "instant": false,
           "legendFormat": "__auto",
           "range": true,
@@ -199,7 +199,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "netbird_signal_connected{job=~\"$job\",instance=~\"$instance\"}",
+          "expr": "netbranch_signal_connected{job=~\"$job\",instance=~\"$instance\"}",
           "instant": false,
           "legendFormat": "__auto",
           "range": true,
@@ -268,7 +268,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "netbird_peers{job=~\"$job\",instance=~\"$instance\"}",
+          "expr": "netbranch_peers{job=~\"$job\",instance=~\"$instance\"}",
           "instant": false,
           "legendFormat": "__auto",
           "range": true,
@@ -337,7 +337,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(netbird_peers_connected{job=~\"$job\",instance=~\"$instance\"})",
+          "expr": "sum(netbranch_peers_connected{job=~\"$job\",instance=~\"$instance\"})",
           "instant": false,
           "legendFormat": "__auto",
           "range": true,
@@ -430,7 +430,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "netbird_peers_connected{job=~\"$job\",instance=~\"$instance\"}",
+          "expr": "netbranch_peers_connected{job=~\"$job\",instance=~\"$instance\"}",
           "instant": false,
           "legendFormat": "{{connection_type}}",
           "range": true,
@@ -523,7 +523,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "netbird_peer_latency_seconds{job=~\"$job\",instance=~\"$instance\"}",
+          "expr": "netbranch_peer_latency_seconds{job=~\"$job\",instance=~\"$instance\"}",
           "instant": false,
           "legendFormat": "{{peer}}",
           "range": true,
@@ -629,7 +629,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.5,sum(increase(netbird_peer_connection_stage_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",stage=\"total\"}[$__rate_interval])) by (le,connection_type))",
+          "expr": "histogram_quantile(0.5,sum(increase(netbranch_peer_connection_stage_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",stage=\"total\"}[$__rate_interval])) by (le,connection_type))",
           "instant": false,
           "legendFormat": "{{connection_type}}",
           "range": true,
@@ -722,7 +722,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.5,sum(increase(netbird_peer_connection_stage_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval])) by (le,stage))",
+          "expr": "histogram_quantile(0.5,sum(increase(netbranch_peer_connection_stage_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval])) by (le,stage))",
           "instant": false,
           "legendFormat": "{{stage}}",
           "range": true,
@@ -828,7 +828,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.5,sum(increase(netbird_sync_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval])) by (le))",
+          "expr": "histogram_quantile(0.5,sum(increase(netbranch_sync_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval])) by (le))",
           "instant": false,
           "legendFormat": "sync",
           "range": true,
@@ -921,7 +921,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.5,sum(increase(netbird_sync_phase_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval])) by (le,phase))",
+          "expr": "histogram_quantile(0.5,sum(increase(netbranch_sync_phase_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval])) by (le,phase))",
           "instant": false,
           "legendFormat": "{{phase}}",
           "range": true,
@@ -1014,7 +1014,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.5,sum(increase(netbird_login_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval])) by (le,success))",
+          "expr": "histogram_quantile(0.5,sum(increase(netbranch_login_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval])) by (le,success))",
           "instant": false,
           "legendFormat": "success={{success}}",
           "range": true,
@@ -1027,7 +1027,7 @@
   ],
   "schemaVersion": 39,
   "tags": [
-    "netbird",
+    "netbranch",
     "client"
   ],
   "templating": {
@@ -1052,7 +1052,7 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(netbird_management_connected,job)",
+        "definition": "label_values(netbranch_management_connected,job)",
         "hide": 0,
         "includeAll": true,
         "multi": true,
@@ -1060,7 +1060,7 @@
         "options": [],
         "query": {
           "qryType": 1,
-          "query": "label_values(netbird_management_connected,job)",
+          "query": "label_values(netbranch_management_connected,job)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,
@@ -1075,7 +1075,7 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(netbird_management_connected{job=~\"$job\"},instance)",
+        "definition": "label_values(netbranch_management_connected{job=~\"$job\"},instance)",
         "hide": 0,
         "includeAll": true,
         "multi": true,
@@ -1083,7 +1083,7 @@
         "options": [],
         "query": {
           "qryType": 1,
-          "query": "label_values(netbird_management_connected{job=~\"$job\"},instance)",
+          "query": "label_values(netbranch_management_connected{job=~\"$job\"},instance)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,
@@ -1100,8 +1100,8 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "Netbird / Client",
-  "uid": "netbird-client-v001",
+  "title": "Netbranch / Client",
+  "uid": "netbranch-client-v001",
   "version": 1,
   "weekStart": ""
 }

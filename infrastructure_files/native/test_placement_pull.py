@@ -1,4 +1,4 @@
-# test_placement_pull.py|infrastructure_files/native/test_placement_pull.py|rev 3.0.0
+# test_placement_pull.py|infrastructure_files/native/test_placement_pull.py|rev 4.1.0
 """Synthetic export controls. Run only in an isolated root-owned guest."""
 from pathlib import Path
 import tempfile
@@ -16,6 +16,7 @@ class TestEndpoint(unittest.TestCase):
             owner, latest, policy, seed = fixture()
             current = p.signed_observation(owner, latest, policy, seed)
             endpoint = pull.Export(dict(port=7444,host="observe.internal.test"),policy,owner["expires"])
+            self.assertEqual(endpoint.request, b"GET /placement/A HTTP/1.1\r\nHost: observe.internal.test:7444\r\nConnection: close\r\n\r\n")
             path = p.STATE / "A.json"
             p.publish(path,current)
             self.assertEqual(endpoint.current(),p.encode(current))

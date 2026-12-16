@@ -14,8 +14,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	rpproxy "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
-	"github.com/netbirdio/netbird/management/server/store"
+	rpproxy "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
+	"github.com/bitwisexornot/netbranch/management/server/store"
 )
 
 // StoreOpener initializes a store from the command context and calls fn.

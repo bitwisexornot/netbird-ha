@@ -12,8 +12,8 @@ import (
 	"github.com/cenkalti/backoff/v4"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/netevents/netstate"
-	"github.com/netbirdio/netbird/client/netevents/sweep"
+	"github.com/bitwisexornot/netbranch/client/netevents/netstate"
+	"github.com/bitwisexornot/netbranch/client/netevents/sweep"
 )
 
 // Recorder receives the availability changes for listener state reporting.

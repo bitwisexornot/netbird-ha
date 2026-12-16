@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/netbirdio/netbird/relay/server/listener"
-	"github.com/netbirdio/netbird/shared/peerauth"
-	"github.com/netbirdio/netbird/shared/relay/messages"
+	"github.com/bitwisexornot/netbranch/relay/server/listener"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
+	"github.com/bitwisexornot/netbranch/shared/relay/messages"
 )
 
 const (

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/netbirdio/netbird/e2e/harness"
+	"github.com/bitwisexornot/netbranch/e2e/harness"
 )
 
 // srv is the shared combined server for the package, PAT-authenticated by the

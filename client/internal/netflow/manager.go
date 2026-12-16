@@ -14,13 +14,13 @@ import (
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/netbirdio/netbird/client/internal/netflow/conntrack"
-	"github.com/netbirdio/netbird/client/internal/netflow/logger"
-	"github.com/netbirdio/netbird/client/internal/netflow/store"
-	nftypes "github.com/netbirdio/netbird/client/internal/netflow/types"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/flow/client"
-	"github.com/netbirdio/netbird/flow/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/netflow/conntrack"
+	"github.com/bitwisexornot/netbranch/client/internal/netflow/logger"
+	"github.com/bitwisexornot/netbranch/client/internal/netflow/store"
+	nftypes "github.com/bitwisexornot/netbranch/client/internal/netflow/types"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/flow/client"
+	"github.com/bitwisexornot/netbranch/flow/proto"
 )
 
 // Manager handles netflow tracking and logging

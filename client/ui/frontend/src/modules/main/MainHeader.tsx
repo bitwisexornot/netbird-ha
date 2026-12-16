@@ -98,10 +98,10 @@ export const MainHeader = () => {
                                 <div className={"flex items-center gap-2"}>
                                     <ArrowUpCircleIcon
                                         size={14}
-                                        className={"text-netbird"}
+                                        className={"text-netbranch"}
                                         aria-hidden={"true"}
                                     />
-                                    <span className={"text-netbird"}>
+                                    <span className={"text-netbranch"}>
                                         {t("header.menu.updateAvailable")}
                                     </span>
                                 </div>
@@ -146,10 +146,10 @@ export const MainHeader = () => {
                 >
                     <span
                         className={
-                            "absolute inset-0 animate-ping rounded-full bg-netbird opacity-60"
+                            "absolute inset-0 animate-ping rounded-full bg-netbranch opacity-60"
                         }
                     />
-                    <span className={"relative h-1.5 w-1.5 rounded-full bg-netbird"} />
+                    <span className={"relative h-1.5 w-1.5 rounded-full bg-netbranch"} />
                 </span>
             )}
         </div>
@@ -198,7 +198,7 @@ const ViewModeItem = ({ icon: Icon, label, selected, onSelect }: ViewModeItemPro
         <div className={"flex w-full items-center gap-2"}>
             <Icon size={14} aria-hidden={"true"} />
             <span className={"flex-1"}>{label}</span>
-            {selected && <Check size={14} className={"text-netbird"} aria-hidden={"true"} />}
+            {selected && <Check size={14} className={"text-netbranch"} aria-hidden={"true"} />}
         </div>
     </DropdownMenuItem>
 );

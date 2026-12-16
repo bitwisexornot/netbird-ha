@@ -1,6 +1,6 @@
 # install.py|infrastructure_files/native/install.py|rev 4.0.0
 
-"""Verify pinned sources and prepare native NetBird HA releases."""
+"""Verify pinned sources and prepare native NetBranch releases."""
 
 import argparse
 import contextlib
@@ -36,9 +36,9 @@ READDIR = NOFOLLOW | os.O_RDONLY | os.O_DIRECTORY
 READFILE = NOFOLLOW | os.O_RDONLY | os.O_NONBLOCK
 # Optional, explicitly selected artifacts. This list confers no authority to
 # launch, migrate, initialize or activate any component.
-TOOLS = frozenset({"authority-upgrade", "authority-maintain", "principal-migrate",
-                   "identity-cutover", "issuer-sync", "mcp-bridge", "mcp-observer", "credential-agent",
-                   "credential-gateway", "netbird", "netbird-proxy", "netbird-roster", "resource-client", "resource-status", "portalguard"})
+TOOLS = frozenset({"netbranch-commission", "authority-maintain", "netbranch-signal", "netbranch-relay",
+                   "netbranch-management", "issuer-sync", "mcp-bridge", "mcp-observer", "credential-agent",
+                   "credential-gateway", "netbranch", "netbranch-proxy", "netbranch-roster", "resource-client", "resource-status", "portalguard"})
 MAX_CONTROL_SIZE = 256 * 1024
 MAX_PAYLOAD_SIZE = 512 * 1024 * 1024
 
@@ -188,18 +188,18 @@ def settings_from_file(path, action):
             raise InstallerError("bin/ payloads must be executable and share/ payloads must be data")
         payloads.append(Payload(destination, source, entry["sha256"], entry["mode"] == "executable"))
     targets = {payload.target for payload in payloads}
-    if action in {"check", "dry-run", "prepare"} and PurePosixPath("bin/netbird-server") not in targets:
-        raise InstallerError("required payload bin/netbird-server is missing")
+    if action in {"check", "dry-run", "prepare", "activate", "recover"} and PurePosixPath("bin/netbranch-server") not in targets:
+        raise InstallerError("required payload bin/netbranch-server is missing")
     tools = data.get("tools", [])
     if (not isinstance(tools, list) or any(not isinstance(t, str) or t not in TOOLS for t in tools)
             or len(set(tools)) != len(tools)):
         raise InstallerError("tools must be a unique list of supported binary names")
-    if action in {"check", "dry-run", "prepare", "activate"} and tools:
-        if "netbird-roster" in tools and "netbird-proxy" not in tools:
+    if action in {"check", "dry-run", "prepare", "activate", "recover"}:
+        if "netbranch-roster" in tools and "netbranch-proxy" not in tools:
             raise InstallerError("roster helper requires the private proxy in the same release")
         declared = {f"bin/{t}" for t in tools}
         delivered = {str(t) for t in targets if t.name in TOOLS}
-        if delivered != declared or PurePosixPath("bin/netbird-server") not in targets:
+        if delivered != declared or PurePosixPath("bin/netbranch-server") not in targets:
             raise InstallerError("selected tools require matching executable payloads and the server")
         source_names = [p.source for p in payloads if p.executable]
         if len(source_names) != len(set(source_names)):
@@ -215,7 +215,7 @@ def settings_from_file(path, action):
         raise InstallerError("fetch requires at least one selected source")
     runtime = absolute_path(data["runtime"], "runtime configuration") if "runtime" in data else None
     pg_profile = absolute_path(data["postgresql"], "PostgreSQL profile") if "postgresql" in data else None
-    if action in {"check", "dry-run", "prepare", "activate"} and pg_profile is None:
+    if action in {"check", "dry-run", "prepare", "activate", "recover"} and pg_profile is None:
         raise InstallerError("provide a protected profile for the existing PostgreSQL server")
     root = absolute_path(data["install_root"], "install_root")
     artifact_dir = absolute_path(data["artifact_dir"], "artifact_dir")
@@ -300,7 +300,7 @@ def validate_sources(settings, lock):
 def tool_inventory(settings):
     """Produce candidate hashes as the build user. A reviewer approves the final input."""
     result = {}
-    for binary in ("netbird-server", *settings.tools):
+    for binary in ("netbranch-server", *settings.tools):
         relative = PurePosixPath("bin", binary)
         with source_file(settings.artifact_dir, relative) as source:
             info = os.fstat(source.fileno())
@@ -324,7 +324,7 @@ def check_payloads(settings, destination=None):
     for payload in settings.payloads:
         try:
             with source_file(settings.artifact_dir, payload.source) as source:
-                if settings.tools and payload.executable and payload.target.name in (*settings.tools, "netbird-server"):
+                if settings.tools and payload.executable and payload.target.name in (*settings.tools, "netbranch-server"):
                     check_elf(source)
                 if destination is None:
                     consume(source, payload.sha256, executable=payload.executable)
@@ -394,7 +394,7 @@ def fetch_sources(settings, lock):
         except InstallerError as exc:
             raise InstallerError(f"{name}: {exc}") from exc
 
-        with tempfile.TemporaryDirectory(prefix=".netbird-source-", dir=settings.source_dir) as scratch:
+        with tempfile.TemporaryDirectory(prefix=".netbranch-source-", dir=settings.source_dir) as scratch:
             temporary = Path(scratch) / name
             try:
                 with temporary.open("xb") as output:
@@ -420,23 +420,20 @@ def install(settings, action):
         return fetch_sources(settings, source_lock())
     if action in {"activate", "recover"} and settings.runtime is None:
         raise InstallerError("activate and recover require a protected runtime configuration file")
-    if action == "recover":
-        return recover(settings.install_root, settings.runtime)
-
-    # Recovery must remain available while external PostgreSQL is unavailable.
     platform = preflight(settings.install_root, settings.runtime if action in {"check", "dry-run"} else None)
     pg_version = verify_postgresql(settings.postgresql)
-    if action == "activate":
-        if settings.tools:
-            installed = verify_generation(settings.install_root, settings.release)["files"]
-            expected = {str(item.target): item.sha256 for item in settings.payloads}
-            if expected != {target: item["sha256"] for target, item in installed.items()}:
-                raise InstallerError("prepared generation differs from the approved executable profile")
+    if action in {"activate", "recover"}:
+        installed = verify_generation(settings.install_root, settings.release)["files"]
+        expected = {str(item.target): item.sha256 for item in settings.payloads}
+        if expected != {target: item["sha256"] for target, item in installed.items()}:
+            raise InstallerError("prepared release differs from the approved executable profile")
+        if action == "recover":
+            return recover(settings.install_root, settings.runtime, settings.release)
         return activate(settings.install_root, settings.release, settings.runtime)
 
     validate_sources(settings, source_lock())
     if action == "prepare":
-        with tempfile.TemporaryDirectory(prefix="netbird-ha-prepare-", dir="/tmp") as scratch:
+        with tempfile.TemporaryDirectory(prefix="netbranch-prepare-", dir="/tmp") as scratch:
             tree = Path(scratch) / "release"
             tree.mkdir(mode=0o700)
             check_payloads(settings, tree)

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 type SystemEventOutput struct {

@@ -20,17 +20,17 @@ REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA nb_epoch_tls FROM PUBLIC;
 GRANT USAGE ON SCHEMA nb_epoch_tls TO nb_epoch_owner;
 GRANT EXECUTE ON FUNCTION nb_epoch_tls.ssl_is_used(), nb_epoch_tls.ssl_version(),
   nb_epoch_tls.ssl_client_cert_present(), nb_epoch_tls.ssl_client_serial() TO nb_epoch_owner;
-GRANT CREATE ON DATABASE netbird TO nb_epoch_owner;
+GRANT CREATE ON DATABASE netbranch TO nb_epoch_owner;
 GRANT USAGE ON SCHEMA public TO nb_epoch_owner;
 GRANT SELECT ON public.authority_site, public.authority_deployment TO nb_epoch_owner;
 SET ROLE nb_epoch_owner;
 \i proxy/internal/resource/epoch.sql
 RESET ROLE;
-REVOKE CREATE ON DATABASE netbird FROM nb_epoch_owner;
+REVOKE CREATE ON DATABASE netbranch FROM nb_epoch_owner;
 
 CREATE ROLE nb_epoch_sales_a LOGIN NOINHERIT NOSUPERUSER NOCREATEDB
   NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD NULL;
-GRANT CONNECT ON DATABASE netbird TO nb_epoch_sales_a;
+GRANT CONNECT ON DATABASE netbranch TO nb_epoch_sales_a;
 GRANT USAGE ON SCHEMA nb_resource_epoch TO nb_epoch_sales_a;
 GRANT EXECUTE ON FUNCTION nb_resource_epoch.matches(uuid,uuid,uuid,text,text,text,bigint,text)
   TO nb_epoch_sales_a;
@@ -39,7 +39,7 @@ GRANT EXECUTE ON FUNCTION nb_resource_epoch.matches(uuid,uuid,uuid,text,text,tex
 4. Configure PostgreSQL TLS 1.3, a dedicated trusted client CA and a current revocation list on every approved primary. The client certificate CN must equal the LOGIN. The server certificate SAN must include the exact DNS name. Use direct client-certificate authentication and a host firewall. Put the following entries **before** any permissive records in `pg_hba.conf`. Reload and verify the effective rules. Deny the role access to other databases, local sockets and unapproved addresses.
 
 ```text
-hostssl netbird nb_epoch_sales_a 10.26.20.21/32 cert
+hostssl netbranch nb_epoch_sales_a 10.26.20.21/32 cert
 host    all     nb_epoch_sales_a all             reject
 local   all     nb_epoch_sales_a                 reject
 ```
@@ -59,7 +59,7 @@ RESET ROLE;
 
 ## Proxy configuration and operation
 
-Set `vendor.epochDatabase.database` to `netbird` and `user` to `nb_epoch_sales_a` for the example. Use distinct IPv4 private addresses for the pinned destination `10.26.20.11:5432` and source `10.26.20.21`. Use `host` of `primary.private.example:5432` for identity checks. The socket connects only to the literal address. Use a dedicated private CA, numbered PEM CRL, client certificate, service-owned `0600` key and lowercase DER SHA-256 pins for both leaves. Use the independently reviewed minimum acceptable CRL number. Protect all parent directories against writes by other users. Never reuse a decision or application client key. The database profile takes no password, DSN, signing key or signing digest.
+Set `vendor.epochDatabase.database` to `netbranch` and `user` to `nb_epoch_sales_a` for the example. Use distinct IPv4 private addresses for the pinned destination `10.26.20.11:5432` and source `10.26.20.21`. Use `host` of `primary.private.example:5432` for identity checks. The socket connects only to the literal address. Use a dedicated private CA, numbered PEM CRL, client certificate, service-owned `0600` key and lowercase DER SHA-256 pins for both leaves. Use the independently reviewed minimum acceptable CRL number. Protect all parent directories against writes by other users. Never reuse a decision or application client key. The database profile takes no password, DSN, signing key or signing digest.
 
 Set `minimumEpoch` and `minimumKeyset` to the current approved JWKS revision and snapshot SHA-256. Check Management has accepted the publication on the primary before admitting traffic. Enable the reviewed row using the owner while the listener is drained.
 

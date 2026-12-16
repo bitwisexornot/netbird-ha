@@ -16,12 +16,12 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/embed"
-	"github.com/netbirdio/netbird/proxy/internal/auth"
-	"github.com/netbirdio/netbird/proxy/internal/debug"
-	"github.com/netbirdio/netbird/proxy/internal/proxy"
-	nbtcp "github.com/netbirdio/netbird/proxy/internal/tcp"
-	"github.com/netbirdio/netbird/proxy/internal/types"
+	"github.com/bitwisexornot/netbranch/client/embed"
+	"github.com/bitwisexornot/netbranch/proxy/internal/auth"
+	"github.com/bitwisexornot/netbranch/proxy/internal/debug"
+	"github.com/bitwisexornot/netbranch/proxy/internal/proxy"
+	nbtcp "github.com/bitwisexornot/netbranch/proxy/internal/tcp"
+	"github.com/bitwisexornot/netbranch/proxy/internal/types"
 )
 
 // httpInboundReadHeaderTimeout matches the host-listener read header timeout
@@ -90,7 +90,7 @@ func newInboundManager(logger *log.Logger, handler http.Handler, tlsConfig *tls.
 	}
 }
 
-// onClientReady is registered with NetBird.SetClientLifecycle so the
+// onClientReady is registered with NetBranch.SetClientLifecycle so the
 // listener pair comes up exactly when the embedded client reports ready.
 // The returned value is opaque to the roundtrip package; it is handed
 // back verbatim to onClientStop on teardown.
@@ -147,7 +147,7 @@ func (m *inboundManager) bringUp(ctx context.Context, accountID types.AccountID,
 	// markOverlayOrigin stamps every connection accepted by an inbound
 	// listener with a context value middlewares can read to skip
 	// geo/CrowdSec checks (the source address is always inside the
-	// NetBird CGNAT range and won't match either dataset).
+	// NetBranch CGNAT range and won't match either dataset).
 	markOverlayOrigin := func(ctx context.Context, _ net.Conn) context.Context {
 		return types.WithOverlayOrigin(ctx)
 	}

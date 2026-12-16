@@ -7,14 +7,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/server/activity"
-	"github.com/netbirdio/netbird/management/server/groups"
-	"github.com/netbirdio/netbird/management/server/mock_server"
-	"github.com/netbirdio/netbird/management/server/networks/resources"
-	"github.com/netbirdio/netbird/management/server/networks/routers"
-	"github.com/netbirdio/netbird/management/server/networks/types"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	"github.com/bitwisexornot/netbranch/management/server/groups"
+	"github.com/bitwisexornot/netbranch/management/server/mock_server"
+	"github.com/bitwisexornot/netbranch/management/server/networks/resources"
+	"github.com/bitwisexornot/netbranch/management/server/networks/routers"
+	"github.com/bitwisexornot/netbranch/management/server/networks/types"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/store"
 )
 
 func Test_GetAllNetworksReturnsNetworks(t *testing.T) {

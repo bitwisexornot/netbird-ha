@@ -9,8 +9,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/management/server/store"
-	nbstatus "github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	nbstatus "github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 const (

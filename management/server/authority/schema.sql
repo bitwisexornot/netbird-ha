@@ -3,7 +3,7 @@
 -- One explicitly approved tenant and issuer per Management database.
 CREATE TABLE authority_site (
     singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
-    version integer NOT NULL CHECK (version = 1),
+    version integer NOT NULL CHECK (version = 2),
     operation_id uuid NOT NULL UNIQUE,
     tenant text NOT NULL,
     issuer text NOT NULL,
@@ -79,7 +79,7 @@ CREATE UNIQUE INDEX authority_receipts_pending ON authority_receipts(peer_key)
     WHERE outcome='pending';
 
 -- One visibility predicate for reconnect, map construction and expiry.
-CREATE VIEW authority_live_peers AS
+CREATE VIEW authority_live_peers WITH (security_barrier=true) AS
 SELECT live.peer_id,live.peer_key,live.account_id,live.deadline
 FROM (
     SELECT l.peer_id,l.peer_key,l.account_id,

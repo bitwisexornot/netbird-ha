@@ -3,7 +3,7 @@ package admincmd
 
 import (
 	"context"
-	"github.com/netbirdio/netbird/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/store"
 	"github.com/spf13/cobra"
 	"testing"
 )

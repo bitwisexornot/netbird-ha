@@ -89,7 +89,7 @@ func TestLoadConfigSupportsYAMLWithoutKnownExtension(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			configPath := writeCombinedConfig(t, name, `
 server:
-  exposedAddress: "https://netbird.example.com"
+  exposedAddress: "https://netbranch.example.com"
   authSecret: "yaml-secret"
 `)
 
@@ -104,7 +104,7 @@ func TestLoadConfigSupportsLegacyYAMLBooleans(t *testing.T) {
 	clearCombinedConfigEnvironment(t)
 	configPath := writeCombinedConfig(t, "config.yaml", `
 server:
-  exposedAddress: "https://netbird.example.com"
+  exposedAddress: "https://netbranch.example.com"
   authSecret: "file-secret"
   disableAnonymousMetrics: yes
 `)
@@ -165,7 +165,7 @@ const enrolledIdentity = `  identity:
     version: 1
     issuer: https://issuer.example
     jwksURL: https://console.example/.well-known/jwks.json
-    caFile: /etc/netbird-ha/ca.pem
+    caFile: /etc/netbranch/ca.pem
     tenant: site
     dashboardOrigin: https://console.example
     clientOrigin: https://login.example
@@ -176,7 +176,7 @@ const enrolledIdentity = `  identity:
 
 // Parser tests retain their file settings with the mandatory identity profile.
 const legacyCombinedServerFile = `server:
-  exposedAddress: "https://netbird.example.com"
+  exposedAddress: "https://netbranch.example.com"
   authSecret: "file-secret"
 ` + enrolledIdentity
 
@@ -203,7 +203,7 @@ func TestLoadConfigPreservesLegacyEmptyStringEnvironmentIgnored(t *testing.T) {
 			envName:  "NB_SERVER_EXPOSEDADDRESS",
 			contents: legacyCombinedServerFile,
 			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Equal(t, "https://netbird.example.com", cfg.Server.ExposedAddress, "Legacy loader ignored the environment; the file exposed address must be kept")
+				assert.Equal(t, "https://netbranch.example.com", cfg.Server.ExposedAddress, "Legacy loader ignored the environment; the file exposed address must be kept")
 				assert.True(t, cfg.Management.Enabled, "Legacy ApplySimplifiedDefaults ran with the file exposed address")
 				assert.NoError(t, cfg.Validate(), "Legacy config remained valid")
 			},
@@ -213,8 +213,8 @@ func TestLoadConfigPreservesLegacyEmptyStringEnvironmentIgnored(t *testing.T) {
 			envName:  "NB_SERVER_DATADIR",
 			contents: legacyCombinedServerFile,
 			validate: func(t *testing.T, cfg *CombinedConfig) {
-				assert.Equal(t, "/var/lib/netbird/", cfg.Server.DataDir, "Legacy loader ignored the environment; the default data dir must be kept")
-				assert.Equal(t, "/var/lib/netbird/", cfg.Management.DataDir, "Legacy management data dir came from the default")
+				assert.Equal(t, "/var/lib/netbranch/", cfg.Server.DataDir, "Legacy loader ignored the environment; the default data dir must be kept")
+				assert.Equal(t, "/var/lib/netbranch/", cfg.Management.DataDir, "Legacy management data dir came from the default")
 				assert.NoError(t, cfg.Validate(), "Legacy config remained valid")
 			},
 		},
@@ -416,7 +416,7 @@ func TestLoadConfigPreservesLegacyStunsEnvironmentIgnored(t *testing.T) {
 			}
 			assert.Nil(t, cfg.Server.Stuns, "Legacy external STUN servers were only configurable via YAML")
 			assert.True(t, cfg.Relay.Stun.Enabled, "Legacy local STUN stayed enabled")
-			assert.Equal(t, []HostConfig{{URI: "stun:netbird.example.com:3478"}}, cfg.Management.Stuns,
+			assert.Equal(t, []HostConfig{{URI: "stun:netbranch.example.com:3478"}}, cfg.Management.Stuns,
 				"Legacy clients were pointed at the local STUN server")
 		})
 	}
@@ -431,7 +431,7 @@ func TestLoadConfigPreservesLegacyEmbeddedTopologyIgnoresEnvironment(t *testing.
 		cfg, err := LoadConfig(configPath)
 		require.NoError(t, err)
 		assert.True(t, cfg.Relay.Enabled, "Legacy embedded relay stayed enabled because the environment was not consulted")
-		assert.Equal(t, []string{"rels://netbird.example.com"}, cfg.Management.Relays.Addresses,
+		assert.Equal(t, []string{"rels://netbranch.example.com"}, cfg.Management.Relays.Addresses,
 			"Legacy clients were pointed at the embedded relay")
 	})
 
@@ -441,7 +441,7 @@ func TestLoadConfigPreservesLegacyEmbeddedTopologyIgnoresEnvironment(t *testing.
 		cfg, err := LoadConfig(configPath)
 		require.NoError(t, err)
 		assert.True(t, cfg.Signal.Enabled, "Legacy embedded signal stayed enabled because the environment was not consulted")
-		assert.Equal(t, "https://netbird.example.com", cfg.Management.SignalURI,
+		assert.Equal(t, "https://netbranch.example.com", cfg.Management.SignalURI,
 			"Legacy clients were pointed at the embedded signal")
 	})
 }
@@ -476,11 +476,11 @@ func TestLoadConfigPreservesLegacyAdminCommandsIgnoreEnvironment(t *testing.T) {
 		t.Setenv("NB_SERVER_STORE_ENGINE", "postgres")
 		t.Setenv("NB_SERVER_STORE_DSN", "host=x")
 		t.Setenv("NB_SERVER_DATADIR", "/other")
-		configPath = writeCombinedConfig(t, "config.yaml", legacyCombinedServerFile+"  dataDir: /srv/netbird\n")
+		configPath = writeCombinedConfig(t, "config.yaml", legacyCombinedServerFile+"  dataDir: /srv/netbranch\n")
 
 		cfg, err := runAdmin(t)
 		require.NoError(t, err)
-		assert.Equal(t, "/srv/netbird", cfg.Management.DataDir, "Legacy admin commands operated on the data dir named in the file")
+		assert.Equal(t, "/srv/netbranch", cfg.Management.DataDir, "Legacy admin commands operated on the data dir named in the file")
 		assert.Equal(t, StoreConfig{Engine: "sqlite"}, cfg.Management.Store, "Legacy admin commands operated on the store named in the file")
 		assert.Empty(t, os.Getenv("NB_STORE_ENGINE_POSTGRES_DSN"), "Legacy admin commands derived NB_STORE_ENGINE_POSTGRES_DSN from the file only")
 	})
@@ -644,7 +644,7 @@ func TestLoadConfigPreservesLegacyNullSequenceItemsAreDropped(t *testing.T) {
 			validate: func(t *testing.T, cfg *CombinedConfig) {
 				assert.Empty(t, cfg.Server.Stuns, "Legacy yaml.v3 dropped null sequence items, leaving no external STUN servers")
 				assert.True(t, cfg.Relay.Stun.Enabled, "Legacy local STUN stayed enabled because no external STUN server survived decoding")
-				assert.Equal(t, []HostConfig{{URI: "stun:netbird.example.com:3478"}}, cfg.Management.Stuns,
+				assert.Equal(t, []HostConfig{{URI: "stun:netbranch.example.com:3478"}}, cfg.Management.Stuns,
 					"Legacy clients were pointed at the local STUN server")
 			},
 		},
@@ -654,7 +654,7 @@ func TestLoadConfigPreservesLegacyNullSequenceItemsAreDropped(t *testing.T) {
 			validate: func(t *testing.T, cfg *CombinedConfig) {
 				assert.Empty(t, cfg.Server.Relays.Addresses, "Legacy yaml.v3 dropped null sequence items, leaving no external relay addresses")
 				assert.True(t, cfg.Relay.Enabled, "Legacy embedded relay stayed enabled because no external relay address survived decoding")
-				assert.Equal(t, []string{"rels://netbird.example.com"}, cfg.Management.Relays.Addresses,
+				assert.Equal(t, []string{"rels://netbranch.example.com"}, cfg.Management.Relays.Addresses,
 					"Legacy clients were pointed at the embedded relay")
 			},
 		},
@@ -690,7 +690,7 @@ func TestLoadConfigPreservesLegacyNullSequenceItemsAreDropped(t *testing.T) {
 func TestLoadConfigPreservesLegacyRejectionOfRealTOMLContent(t *testing.T) {
 	clearCombinedConfigEnvironment(t)
 	configPath := writeCombinedConfig(t, "config.toml", `[server]
-exposedAddress = "https://netbird.example.com"
+exposedAddress = "https://netbranch.example.com"
 authSecret = "s"
 metricsPort = 9191
 `)
@@ -706,7 +706,7 @@ metricsPort = 9191
 
 func TestCombinedIdentity(t *testing.T) {
 	const data = `server:
-  exposedAddress: https://netbird.example
+  exposedAddress: https://netbranch.example
   authSecret: safe-fixture
 ` + enrolledIdentity
 	cfg, err := LoadConfig(writeCombinedConfig(t, "server.yaml", data))

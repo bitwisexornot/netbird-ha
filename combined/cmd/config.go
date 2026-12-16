@@ -17,14 +17,14 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"bytes"
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/management/server/types"
-	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
-	"github.com/netbirdio/netbird/shared/distributed"
-	"github.com/netbirdio/netbird/shared/legacyha"
-	"github.com/netbirdio/netbird/shared/peerauth"
-	"github.com/netbirdio/netbird/util"
-	"github.com/netbirdio/netbird/util/crypt"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
+	"github.com/bitwisexornot/netbranch/shared/distributed"
+	"github.com/bitwisexornot/netbranch/shared/legacyha"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
+	"github.com/bitwisexornot/netbranch/util"
+	"github.com/bitwisexornot/netbranch/util/crypt"
 	"gopkg.in/yaml.v3"
 	"io"
 )
@@ -214,7 +214,7 @@ func DefaultConfig() *CombinedConfig {
 			LogLevel:           "info",
 			LogFile:            "console",
 			StunPorts:          []int{3478},
-			DataDir:            "/var/lib/netbird/",
+			DataDir:            "/var/lib/netbranch/",
 			Store: StoreConfig{
 				Engine: "sqlite",
 			},
@@ -231,7 +231,7 @@ func DefaultConfig() *CombinedConfig {
 			// LogLevel inherited from Server.LogLevel via ApplySimplifiedDefaults
 		},
 		Management: ManagementConfig{
-			DataDir: "/var/lib/netbird/",
+			DataDir: "/var/lib/netbranch/",
 			Relays: RelaysConfig{
 				CredentialsTTL: "12h",
 			},
@@ -305,7 +305,7 @@ func (c *CombinedConfig) ApplySimplifiedDefaults() {
 // ApplyAdminDefaults applies the management settings needed by admin commands even
 // when the full server config is invalid and ApplySimplifiedDefaults cannot run.
 func (c *CombinedConfig) ApplyAdminDefaults() {
-	if c.Management.DataDir == "" || c.Management.DataDir == "/var/lib/netbird/" {
+	if c.Management.DataDir == "" || c.Management.DataDir == "/var/lib/netbranch/" {
 		c.Management.DataDir = c.Server.DataDir
 	}
 	if c.Management.Store.Engine == "" || c.Management.Store.Engine == "sqlite" {
@@ -360,7 +360,7 @@ func (c *CombinedConfig) applyManagementDefaults(exposedHost string) {
 	if c.Management.LogLevel == "" {
 		c.Management.LogLevel = c.Server.LogLevel
 	}
-	if c.Management.DataDir == "" || c.Management.DataDir == "/var/lib/netbird/" {
+	if c.Management.DataDir == "" || c.Management.DataDir == "/var/lib/netbranch/" {
 		c.Management.DataDir = c.Server.DataDir
 	}
 	c.Management.DnsDomain = exposedHost
@@ -596,7 +596,7 @@ func parseSignalProtocol(uri string) nbconfig.Protocol {
 }
 
 // stripSignalProtocol removes the protocol prefix from a signal URI.
-// Returns just the host:port (e.g., "selfhosted2.demo.netbird.io:443").
+// Returns just the host:port (e.g., "selfhosted2.demo.netbranch.io:443").
 func stripSignalProtocol(uri string) string {
 	uri = strings.TrimPrefix(uri, "https://")
 	uri = strings.TrimPrefix(uri, "http://")

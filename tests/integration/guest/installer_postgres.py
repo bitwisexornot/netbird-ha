@@ -20,9 +20,9 @@ PACKAGE_PATHS = {
     "libicu_deb": "packages/libicu76_76.1-4_amd64.deb",
 }
 DATABASES = {
-    "management": {"name": "netbird", "user": "netbird_main"},
-    "identity": {"name": "netbird_auth", "user": "netbird_auth"},
-    "events": {"name": "netbird_events", "user": "netbird_events"},
+    "management": {"name": "netbranch", "user": "netbranch_main"},
+    "identity": {"name": "netbranch_auth", "user": "netbranch_auth"},
+    "events": {"name": "netbranch_events", "user": "netbranch_events"},
 }
 PSQL = Path("/usr/bin/psql")
 

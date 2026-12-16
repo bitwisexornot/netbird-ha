@@ -115,7 +115,7 @@
         "-n",
         "python3",
         "guest/json_socket.py",
-        "bin/netbird"
+        "bin/netbranch"
       ]
     }
   ]

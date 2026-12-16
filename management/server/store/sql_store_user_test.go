@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/management/server/util"
-	"github.com/netbirdio/netbird/shared/management/status"
-	"github.com/netbirdio/netbird/util/crypt"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/management/server/util"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
+	"github.com/bitwisexornot/netbranch/util/crypt"
 )
 
 func TestSqlStore_GetAccountUsers(t *testing.T) {

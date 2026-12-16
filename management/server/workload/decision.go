@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 )
 
 type Head struct {

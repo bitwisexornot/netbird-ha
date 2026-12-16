@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -17,7 +17,7 @@ const (
 	// carries the connecting process's token, which loopback TCP does not, so
 	// it is the only Windows transport on which the daemon can tell who is
 	// calling it.
-	WindowsPipeAddr = "npipe://netbird"
+	WindowsPipeAddr = "npipe://netbranch"
 
 	// legacyWindowsAddr is the loopback-TCP address the Windows daemon used
 	// before named-pipe support.
@@ -53,14 +53,14 @@ func DialTarget(addr string) (string, []grpc.DialOption) {
 		opts = append(opts, grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
 			return dialPipePaths(ctx, paths)
 		}))
-		return "passthrough:///netbird-daemon-pipe", opts
+		return "passthrough:///netbranch-daemon-pipe", opts
 	}
 
 	return strings.TrimPrefix(addr, "tcp://"), opts
 }
 
-// PipePath maps an npipe address name ("netbird", from "npipe://netbird") to a
-// Windows named-pipe path (\\.\pipe\netbird). A fully qualified path is left as
+// PipePath maps an npipe address name ("netbranch", from "npipe://netbranch") to a
+// Windows named-pipe path (\\.\pipe\netbranch). A fully qualified path is left as
 // is.
 func PipePath(name string) string {
 	if strings.HasPrefix(name, `\\`) {

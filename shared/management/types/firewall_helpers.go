@@ -3,8 +3,8 @@ package types
 import (
 	"strconv"
 
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 const (
@@ -58,7 +58,7 @@ func expandPortsAndRanges(base FirewallRule, rule *nmdata.PolicyRule, ports []st
 		expanded = append(expanded, &fr)
 	}
 
-	if shouldCheckRulesForNativeSSH(features.nativeSSH, rule, peer) || rule.Protocol == string(PolicyRuleProtocolNetbirdSSH) {
+	if shouldCheckRulesForNativeSSH(features.nativeSSH, rule, peer) || rule.Protocol == string(PolicyRuleProtocolNetbranchSSH) {
 		expanded = addNativeSSHRule(base, expanded)
 	}
 

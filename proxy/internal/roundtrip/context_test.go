@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/proxy/internal/types"
+	"github.com/bitwisexornot/netbranch/proxy/internal/types"
 )
 
 func TestAccountIDContext(t *testing.T) {

@@ -9,8 +9,8 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/debug"
-	"github.com/netbirdio/netbird/upload-server/types"
+	"github.com/bitwisexornot/netbranch/client/internal/debug"
+	"github.com/bitwisexornot/netbranch/upload-server/types"
 )
 
 const (

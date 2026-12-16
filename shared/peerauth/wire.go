@@ -11,10 +11,10 @@ import (
 
 // gRPC metadata keys carrying the credentials to Signal. Keys ending in -bin are binary.
 const (
-	MetadataToken     = "x-netbird-auth-token-bin" //nolint:gosec // G101: metadata key name, not a credential
-	MetadataTimestamp = "x-netbird-auth-ts"
-	MetadataHostname  = "x-netbird-auth-host"
-	MetadataSignature = "x-netbird-auth-sig-bin"
+	MetadataToken     = "x-netbranch-auth-token-bin" //nolint:gosec // G101: metadata key name, not a credential
+	MetadataTimestamp = "x-netbranch-auth-ts"
+	MetadataHostname  = "x-netbranch-auth-host"
+	MetadataSignature = "x-netbranch-auth-sig-bin"
 )
 
 const (

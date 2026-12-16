@@ -15,8 +15,8 @@ func TestExtractValidDomain(t *testing.T) {
 	}{
 		{
 			name:     "HTTPS URL with port",
-			url:      "https://api.netbird.io:443",
-			expected: "api.netbird.io",
+			url:      "https://api.netbranch.invalid:443",
+			expected: "api.netbranch.invalid",
 		},
 		{
 			name:     "HTTP URL without port",
@@ -25,23 +25,23 @@ func TestExtractValidDomain(t *testing.T) {
 		},
 		{
 			name:     "Host with port (no scheme)",
-			url:      "signal.netbird.io:443",
-			expected: "signal.netbird.io",
+			url:      "signal.netbranch.invalid:443",
+			expected: "signal.netbranch.invalid",
 		},
 		{
 			name:     "STUN URL",
-			url:      "stun:stun.netbird.io:443",
-			expected: "stun.netbird.io",
+			url:      "stun:stun.netbranch.invalid:443",
+			expected: "stun.netbranch.invalid",
 		},
 		{
 			name:     "STUN URL with different port",
-			url:      "stun:stun.netbird.io:5555",
-			expected: "stun.netbird.io",
+			url:      "stun:stun.netbranch.invalid:5555",
+			expected: "stun.netbranch.invalid",
 		},
 		{
 			name:     "TURNS URL with query params",
-			url:      "turns:turn.netbird.io:443?transport=tcp",
-			expected: "turn.netbird.io",
+			url:      "turns:turn.netbranch.io:443?transport=tcp",
+			expected: "turn.netbranch.io",
 		},
 		{
 			name:     "TURN URL",
@@ -55,8 +55,8 @@ func TestExtractValidDomain(t *testing.T) {
 		},
 		{
 			name:     "RELS URL",
-			url:      "rels://relay.netbird.io:443",
-			expected: "relay.netbird.io",
+			url:      "rels://relay.netbranch.invalid:443",
+			expected: "relay.netbranch.invalid",
 		},
 		{
 			name:     "Raw hostname",

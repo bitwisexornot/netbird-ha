@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/mdm"
 )
 
 func TestKeepConnectedOnQuit(t *testing.T) {

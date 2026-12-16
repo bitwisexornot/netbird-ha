@@ -7,8 +7,8 @@ import (
 
 	"github.com/miekg/dns"
 
-	"github.com/netbirdio/netbird/client/internal/statemanager"
-	nbdns "github.com/netbirdio/netbird/dns"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
 )
 
 type hostManager interface {

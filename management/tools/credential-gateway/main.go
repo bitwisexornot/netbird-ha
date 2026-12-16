@@ -9,8 +9,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/netbirdio/netbird/management/server/workload"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/management/server/workload"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 func main() { os.Exit(execute()) }
@@ -21,7 +21,7 @@ func execute() int {
 	showVersion := flag.Bool("version", false, "print release version")
 	flag.Parse()
 	if *showVersion && flag.NArg() == 0 && flag.NFlag() == 1 {
-		fmt.Fprintln(os.Stdout, version.NetbirdVersion())
+		fmt.Fprintln(os.Stdout, version.NetbranchVersion())
 		return 0
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

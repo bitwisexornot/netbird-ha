@@ -14,7 +14,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import placement as p
 
-PURPOSE = "netbird-ha.placement-pull.v1"
+PURPOSE = "netbranch.placement-pull.v1"
 FAILURES = (OSError, TypeError, KeyError, ValueError, AttributeError, RecursionError, p.InvalidSignature)
 
 
@@ -34,8 +34,8 @@ def setup():
     scope = p.strict_json(obs)
     p.shape(scope, "version arm deploymentID allocationSHA256 generation publicKey")
     owner = p.approved()
-    ident = pwd.getpwnam("netbird-pull")
-    group = grp.getgrnam("netbird-placement")
+    ident = pwd.getpwnam("netbranch-pull")
+    group = grp.getgrnam("netbranch-placement")
     p.need(ident.pw_uid > 0 and group.gr_gid > 0 and ident.pw_shell.endswith("/nologin"),
            "dedicated locked account required")
     p.need(p.positive(scope["version"]) == 1 and p.identity(scope["deploymentID"]) and
@@ -76,7 +76,7 @@ class Export:
         self.expires = expiry
         self.key = p.Ed25519PublicKey.from_public_bytes(bytes.fromhex(p.digest(scope["publicKey"])))
         self.active = self.period = self.budget = 0
-        self.request = (f'GET /placement/v1/{scope["arm"]} HTTP/1.1\r\n'
+        self.request = (f'GET /placement/{scope["arm"]} HTTP/1.1\r\n'
                         f'Host: {cfg["host"]}:{cfg["port"]}\r\nConnection: close\r\n\r\n').encode("ascii")
 
     def current(self):
@@ -87,7 +87,7 @@ class Export:
                and p.positive(frame["version"]) == 1 and frame["healthy"] is True, "wrong observation")
         sig = frame.pop("signature")
         p.need(re.fullmatch("[a-f0-9]{128}", sig), "invalid signature")
-        self.key.verify(bytes.fromhex(sig), b"netbird-ha/site-observation/v1\0" + p.encode(frame)[:-1])
+        self.key.verify(bytes.fromhex(sig), b"netbranch/site-observation/v1\0" + p.encode(frame)[:-1])
         start, stop = p.positive(frame["observedMS"]), p.positive(frame["expiresMS"])
         p.need(start <= time.time_ns() // 1000000 < stop <= min(start + 5000, self.expires * 1000),
                "stale observation")

@@ -13,10 +13,10 @@ import (
 	"github.com/coder/websocket"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/relay/protocol"
-	relaylistener "github.com/netbirdio/netbird/relay/server/listener"
-	"github.com/netbirdio/netbird/shared/relay"
-	"github.com/netbirdio/netbird/trustedproxy"
+	"github.com/bitwisexornot/netbranch/relay/protocol"
+	relaylistener "github.com/bitwisexornot/netbranch/relay/server/listener"
+	"github.com/bitwisexornot/netbranch/shared/relay"
+	"github.com/bitwisexornot/netbranch/trustedproxy"
 )
 
 const (

@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/client/internal/routemanager/dynamic"
-	"github.com/netbirdio/netbird/client/mdm"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/dynamic"
+	"github.com/bitwisexornot/netbranch/client/mdm"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 type mockMgmProber struct{}
@@ -266,12 +266,10 @@ func TestUpdateConfigServerSSHAllowedNotSet(t *testing.T) {
 	}
 }
 
-// A config that predates ServerSSHAllowed keeps the SSH server on, but only when it is
-// the config of an enrolled peer. A file with no identity, such as another component's
-// JSON file that was loaded as a profile, never ran a server and resolves to off,
-// including on the write paths that mint the identity.
-func TestServerSSHAllowedLegacyDefault(t *testing.T) {
-	enrolled := `{"PrivateKey":"` + generateKey() + `"}`
+func TestServerSSHAllowedRequiresOptIn(t *testing.T) {
+	enrolled := &Config{}
+	_, err := enrolled.EnsureIdentity()
+	require.NoError(t, err)
 
 	tests := []struct {
 		name  string
@@ -279,7 +277,7 @@ func TestServerSSHAllowedLegacyDefault(t *testing.T) {
 		input ConfigInput
 		want  bool
 	}{
-		{"enrolled legacy config keeps SSH on", enrolled, ConfigInput{}, runtime.GOOS != "android"},
+		{"enrolled without opt-in", "", ConfigInput{}, false},
 		{"empty file", `{}`, ConfigInput{}, false},
 		{"foreign json", `{"Success":false,"Error":"x","ExecutedAt":"2026-01-01T00:00:00Z"}`, ConfigInput{}, false},
 		{"foreign json with management url", `{"name":"default","username":""}`, ConfigInput{ManagementURL: "https://example.com:443"}, false},
@@ -289,6 +287,10 @@ func TestServerSSHAllowedLegacyDefault(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			write := func() string {
 				path := filepath.Join(t.TempDir(), "config.json")
+				if tt.body == "" {
+					require.NoError(t, WriteOutConfig(path, enrolled))
+					return path
+				}
 				require.NoError(t, os.WriteFile(path, []byte(tt.body), 0600))
 				return path
 			}
@@ -316,8 +318,7 @@ func TestServerSSHAllowedLegacyDefault(t *testing.T) {
 }
 
 func TestUpdateConfigRemoteJobsAllowed(t *testing.T) {
-	// Unlike SSH (which defaults on for legacy configs), remote jobs are an
-	// explicit opt-in: a pre-existing config with no value materializes to off.
+	// Remote jobs, like SSH, require an explicit opt-in.
 	t.Run("legacy config defaults off", func(t *testing.T) {
 		configPath := filepath.Join(t.TempDir(), "config.json")
 		require.NoError(t, os.WriteFile(configPath, []byte("{}"), 0600))
@@ -423,8 +424,8 @@ func TestUpdateOldManagementURL(t *testing.T) {
 		},
 		{
 			name:                  "No update needed when not using cloud management",
-			previousManagementURL: "https://netbird.example.com:33073",
-			expectedManagementURL: "https://netbird.example.com:33073",
+			previousManagementURL: "https://netbranch.example.com:33073",
+			expectedManagementURL: "https://netbranch.example.com:33073",
 			fileShouldNotChange:   true,
 		},
 	}
@@ -451,5 +452,11 @@ func TestUpdateOldManagementURL(t *testing.T) {
 				require.NotEqual(t, string(previousContent), string(newContent), "file should have changed")
 			}
 		})
+	}
+}
+
+func TestDisableSSHAuthRejected(t *testing.T) {
+	if _, err := ConfigFromJSON(`{"DisableSSHAuth":true}`); err == nil {
+		t.Fatal("insecure SSH configuration accepted")
 	}
 }

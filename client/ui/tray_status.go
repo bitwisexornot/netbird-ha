@@ -7,7 +7,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"github.com/netbirdio/netbird/client/ui/services"
+	"github.com/bitwisexornot/netbranch/client/ui/services"
 )
 
 func (t *Tray) onStatusEvent(ev *application.CustomEvent) {

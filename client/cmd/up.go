@@ -17,19 +17,19 @@ import (
 	gstatus "google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/durationpb"
 
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/client/internal"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/mdm"
-	nbnet "github.com/netbirdio/netbird/client/net"
-	"github.com/netbirdio/netbird/client/netevents"
-	"github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/client/server"
-	"github.com/netbirdio/netbird/client/system"
-	"github.com/netbirdio/netbird/shared/externalipmap"
-	"github.com/netbirdio/netbird/shared/management/domain"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/client/internal"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/mdm"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
+	"github.com/bitwisexornot/netbranch/client/netevents"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/client/server"
+	"github.com/bitwisexornot/netbranch/client/system"
+	"github.com/bitwisexornot/netbranch/shared/externalipmap"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 const (
@@ -52,7 +52,7 @@ var (
 
 	upCmd = &cobra.Command{
 		Use:   "up",
-		Short: "Connect to the NetBird network",
+		Short: "Connect to the NetBranch network",
 		Long:  "Connect with a valid peer lease or request fresh foreground approval. This command will bring up the WireGuard interface, connect to the management server, and establish peer-to-peer connections with other peers in the network if required.",
 		RunE:  upFunc,
 	}
@@ -145,7 +145,7 @@ func upFunc(cmd *cobra.Command, args []string) error {
 
 // switchOrCreateProfile switches the active profile to the one identified by
 // handle, creating it first when it does not exist yet. This restores the
-// pre-0.73 behaviour where `netbird up --profile <name>` auto-creates a
+// pre-0.73 behaviour where `netbranch up --profile <name>` auto-creates a
 // missing profile instead of failing. Returns the daemon-resolved profile so
 // callers act on it directly instead of re-reading the local state, which is
 // not updated under sudo.
@@ -265,7 +265,7 @@ func runInForegroundMode(ctx context.Context, cmd *cobra.Command, activeProf *pr
 
 func runInDaemonMode(ctx context.Context, cmd *cobra.Command, pm *profilemanager.ProfileManager, activeProf *profilemanager.Profile, profileSwitched bool) error {
 	if cmd.Flags().Changed(configFlag) && configPath != "" {
-		cmd.PrintErrf("Warning: --config only applies with --foreground-mode and is ignored. Set the daemon profile location with: netbird service reconfigure --config <file_path>\n")
+		cmd.PrintErrf("Warning: --config only applies with --foreground-mode and is ignored. Set the daemon profile location with: netbranch service reconfigure --config <file_path>\n")
 	}
 
 	customDNSAddressConverted, err := parseCustomDNSAddress(cmd.Flag(dnsResolverAddress).Changed)
@@ -319,7 +319,7 @@ func runInDaemonMode(ctx context.Context, cmd *cobra.Command, pm *profilemanager
 	if status.Status == string(internal.StatusConnected) {
 		if status.GetFullStatus() == nil {
 			cmd.Println("Already connected and the connection belongs to another user.")
-			cmd.Println("Run 'netbird down' as a privileged user to be able to claim the session with this user.")
+			cmd.Println("Run 'netbranch down' as a privileged user to be able to claim the session with this user.")
 			return nil
 		}
 		if !profileSwitched {
@@ -469,7 +469,7 @@ func setVNCSetConfigFields(req *proto.SetConfigRequest, cmd *cobra.Command) {
 //
 // The distinction that matters is against codes.Unavailable, which means the
 // daemon cannot serve the call: that one is worth a warning, because an older
-// daemon without the method lands there and the rest of `netbird up` still
+// daemon without the method lands there and the rest of `netbranch up` still
 // works. A refusal is not, because the settings would be silently dropped.
 func refusedSettingsUpdate(err error) (string, bool) {
 	st, ok := gstatus.FromError(err)

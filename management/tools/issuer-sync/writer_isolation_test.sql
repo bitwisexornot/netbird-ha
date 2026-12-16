@@ -5,25 +5,25 @@ BEGIN;
 CREATE ROLE reader_fixture_a LOGIN;
 CREATE ROLE reader_fixture_b LOGIN;
 CREATE ROLE init_fixture_a LOGIN;
-GRANT nbha_stream_reader TO reader_fixture_a,reader_fixture_b;
-GRANT nbha_stream_init TO init_fixture_a;
+GRANT netbranch_stream_reader TO reader_fixture_a,reader_fixture_b;
+GRANT netbranch_stream_init TO init_fixture_a;
 INSERT INTO public.issuer_principals(principal,principal_oid,duty,stream_id)
  SELECT rolname,oid,CASE WHEN rolname='init_fixture_a' THEN 'init' ELSE 'reader' END,
  CASE WHEN rolname='reader_fixture_b' THEN 'a46e2718-ab59-49e3-83bf-5462bd657803' ELSE 'a46e2718-ab59-49e3-83bf-5462bd657802' END::uuid
  FROM pg_roles WHERE rolname IN ('reader_fixture_a','reader_fixture_b','init_fixture_a');
 SET SESSION AUTHORIZATION init_fixture_a;
 INSERT INTO public.issuer_scope(stream_id,deployment_id,org_id,issuer,audience,epoch)
- VALUES('a46e2718-ab59-49e3-83bf-5462bd657802',gen_random_uuid(),gen_random_uuid(),'https://test.example','netbird-cli',1);
+ VALUES('a46e2718-ab59-49e3-83bf-5462bd657802',gen_random_uuid(),gen_random_uuid(),'https://test.example','netbranch-cli',1);
 INSERT INTO public.issuer_sponsors(stream_id,credential,subject,policy_sha256,credential_revision)
  SELECT stream_id,'e6397f20-dd7f-4a85-8bf6-12400a554810',gen_random_uuid(),repeat('b',64),1 FROM public.issuer_scope;
 RESET SESSION AUTHORIZATION;
 SET SESSION AUTHORIZATION reader_fixture_a;
 DO $case$
 BEGIN
- UPDATE public.issuer_scope SET blocked=true WHERE audience='netbird-cli';
+ UPDATE public.issuer_scope SET blocked=true WHERE audience='netbranch-cli';
  IF NOT FOUND THEN RAISE EXCEPTION 'reader denied own scope'; END IF;
  BEGIN
-  UPDATE public.issuer_scope SET cursor=1,head_cursor=1 WHERE audience='netbird-cli';
+  UPDATE public.issuer_scope SET cursor=1,head_cursor=1 WHERE audience='netbranch-cli';
   RAISE EXCEPTION 'published without evidence';
  EXCEPTION WHEN check_violation THEN NULL;
  END;

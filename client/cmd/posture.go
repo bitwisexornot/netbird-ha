@@ -5,12 +5,12 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/certproof"
+	"github.com/bitwisexornot/netbranch/client/internal/certproof"
 )
 
 var postureCmd = &cobra.Command{
 	Use:    "posture",
-	Short:  "Posture helpers invoked by the NetBird daemon",
+	Short:  "Posture helpers invoked by the NetBranch daemon",
 	Hidden: true,
 }
 

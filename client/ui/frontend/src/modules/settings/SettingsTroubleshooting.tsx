@@ -29,7 +29,7 @@ import type { AnonymizeLevel, DebugStage } from "@/contexts/DebugBundleContext";
 import { useDebugBundleContext } from "@/contexts/DebugBundleContext";
 import { SectionGroup, SettingsBottomBar } from "@/modules/settings/SettingsSection.tsx";
 
-const SUPPORT_DOCS_URL = "https://docs.netbird.io/help/report-bug-issues";
+const SUPPORT_DOCS_URL = "https://docs.netbranch.io/help/report-bug-issues";
 
 const ANONYMIZE_LEVELS: { value: AnonymizeLevel; icon: LucideIcon }[] = [
     { value: "none", icon: ShieldOff },
@@ -283,7 +283,7 @@ function DoneResult({
                                                 globalThis.open(SUPPORT_DOCS_URL, "_blank"),
                                             );
                                         }}
-                                        className={"text-netbird hover:underline"}
+                                        className={"text-netbranch hover:underline"}
                                     >
                                         {/* content is provided by <Trans> */}
                                         <span />

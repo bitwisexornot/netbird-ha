@@ -1,4 +1,4 @@
-// grant_deadlines.go|management/server/authority/grant_deadlines.go|rev 4.0.0
+// grant_deadlines.go|management/server/authority/grant_deadlines.go|rev 4.1.0
 package authority
 
 import (
@@ -6,8 +6,8 @@ import (
 	"crypto/rand"
 	"time"
 
-	"github.com/netbirdio/netbird/shared/management/endpoint"
-	rpc "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/endpoint"
+	rpc "github.com/bitwisexornot/netbranch/shared/management/proto"
 	"gorm.io/gorm"
 )
 
@@ -52,6 +52,22 @@ func (s *Store) WaitEndpoint(ctx context.Context, key string, previous *rpc.Endp
 // acknowledged prefix must be current for the receiving peer.
 func (s *Store) OfferEndpoint(ctx context.Context, key string, hello *rpc.EndpointHello, previous *rpc.EndpointFrame,
 	serial uint64, mapDigest []byte, hosts []endpoint.Host, until int64) (*rpc.EndpointFrame, error) {
+	return s.offerEndpoint(ctx, key, hello, previous, serial, mapDigest, hosts, until, false)
+}
+
+// ReplaceUnsentEndpoint rotates a challenge that never reached the transport.
+// Preserve the reserved sequence. A delivered or possibly delivered frame
+// must instead complete the normal authenticated receipt path.
+func (s *Store) ReplaceUnsentEndpoint(ctx context.Context, key string, hello *rpc.EndpointHello, unsent *rpc.EndpointFrame,
+	serial uint64, mapDigest []byte, hosts []endpoint.Host, until int64) (*rpc.EndpointFrame, error) {
+	if unsent == nil || unsent.Sequence < 2 || serial <= unsent.Serial || !endpoint.ValidDigest(unsent.Challenge) {
+		return nil, ErrDenied
+	}
+	return s.offerEndpoint(ctx, key, hello, unsent, serial, mapDigest, hosts, until, true)
+}
+
+func (s *Store) offerEndpoint(ctx context.Context, key string, hello *rpc.EndpointHello, previous *rpc.EndpointFrame,
+	serial uint64, mapDigest []byte, hosts []endpoint.Host, until int64, replace bool) (*rpc.EndpointFrame, error) {
 	if s.Version() != 2 || s.EndpointPolicy() != endpoint.Version || !s.profile.Placed() || !endpoint.Hello(hello) || !endpoint.ValidDigest(mapDigest) ||
 		len(hosts) > 4096 || int64(serial) < 0 || until <= time.Now().Unix() || until > time.Now().Unix()+15 {
 		return nil, ErrDenied
@@ -67,6 +83,9 @@ func (s *Store) OfferEndpoint(ctx context.Context, key string, hello *rpc.Endpoi
 		}
 		f.Sequence = previous.Sequence + 1
 		prior = previous.Challenge
+		if replace {
+			f.Sequence = previous.Sequence
+		}
 	}
 	e := s.transaction(ctx, func(db gorm.ConnPool) error {
 		var account string
@@ -114,6 +133,22 @@ func (s *Store) OfferEndpoint(ctx context.Context, key string, hello *rpc.Endpoi
 			for _, k := range keys {
 				f.Grants = append(f.Grants, &rpc.EndpointGrant{PeerKey: k, Expires: ends[k]})
 			}
+		}
+		if replace {
+			// An exact compare-and-swap cannot create a missing offer, revive an
+			// expired one, consume a receipt, or take another stream's sequence.
+			result, err := db.ExecContext(ctx, `UPDATE authority_endpoint_current SET
+              challenge=$5,serial=$7,cursor_floor=$8,epoch=$9,map_digest=$10,frame_digest=$11,
+              deadline=to_timestamp($12),issued_at=clock_timestamp()
+              WHERE peer_key=$1 AND deployment_digest=$2 AND connection_id=$3 AND boot_digest=$4
+              AND sequence=$6 AND challenge=$13 AND frame_digest=$14 AND applied_at IS NULL
+              AND deadline>clock_timestamp() AND serial<$7 AND cursor_floor<=$8 AND epoch<=$9`,
+				key, s.profile.Digest, hello.Connection, hello.Boot, f.Challenge, f.Sequence, serial, f.Cursor,
+				f.Epoch, mapDigest, endpoint.Digest(f), until, prior, endpoint.Digest(previous))
+			if !changedOne(result, err) {
+				return ErrDenied
+			}
+			return nil
 		}
 		result, e := db.ExecContext(ctx, `INSERT INTO authority_endpoint_current AS old
      (peer_key,deployment_digest,connection_id,boot_digest,challenge,sequence,serial,cursor_floor,epoch,map_digest,frame_digest,deadline)

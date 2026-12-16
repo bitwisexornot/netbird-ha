@@ -9,7 +9,7 @@ import (
 
 	"github.com/hashicorp/go-multierror"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
 )
 
 // allowedIPsEntry holds the per-peer reference counts for a single prefix and which peer is

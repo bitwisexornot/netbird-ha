@@ -1,7 +1,7 @@
 package types
 
 import (
-	nmdata "github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	nmdata "github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 )
 
 type GroupCompact struct {

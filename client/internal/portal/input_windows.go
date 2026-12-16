@@ -29,7 +29,7 @@ func Desktop(ctx context.Context, origin, subject string) (Credentials, error) {
 	if err != nil || origin == "" {
 		return Credentials{}, ErrInvalid
 	}
-	title, _ := windows.UTF16PtrFromString("NetBird sign-in")
+	title, _ := windows.UTF16PtrFromString("NetBranch sign-in")
 	var name [257]uint16
 	var password [513]uint16
 	defer clear(name[:])

@@ -11,8 +11,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	resourceTypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
-	"github.com/netbirdio/netbird/shared/management/status"
+	resourceTypes "github.com/bitwisexornot/netbranch/management/server/networks/resources/types"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 func (s *SqlStore) getNetworkResources(ctx context.Context, accountID string) ([]*resourceTypes.NetworkResource, error) {

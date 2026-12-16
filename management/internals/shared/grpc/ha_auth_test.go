@@ -11,8 +11,8 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 
-	nbcache "github.com/netbirdio/netbird/management/server/cache"
-	"github.com/netbirdio/netbird/management/server/testutil"
+	nbcache "github.com/bitwisexornot/netbranch/management/server/cache"
+	"github.com/bitwisexornot/netbranch/management/server/testutil"
 )
 
 func sharedAuthStores(t *testing.T) (nbcache.Store, nbcache.Store) {

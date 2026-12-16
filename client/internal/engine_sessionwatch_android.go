@@ -3,8 +3,8 @@
 package internal
 
 import (
-	"github.com/netbirdio/netbird/client/internal/auth/sessionwatch"
-	"github.com/netbirdio/netbird/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/auth/sessionwatch"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
 )
 
 func newSessionWatcher(recorder *peer.Status) sessionDeadlineWatcher {

@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	mgmtServer "github.com/netbirdio/netbird/management/internals/server"
+	mgmtServer "github.com/bitwisexornot/netbranch/management/internals/server"
 )
 
 var newServer = func(cfg *mgmtServer.Config) mgmtServer.Server {

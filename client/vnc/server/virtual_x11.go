@@ -16,7 +16,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/configs"
+	"github.com/bitwisexornot/netbranch/client/configs"
 )
 
 // VirtualSession manages a virtual X11 display (Xvfb) with a desktop session

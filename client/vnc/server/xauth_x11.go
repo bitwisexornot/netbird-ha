@@ -15,7 +15,7 @@ import (
 
 	"github.com/jezek/xgb"
 
-	"github.com/netbirdio/netbird/client/configs"
+	"github.com/bitwisexornot/netbranch/client/configs"
 )
 
 // xauthFamilyLocal is the Xauth.h family value for AF_UNIX connections.

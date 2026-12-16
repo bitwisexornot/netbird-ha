@@ -32,8 +32,8 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/encryption"
-	mgmt "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/encryption"
+	mgmt "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 var fixturePath = flag.String("fixture", "", "private fixture configuration in the QEMU guest")
@@ -50,7 +50,7 @@ type fixture struct {
 
 func load(t *testing.T) fixture {
 	t.Helper()
-	marker, err := os.Lstat("/run/netbird-ha-qemu-stage01")
+	marker, err := os.Lstat("/run/netbranch-qemu-stage01")
 	require.NoError(t, err)
 	require.True(t, marker.Mode().IsRegular() && marker.Mode().Perm()&022 == 0 &&
 		marker.Sys().(*syscall.Stat_t).Uid == 0 && os.Geteuid() == 0)

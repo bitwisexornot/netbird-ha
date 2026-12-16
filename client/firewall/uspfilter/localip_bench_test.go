@@ -4,7 +4,7 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
 )
 
 func setupManager(b *testing.B) *localIPManager {

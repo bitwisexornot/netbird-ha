@@ -4,9 +4,9 @@ package client
 import (
 	"context"
 
-	"github.com/netbirdio/netbird/client/system"
-	"github.com/netbirdio/netbird/shared/management/domain"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/client/system"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // MockClient is a mock implementation of the Client interface for testing.

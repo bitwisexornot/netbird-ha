@@ -24,7 +24,7 @@ type ClientVersionContextValue = {
     updating: boolean;
 };
 
-const EVENT_UPDATE_STATE = "netbird:update:state";
+const EVENT_UPDATE_STATE = "netbranch:update:state";
 
 const emptyState: UpdateState = {
     available: false,

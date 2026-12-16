@@ -19,9 +19,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/deployment"
-	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
-	pb "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
+	pb "github.com/bitwisexornot/netbranch/shared/management/proto"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -212,7 +212,7 @@ func PeerHash(key string) (string, error) {
 	if e != nil || len(b) != 32 || base64.StdEncoding.EncodeToString(b) != key || !deployment.ValidHash(hex.EncodeToString(b)) {
 		return "", ErrDenied
 	}
-	return deployment.SHA(append([]byte("netbird-ha/v1/resource-peer\x00"), b...)), nil
+	return deployment.SHA(append([]byte("netbranch/resource-peer\x00"), b...)), nil
 }
 
 // Digest binds every reviewed setting in order, including the private
@@ -271,7 +271,7 @@ func (p Policy) fields(i *pb.ResourceIntent, g *pb.ResourceProof) map[string]any
 }
 func (p Policy) transcript(i *pb.ResourceIntent, g *pb.ResourceProof) []byte {
 	if !p.Integrated() {
-		return []byte("netbird-ha/private-target/2\n" + p.Deployment + "\n" + intentDigest(i) + "\n" + dec(g.IssuedMs) + "\n" + dec(g.ExpiresMs) + "\n")
+		return []byte("netbranch/private-target/2\n" + p.Deployment + "\n" + intentDigest(i) + "\n" + dec(g.IssuedMs) + "\n" + dec(g.ExpiresMs) + "\n")
 	}
 	attrs := p.fields(i, g)
 	attrs["compact_sha256"] = i.CompactSha256

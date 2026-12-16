@@ -22,7 +22,7 @@ for run in desktop repeat; do
             '{Replace:{($virtual):$source}}' > "$RUNNER_TEMP/analysis.json"
         "$RUNNER_TEMP/wails3" generate bindings -f "-overlay=$RUNNER_TEMP/analysis.json" -clean=true -ts
         cd frontend
-        test -d bindings/github.com/netbirdio/netbird/client/ui
+        test -d bindings/github.com/bitwisexornot/netbranch/client/ui
         echo "bcce2f3a39fc403f354e68d9ac0e80e25268dd65fe9db1c5041a5ed9520b4139  pnpm-lock.yaml" | sha256sum -c -
         test "$(corepack pnpm --version)" = 11.4.0
         corepack pnpm install --frozen-lockfile

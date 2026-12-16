@@ -2,7 +2,7 @@
 
 # Stage 07 first-party review
 
-Stage 07 starts from `a95021e4fe57969a5ad718824ab2e0566e2d0df7`, the verified Stage 06 merge into the Stage 05 lineage. The reference archive is NetBird `v0.85.1`, commit `27ae3fa4dd0a6de7e9ace81dffa3b87d6de74c31`. Review boundaries are the fork additions and revisions and their integration with the product and operational design. Exact donor paths were identified by Git object and mode. Their source falls outside the review scope. [Alterations](../../ALTERATIONS.md) · [56 legacy dispositions](fork-path-disposition.md)
+Stage 07 starts from `a95021e4fe57969a5ad718824ab2e0566e2d0df7`, the verified Stage 06 merge into the Stage 05 lineage. The reference archive is NetBranch `v0.85.1`, commit `27ae3fa4dd0a6de7e9ace81dffa3b87d6de74c31`. Review boundaries are the fork additions and revisions and their integration with the product and operational design. Exact donor paths were identified by Git object and mode. Their source falls outside the review scope. [Alterations](../../ALTERATIONS.md) · [56 legacy dispositions](fork-path-disposition.md)
 
 ## Design and affected contracts
 

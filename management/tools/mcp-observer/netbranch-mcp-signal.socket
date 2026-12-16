@@ -1,0 +1,15 @@
+# netbranch-mcp-signal.socket|management/tools/mcp-observer/netbranch-mcp-signal.socket|rev 4.1.0
+[Unit]
+Description=Signal pair readiness queries from Management
+
+[Socket]
+ListenStream=/run/netbranch-mcp-signal.sock
+SocketUser=root
+SocketGroup=netbranch-management
+SocketMode=0660
+RemoveOnStop=true
+Accept=false
+Backlog=4
+
+[Install]
+WantedBy=sockets.target

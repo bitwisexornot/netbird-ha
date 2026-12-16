@@ -6,8 +6,8 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/iface/freebsd"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/iface/freebsd"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
 )
 
 type wgLink struct {

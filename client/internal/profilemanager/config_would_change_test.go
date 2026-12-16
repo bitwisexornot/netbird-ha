@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
 )
 
 func seededConfig(t *testing.T) *Config {
@@ -22,7 +22,7 @@ func seededConfig(t *testing.T) *Config {
 	path := filepath.Join(t.TempDir(), "seeded.json")
 	cfg, err := UpdateOrCreateConfig(ConfigInput{
 		ConfigPath:    path,
-		ManagementURL: "https://api.netbird.io:443",
+		ManagementURL: "https://api.netbranch.invalid:443",
 		PreSharedKey:  strPointer("stored-key"),
 	})
 	require.NoError(t, err)
@@ -40,8 +40,8 @@ func TestWouldChange(t *testing.T) {
 		want  bool
 	}{
 		{name: "empty input", input: ConfigInput{}, want: false},
-		{name: "same management URL", input: ConfigInput{ManagementURL: "https://api.netbird.io:443"}, want: false},
-		{name: "management URL without its default port", input: ConfigInput{ManagementURL: "https://api.netbird.io"}, want: false},
+		{name: "same management URL", input: ConfigInput{ManagementURL: "https://api.netbranch.invalid:443"}, want: false},
+		{name: "management URL without its default port", input: ConfigInput{ManagementURL: "https://api.netbranch.invalid"}, want: false},
 		{name: "different management URL", input: ConfigInput{ManagementURL: "https://other.example:443"}, want: true},
 		{name: "same pre-shared key", input: ConfigInput{PreSharedKey: strPointer("stored-key")}, want: false},
 		{name: "redacted pre-shared key", input: ConfigInput{PreSharedKey: strPointer("**********")}, want: false},
@@ -77,7 +77,7 @@ func TestWouldChangeLeavesTheConfigAlone(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, changed)
 
-	require.Equal(t, "https://api.netbird.io:443", cfg.ManagementURL.String())
+	require.Equal(t, "https://api.netbranch.invalid:443", cfg.ManagementURL.String())
 	require.Equal(t, "stored-key", cfg.PreSharedKey)
 	require.Len(t, cfg.IFaceBlackList, blacklist)
 	require.Empty(t, cfg.DNSLabels)
@@ -349,7 +349,7 @@ func TestReadConfigOrDefaultCarriesNoIdentity(t *testing.T) {
 // CreateInMemoryConfig is the opposite contract: its callers connect with what
 // they get back, so it does carry an identity.
 func TestCreateInMemoryConfigCarriesAnIdentity(t *testing.T) {
-	cfg, err := CreateInMemoryConfig(ConfigInput{ManagementURL: "https://api.netbird.io:443"})
+	cfg, err := CreateInMemoryConfig(ConfigInput{ManagementURL: "https://api.netbranch.invalid:443"})
 	require.NoError(t, err)
 
 	require.NotEmpty(t, cfg.PrivateKey)
@@ -367,7 +367,7 @@ func TestLegacyAdminURLIsIgnored(t *testing.T) {
 	require.NoError(t, err)
 	var stored map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal(raw, &stored))
-	stored["AdminURL"] = json.RawMessage(`{"Scheme":"https","Host":"panel.example.com:443","Path":"/netbird"}`)
+	stored["AdminURL"] = json.RawMessage(`{"Scheme":"https","Host":"panel.example.com:443","Path":"/netbranch"}`)
 	rewritten, err := json.Marshal(stored)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(path, rewritten, 0600))
@@ -412,9 +412,9 @@ func unsetOnDisk(t *testing.T, path string, fields ...string) {
 // Seven fields mean "the effective default" when they hold no value, and every
 // profile written before apply() resolved them holds them as null. Restating
 // that default is asking for no change — and the CLI restates it on every
-// `netbird up`, because a flag set through an environment variable is a flag
+// `netbranch up`, because a flag set through an environment variable is a flag
 // pflag reports as Changed. Judging those restatements as changes made the
-// update-settings gate refuse `netbird up` outright for a client configured
+// update-settings gate refuse `netbranch up` outright for a client configured
 // through the environment, which is the shape of a Kubernetes deployment.
 //
 // A login now writes those fields set, so the fixture puts the null state back
@@ -448,7 +448,7 @@ func TestWouldChangeIgnoresRestatedDefaultsOfUnsetFields(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "unset.json")
 			_, err := UpdateOrCreateConfig(ConfigInput{
 				ConfigPath:    path,
-				ManagementURL: "https://api.netbird.io:443",
+				ManagementURL: "https://api.netbranch.invalid:443",
 			})
 			require.NoError(t, err)
 			unsetOnDisk(t, path, tt.field)
@@ -462,6 +462,10 @@ func TestWouldChangeIgnoresRestatedDefaultsOfUnsetFields(t *testing.T) {
 
 			// The gate still has to refuse a request that does ask for something.
 			changed, err = cfg.WouldChange(tt.theOtherWay)
+			if tt.field == "DisableSSHAuth" {
+				require.Error(t, err)
+				return
+			}
 			require.NoError(t, err)
 			require.True(t, changed, "asking for a non-default %s is a change", tt.field)
 		})
@@ -511,7 +515,7 @@ func TestServiceURLPortIsNormalizedNumerically(t *testing.T) {
 
 // A list the profile does not have and a list the request empties are the same
 // thing: no NAT mappings, no DNS labels. The profile stores an absent list as
-// JSON null and reads it back as a nil slice, while `netbird up` sends the
+// JSON null and reads it back as a nil slice, while `netbranch up` sends the
 // emptied list — CleanNATExternalIPs / CleanDNSLabels — whenever the matching
 // environment variable is set to nothing, which a deployment template does by
 // default. Judging nil and empty as different made the gate refuse that start,

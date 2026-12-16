@@ -5,8 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/shared/management/networkmap"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 )
 
 // The account-side builder (types.Account.peerIPv6AllowedSet) is the reference:
@@ -20,7 +20,7 @@ func TestIPv6AllowedPeersFromData(t *testing.T) {
 			Peers: map[string]*nmdata.Peer{
 				"peer1":  {ID: "peer1"},
 				"lonely": {ID: "lonely"},
-				"proxy":  {ID: "proxy", ProxyMeta: nmdata.ProxyMeta{Embedded: true, Cluster: "netbird.test"}},
+				"proxy":  {ID: "proxy", ProxyMeta: nmdata.ProxyMeta{Embedded: true, Cluster: "netbranch.test"}},
 			},
 			Groups: map[string]*nmdata.Group{
 				"group-devs": {ID: "group-devs", Peers: []string{"peer1"}},

@@ -10,14 +10,14 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
-	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	"github.com/netbirdio/netbird/management/server/activity"
-	"github.com/netbirdio/netbird/management/server/mock_server"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
+	rpservice "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	"github.com/bitwisexornot/netbranch/management/server/mock_server"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 )
 
 const testCluster = "test-cluster"
@@ -99,7 +99,7 @@ func setupL4Test(t *testing.T, customPortsSupported *bool) (*Manager, store.Stor
 		permissionsManager: permissions.NewManager(testStore),
 		proxyController:    mockCtrl,
 		capabilities:       mockCaps,
-		clusterDeriver:     &testClusterDeriver{domains: []string{"test.netbird.io"}},
+		clusterDeriver:     &testClusterDeriver{domains: []string{"test.netbranch.io"}},
 	}
 	mgr.exposeReaper = &exposeReaper{manager: mgr}
 
@@ -689,7 +689,7 @@ func TestCreateServiceFromPeer_TCP(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.NotEmpty(t, resp.ServiceName)
-	assert.Contains(t, resp.Domain, ".test.netbird.io", "TCP uses unique subdomain")
+	assert.Contains(t, resp.Domain, ".test.netbranch.io", "TCP uses unique subdomain")
 	assert.True(t, resp.PortAutoAssigned, "port should be auto-assigned when cluster doesn't support custom ports")
 	assert.Contains(t, resp.ServiceURL, "tcp://")
 }
@@ -734,7 +734,7 @@ func TestCreateServiceFromPeer_TLS(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	assert.Contains(t, resp.Domain, ".test.netbird.io", "TLS uses subdomain")
+	assert.Contains(t, resp.Domain, ".test.netbranch.io", "TLS uses subdomain")
 	assert.Contains(t, resp.ServiceURL, "tls://")
 	assert.Contains(t, resp.ServiceURL, ":443")
 	// TLS always keeps its port (not port-based protocol for auto-assign)

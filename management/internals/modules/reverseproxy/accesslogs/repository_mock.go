@@ -14,7 +14,7 @@ import (
 	reflect "reflect"
 	time "time"
 
-	db "github.com/netbirdio/netbird/management/internals/shared/db"
+	db "github.com/bitwisexornot/netbranch/management/internals/shared/db"
 	gomock "go.uber.org/mock/gomock"
 )
 

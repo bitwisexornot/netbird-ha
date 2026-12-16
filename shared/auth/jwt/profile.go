@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	DashboardAudience = "netbird-dashboard"
-	CLIAudience       = "netbird-cli"
+	DashboardAudience = "netbranch-dashboard"
+	CLIAudience       = "netbranch-cli"
 
 	jwksPath = "/.well-known/jwks.json"
 )

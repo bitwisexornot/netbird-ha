@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/configs"
+	"github.com/bitwisexornot/netbranch/client/configs"
 )
 
 // bundleEntries generates a bundle with the given generator and returns the

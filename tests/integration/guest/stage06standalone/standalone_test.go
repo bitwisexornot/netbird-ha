@@ -23,10 +23,10 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/metadata"
 
-	"github.com/netbirdio/netbird/encryption"
-	management "github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/shared/relay"
-	signal "github.com/netbirdio/netbird/shared/signal/proto"
+	"github.com/bitwisexornot/netbranch/encryption"
+	management "github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/relay"
+	signal "github.com/bitwisexornot/netbranch/shared/signal/proto"
 )
 
 var edge = flag.String("edge", "", "isolated TLS edge host and port")

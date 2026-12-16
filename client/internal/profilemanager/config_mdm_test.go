@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/client/mdm"
 )
 
 // fakeFetcher implements mdm.PolicyFetcher returning a pre-set policy
@@ -347,7 +347,7 @@ func TestApply_MDMExtraIFaceBlackList_NotPersistedByLaterWrite(t *testing.T) {
 	require.Contains(t, managed.IFaceBlackList, "vxlan", "precondition: MDM entry applied")
 
 	// A settings change while the policy is active rewrites the profile file,
-	// as SetConfig or `netbird up --extra-iface-blacklist` would.
+	// as SetConfig or `netbranch up --extra-iface-blacklist` would.
 	configWithMDM(t, ConfigInput{ConfigPath: tmp, ExtraIFaceBlackList: []string{"vmnet"}}, policy)
 
 	onDisk := persistedIFaceBlackList(t, tmp)
@@ -670,6 +670,7 @@ func TestApply_MDMSSHKeysOverrideOnDiskValue(t *testing.T) {
 	assert.False(t, *cfg.EnableSSHRemotePortForwarding, "enableSSHRemotePortForwarding")
 	require.NotNil(t, cfg.DisableSSHAuth)
 	assert.True(t, *cfg.DisableSSHAuth, "disableSSHAuth")
+	assert.False(t, *cfg.ServerSSHAllowed, "a forbidden SSH authentication override must prevent server activation")
 	require.NotNil(t, cfg.SSHJWTCacheTTL)
 	assert.Equal(t, 3600, *cfg.SSHJWTCacheTTL, "sshJWTCacheTTL")
 }

@@ -38,7 +38,7 @@ func newFixture(t *testing.T, svc Service) *fixture {
 		authPriv: authPriv,
 		wg:       wgPriv.PublicKey(),
 		now:      now,
-		verifier: &Verifier{Service: svc, Hostnames: []string{"relay.netbird.io", "eu-1.relay.netbird.io"}, Skew: DefaultSkew},
+		verifier: &Verifier{Service: svc, Hostnames: []string{"relay.netbranch.invalid", "eu-1.relay.netbranch.invalid"}, Skew: DefaultSkew},
 	}
 	f.token, err = IssueEd25519Token(mgmtPriv, content)
 	require.NoError(t, err)
@@ -50,7 +50,7 @@ func newFixture(t *testing.T, svc Service) *fixture {
 func TestVerify_RelayRoundTrip(t *testing.T) {
 	f := newFixture(t, ServiceRelay)
 
-	p, err := SignProof(f.authPriv, ServiceRelay, f.token, "EU-1.Relay.NetBird.io.", f.now)
+	p, err := SignProof(f.authPriv, ServiceRelay, f.token, "EU-1.Relay.NetBranch.io.", f.now)
 	require.NoError(t, err)
 	ext, err := MarshalRelayExtension(p)
 	require.NoError(t, err)
@@ -69,7 +69,7 @@ func TestVerify_RelayRoundTrip(t *testing.T) {
 func TestVerify_SignalMetadataRoundTrip(t *testing.T) {
 	f := newFixture(t, ServiceSignal)
 
-	p, err := SignProof(f.authPriv, ServiceSignal, f.token, "relay.netbird.io", f.now)
+	p, err := SignProof(f.authPriv, ServiceSignal, f.token, "relay.netbranch.invalid", f.now)
 	require.NoError(t, err)
 	md := metadata.Pairs(MetadataPairs(f.token, p)...)
 
@@ -105,17 +105,17 @@ func TestVerify_Rejects(t *testing.T) {
 		now   time.Time
 		want  error
 	}{
-		{"expired token", f.token, sign(ServiceRelay, f.token, "relay.netbird.io", f.now.Add(time.Hour)), f.now.Add(time.Hour), ErrTokenExpired},
-		{"token signed by another key", foreign, sign(ServiceRelay, foreign, "relay.netbird.io", f.now), f.now, ErrUnknownKeyID},
-		{"token of another key with the known key id", relabeled, sign(ServiceRelay, relabeled, "relay.netbird.io", f.now), f.now, ErrBadTokenSig},
-		{"tampered token", tampered, sign(ServiceRelay, tampered, "relay.netbird.io", f.now), f.now, ErrBadTokenSig},
-		{"unknown key id", unknownKey, sign(ServiceRelay, unknownKey, "relay.netbird.io", f.now), f.now, ErrUnknownKeyID},
-		{"truncated token", f.token[:10], sign(ServiceRelay, f.token[:10], "relay.netbird.io", f.now), f.now, ErrMalformedToken},
-		{"stale proof", f.token, sign(ServiceRelay, f.token, "relay.netbird.io", f.now), f.now.Add(2 * DefaultSkew), ErrStaleProof},
-		{"proof from the future", f.token, sign(ServiceRelay, f.token, "relay.netbird.io", f.now.Add(2*DefaultSkew)), f.now, ErrStaleProof},
+		{"expired token", f.token, sign(ServiceRelay, f.token, "relay.netbranch.invalid", f.now.Add(time.Hour)), f.now.Add(time.Hour), ErrTokenExpired},
+		{"token signed by another key", foreign, sign(ServiceRelay, foreign, "relay.netbranch.invalid", f.now), f.now, ErrUnknownKeyID},
+		{"token of another key with the known key id", relabeled, sign(ServiceRelay, relabeled, "relay.netbranch.invalid", f.now), f.now, ErrBadTokenSig},
+		{"tampered token", tampered, sign(ServiceRelay, tampered, "relay.netbranch.invalid", f.now), f.now, ErrBadTokenSig},
+		{"unknown key id", unknownKey, sign(ServiceRelay, unknownKey, "relay.netbranch.invalid", f.now), f.now, ErrUnknownKeyID},
+		{"truncated token", f.token[:10], sign(ServiceRelay, f.token[:10], "relay.netbranch.invalid", f.now), f.now, ErrMalformedToken},
+		{"stale proof", f.token, sign(ServiceRelay, f.token, "relay.netbranch.invalid", f.now), f.now.Add(2 * DefaultSkew), ErrStaleProof},
+		{"proof from the future", f.token, sign(ServiceRelay, f.token, "relay.netbranch.invalid", f.now.Add(2*DefaultSkew)), f.now, ErrStaleProof},
 		{"other verifier hostname", f.token, sign(ServiceRelay, f.token, "evil.example.com", f.now), f.now, ErrHostMismatch},
-		{"proof for signal replayed to relay", f.token, sign(ServiceSignal, f.token, "relay.netbird.io", f.now), f.now, ErrBadProofSig},
-		{"proof over another token", f.token, sign(ServiceRelay, foreign, "relay.netbird.io", f.now), f.now, ErrBadProofSig},
+		{"proof for signal replayed to relay", f.token, sign(ServiceSignal, f.token, "relay.netbranch.invalid", f.now), f.now, ErrBadProofSig},
+		{"proof over another token", f.token, sign(ServiceRelay, foreign, "relay.netbranch.invalid", f.now), f.now, ErrBadProofSig},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -131,7 +131,7 @@ func TestVerify_ProofHostnameIsSigned(t *testing.T) {
 	require.NoError(t, err)
 
 	// A replayer rewrites the hostname to a name the verifier accepts: the signature no longer matches.
-	p.Hostname = "relay.netbird.io"
+	p.Hostname = "relay.netbranch.invalid"
 	_, err = f.verifier.Verify(f.token, p, f.now)
 	assert.ErrorIs(t, err, ErrBadProofSig)
 }
@@ -226,7 +226,7 @@ func TestVerify_NoSkewSkipsTimestampCheck(t *testing.T) {
 	f := newFixture(t, ServiceRelay)
 	f.verifier.Skew = 0
 	sign := func(ts time.Time) Proof {
-		p, err := SignProof(f.authPriv, ServiceRelay, f.token, "relay.netbird.io", ts)
+		p, err := SignProof(f.authPriv, ServiceRelay, f.token, "relay.netbranch.invalid", ts)
 		require.NoError(t, err)
 		return p
 	}
@@ -281,9 +281,9 @@ func TestFromMetadata_MissingVsMalformed(t *testing.T) {
 	// A peer that presents anything must be validated, never treated as legacy.
 	for name, md := range map[string]metadata.MD{
 		"token only":   metadata.Pairs(MetadataToken, "x"),
-		"no signature": metadata.Pairs(MetadataToken, "x", MetadataTimestamp, "1", MetadataHostname, "signal.netbird.io"),
+		"no signature": metadata.Pairs(MetadataToken, "x", MetadataTimestamp, "1", MetadataHostname, "signal.netbranch.invalid"),
 		"bad timestamp": metadata.Pairs(MetadataToken, "x", MetadataTimestamp, "yesterday",
-			MetadataHostname, "signal.netbird.io", MetadataSignature, "sig"),
+			MetadataHostname, "signal.netbranch.invalid", MetadataSignature, "sig"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, _, err := FromMetadata(md)

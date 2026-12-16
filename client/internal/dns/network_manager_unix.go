@@ -16,8 +16,8 @@ import (
 	"github.com/hashicorp/go-version"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/statemanager"
-	nbversion "github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
+	nbversion "github.com/bitwisexornot/netbranch/version"
 )
 
 const (

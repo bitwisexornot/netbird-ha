@@ -13,7 +13,7 @@ import (
 	"golang.org/x/net/route"
 	"golang.org/x/sys/unix"
 
-	"github.com/netbirdio/netbird/client/internal/routemanager/vars"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/vars"
 )
 
 func v4(a, b, c, d byte) *route.Inet4Addr { return &route.Inet4Addr{IP: [4]byte{a, b, c, d}} }
@@ -24,7 +24,7 @@ func routeMsg(index int, flags int, dst, gw, mask route.Addr) *route.RouteMessag
 
 // A laptop on Wi-Fi with an exit node: the physical default goes through a
 // router, so its gateway is an IP address and the route carries no link
-// address; macOS also keeps a scoped default on another adapter, and NetBird
+// address; macOS also keeps a scoped default on another adapter, and NetBranch
 // splits the default on its own interface.
 func TestUnderlayDefaultPicksThePhysicalDefault(t *testing.T) {
 	ifaces := map[int]*net.Interface{
@@ -58,7 +58,7 @@ func TestUnderlayDefaultPicksThePhysicalDefault(t *testing.T) {
 	assert.ErrorIs(t, err, vars.ErrRouteNotFound, "no IPv6 default in the table")
 }
 
-// A refresh repoints only the scoped default NetBird installed: macOS keeps
+// A refresh repoints only the scoped default NetBranch installed: macOS keeps
 // its own on secondary interfaces, and those must be left untouched.
 func TestOwnScopedDefault(t *testing.T) {
 	up := unix.RTF_UP | unix.RTF_GATEWAY | unix.RTF_IFSCOPE
@@ -68,7 +68,7 @@ func TestOwnScopedDefault(t *testing.T) {
 		routeMsg(9, unix.RTF_UP|unix.RTF_GATEWAY|routeProtoFlag, v4(0, 0, 0, 0), v4(10, 1, 0, 1), v4(0, 0, 0, 0)),
 	}
 
-	assert.True(t, ownScopedDefault(msgs, netip.IPv4Unspecified(), 4), "NetBird's scoped default on en0")
+	assert.True(t, ownScopedDefault(msgs, netip.IPv4Unspecified(), 4), "NetBranch's scoped default on en0")
 	assert.False(t, ownScopedDefault(msgs, netip.IPv4Unspecified(), 7), "macOS's own scoped default on en5")
 	assert.False(t, ownScopedDefault(msgs, netip.IPv6Unspecified(), 4), "no IPv6 scoped default on en0")
 	assert.False(t, ownScopedDefault(msgs, netip.IPv4Unspecified(), 9), "an unscoped default is not a scoped one")

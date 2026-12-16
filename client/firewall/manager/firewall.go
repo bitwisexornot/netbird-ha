@@ -8,7 +8,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/statemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
 )
 
 // ErrIPv6NotInitialized is returned when an IPv6 address is passed to a firewall
@@ -22,10 +22,10 @@ var ErrIPv6NotInitialized = errors.New("IPv6 firewall not initialized")
 var ErrNoSources = errors.New("rule has no sources")
 
 const (
-	ForwardingFormatPrefix = "netbird-fwd-"
-	ForwardingFormat       = "netbird-fwd-%s-%t"
-	PreroutingFormat       = "netbird-prerouting-%s-%t"
-	NatFormat              = "netbird-nat-%s-%t"
+	ForwardingFormatPrefix = "netbranch-fwd-"
+	ForwardingFormat       = "netbranch-fwd-%s-%t"
+	PreroutingFormat       = "netbranch-prerouting-%s-%t"
+	NatFormat              = "netbranch-nat-%s-%t"
 )
 
 // RuleID identifies a firewall rule. It is a typed string so the
@@ -111,7 +111,7 @@ func (d Network) IsZero() bool {
 // Manager is the high level abstraction of a firewall manager
 //
 // It declares methods which handle actions required by the
-// Netbird client for ACL and routing functionality
+// Netbranch client for ACL and routing functionality
 type Manager interface {
 	Init(stateManager *statemanager.Manager) error
 
@@ -175,7 +175,7 @@ type Manager interface {
 	// UpdateSet updates the set with the given prefixes
 	UpdateSet(hash Set, prefixes []netip.Prefix) error
 
-	// AddInboundDNAT adds an inbound DNAT rule redirecting traffic from NetBird peers to local services
+	// AddInboundDNAT adds an inbound DNAT rule redirecting traffic from NetBranch peers to local services
 	AddInboundDNAT(localAddr netip.Addr, protocol Protocol, originalPort, translatedPort uint16) error
 
 	// RemoveInboundDNAT removes inbound DNAT rule

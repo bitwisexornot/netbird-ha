@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/relay/server"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/relay/server"
 )
 
 // TestManager_ForeignRelayServerIP exercises the foreign-relay path

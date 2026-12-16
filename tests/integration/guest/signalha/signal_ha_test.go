@@ -32,14 +32,14 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/encryption"
-	"github.com/netbirdio/netbird/shared/peerauth"
-	signal "github.com/netbirdio/netbird/shared/signal/proto"
+	"github.com/bitwisexornot/netbranch/encryption"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
+	signal "github.com/bitwisexornot/netbranch/shared/signal/proto"
 )
 
 var fixturePath = flag.String("fixture", "", "private fixture configuration in the QEMU guest")
 
-const systemRedis = "netbird-stage04-redis"
+const systemRedis = "netbranch-stage04-redis"
 
 type setting struct {
 	Left              string `json:"left"`
@@ -57,7 +57,7 @@ type setting struct {
 
 func load(t *testing.T) setting {
 	t.Helper()
-	marker, err := os.Lstat("/run/netbird-ha-qemu-stage01")
+	marker, err := os.Lstat("/run/netbranch-qemu-stage01")
 	require.NoError(t, err)
 	require.True(t, marker.Mode().IsRegular() && marker.Mode().Perm()&022 == 0 &&
 		marker.Sys().(*syscall.Stat_t).Uid == 0 && os.Geteuid() == 0)
@@ -238,7 +238,7 @@ func redisKey(parts ...string) string {
 	for _, part := range parts {
 		encoded = append(encoded, base64.RawURLEncoding.EncodeToString([]byte(part)))
 	}
-	return "netbird:ha:v1:" + strings.Join(encoded, ":")
+	return "netbranch:ha:v1:" + strings.Join(encoded, ":")
 }
 
 func leaseKey(namespace string, p peer) string { return redisKey(namespace, "signal", "peer", p.id()) }
@@ -282,11 +282,11 @@ func sh(t *testing.T, words ...string) {
 
 func remote(t *testing.T, cfg setting, operation string) {
 	t.Helper()
-	sh(t, "ssh", "-n", "-T", "-F", "/dev/null", "-i", "/home/netbirdlab/.ssh/fixture-peer-key",
+	sh(t, "ssh", "-n", "-T", "-F", "/dev/null", "-i", "/home/netbranchlab/.ssh/fixture-peer-key",
 		"-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none",
 		"-o", "ConnectTimeout=4", "-o", "StrictHostKeyChecking=yes",
-		"-o", "UserKnownHostsFile=/home/netbirdlab/.ssh/fixture-peer-known-hosts",
-		"-o", "GlobalKnownHostsFile=/dev/null", "netbirdlab@"+cfg.Right, operation)
+		"-o", "UserKnownHostsFile=/home/netbranchlab/.ssh/fixture-peer-known-hosts",
+		"-o", "GlobalKnownHostsFile=/dev/null", "netbranchlab@"+cfg.Right, operation)
 }
 
 func checkNoSecondary(t *testing.T, n node) {

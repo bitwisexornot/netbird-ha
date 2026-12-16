@@ -13,7 +13,7 @@ import (
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
-	"github.com/netbirdio/netbird/shared/distributed"
+	"github.com/bitwisexornot/netbranch/shared/distributed"
 )
 
 type durableStore struct{ db *sql.DB }

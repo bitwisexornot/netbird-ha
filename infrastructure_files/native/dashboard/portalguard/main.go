@@ -1,4 +1,4 @@
-// main.go|infrastructure_files/native/dashboard/portalguard/main.go|rev 4.0.0
+// main.go|infrastructure_files/native/dashboard/portalguard/main.go|rev 4.1.0
 
 // Command portalguard protects the four public portal operations before a
 // general-purpose proxy can normalize the request target or rewrite headers.
@@ -52,7 +52,7 @@ var (
 	dns        = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 	bearer     = regexp.MustCompile(`^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$`)
 	factor     = regexp.MustCompile(`^[0-9]{0,10}$`)
-	retired    = regexp.MustCompile(`(?i)^/(?:auth|setup|install|invite|nb-auth|nb-silent-auth|oauth2|mcp|reverse-proxy|\.well-known|peer/(?:ssh|rdp|vnc)|management\.ProxyService|api/(?:auth|identity-providers|instance|setup|mcp|oauth2|reverse-proxies|services|ssh|users/invites))(?:[./]|$)`)
+	retired    = regexp.MustCompile(`(?i)^/(?:auth|setup|install|invite|nb-auth|nb-silent-auth|oauth2|mcp|reverse-proxy|\.well-known|peer/rdp|management\.ProxyService|api/(?:auth|identity-providers|instance|setup|mcp|oauth2|reverse-proxies|services|ssh|users/invites))(?:[./]|$)`)
 )
 
 type endpoint struct {
@@ -228,6 +228,7 @@ type gateway struct {
 	cfg      config
 	client   *http.Client
 	backend  http.Handler
+	socket   http.Handler
 	attempts budget
 	ready    atomic.Bool
 }
@@ -270,8 +271,15 @@ func newGateway(cfg config) (*gateway, error) {
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) { problem(w, 502, "outcome_unknown") },
 	}
-	return &gateway{cfg: cfg, backend: proxy, client: &http.Client{
-		Transport: pt, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	// RFC 6455 requires HTTP/1.1 Upgrade at the upstream edge.
+	socket := *proxy
+	wsTransport := tt.Clone()
+	wsTransport.ForceAttemptHTTP2 = false
+	wsTransport.Protocols = new(http.Protocols)
+	wsTransport.Protocols.SetHTTP1(true)
+	socket.Transport = wsTransport
+	return &gateway{cfg: cfg, backend: proxy, socket: &socket, client: &http.Client{
+		Transport: pt, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}, nil
 }
 
@@ -319,6 +327,29 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if retired.MatchString(p) || r.Method == "CONNECT" || r.Method == "TRACE" {
 		problem(w, 404, "not_found")
+		return
+	}
+	lower := strings.ToLower(p)
+	if strings.HasPrefix(lower, "/peer/") || strings.HasSuffix(lower, ".wasm") || strings.HasSuffix(lower, "wasm_exec.js") {
+		if (p != "/peer/ssh" && p != "/peer/vnc" && p != "/netbranch.wasm" && p != "/wasm_exec.js") ||
+			(r.Method != http.MethodGet && r.Method != http.MethodHead) {
+			problem(w, http.StatusNotFound, "not_found")
+			return
+		}
+	}
+	if strings.HasSuffix(lower, "/temporary-access") &&
+		(r.Method != http.MethodPost || h.Get("Origin") != g.cfg.Origin || !strings.HasPrefix(h.Get("Authorization"), "Bearer ") || r.RequestURI != p) {
+		problem(w, http.StatusForbidden, "access_denied")
+		return
+	}
+	if h.Get("Upgrade") != "" {
+		if g.socket == nil || r.Method != http.MethodGet || !strings.EqualFold(h.Get("Upgrade"), "websocket") ||
+			(p != "/ws-proxy/management" && p != "/ws-proxy/signal" && p != "/relay") ||
+			(h.Get("Origin") != "" && h.Get("Origin") != g.cfg.Origin) || h.Get("Cookie") != "" {
+			problem(w, http.StatusForbidden, "access_denied")
+			return
+		}
+		g.socket.ServeHTTP(w, r)
 		return
 	}
 	if strings.HasPrefix(p, "/api/") {
@@ -371,6 +402,16 @@ func credentials(b []byte, role string) bool {
 	}
 	return len(value["username"]) > 0 && len(value["username"]) <= 256 &&
 		len(value["password"]) > 0 && len(value["password"]) <= 1024 && factor.MatchString(value["totp"])
+}
+
+// Only an exact POST /session invokes the interactive password verifier.
+// Preserve a bounded response margin after the upstream deadline. Never
+// spend this larger budget on bearer rotation, logout or key publication.
+func portalDeadlines(path string) (upstream, response time.Duration) {
+	if path == login {
+		return 26 * time.Second, 27 * time.Second
+	}
+	return 10 * time.Second, 12 * time.Second
 }
 
 func (g *gateway) portal(w http.ResponseWriter, r *http.Request) {
@@ -429,7 +470,8 @@ func (g *gateway) portal(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Refuse unsupported writers before issuing a credential operation.
-	cutoff := time.Now().Add(12 * time.Second)
+	_, response := portalDeadlines(p)
+	cutoff := time.Now().Add(response)
 	if rc.SetWriteDeadline(cutoff) != nil {
 		problem(w, 503, "temporarily_unavailable")
 		return
@@ -465,6 +507,9 @@ func releaseDeadline(set func(time.Time) error) {
 }
 
 func (g *gateway) send(ctx context.Context, p string, body []byte, auth string) (int, http.Header, []byte, error) {
+	upstream, _ := portalDeadlines(p)
+	ctx, cancel := context.WithTimeout(ctx, upstream)
+	defer cancel()
 	method := "POST"
 	limit := int64(32768)
 	if p == jwks {

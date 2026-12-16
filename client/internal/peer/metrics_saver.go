@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/netbirdio/netbird/client/internal/metrics"
+	"github.com/bitwisexornot/netbranch/client/internal/metrics"
 )
 
 type MetricsStages struct {

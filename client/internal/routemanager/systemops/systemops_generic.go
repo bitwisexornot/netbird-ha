@@ -15,14 +15,14 @@ import (
 	"github.com/libp2p/go-netroute"
 	log "github.com/sirupsen/logrus"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	"github.com/netbirdio/netbird/client/iface/netstack"
-	"github.com/netbirdio/netbird/client/internal/routemanager/refcounter"
-	"github.com/netbirdio/netbird/client/internal/routemanager/util"
-	"github.com/netbirdio/netbird/client/internal/routemanager/vars"
-	"github.com/netbirdio/netbird/client/internal/statemanager"
-	nbnet "github.com/netbirdio/netbird/client/net"
-	"github.com/netbirdio/netbird/client/net/hooks"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	"github.com/bitwisexornot/netbranch/client/iface/netstack"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/refcounter"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/util"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/vars"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
+	"github.com/bitwisexornot/netbranch/client/net/hooks"
 )
 
 const localSubnetsCacheTTL = 15 * time.Minute

@@ -1,4 +1,4 @@
-// activation.go|management/server/workload/activation.go|rev 4.0.0
+// activation.go|management/server/workload/activation.go|rev 4.1.0
 package workload
 
 import (
@@ -8,17 +8,16 @@ import (
 	"slices"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 )
 
 const (
-	releaseVersion  = "wave.racks.peer-release.v1"
-	boundaryVersion = "wave.racks.integration-boundary.v2"
-	oldArchive      = "8246bf2a466be37c51e7604672b741d2d4b69af6cf2b4441abb078e085022406"
+	releaseVersion  = "netbranch.release"
+	boundaryVersion = "netbranch.deployment"
 )
 
-var reviewers = []string{"migration", "credential-reviewer-a", "credential-reviewer-b"}
+var reviewers = []string{"commissioning", "credential-reviewer-a", "credential-reviewer-b"}
 
 type scope struct {
 	Family          string   `json:"credential_type"`
@@ -49,20 +48,20 @@ type activation struct {
 	Gates      map[string]string `json:"gates"`
 }
 type boundary struct {
-	Contract   string            `json:"contract"`
-	Pair       string            `json:"pair"`
-	Arm        string            `json:"arm"`
-	Generation string            `json:"generation"`
-	Revision   int64             `json:"revision"`
-	Files      map[string]string `json:"files"`
-	Policy     map[string]any    `json:"policy"`
-	Issuer     map[string]string `json:"wave"`
-	Evidence   map[string]string `json:"evidence"`
-	Migration  struct {
+	Contract      string            `json:"contract"`
+	Pair          string            `json:"pair"`
+	Arm           string            `json:"arm"`
+	Generation    string            `json:"generation"`
+	Revision      int64             `json:"revision"`
+	Files         map[string]string `json:"files"`
+	Policy        map[string]any    `json:"policy"`
+	Issuer        map[string]string `json:"issuer"`
+	Evidence      map[string]string `json:"evidence"`
+	Commissioning struct {
 		Plan     string `json:"planSha256"`
 		Reviewed string `json:"reviewedSha256"`
 		Owner    string `json:"signer"`
-	} `json:"migration"`
+	} `json:"commissioning"`
 	Archive    string     `json:"forkArchiveSha256"`
 	Release    string     `json:"releasePolicySha256"`
 	Activation activation `json:"activation"`
@@ -181,8 +180,8 @@ func (a activation) check(p deployment.Profile, seen map[string]bool, now int64)
 }
 func (b boundary) check(p deployment.Profile, arm, archive string, seen map[string]bool) bool {
 	if b.Contract != boundaryVersion || !opaque(b.Pair) || b.Arm != arm || !id(b.Generation) || b.Revision <= 0 ||
-		!pin(b.Release) || !pin(b.Archive) || b.Archive == oldArchive || b.Archive != archive || !pin(b.Migration.Plan) || b.Migration.Plan != b.Migration.Reviewed ||
-		!id(b.Migration.Owner) || !b.Activation.check(p, seen, time.Now().Unix()) {
+		!pin(b.Release) || !pin(b.Archive) || b.Archive != archive || !pin(b.Commissioning.Plan) || b.Commissioning.Plan != b.Commissioning.Reviewed ||
+		!id(b.Commissioning.Owner) || !b.Activation.check(p, seen, time.Now().Unix()) {
 		return false
 	}
 	if !validSet(b.Files, []string{"identity.json", "dashboard.json", "portalguard.json", "traefik.yml", "traefik.routes.yml"}) ||
@@ -191,7 +190,7 @@ func (b boundary) check(p deployment.Profile, arm, archive string, seen map[stri
 		return false
 	}
 	if len(b.Issuer) != 11 || b.Issuer["issuer"] != p.Issuer || b.Issuer["orgId"] != p.OrganizationID || b.Issuer["tenant"] != p.Tenant ||
-		b.Issuer["cliAudience"] != audience || b.Issuer["dashboardAudience"] != "netbird-dashboard" {
+		b.Issuer["cliAudience"] != audience || b.Issuer["dashboardAudience"] != "netbranch-dashboard" {
 		return false
 	}
 	if !unique(b.Issuer["clientOrigin"], b.Issuer["dashboardOrigin"]) {
@@ -205,13 +204,13 @@ func (b boundary) check(p deployment.Profile, arm, archive string, seen map[stri
 	}
 	has := func(f string) bool { return b.Activation.Scopes[f].Family == f }
 	expected := map[string]any{"authentication": "user-only", "machineEnrollment": has("machine"), "setupEnrollment": has("setup"), "patAuthentication": has("pat"),
-		"workloadCredentials": "service-identity-only", "nativeRenewal": "fresh-interactive", "browserSSH": false, "browserRDP": false, "browserVNC": false,
+		"workloadCredentials": "service-identity-only", "nativeRenewal": "fresh-interactive", "browserSSH": true, "browserRDP": false, "browserVNC": true,
 		"interactiveProxy": false, "privateProxy": "live-management-per-request", "reuseDecision": false, "decisionTimeoutSeconds": float64(5)}
 	return reflect.DeepEqual(b.Policy, expected)
 }
 
 func compatible(a, b boundary) bool {
-	if a.Release != b.Release || a.Pair != b.Pair || a.Revision != b.Revision || a.Generation != b.Generation || a.Migration != b.Migration || a.Files["identity.json"] != b.Files["identity.json"] ||
+	if a.Release != b.Release || a.Pair != b.Pair || a.Revision != b.Revision || a.Generation != b.Generation || a.Commissioning != b.Commissioning || a.Files["identity.json"] != b.Files["identity.json"] ||
 		!reflect.DeepEqual(a.Policy, b.Policy) || a.Activation.Epoch != b.Activation.Epoch || a.Activation.ValidUntil != b.Activation.ValidUntil ||
 		!reflect.DeepEqual(a.Activation.Gates, b.Activation.Gates) {
 		return false
@@ -250,7 +249,7 @@ func loadEnrollment(p deployment.Profile, family string) (boundary, reference, e
 	var accepted release
 	releaseData, er := deployment.Read(e.ReleaseFile)
 	if er != nil || transport.Decode(releaseData, &accepted) != nil || !signed(e.ReleaseFile, releaseVersion, releaseData,
-		map[string]string{"release": e.ReleaseKey, "migration": e.ReviewKeys["migration"]}, []string{"release", "migration"}) {
+		map[string]string{"release": e.ReleaseKey, "commissioning": e.ReviewKeys["commissioning"]}, []string{"release", "commissioning"}) {
 		return boundary{}, reference{}, errDenied
 	}
 	arms := map[string]boundary{}

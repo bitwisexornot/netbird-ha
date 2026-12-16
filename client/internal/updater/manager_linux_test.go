@@ -12,8 +12,8 @@ import (
 
 	v "github.com/hashicorp/go-version"
 
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/statemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
 )
 
 // On Linux, only Mode 1 (downloadOnly) is supported.

@@ -13,7 +13,7 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	pb "google.golang.org/protobuf/proto"
 
-	rpc "github.com/netbirdio/netbird/shared/management/proto"
+	rpc "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 var ErrPolicy = errors.New("invalid endpoint policy")

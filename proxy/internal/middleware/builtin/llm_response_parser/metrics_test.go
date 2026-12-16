@@ -12,8 +12,8 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/netbirdio/netbird/proxy/internal/llm"
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
+	"github.com/bitwisexornot/netbranch/proxy/internal/llm"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
 )
 
 // newMeteredMiddleware returns a Middleware whose token metrics are

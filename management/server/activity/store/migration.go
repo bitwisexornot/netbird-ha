@@ -8,9 +8,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/netbirdio/netbird/management/server/activity"
-	"github.com/netbirdio/netbird/management/server/migration"
-	"github.com/netbirdio/netbird/util/crypt"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	"github.com/bitwisexornot/netbranch/management/server/migration"
+	"github.com/bitwisexornot/netbranch/util/crypt"
 )
 
 func migrate(ctx context.Context, crypt *crypt.FieldEncrypt, db *gorm.DB) error {

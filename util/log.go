@@ -12,7 +12,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc/grpclog"
 
-	"github.com/netbirdio/netbird/formatter"
+	"github.com/bitwisexornot/netbranch/formatter"
 )
 
 const defaultLogSize = 15

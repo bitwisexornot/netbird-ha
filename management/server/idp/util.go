@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/util"
+	"github.com/bitwisexornot/netbranch/management/server/util"
 )
 
 var (

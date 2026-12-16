@@ -15,8 +15,8 @@ import (
 	"github.com/google/gopacket/layers"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/iface/bufsize"
-	"github.com/netbirdio/netbird/client/iface/wgproxy/listener"
+	"github.com/bitwisexornot/netbranch/client/iface/bufsize"
+	"github.com/bitwisexornot/netbranch/client/iface/wgproxy/listener"
 )
 
 var (

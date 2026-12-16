@@ -78,7 +78,7 @@ type fbFixScreenInfo struct {
 // Used as a fallback when X11 isn't available, e.g. on a headless box at
 // the kernel console or the display manager's pre-login screen on machines
 // without an Xorg server. The framebuffer must be mmap()-able under our
-// process privileges (typically the netbird service runs as root).
+// process privileges (typically the netbranch service runs as root).
 type FBCapturer struct {
 	mu        sync.Mutex
 	path      string

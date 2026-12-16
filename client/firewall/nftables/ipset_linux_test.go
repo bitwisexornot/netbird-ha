@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	firewall "github.com/netbirdio/netbird/client/firewall/manager"
-	"github.com/netbirdio/netbird/client/internal/routemanager/refcounter"
+	firewall "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/refcounter"
 )
 
 // TestConvertPrefixesToSetWildcard verifies that a /0 prefix produces a
@@ -177,7 +177,7 @@ func TestPendingOverflowTracksSetRefcount(t *testing.T) {
 		func(key string, _ setInput) (*nftables.Set, error) {
 			return &nftables.Set{
 				Name:  key,
-				Table: &nftables.Table{Name: "netbird", Family: nftables.TableFamilyIPv4},
+				Table: &nftables.Table{Name: "netbranch", Family: nftables.TableFamilyIPv4},
 			}, nil
 		},
 		r.deleteIpSet,

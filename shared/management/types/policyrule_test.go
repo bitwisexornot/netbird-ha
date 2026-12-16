@@ -22,21 +22,21 @@ func TestParseRuleString(t *testing.T) {
 		// The marker protocols imply their own port, so the bare spelling is
 		// what the temporary-access flow sends.
 		{
-			name:      "bare netbird-ssh",
-			rule:      "netbird-ssh",
-			protocol:  PolicyRuleProtocolNetbirdSSH,
+			name:      "bare netbranch-ssh",
+			rule:      "netbranch-ssh",
+			protocol:  PolicyRuleProtocolNetbranchSSH,
 			portRange: RulePortRange{Start: nativeSSHPortNumber, End: nativeSSHPortNumber},
 		},
 		{
-			name:      "bare netbird-vnc",
-			rule:      "netbird-vnc",
-			protocol:  PolicyRuleProtocolNetbirdVNC,
+			name:      "bare netbranch-vnc",
+			rule:      "netbranch-vnc",
+			protocol:  PolicyRuleProtocolNetbranchVNC,
 			portRange: RulePortRange{Start: VNCInternalPort, End: VNCInternalPort},
 		},
 		{
-			name:      "netbird-vnc with an explicit port",
-			rule:      "netbird-vnc/25900",
-			protocol:  PolicyRuleProtocolNetbirdVNC,
+			name:      "netbranch-vnc with an explicit port",
+			rule:      "netbranch-vnc/25900",
+			protocol:  PolicyRuleProtocolNetbranchVNC,
 			portRange: RulePortRange{Start: VNCInternalPort, End: VNCInternalPort},
 		},
 

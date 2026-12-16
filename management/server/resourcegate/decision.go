@@ -6,9 +6,9 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
-	pb "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
+	pb "github.com/bitwisexornot/netbranch/shared/management/proto"
 	"sort"
 	"strconv"
 	"strings"
@@ -65,7 +65,7 @@ func (p Policy) Decide(ctx context.Context, client *transport.Client, i *pb.Reso
 		return Decision{}, e
 	}
 	defer clear(b)
-	reply, proof, e := client.PostEvidence(ctx, "/private/v1/decide", b)
+	reply, proof, e := client.PostEvidence(ctx, "/private/decide", b)
 	if e != nil {
 		return Decision{}, ErrDenied
 	}
@@ -139,7 +139,7 @@ func (p Policy) verifyDecision(i *pb.ResourceIntent, rev int64, commitment strin
 	key, err := hex.DecodeString(p.DecisionKey)
 	if !p.Integrated() || err != nil || len(i.DecisionReply) > 2048 || len(i.DecisionReply) == 0 ||
 		i.DecisionReply[len(i.DecisionReply)-1] != '\n' || !deployment.ValidHash(i.DecisionRequestSha256) ||
-		!transport.VerifyDigests(key, "/private/v1/decide", p.ClientLeaf, i.DecisionRequestSha256, deployment.SHA(i.DecisionReply), i.DecisionSignature) ||
+		!transport.VerifyDigests(key, "/private/decide", p.ClientLeaf, i.DecisionRequestSha256, deployment.SHA(i.DecisionReply), i.DecisionSignature) ||
 		transport.Decode(i.DecisionReply, &d) != nil || d.Protocol != 1 || !deployment.ID(d.ID) || d.Operation != i.OperationId ||
 		!d.Allowed || d.Recovered || d.Expires <= now || d.Expires > now+5000 || d.Revision != rev || d.PolicyRevision != p.Revision ||
 		!deployment.ValidHash(commitment) || d.Evidence != commitment || i.DecisionSha256 != commitment {

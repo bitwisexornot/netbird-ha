@@ -61,9 +61,9 @@ message ProxyCapabilities {
   optional bool require_subdomain = 2;
   // Whether the proxy has CrowdSec configured and can enforce IP reputation checks.
   optional bool supports_crowdsec = 3;
-  // Whether the proxy is running embedded in the netbird client and serving
-  // exclusively over the WireGuard tunnel (i.e. `netbird proxy` rather than
-  // the standalone netbird-proxy binary). Surfaces upstream so dashboards can
+  // Whether the proxy is running embedded in the netbranch client and serving
+  // exclusively over the WireGuard tunnel (i.e. `netbranch proxy` rather than
+  // the standalone netbranch-proxy binary). Surfaces upstream so dashboards can
   // distinguish per-peer / private clusters from centralised ones.
   optional bool private = 4;
   // Whether the proxy enforces ProxyMapping.private (fails closed on ValidateTunnelPeer failure). Management MUST NOT stream private mappings to proxies that don't claim this.
@@ -116,7 +116,7 @@ message PathTargetOptions {
   // Idle timeout before a UDP session is reaped.
   google.protobuf.Duration session_idle_timeout = 6;
   // When true, the proxy dials this target via the host's network stack
-  // instead of through the embedded NetBird client. Useful for upstreams
+  // instead of through the embedded NetBranch client. Useful for upstreams
   // reachable without WireGuard (public APIs, LAN services, localhost
   // sidecars). Defaults to false — embedded client is the standard path.
   bool direct_upstream = 7;
@@ -232,7 +232,7 @@ message ProxyMapping {
   // For L4/TLS: the port the proxy listens on.
   int32 listen_port = 11;
   AccessRestrictions access_restrictions = 12;
-  // NetBird-only: the proxy MUST call ValidateTunnelPeer and fail closed; operator auth schemes are bypassed.
+  // NetBranch-only: the proxy MUST call ValidateTunnelPeer and fail closed; operator auth schemes are bypassed.
   bool private = 13;
 }
 
@@ -385,7 +385,7 @@ message ValidateSessionResponse {
   repeated string peer_group_ids = 5;
   // peer_group_names carries the human-readable display names for the
   // ids in peer_group_ids, ordered identically (positional pairing).
-  // Stamped onto upstream requests as X-NetBird-Groups so downstream
+  // Stamped onto upstream requests as X-NetBranch-Groups so downstream
   // services can read names rather than opaque ids.
   repeated string peer_group_names = 6;
   // session_token contains the durable token issued when session_code is redeemed.
@@ -424,7 +424,7 @@ message ValidateTunnelPeerResponse {
   repeated string peer_group_ids = 6;
   // peer_group_names carries the human-readable display names for the
   // ids in peer_group_ids, ordered identically (positional pairing).
-  // Stamped onto upstream requests as X-NetBird-Groups so downstream
+  // Stamped onto upstream requests as X-NetBranch-Groups so downstream
   // services can read names rather than opaque ids.
   repeated string peer_group_names = 7;
   // has_private_access is set only on a not_in_group denial: true when the
@@ -472,9 +472,9 @@ message SyncMappingsResponse {
 // policies authorise the request, picks the one with the most remaining
 // headroom, and returns the attribution decision.
 message CheckLLMPolicyLimitsRequest {
-  // account_id is the netbird account the request belongs to.
+  // account_id is the netbranch account the request belongs to.
   string account_id = 1;
-  // user_id is the netbird user id of the caller. May be empty when the
+  // user_id is the netbranch user id of the caller. May be empty when the
   // principal is a tunnel-peer that isn't bound to a user; group membership
   // still gates the request in that case.
   string user_id = 2;

@@ -3,7 +3,7 @@
   "readiness_timeout_seconds": 180,
   "services": [
     {
-      "unit": "netbird-ha-server.service",
+      "unit": "netbranch-server.service",
       "ports": [
         {"address": "127.0.0.1", "port": 18080, "protocol": "tcp"},
         {"address": "127.0.0.1", "port": 19000, "protocol": "tcp"},

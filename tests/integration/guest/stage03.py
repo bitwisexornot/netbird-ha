@@ -22,7 +22,7 @@ from version_probe import local_file
 LOCKED_SOURCE = "go-redis-9.24.1.zip"
 FIRST = "0.85.1-ha.3.1"
 SECOND = "0.85.1-ha.3.2"
-BINARIES = ("netbird-server", "redis-server", "redis-cli", "turnserver", "traefik")
+BINARIES = ("netbranch-server", "redis-server", "redis-cli", "turnserver", "traefik")
 
 
 def digest(path):
@@ -83,8 +83,8 @@ class InstallerFixture:
         self.downloads = self.work / "sources"
         self.downloads.mkdir(mode=0o700)
         self.payload = {}
-        binaries = self.plan.get("binaries", ["netbird-server"])
-        if (not isinstance(binaries, list) or "netbird-server" not in binaries
+        binaries = self.plan.get("binaries", ["netbranch-server"])
+        if (not isinstance(binaries, list) or "netbranch-server" not in binaries
                 or any(binary not in BINARIES for binary in binaries) or len(set(binaries)) != len(binaries)):
             raise LabError("invalid installer fixture binary selection")
         for binary in binaries:
@@ -157,7 +157,7 @@ class InstallerFixture:
         self.refusals()
 
     def refusals(self):
-        target = "bin/netbird-server"
+        target = "bin/netbranch-server"
         valid = self.payload[target]
         missing = {**self.payload, target: {**valid, "path": "bin/missing-stage03-artifact"}}
         config = self.config("missing-payload", release=SECOND, payloads=missing)

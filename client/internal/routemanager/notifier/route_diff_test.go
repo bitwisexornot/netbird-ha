@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/route"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 func routeFor(id route.ID, prefix string) *route.Route {

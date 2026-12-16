@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
-	internalproxy "github.com/netbirdio/netbird/proxy/internal/proxy"
-	managementproto "github.com/netbirdio/netbird/shared/management/proto"
+	internalproxy "github.com/bitwisexornot/netbranch/proxy/internal/proxy"
+	managementproto "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func TestTargetAccessActionFromProto(t *testing.T) {

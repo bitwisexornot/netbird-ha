@@ -3,7 +3,7 @@ package ice
 import (
 	"github.com/netbirdio/ice/v4"
 
-	"github.com/netbirdio/netbird/client/internal/stdnet"
+	"github.com/bitwisexornot/netbranch/client/internal/stdnet"
 )
 
 type Config struct {

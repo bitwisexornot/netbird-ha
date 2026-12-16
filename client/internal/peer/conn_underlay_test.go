@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/internal/peer/conntype"
-	"github.com/netbirdio/netbird/client/internal/peer/guard"
+	"github.com/bitwisexornot/netbranch/client/internal/peer/conntype"
+	"github.com/bitwisexornot/netbranch/client/internal/peer/guard"
 )
 
 // A lazy connection sits in the peer store and the status recorder without
@@ -65,7 +65,7 @@ func TestFailedICEActivationKeepsTheMark(t *testing.T) {
 func newUnopenedConn(t *testing.T) *Conn {
 	t.Helper()
 	recorder := NewRecorder("https://mgm")
-	require.NoError(t, recorder.AddPeer(connConf.Key, "peer.netbird", "100.64.0.2", ""))
+	require.NoError(t, recorder.AddPeer(connConf.Key, "peer.netbranch", "100.64.0.2", ""))
 
 	config := connConf
 	config.WgConfig.AllowedIps = []netip.Prefix{netip.MustParsePrefix("100.64.0.2/32")}

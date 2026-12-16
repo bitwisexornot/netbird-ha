@@ -3,7 +3,7 @@
 package internal
 
 import (
-	icemaker "github.com/netbirdio/netbird/client/internal/peer/ice"
+	icemaker "github.com/bitwisexornot/netbranch/client/internal/peer/ice"
 )
 
 // createICEConfig creates ICE configuration for WASM environment.

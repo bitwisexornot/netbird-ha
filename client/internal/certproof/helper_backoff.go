@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // helperQuietPeriod is how long a user whose helper proved nothing is not asked again

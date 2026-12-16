@@ -6,9 +6,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	networkmap_sqlite "github.com/netbirdio/netbird/management/internals/network_map_db/sqlite"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
+	networkmap_sqlite "github.com/bitwisexornot/netbranch/management/internals/network_map_db/sqlite"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 )
 
 // GetPoliciesQuery names its columns explicitly, while the schema they live in
@@ -18,7 +18,7 @@ import (
 // real migrated store.
 func TestGetPolicies_QueryMatchesMigratedSchema(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("NETBIRD_STORE_ENGINE", string(types.SqliteStoreEngine))
+	t.Setenv("NETBRANCH_STORE_ENGINE", string(types.SqliteStoreEngine))
 
 	_, cleanup, err := store.NewTestStoreFromSQL(context.Background(), "", dir)
 	require.NoError(t, err)

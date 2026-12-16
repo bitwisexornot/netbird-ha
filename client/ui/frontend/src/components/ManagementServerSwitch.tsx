@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import netbirdLogo from "@/assets/logos/netbird.svg";
+import netbranchLogo from "@/assets/logos/netbranch.svg";
 import { SwitchItem } from "@/components/switches/SwitchItem";
 import { SwitchItemGroup } from "@/components/switches/SwitchItemGroup";
 import { ManagementMode } from "@/hooks/useManagementUrl.ts";
@@ -23,7 +23,7 @@ export const ManagementServerSwitch = ({ value, onChange, fullWidth = false }: P
         >
             <SwitchItem value={ManagementMode.Cloud} className={itemClass}>
                 <img
-                    src={netbirdLogo}
+                    src={netbranchLogo}
                     alt={""}
                     aria-hidden={"true"}
                     className={"aspect-31/23 h-[0.8rem] shrink-0"}

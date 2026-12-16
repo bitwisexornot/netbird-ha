@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/internal/pkcs11"
+	"github.com/bitwisexornot/netbranch/client/internal/pkcs11"
 )
 
 func TestStoreWithToken(t *testing.T) {
@@ -23,8 +23,8 @@ func TestStoreWithToken(t *testing.T) {
 	assert.IsType(t, &fileStore{}, storeWithToken(Config{PKCS11: PKCS11Config{PIN: "1234"}}), "a PIN naming no token is refused and leaves the PEM directory")
 
 	configured := map[string]PKCS11Config{
-		"env pin with token uri": {URI: "pkcs11:token=netbird", PIN: "1234"},
-		"uri alone":              {URI: "pkcs11:token=netbird?pin-value=1234"},
+		"env pin with token uri": {URI: "pkcs11:token=netbranch", PIN: "1234"},
+		"uri alone":              {URI: "pkcs11:token=netbranch?pin-value=1234"},
 	}
 	if !pkcs11.Supported() {
 		for name, cfg := range configured {

@@ -15,23 +15,23 @@ import (
 	"github.com/hashicorp/go-multierror"
 	log "github.com/sirupsen/logrus"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	firewall "github.com/netbirdio/netbird/client/firewall/manager"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	"github.com/netbirdio/netbird/client/internal/statemanager"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	firewall "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
 )
 
 const (
-	// tableNameNetbird is the default name of the table that is used for filtering by the Netbird client
-	tableNameNetbird = "netbird"
+	// tableNameNetbranch is the default name of the table that is used for filtering by the Netbranch client
+	tableNameNetbranch = "netbranch"
 	tableNameFilter  = "filter"
 	chainNameInput   = "INPUT"
 )
 
-func getTableName() string { return tableNameNetbird }
+func getTableName() string { return tableNameNetbranch }
 
 // probeTablePrefix starts the name of the throwaway table probeIPv6Filtering creates.
-const probeTablePrefix = "netbird-ipv6-probe-"
+const probeTablePrefix = "netbranch-ipv6-probe-"
 
 // hostHasIPv6 is a variable so tests can change what the host looks like.
 var hostHasIPv6 = firewall.HostHasIPv6
@@ -235,7 +235,7 @@ func (m *Manager) initFirewall() (err error) {
 
 // persistState saves the current interface state for potential recreation on restart.
 // Unlike iptables, which requires tracking individual rules, nftables maintains
-// a known state (our netbird table plus a few static rules). This allows for easy
+// a known state (our netbranch table plus a few static rules). This allows for easy
 // cleanup using Close() without needing to store specific rules.
 func (m *Manager) persistState(stateManager *statemanager.Manager) {
 	stateManager.RegisterState(&ShutdownState{})
@@ -267,7 +267,7 @@ func (m *Manager) rollbackInit() {
 			log.Warnf("rollback v6 family: %v", err)
 		}
 	}
-	if err := m.cleanupNetbirdTables(); err != nil {
+	if err := m.cleanupNetbranchTables(); err != nil {
 		log.Warnf("cleanup tables: %v", err)
 	}
 	if err := m.rConn.Flush(); err != nil {
@@ -434,8 +434,8 @@ func (m *Manager) Close(stateManager *statemanager.Manager) error {
 		}
 	}
 
-	if err := m.cleanupNetbirdTables(); err != nil {
-		merr = multierror.Append(merr, fmt.Errorf("cleanup netbird tables: %v", err))
+	if err := m.cleanupNetbranchTables(); err != nil {
+		merr = multierror.Append(merr, fmt.Errorf("cleanup netbranch tables: %v", err))
 	}
 
 	if err := m.rConn.Flush(); err != nil {
@@ -449,7 +449,7 @@ func (m *Manager) Close(stateManager *statemanager.Manager) error {
 	return nberrors.FormatErrorOrNil(merr)
 }
 
-func (m *Manager) cleanupNetbirdTables() error {
+func (m *Manager) cleanupNetbranchTables() error {
 	tables, err := m.rConn.ListTables()
 	if err != nil {
 		return fmt.Errorf("list tables: %w", err)
@@ -528,7 +528,7 @@ func (m *Manager) UpdateSet(set firewall.Set, prefixes []netip.Prefix) error {
 	return nil
 }
 
-// AddInboundDNAT adds an inbound DNAT rule redirecting traffic from NetBird peers to local services.
+// AddInboundDNAT adds an inbound DNAT rule redirecting traffic from NetBranch peers to local services.
 func (m *Manager) AddInboundDNAT(localAddr netip.Addr, protocol firewall.Protocol, originalPort, translatedPort uint16) error {
 	m.mutex.Lock()
 	defer m.mutex.Unlock()

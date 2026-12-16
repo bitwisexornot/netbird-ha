@@ -9,11 +9,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	agentnetworkTypes "github.com/netbirdio/netbird/management/internals/modules/agentnetwork/types"
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/domain"
-	nbstore "github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/status"
+	agentnetworkTypes "github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/types"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/domain"
+	nbstore "github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 type mockProxyManager struct {
@@ -58,14 +58,14 @@ func TestGetClusterAllowList_BYOPMergedWithPublic(t *testing.T) {
 			return []string{"byop.example.com"}, nil
 		},
 		getActiveClusterAddressesFunc: func(_ context.Context) ([]string, error) {
-			return []string{"eu.proxy.netbird.io"}, nil
+			return []string{"eu.proxy.netbranch.io"}, nil
 		},
 	}
 
 	mgr := Manager{store: &stubStore{}, proxyManager: pm}
 	result, err := mgr.getClusterAllowList(context.Background(), "acc-123")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"byop.example.com", "eu.proxy.netbird.io"}, result)
+	assert.Equal(t, []string{"byop.example.com", "eu.proxy.netbranch.io"}, result)
 }
 
 func TestGetClusterAllowList_DeduplicatesBYOPAndPublic(t *testing.T) {
@@ -74,14 +74,14 @@ func TestGetClusterAllowList_DeduplicatesBYOPAndPublic(t *testing.T) {
 			return []string{"shared.example.com", "byop.example.com"}, nil
 		},
 		getActiveClusterAddressesFunc: func(_ context.Context) ([]string, error) {
-			return []string{"shared.example.com", "eu.proxy.netbird.io"}, nil
+			return []string{"shared.example.com", "eu.proxy.netbranch.io"}, nil
 		},
 	}
 
 	mgr := Manager{store: &stubStore{}, proxyManager: pm}
 	result, err := mgr.getClusterAllowList(context.Background(), "acc-123")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"shared.example.com", "byop.example.com", "eu.proxy.netbird.io"}, result)
+	assert.Equal(t, []string{"shared.example.com", "byop.example.com", "eu.proxy.netbranch.io"}, result)
 }
 
 func TestGetClusterAllowList_NoBYOP_FallbackToShared(t *testing.T) {
@@ -90,14 +90,14 @@ func TestGetClusterAllowList_NoBYOP_FallbackToShared(t *testing.T) {
 			return nil, nil
 		},
 		getActiveClusterAddressesFunc: func(_ context.Context) ([]string, error) {
-			return []string{"eu.proxy.netbird.io", "us.proxy.netbird.io"}, nil
+			return []string{"eu.proxy.netbranch.io", "us.proxy.netbranch.io"}, nil
 		},
 	}
 
 	mgr := Manager{store: &stubStore{}, proxyManager: pm}
 	result, err := mgr.getClusterAllowList(context.Background(), "acc-123")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"eu.proxy.netbird.io", "us.proxy.netbird.io"}, result)
+	assert.Equal(t, []string{"eu.proxy.netbranch.io", "us.proxy.netbranch.io"}, result)
 }
 
 func TestGetClusterAllowList_BYOPError_ReturnsError(t *testing.T) {
@@ -137,14 +137,14 @@ func TestGetClusterAllowList_BYOPEmptySlice_FallbackToShared(t *testing.T) {
 			return []string{}, nil
 		},
 		getActiveClusterAddressesFunc: func(_ context.Context) ([]string, error) {
-			return []string{"eu.proxy.netbird.io"}, nil
+			return []string{"eu.proxy.netbranch.io"}, nil
 		},
 	}
 
 	mgr := Manager{store: &stubStore{}, proxyManager: pm}
 	result, err := mgr.getClusterAllowList(context.Background(), "acc-123")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"eu.proxy.netbird.io"}, result)
+	assert.Equal(t, []string{"eu.proxy.netbranch.io"}, result)
 }
 
 func TestGetClusterAllowList_PublicEmpty_BYOPOnly(t *testing.T) {
@@ -228,7 +228,7 @@ func TestGetClusterAllowList_DedicatedGatewayAddressExcluded(t *testing.T) {
 			return []string{"brave-otter.gateway.example.com", "byop.example.com"}, nil
 		},
 		getActiveClusterAddressesFunc: func(_ context.Context) ([]string, error) {
-			return []string{"eu.proxy.netbird.io"}, nil
+			return []string{"eu.proxy.netbranch.io"}, nil
 		},
 	}
 	st := &stubStore{
@@ -246,7 +246,7 @@ func TestGetClusterAllowList_DedicatedGatewayAddressExcluded(t *testing.T) {
 	mgr := Manager{store: st, proxyManager: pm}
 	result, err := mgr.getClusterAllowList(context.Background(), "acc-123")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"byop.example.com", "eu.proxy.netbird.io"}, result,
+	assert.Equal(t, []string{"byop.example.com", "eu.proxy.netbranch.io"}, result,
 		"the dedicated gateway address must be reserved from cluster selection")
 }
 
@@ -259,15 +259,15 @@ func TestGetClusterAllowList_LabeledPinDoesNotExclude(t *testing.T) {
 			return []string{"byop.example.com"}, nil
 		},
 		getActiveClusterAddressesFunc: func(_ context.Context) ([]string, error) {
-			return []string{"eu.proxy.netbird.io"}, nil
+			return []string{"eu.proxy.netbranch.io"}, nil
 		},
 	}
 	st := &stubStore{
 		getAgentNetworkSettingsFunc: func(_ context.Context, accountID string) (*agentnetworkTypes.Settings, error) {
 			return &agentnetworkTypes.Settings{
 				AccountID:    accountID,
-				Domain:       "violet.eu.proxy.netbird.io",
-				ProxyAddress: "eu.proxy.netbird.io",
+				Domain:       "violet.eu.proxy.netbranch.io",
+				ProxyAddress: "eu.proxy.netbranch.io",
 			}, nil
 		},
 	}
@@ -275,7 +275,7 @@ func TestGetClusterAllowList_LabeledPinDoesNotExclude(t *testing.T) {
 	mgr := Manager{store: st, proxyManager: pm}
 	result, err := mgr.getClusterAllowList(context.Background(), "acc-123")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"byop.example.com", "eu.proxy.netbird.io"}, result,
+	assert.Equal(t, []string{"byop.example.com", "eu.proxy.netbranch.io"}, result,
 		"a labeled pin reserves nothing")
 }
 
@@ -289,7 +289,7 @@ func TestGetClusterAllowList_SettingsLookupError_ReturnsError(t *testing.T) {
 			return []string{"byop.example.com"}, nil
 		},
 		getActiveClusterAddressesFunc: func(_ context.Context) ([]string, error) {
-			return []string{"eu.proxy.netbird.io"}, nil
+			return []string{"eu.proxy.netbranch.io"}, nil
 		},
 	}
 	st := &stubStore{

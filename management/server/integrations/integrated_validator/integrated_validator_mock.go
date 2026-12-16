@@ -13,9 +13,9 @@ import (
 	context "context"
 	reflect "reflect"
 
-	peer "github.com/netbirdio/netbird/management/server/peer"
-	types "github.com/netbirdio/netbird/management/server/types"
-	nmdata "github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	peer "github.com/bitwisexornot/netbranch/management/server/peer"
+	types "github.com/bitwisexornot/netbranch/management/server/types"
+	nmdata "github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 	gomock "go.uber.org/mock/gomock"
 )
 

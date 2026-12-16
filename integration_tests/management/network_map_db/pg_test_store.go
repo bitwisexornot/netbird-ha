@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"strings"
 
-	networkmap_pgsql "github.com/netbirdio/netbird/management/internals/network_map_db/pgsql"
-	gormstore "github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/testutil"
+	networkmap_pgsql "github.com/bitwisexornot/netbranch/management/internals/network_map_db/pgsql"
+	gormstore "github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/testutil"
 )
 
 func createPGTestStore(ctx context.Context, baseData, fixtureDSN string) (*networkmap_pgsql.PgStore, func() error, error) {

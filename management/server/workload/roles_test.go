@@ -57,6 +57,7 @@ func TestDatabaseDuties(t *testing.T) {
 	s.profileHash = profile
 	s.cfg.Executor = name + "_executor"
 	s.remote = &stub{db: db, sign: s.signer}
+	registerSponsor(t, s)
 	assume("importer")
 	must(t, s.Import(ctx))
 	assume("executor")
@@ -101,6 +102,7 @@ func TestConcurrentPeerClaim(t *testing.T) {
 	s := m.makeDuty("machine")
 	db := databaseFixture(t, m, s.profileHash)
 	s.db = db
+	registerSponsor(t, s)
 	g := s.cfg.Grant
 	result := make(chan error, 2)
 	go func() { result <- s.Import(context.Background()) }()

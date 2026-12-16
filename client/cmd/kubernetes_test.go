@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 func TestFingerprintClusters(t *testing.T) {
@@ -50,13 +50,13 @@ func TestFindKubernetesClustersSkipsFailedLookup(t *testing.T) {
 		},
 	}}
 
-	// The first peer has no DNS record in NetBird, so its reverse lookup fails.
+	// The first peer has no DNS record in NetBranch, so its reverse lookup fails.
 	lookupAddr := func(_ context.Context, addr string) ([]string, error) {
 		switch addr {
 		case "100.64.0.1":
 			return nil, &net.DNSError{Err: "no such host", Name: "1.0.64.100.in-addr.arpa.", IsNotFound: true}
 		case "100.64.0.2":
-			return []string{"homelab." + KubernetesDNSSuffix + ".netbird.cloud."}, nil
+			return []string{"homelab." + KubernetesDNSSuffix + ".netbranch.cloud."}, nil
 		}
 		return nil, errors.New("unexpected address " + addr)
 	}
@@ -122,7 +122,7 @@ func TestFindKubernetesClustersReportsDeadResolver(t *testing.T) {
 	// skipped like any other per-peer failure.
 	resolveThenTimeout := func(_ context.Context, addr string) ([]string, error) {
 		if addr == "100.64.0.1" {
-			return []string{"laptop.netbird.cloud."}, nil
+			return []string{"laptop.netbranch.cloud."}, nil
 		}
 		return nil, timeoutErr
 	}
@@ -212,12 +212,12 @@ contexts:
 - context:
     cluster: foo
     namespace: default
-    user: netbird
+    user: netbranch
   name: foo
 current-context: foo
 kind: Config
 users:
-- name: netbird
+- name: netbranch
   user:
     token: none
 `

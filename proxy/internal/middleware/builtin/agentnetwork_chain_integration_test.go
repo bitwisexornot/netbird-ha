@@ -14,15 +14,15 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/test/bufconn"
 
-	mgmtgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork"
-	agentNetworkTypes "github.com/netbirdio/netbird/management/internals/modules/agentnetwork/types"
-	"github.com/netbirdio/netbird/management/server/store"
-	nbtypes "github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
-	"github.com/netbirdio/netbird/proxy/internal/middleware/builtin/llm_limit_check"
-	"github.com/netbirdio/netbird/proxy/internal/middleware/builtin/llm_limit_record"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	mgmtgrpc "github.com/bitwisexornot/netbranch/management/internals/shared/grpc"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork"
+	agentNetworkTypes "github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/types"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	nbtypes "github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin/llm_limit_check"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin/llm_limit_record"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // chainIntegrationFixture wires the BOTH new agent-network
@@ -47,7 +47,7 @@ func newChainIntegration(t *testing.T) *chainIntegrationFixture {
 	if runtime.GOOS == "windows" {
 		t.Skip("sqlite store not properly supported on Windows yet")
 	}
-	t.Setenv("NETBIRD_STORE_ENGINE", string(nbtypes.SqliteStoreEngine))
+	t.Setenv("NETBRANCH_STORE_ENGINE", string(nbtypes.SqliteStoreEngine))
 
 	st, cleanUp, err := store.NewTestStoreFromSQL(context.Background(), "", t.TempDir())
 	require.NoError(t, err)

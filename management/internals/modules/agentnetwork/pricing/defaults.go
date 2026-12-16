@@ -14,7 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/catalog"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/catalog"
 )
 
 // Entry is a single model's pricing in USD per 1k tokens. This struct IS

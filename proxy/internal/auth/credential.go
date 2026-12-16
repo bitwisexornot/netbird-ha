@@ -11,8 +11,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/proxy/auth"
-	"github.com/netbirdio/netbird/proxy/internal/proxy"
+	"github.com/bitwisexornot/netbranch/proxy/auth"
+	"github.com/bitwisexornot/netbranch/proxy/internal/proxy"
 )
 
 var errCredentialClientIP = errors.New("invalid client address")

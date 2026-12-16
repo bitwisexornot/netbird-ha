@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/curve25519"
 
-	sshauth "github.com/netbirdio/netbird/shared/sessionauth"
-	sshuserhash "github.com/netbirdio/netbird/shared/sshauth"
+	sshauth "github.com/bitwisexornot/netbranch/shared/sessionauth"
+	sshuserhash "github.com/bitwisexornot/netbranch/shared/sshauth"
 )
 
 // noiseTestServer starts a VNC server with a freshly generated identity
@@ -68,7 +68,7 @@ func registerSessionKey(t *testing.T, srv *Server, userID string) noise.DHKey {
 }
 
 // writeHeaderPrefix writes the mode + (optional) username prefix that
-// precedes the optional Noise handshake in the NetBird VNC header.
+// precedes the optional Noise handshake in the NetBranch VNC header.
 func writeHeaderPrefix(t *testing.T, conn net.Conn, mode byte) {
 	t.Helper()
 	writeHeaderPrefixWithUser(t, conn, mode, "")

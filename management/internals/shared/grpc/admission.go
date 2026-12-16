@@ -7,11 +7,11 @@ import (
 	"errors"
 	"time"
 
-	"github.com/netbirdio/netbird/encryption"
-	"github.com/netbirdio/netbird/management/server/auth"
-	"github.com/netbirdio/netbird/management/server/authority"
-	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
-	rpc "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/encryption"
+	"github.com/bitwisexornot/netbranch/management/server/auth"
+	"github.com/bitwisexornot/netbranch/management/server/authority"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
+	rpc "github.com/bitwisexornot/netbranch/shared/management/proto"
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -134,7 +134,7 @@ func (s *Server) requiresPolicy() bool {
 	return ok && m.Authority() != nil && m.Authority().Version() == 2
 }
 func (s *Server) protocolAllowed(version uint32) bool {
-	return version == 2 || version == 1 && !s.requiresPolicy()
+	return version == 2
 }
 
 var errStaleMap = status.Error(codes.Aborted, "network map superseded")

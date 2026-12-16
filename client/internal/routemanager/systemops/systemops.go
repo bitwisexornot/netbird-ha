@@ -8,10 +8,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	"github.com/netbirdio/netbird/client/internal/routemanager/notifier"
-	"github.com/netbirdio/netbird/client/internal/routemanager/refcounter"
-	"github.com/netbirdio/netbird/client/internal/routemanager/vars"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/notifier"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/refcounter"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/vars"
 )
 
 type Nexthop struct {
@@ -121,7 +121,7 @@ func (r *SysOps) isOwnAddress(addr netip.Addr) bool {
 	return wgAddr.Network.Contains(addr) || (wgAddr.IPv6Net.IsValid() && wgAddr.IPv6Net.Contains(addr))
 }
 
-// RefreshUnderlay points NetBird's own traffic at the current physical
+// RefreshUnderlay points NetBranch's own traffic at the current physical
 // default after the underlay moved. Only macOS keeps per-interface state from
 // setup, a scoped default and the interface it binds sockets to; elsewhere
 // there is nothing to refresh.

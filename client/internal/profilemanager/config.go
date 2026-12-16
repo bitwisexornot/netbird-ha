@@ -25,27 +25,27 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/client/internal/routemanager/dynamic"
-	"github.com/netbirdio/netbird/client/mdm"
-	"github.com/netbirdio/netbird/client/ssh"
-	mgm "github.com/netbirdio/netbird/shared/management/client"
-	"github.com/netbirdio/netbird/shared/management/domain"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/dynamic"
+	"github.com/bitwisexornot/netbranch/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/ssh"
+	mgm "github.com/bitwisexornot/netbranch/shared/management/client"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 const (
 	// managementLegacyPortString is the port that was used before by the Management gRPC server.
 	// It is used for backward compatibility now.
 	managementLegacyPortString = "33073"
-	// DefaultManagementURL points to the NetBird's cloud management endpoint
-	DefaultManagementURL = "https://api.netbird.io:443"
-	// oldDefaultManagementURL points to the NetBird's old cloud management endpoint
+	// DefaultManagementURL points to the NetBranch's cloud management endpoint
+	DefaultManagementURL = "https://api.netbranch.invalid:443"
+	// oldDefaultManagementURL points to the NetBranch's old cloud management endpoint
 	oldDefaultManagementURL = "https://api.wiretrustee.com:443"
-	// DefaultAdminURL points to NetBird's cloud management console. It is only
+	// DefaultAdminURL points to NetBranch's cloud management console. It is only
 	// reported by the deprecated mobile admin URL getters.
-	DefaultAdminURL = "https://app.netbird.io:443"
+	DefaultAdminURL = "https://app.netbranch.invalid:443"
 )
 
 // mgmProber is the subset of management client needed for URL migration probes.
@@ -299,7 +299,7 @@ func getConfigDir() (string, error) {
 		return "", err
 	}
 
-	configDir := filepath.Join(base, "netbird")
+	configDir := filepath.Join(base, "netbranch")
 	// Under sudo this is the invoking user's directory and strictly read-only:
 	// anything root creates in it would be root-owned and break the user's own
 	// runs. Reads of a missing directory fall through to defaults.
@@ -379,36 +379,31 @@ func newConfigSkeleton() *Config {
 // point: with the values named, every comparison below it diffs values instead
 // of presence.
 //
-// Presence-based comparison is what broke `netbird up` for a client configured
+// Presence-based comparison is what broke `netbranch up` for a client configured
 // through the environment. These fields mean "the effective default" when they
 // hold nothing — every consumer already reads a nil as the value resolved here,
 // the SSH toggles in engine_ssh.go and the network monitor in
 // createEngineConfig — so naming them changes nothing about what runs. But
 // while they stayed nil, an input restating the default read as a change, and
 // since the CLI sends every flag whose value came from an environment variable
-// on each `netbird up`, a client with NB_ENABLE_SSH_ROOT=false restated it
+// on each `netbranch up`, a client with NB_ENABLE_SSH_ROOT=false restated it
 // every time and the update-settings gate refused it.
 //
 // Filling a field in is not a settings change, so a caller measuring change
 // must not read the returned bool as one: see WouldChange, which runs a pass
 // for this and discards its verdict.
 //
-// ServerSSHAllowed is the one field whose default depends on the config's age.
-// A brand-new profile gets false from newConfigSkeleton, which runs before
-// this, so what is resolved here is only the legacy case: a config written by a
-// version that had no such field keeps SSH on, for backwards compatibility, when
-// it carries the peer's private key. A config without one never ran an SSH
-// server and resolves to off, as does every config on Android.
+// SSH requires explicit local opt-in even on a profile with a private key.
 func (config *Config) resolveUnsetDefaults() (updated bool) {
 	// Fields that default to false on every platform.
 	for _, field := range []**bool{
+		&config.ServerSSHAllowed,
 		&config.EnableSSHRoot,
 		&config.EnableSSHSFTP,
 		&config.EnableSSHLocalPortForwarding,
 		&config.EnableSSHRemotePortForwarding,
 		&config.DisableSSHAuth,
-		// Remote jobs are an explicit opt-in: unlike SSH, a pre-existing config
-		// with no value defaults to disabled rather than being turned on.
+		// Remote jobs, like SSH, require an explicit opt-in.
 		&config.RemoteJobsAllowed,
 		&config.ServerVNCAllowed,
 		&config.DisableVNCApproval,
@@ -435,25 +430,6 @@ func (config *Config) resolveUnsetDefaults() (updated bool) {
 		// network monitoring is on by default on windows and darwin clients
 		enabled := runtime.GOOS == "windows" || runtime.GOOS == "darwin"
 		config.NetworkMonitor = &enabled
-		updated = true
-	}
-
-	if config.ServerSSHAllowed == nil {
-		switch {
-		case runtime.GOOS == "android":
-			// default to disabled SSH on Android for security
-			log.Infof("setting SSH server to false by default on Android")
-			config.ServerSSHAllowed = util.False()
-		case config.PrivateKey == "":
-			// Old versions wrote the peer's key together with the config, so a file
-			// without one never ran an SSH server and there is nothing to preserve.
-			log.Infof("setting SSH server to false by default for a configuration without identity")
-			config.ServerSSHAllowed = util.False()
-		default:
-			// enables SSH for configs from old versions to preserve backwards compatibility
-			log.Infof("falling back to enabled SSH server for pre-existing configuration")
-			config.ServerSSHAllowed = util.True()
-		}
 		updated = true
 	}
 
@@ -606,6 +582,9 @@ func (config *Config) ManagementAuthKeyOption() mgm.Option {
 }
 
 func (config *Config) apply(input ConfigInput) (updated bool, err error) {
+	if input.DisableSSHAuth != nil && *input.DisableSSHAuth || config.DisableSSHAuth != nil && *config.DisableSSHAuth {
+		return false, fmt.Errorf("DisableSSHAuth is forbidden")
+	}
 	name := config.Name
 	if input.Name != "" {
 		name = input.Name
@@ -673,7 +652,7 @@ func (config *Config) apply(input ConfigInput) (updated bool, err error) {
 	// slices.Equal, not reflect.DeepEqual, and for the same reason the DNS
 	// labels below use it: DeepEqual calls a nil slice and an empty one
 	// different, while both mean "no NAT mappings". A profile stores the
-	// absent list as JSON null and reads it back nil, and `netbird up` sends
+	// absent list as JSON null and reads it back nil, and `netbranch up` sends
 	// CleanNATExternalIPs — an empty list — whenever NB_EXTERNAL_IP_MAP is set
 	// to nothing, so the two met on every start and the gate read a no-op as a
 	// settings change.
@@ -1109,7 +1088,7 @@ func (config *Config) applyMDMNetworkOverrides(policy *mdm.Policy) {
 	config.applyMDMNATExternalIPs(policy)
 }
 
-// applyMDMSSHOverrides applies the keys that shape the NetBird SSH server.
+// applyMDMSSHOverrides applies the keys that shape the NetBranch SSH server.
 func (config *Config) applyMDMSSHOverrides(policy *mdm.Policy) {
 	applyMDMBool(policy, mdm.KeyEnableSSHRoot, func(v bool) { config.EnableSSHRoot = &v })
 	applyMDMBool(policy, mdm.KeyEnableSSHSFTP, func(v bool) { config.EnableSSHSFTP = &v })
@@ -1118,7 +1097,8 @@ func (config *Config) applyMDMSSHOverrides(policy *mdm.Policy) {
 	applyMDMBool(policy, mdm.KeyDisableSSHAuth, func(v bool) {
 		config.DisableSSHAuth = &v
 		if v {
-			log.Warnf("MDM %s is on: the SSH server lets in any peer the access policy allows, with no user login", mdm.KeyDisableSSHAuth)
+			config.ServerSSHAllowed = util.False()
+			log.Warnf("MDM %s is forbidden, SSH disabled", mdm.KeyDisableSSHAuth)
 		}
 	})
 	config.applyMDMSSHJWTCacheTTL(policy)
@@ -1517,7 +1497,7 @@ func GetExistingConfig(configPath string) (*Config, error) {
 
 // UpdateOldManagementURL checks whether client can switch to the new Management URL with port 443 and the management domain.
 // If it can switch, then it updates the config and returns a new one. Otherwise, it returns the provided config.
-// The check is performed only for the NetBird's managed version.
+// The check is performed only for the NetBranch's managed version.
 func UpdateOldManagementURL(ctx context.Context, config *Config, configPath string) (*Config, error) {
 	defaultManagementURL, err := parseURL("Management URL", DefaultManagementURL)
 	if err != nil {
@@ -1531,7 +1511,7 @@ func UpdateOldManagementURL(ctx context.Context, config *Config, configPath stri
 
 	if config.ManagementURL.Hostname() != defaultManagementURL.Hostname() &&
 		config.ManagementURL.Hostname() != parsedOldDefaultManagementURL.Hostname() {
-		// only do the check for the NetBird's managed version
+		// only do the check for the NetBranch's managed version
 		return config, nil
 	}
 

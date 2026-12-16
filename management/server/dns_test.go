@@ -9,29 +9,29 @@ import (
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/controller"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/update_channel"
-	"github.com/netbirdio/netbird/management/internals/controllers/peerliveness/peerlivenesstest"
-	"github.com/netbirdio/netbird/management/internals/modules/peers"
-	ephemeral_manager "github.com/netbirdio/netbird/management/internals/modules/peers/ephemeral/manager"
-	networkmapdb "github.com/netbirdio/netbird/management/internals/network_map_db"
-	networkmapdbfactory "github.com/netbirdio/netbird/management/internals/network_map_db/factory"
-	"github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/management/server/cache"
-	"github.com/netbirdio/netbird/management/server/integrations/integrated_validator/validator"
-	"github.com/netbirdio/netbird/management/server/job"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/settings"
-	nbstore "github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/telemetry"
-	"github.com/netbirdio/netbird/management/server/types"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/controller"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/update_channel"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/peerliveness/peerlivenesstest"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/peers"
+	ephemeral_manager "github.com/bitwisexornot/netbranch/management/internals/modules/peers/ephemeral/manager"
+	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
+	networkmapdbfactory "github.com/bitwisexornot/netbranch/management/internals/network_map_db/factory"
+	"github.com/bitwisexornot/netbranch/management/internals/server/config"
+	"github.com/bitwisexornot/netbranch/management/server/cache"
+	"github.com/bitwisexornot/netbranch/management/server/integrations/integrated_validator/validator"
+	"github.com/bitwisexornot/netbranch/management/server/job"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/settings"
+	nbstore "github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/server/activity"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 const (
@@ -260,7 +260,7 @@ func createDNSManager(t *testing.T) (*DefaultAccountManager, error) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = nmapDbStore.Store.Close() })
 
-	networkMapController := controller.NewController(ctx, store, metrics, updateManager, requestBuffer, MockIntegratedValidator{}, settingsMockManager, "netbird.test", ephemeral_manager.NewEphemeralManager(store, peers.NewManager(store, permissionsManager, peerLiveness)), &config.Config{}, nmapDbStore)
+	networkMapController := controller.NewController(ctx, store, metrics, updateManager, requestBuffer, MockIntegratedValidator{}, settingsMockManager, "netbranch.test", ephemeral_manager.NewEphemeralManager(store, peers.NewManager(store, permissionsManager, peerLiveness)), &config.Config{}, nmapDbStore)
 
 	return BuildManager(context.Background(), nil, store, networkMapController, job.NewJobManager(nil, store, peersManager), nil, "", eventStore, nil, false, MockIntegratedValidator{}, metrics, settingsMockManager, permissionsManager, false, cacheStore, peerLiveness)
 }
@@ -280,9 +280,9 @@ func initTestDNSAccount(t *testing.T, am *DefaultAccountManager) (*types.Account
 	t.Helper()
 	peer1 := &nbpeer.Peer{
 		Key:  dnsPeer1Key,
-		Name: "test-host1@netbird.io",
+		Name: "test-host1@netbranch.io",
 		Meta: nbpeer.PeerSystemMeta{
-			Hostname:  "test-host1@netbird.io",
+			Hostname:  "test-host1@netbranch.io",
 			GoOS:      "linux",
 			Kernel:    "Linux",
 			Core:      "21.04",
@@ -295,9 +295,9 @@ func initTestDNSAccount(t *testing.T, am *DefaultAccountManager) (*types.Account
 	}
 	peer2 := &nbpeer.Peer{
 		Key:  dnsPeer2Key,
-		Name: "test-host2@netbird.io",
+		Name: "test-host2@netbranch.io",
 		Meta: nbpeer.PeerSystemMeta{
-			Hostname:  "test-host2@netbird.io",
+			Hostname:  "test-host2@netbranch.io",
 			GoOS:      "linux",
 			Kernel:    "Linux",
 			Core:      "21.04",

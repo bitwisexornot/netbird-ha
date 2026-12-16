@@ -16,14 +16,14 @@ import (
 	"go.opentelemetry.io/otel"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/shared/peerauth"
-	"github.com/netbirdio/netbird/shared/relay/auth/allow"
-	"github.com/netbirdio/netbird/shared/relay/auth/hmac"
-	"github.com/netbirdio/netbird/shared/relay/messages"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
+	"github.com/bitwisexornot/netbranch/shared/relay/auth/allow"
+	"github.com/bitwisexornot/netbranch/shared/relay/auth/hmac"
+	"github.com/bitwisexornot/netbranch/shared/relay/messages"
+	"github.com/bitwisexornot/netbranch/util"
 
-	"github.com/netbirdio/netbird/relay/server"
+	"github.com/bitwisexornot/netbranch/relay/server"
 )
 
 var (

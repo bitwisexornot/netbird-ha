@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/route"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 func TestParseRelayedSwitchPolicy(t *testing.T) {
@@ -251,7 +251,7 @@ func TestRelayedHoldTimerAppliesSwitch(t *testing.T) {
 
 	recorder := w.statusRecorder
 	for _, key := range []string{"peer1", "peer2"} {
-		require.NoError(t, recorder.AddPeer(key, key+".netbird.cloud", "100.64.0.1", ""))
+		require.NoError(t, recorder.AddPeer(key, key+".netbranch.cloud", "100.64.0.1", ""))
 	}
 	require.NoError(t, recorder.UpdatePeerState(peer.State{PubKey: "peer1", ConnStatus: peer.StatusConnected, Relayed: true}))
 	require.NoError(t, recorder.UpdatePeerState(peer.State{PubKey: "peer2", ConnStatus: peer.StatusConnected}))

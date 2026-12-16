@@ -3,7 +3,7 @@
 
 package android
 
-import "github.com/netbirdio/netbird/client/internal/profilemanager"
+import "github.com/bitwisexornot/netbranch/client/internal/profilemanager"
 
 // KeyProtector runs the site's non-exportable Android Keystore wrapping key.
 type KeyProtector interface {

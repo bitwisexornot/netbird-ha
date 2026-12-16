@@ -12,8 +12,8 @@ import (
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc"
 
-	nbnet "github.com/netbirdio/netbird/client/net"
-	"github.com/netbirdio/netbird/client/netevents/sweep"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
+	"github.com/bitwisexornot/netbranch/client/netevents/sweep"
 )
 
 // Sweeper registers in-flight dials for the network change sweep.

@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	icemaker "github.com/netbirdio/netbird/client/internal/peer/ice"
-	signal "github.com/netbirdio/netbird/shared/signal/client"
-	sProto "github.com/netbirdio/netbird/shared/signal/proto"
+	icemaker "github.com/bitwisexornot/netbranch/client/internal/peer/ice"
+	signal "github.com/bitwisexornot/netbranch/shared/signal/client"
+	sProto "github.com/bitwisexornot/netbranch/shared/signal/proto"
 )
 
 // stubSignalClient satisfies signal.Client as a no-op so the candidate

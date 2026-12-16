@@ -10,11 +10,11 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 const (
-	userAgent         = "NetBird agent installer/%s"
+	userAgent         = "NetBranch agent installer/%s"
 	DefaultRetryDelay = 3 * time.Second
 )
 
@@ -74,7 +74,7 @@ func DownloadToMemory(ctx context.Context, url string, limit int64) ([]byte, err
 	}
 
 	// Add User-Agent header
-	req.Header.Set("User-Agent", fmt.Sprintf(userAgent, version.NetbirdVersion()))
+	req.Header.Set("User-Agent", fmt.Sprintf(userAgent, version.NetbranchVersion()))
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -105,7 +105,7 @@ func downloadToFileOnce(ctx context.Context, url string, out *os.File) error {
 	}
 
 	// Add User-Agent header
-	req.Header.Set("User-Agent", fmt.Sprintf(userAgent, version.NetbirdVersion()))
+	req.Header.Set("User-Agent", fmt.Sprintf(userAgent, version.NetbranchVersion()))
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

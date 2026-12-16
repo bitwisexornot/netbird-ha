@@ -17,11 +17,11 @@ import (
 func Desktop(ctx context.Context, origin, subject string) (Credentials, error) {
 	var c Credentials
 	if !protected("/usr/bin/zenity") {
-		return c, errors.New("install the trusted system zenity package or use netbird login from a terminal")
+		return c, errors.New("install the trusted system zenity package or use netbranch login from a terminal")
 	}
 	for i, field := range []*string{&c.Username, &c.Password, &c.TOTP} {
 		text := fmt.Sprintf("%s\nAccount %s\n%s", origin, subject, []string{"Username", "Password", "Current unused one-time code (required)"}[i])
-		args := []string{"--entry", "--title=NetBird sign-in", "--text=" + html.EscapeString(text)}
+		args := []string{"--entry", "--title=NetBranch sign-in", "--text=" + html.EscapeString(text)}
 		if i > 0 {
 			args = append(args, "--hide-text")
 		}

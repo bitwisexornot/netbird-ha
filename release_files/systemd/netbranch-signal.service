@@ -1,0 +1,44 @@
+# netbranch-signal.service|release_files/systemd/netbranch-signal.service|rev 4.0.0
+[Unit]
+Description=Netbranch Signal
+Documentation=https://netbranch.io/docs
+After=network-online.target syslog.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Default to loopback. Enroll an explicit TLS and peer-auth configuration
+# via a reviewed systemd drop-in before serving a remote network.
+ExecStart=/usr/bin/netbranch-signal run --port 8443 --log-file console
+UMask=0077
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=10
+CacheDirectory=netbranch
+ConfigurationDirectory=netbranch
+LogsDirectory=netbranch
+RuntimeDirectory=netbranch
+StateDirectory=netbranch
+
+# sandboxing
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+PrivateMounts=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectSystem=yes
+RemoveIPC=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target
+

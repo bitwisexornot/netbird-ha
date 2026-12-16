@@ -279,61 +279,61 @@ func TestChain_ApplyMutations_RewriteGatedOnCanMutate(t *testing.T) {
 	assert.Nil(t, rewrite, "rewrite must be filtered when CanMutate=false")
 }
 
-func TestChain_IdentityInjectReplacesReservedNetBirdHeaders(t *testing.T) {
+func TestChain_IdentityInjectReplacesReservedNetBranchHeaders(t *testing.T) {
 	mw := &fakeMiddleware{
 		id:                 "llm_identity_inject",
 		slot:               SlotOnRequest,
 		mutationsSupported: true,
 		canMutate:          true,
 		mutations: &Mutations{
-			HeadersRemove: []string{"x-netbird-user-id", "x-netbird-groups"},
+			HeadersRemove: []string{"x-netbranch-user-id", "x-netbranch-groups"},
 			HeadersAdd: []KV{
-				{Key: "x-netbird-user-id", Value: "trusted-user"},
-				{Key: "x-netbird-groups", Value: "trusted-group"},
+				{Key: "x-netbranch-user-id", Value: "trusted-user"},
+				{Key: "x-netbranch-groups", Value: "trusted-group"},
 			},
 		},
 	}
 	c := chainFor(t, mw)
 	req, err := http.NewRequest(http.MethodGet, "https://gateway.example.com/v1/models", nil)
 	require.NoError(t, err)
-	req.Header.Set("x-netbird-user-id", "spoofed-user")
-	req.Header.Set("x-netbird-groups", "spoofed-group")
+	req.Header.Set("x-netbranch-user-id", "spoofed-user")
+	req.Header.Set("x-netbranch-groups", "spoofed-group")
 
 	denied, _, _, err := c.RunRequest(context.Background(), req, &Input{}, NewAccumulator(0))
 	require.NoError(t, err)
 	assert.Nil(t, denied, "identity injection must not deny the request")
-	assert.Equal(t, "trusted-user", req.Header.Get("x-netbird-user-id"),
+	assert.Equal(t, "trusted-user", req.Header.Get("x-netbranch-user-id"),
 		"the built-in identity middleware must replace a spoofed user header")
-	assert.Equal(t, "trusted-group", req.Header.Get("x-netbird-groups"),
+	assert.Equal(t, "trusted-group", req.Header.Get("x-netbranch-groups"),
 		"the built-in identity middleware must replace spoofed groups")
 }
 
-func TestChain_OtherMiddlewareCannotReplaceReservedNetBirdHeaders(t *testing.T) {
+func TestChain_OtherMiddlewareCannotReplaceReservedNetBranchHeaders(t *testing.T) {
 	mw := &fakeMiddleware{
 		id:                 "untrusted-middleware",
 		slot:               SlotOnRequest,
 		mutationsSupported: true,
 		canMutate:          true,
 		mutations: &Mutations{
-			HeadersRemove: []string{"x-netbird-user-id", "x-netbird-groups"},
+			HeadersRemove: []string{"x-netbranch-user-id", "x-netbranch-groups"},
 			HeadersAdd: []KV{
-				{Key: "x-netbird-user-id", Value: "replacement-user"},
-				{Key: "x-netbird-groups", Value: "replacement-group"},
+				{Key: "x-netbranch-user-id", Value: "replacement-user"},
+				{Key: "x-netbranch-groups", Value: "replacement-group"},
 			},
 		},
 	}
 	c := chainFor(t, mw)
 	req, err := http.NewRequest(http.MethodGet, "https://gateway.example.com/v1/models", nil)
 	require.NoError(t, err)
-	req.Header.Set("x-netbird-user-id", "original-user")
-	req.Header.Set("x-netbird-groups", "original-group")
+	req.Header.Set("x-netbranch-user-id", "original-user")
+	req.Header.Set("x-netbranch-groups", "original-group")
 
 	denied, _, _, err := c.RunRequest(context.Background(), req, &Input{}, NewAccumulator(0))
 	require.NoError(t, err)
 	assert.Nil(t, denied, "blocked mutations must not deny the request")
-	assert.Equal(t, "original-user", req.Header.Get("x-netbird-user-id"),
+	assert.Equal(t, "original-user", req.Header.Get("x-netbranch-user-id"),
 		"other middleware must remain unable to mutate reserved identity headers")
-	assert.Equal(t, "original-group", req.Header.Get("x-netbird-groups"),
+	assert.Equal(t, "original-group", req.Header.Get("x-netbranch-groups"),
 		"other middleware must remain unable to mutate reserved identity headers")
 }
 

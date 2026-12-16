@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/shared/peerauth"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
 )
 
 // The relay checks legacy tokens with the auth secret until the flag day, when

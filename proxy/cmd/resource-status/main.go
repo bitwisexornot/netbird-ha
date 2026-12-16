@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"os"
 
-	"github.com/netbirdio/netbird/proxy/internal/resource"
+	"github.com/bitwisexornot/netbranch/proxy/internal/resource"
 )
 
 func main() {

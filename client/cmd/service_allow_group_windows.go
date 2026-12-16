@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
 )
 
 // resolveAllowGroup resolves one --allow-group value to a "sid:<SID>"

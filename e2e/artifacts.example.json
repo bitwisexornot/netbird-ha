@@ -1,7 +1,7 @@
 {
-  "combined": "bin/netbird-server",
-  "proxy": "bin/netbird-proxy",
-  "client": "bin/netbird",
+  "combined": "bin/netbranch-server",
+  "proxy": "bin/netbranch-proxy",
+  "client": "bin/netbranch",
   "nblink": "bin/nblink",
   "nginx": "bin/nginx"
 }

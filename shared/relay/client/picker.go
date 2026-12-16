@@ -10,7 +10,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	auth "github.com/netbirdio/netbird/shared/relay/auth/hmac"
+	auth "github.com/bitwisexornot/netbranch/shared/relay/auth/hmac"
 )
 
 const (

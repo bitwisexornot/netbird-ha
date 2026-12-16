@@ -14,7 +14,7 @@ GRANT SELECT(credential) ON credential_v2.retired TO :"executor";
 GRANT SELECT,INSERT,UPDATE ON credential_v2.budget TO :"executor";
 GRANT SELECT,INSERT,DELETE,UPDATE(spent) ON credential_v2.challenges TO :"executor";
 GRANT SELECT,INSERT,UPDATE(outcome,decision,until_utc) ON credential_v2.operations TO :"executor";
-GRANT INSERT ON credential_v2.outbox,credential_v2.receipts TO :"executor";
+GRANT INSERT ON credential_v2.checks,credential_v2.outbox,credential_v2.receipts TO :"executor";
 -- Restricted to an executor's own credential rows by authenticated login.
 GRANT SELECT,INSERT,UPDATE(latest,deadline) ON credential_v2.machines TO :"executor";
 GRANT SELECT,INSERT ON credential_v2.submissions,credential_v2.dispositions TO :"executor";

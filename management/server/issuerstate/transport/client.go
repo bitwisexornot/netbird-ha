@@ -1,4 +1,4 @@
-// client.go|management/server/issuerstate/transport/client.go|rev 4.0.0
+// client.go|management/server/issuerstate/transport/client.go|rev 4.1.0
 
 package transport
 
@@ -224,8 +224,9 @@ func newEndpoint(c Config, exchange bool) (*Client, error) {
 		RootCAs: roots, ServerName: host, Certificates: []tls.Certificate{pair}, NextProtos: []string{"http/1.1"}, SessionTicketsDisabled: true}
 	protocol := "http/1.1"
 	if !exchange {
-		protocol = ""
-		tc.NextProtos = nil
+		// PostgreSQL 17 direct TLS requires its own ALPN protocol.
+		protocol = "postgresql"
+		tc.NextProtos = []string{protocol}
 	}
 	tc.VerifyConnection = func(s tls.ConnectionState) error {
 		if s.DidResume || s.NegotiatedProtocol != protocol || len(s.PeerCertificates) == 0 || time.Until(expires) <= 5*time.Second {
@@ -281,9 +282,9 @@ func (c *Client) PostEvidence(ctx context.Context, path string, request []byte) 
 func (c *Client) post(ctx context.Context, path string, request []byte, evidence *Evidence) ([]byte, error) {
 	limit := 4096
 	switch path {
-	case "/private/v1/decide":
+	case "/private/decide":
 		limit = 16384
-	case "/private/v2/sponsor", "/private/v2/credential-status", "/private/v2/resource-status", "/private/v1/poll", "/private/v1/ack", "/private/v1/entitlements", "/private/v1/snapshot", "/private/v1/credential":
+	case "/private/sponsor", "/private/credential-check", "/private/credential-status", "/private/resource-status", "/private/poll", "/private/ack", "/private/entitlements", "/private/snapshot", "/private/credential":
 	default:
 		return nil, ErrInvalid
 	}
@@ -314,10 +315,15 @@ func (c *Client) post(ctx context.Context, path string, request []byte, evidence
 	}
 	state := conn.ConnectionState()
 	header := fmt.Sprintf("POST %s HTTP/1.1\r\nHost: %s\r\nContent-Type: application/json\r\nAccept: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n", path, c.c.Host, len(request))
-	if _, err := io.WriteString(conn, header); err != nil {
-		return nil, ErrUnavailable
-	}
-	if _, err := conn.Write(request); err != nil {
+	// Keep the exact signed body and Content-Length together in one TLS
+	// write. A second short record needlessly adds scheduling latency before
+	// the issuer can validate the complete request. Clear the temporary copy.
+	frame := make([]byte, len(header)+len(request))
+	copy(frame, header)
+	copy(frame[len(header):], request)
+	n, err := conn.Write(frame)
+	clear(frame)
+	if err != nil || n != len(frame) {
 		return nil, ErrUnavailable
 	}
 	if conn.SetReadDeadline(subdeadline()) != nil {
@@ -415,18 +421,16 @@ func Verify(key ed25519.PublicKey, path, leaf string, request, reply []byte, sig
 }
 
 // VerifyDigests verifies a stored exchange receipt without retaining the sensitive
-// request or reply. Only pre-enrolled paths select the successor transcript.
+// request or reply. The signed canonical path separates operation purposes.
 func VerifyDigests(key ed25519.PublicKey, path, leaf, requestSHA256, replySHA256, signature string) bool {
 	if len(key) != ed25519.PublicKeySize || !Digest(leaf) || len(signature) != 86 || !Digest(requestSHA256) || !Digest(replySHA256) {
 		return false
 	}
 	sig, e := base64.RawURLEncoding.Strict().DecodeString(signature)
-	var prefix string
+	const prefix = "WAVE-EXCHANGE"
 	switch path {
-	case "/private/v1/poll", "/private/v1/ack", "/private/v1/entitlements", "/private/v1/snapshot", "/private/v1/credential", "/private/v1/decide":
-		prefix = "WAVE-EXCHANGE/1"
-	case "/private/v2/sponsor", "/private/v2/credential-status", "/private/v2/resource-status":
-		prefix = "WAVE-EXCHANGE/2"
+	case "/private/poll", "/private/ack", "/private/entitlements", "/private/snapshot", "/private/credential", "/private/decide",
+		"/private/sponsor", "/private/credential-check", "/private/credential-status", "/private/resource-status":
 	default:
 		return false
 	}

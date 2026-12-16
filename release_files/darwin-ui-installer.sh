@@ -2,44 +2,25 @@
 
 export PATH=$PATH:/usr/local/bin:/opt/homebrew/bin
 
-# check if netbird is installed
-NB_BIN=$(which netbird)
-if [ -n "$NB_BIN" ]
-then
-  echo "Stopping and uninstalling Netbird daemon"
-  netbird service stop || true
-  netbird service uninstall || true
-fi
-
-# check if netbird is installed
-NB_BIN=$(which netbird)
-if [ -z "$NB_BIN" ]
-then
-  echo "Netbird daemon is not installed. Please run: brew install netbirdio/tap/netbird"
+# Only an explicitly supplied matching distribution is eligible.
+if ! command -v netbranch >/dev/null 2>&1; then
+  echo "Install the matching NetBranch daemon before installing the desktop UI." >&2
   exit 1
 fi
-NB_UI_VERSION=$1
-NB_VERSION=$(netbird version)
-if [ "X-$NB_UI_VERSION" != "X-$NB_VERSION" ]
-then
-  echo "Netbird's daemon is running with a different version than the Netbird's UI:"
-  echo "Netbird UI Version: $NB_UI_VERSION"
-  echo "Netbird Daemon Version: $NB_VERSION"
-  echo "Please run: brew install netbirdio/tap/netbird"
-  echo "to update it"
+NB_UI_VERSION=${1-}
+NB_VERSION=$(netbranch version) || exit 1
+if [ -z "$NB_UI_VERSION" ] || [ "$NB_UI_VERSION" != "$NB_VERSION" ]; then
+  echo "The installed daemon and the NetBranch desktop UI must have the same version." >&2
+  exit 1
 fi
+osascript -e 'quit app "Netbranch UI"' 2> /dev/null || true
+netbranch service stop 2> /dev/null || true
+netbranch service uninstall 2> /dev/null || true
 
-if [ -n "$NB_BIN" ]
-then
-  echo "Stopping NetBird daemon"
-  osascript -e 'quit app "Netbird UI"' 2> /dev/null || true
-  netbird service stop 2> /dev/null || true
-fi
-
-# start netbird daemon service
-echo "Starting Netbird daemon"
-netbird service install 2> /dev/null || true
-netbird service start || true
+# start netbranch daemon service
+echo "Starting NetBranch daemon"
+netbranch service install 2> /dev/null || true
+netbranch service start || true
 
 # start app
-open /Applications/Netbird\ UI.app
+open /Applications/Netbranch\ UI.app

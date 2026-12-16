@@ -25,7 +25,7 @@ permissions:
 
 jobs:
   check-internal-dependencies:
-    if: ${{ github.repository == 'bitwisexornot/netbird-ha' && (github.event_name == 'push' || github.event.pull_request.draft == false) }}
+    if: ${{ github.repository == 'bitwisexornot/netbranch' && (github.event_name == 'push' || github.event.pull_request.draft == false) }}
     name: Check Internal AGPL Dependencies
     runs-on: ubuntu-latest
 
@@ -44,7 +44,7 @@ jobs:
           while IFS= read -r dir; do
             echo "=== Checking $dir ==="
             # Search for problematic imports, excluding test files
-            RESULTS=$(grep -r "github.com/netbirdio/netbird/\(management\|signal\|relay\|proxy\)" "$dir" --include="*.go" 2>/dev/null | grep -v "_test.go" | grep -v "test_" | grep -v "/test/" | grep -v "tools/idp-migrate/" || true)
+            RESULTS=$(grep -r "github.com/bitwisexornot/netbranch/\(management\|signal\|relay\|proxy\)" "$dir" --include="*.go" 2>/dev/null | grep -v "_test.go" | grep -v "test_" | grep -v "/test/" | grep -v "tools/idp-migrate/" || true)
             if [ -n "$RESULTS" ]; then
               echo "❌ Found problematic dependencies:"
               echo "$RESULTS"
@@ -65,7 +65,7 @@ jobs:
           fi
 
   check-external-licenses:
-    if: ${{ github.repository == 'bitwisexornot/netbird-ha' && (github.event_name == 'push' || github.event.pull_request.draft == false) }}
+    if: ${{ github.repository == 'bitwisexornot/netbranch' && (github.event_name == 'push' || github.event.pull_request.draft == false) }}
     name: Check External GPL/AGPL Licenses
     runs-on: ubuntu-latest
 
@@ -88,9 +88,9 @@ jobs:
         echo "Checking for GPL/AGPL/LGPL licensed dependencies..."
         echo ""
 
-        # Check all Go packages for copyleft licenses, excluding internal netbird packages
+        # Check all Go packages for copyleft licenses, excluding internal netbranch packages
         LICENSE_REPORT=$(go-licenses report ./...)
-        COPYLEFT_DEPS=$(printf '%s\n' "$LICENSE_REPORT" | awk '/GPL/ && !/github\.com\/netbirdio\/netbird\//')
+        COPYLEFT_DEPS=$(printf '%s\n' "$LICENSE_REPORT" | awk '/GPL/ && !/github\.com\/bitwisexornot\/netbranch\//')
 
         if [ -n "$COPYLEFT_DEPS" ]; then
           echo "Found copyleft licensed dependencies:"
@@ -105,7 +105,7 @@ jobs:
               IMPORTERS=$(go list -json -deps ./... 2>/dev/null | jq -r "select(.Imports[]? == \"$package\") | .ImportPath")
 
               # Check if any importer is NOT in management/signal/relay
-              BSD_IMPORTER=$(echo "$IMPORTERS" | grep -v "github.com/netbirdio/netbird/\(management\|signal\|relay\|proxy\|combined\|tools/idp-migrate\)" | head -1)
+              BSD_IMPORTER=$(echo "$IMPORTERS" | grep -v "github.com/bitwisexornot/netbranch/\(management\|signal\|relay\|proxy\|combined\|tools/idp-migrate\)" | head -1)
 
               if [ -n "$BSD_IMPORTER" ]; then
                 echo "❌ $package ($license) is imported by BSD-licensed code: $BSD_IMPORTER"

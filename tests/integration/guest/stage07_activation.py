@@ -17,7 +17,7 @@ from stage03 import invoke
 from stage03_lifecycle import UNITS, control, fault_command, require_healthy, unit_stat
 
 
-UNIT = "netbird-ha-recovery-fixture.service"
+UNIT = "netbranch-recovery-fixture.service"
 PORT = 19879
 FIRST = "0.85.1-ha.7.first"
 SECOND = "0.85.1-ha.7.second"
@@ -35,7 +35,7 @@ def run(work, postgres):
     root = work / "install"
     artifacts = work / "artifacts"
     artifacts.mkdir(mode=0o755)
-    target = "bin/netbird-server"
+    target = "bin/netbranch-server"
     script = "share/recovery-listener.py"
     executable = artifacts / "python3"
     shutil.copyfile(Path(sys.executable).resolve(strict=True), executable)
@@ -65,14 +65,14 @@ def run(work, postgres):
         result = json.loads(invoke([*configs[FIRST], action], f"installer {action}"))
         if result.get("postgresql_version_num") != 170011 or root.exists():
             raise LabError("installer preflight changed state or did not verify the existing PostgreSQL server")
-    postgres.sql("postgres", "ALTER ROLE netbird_main CREATEDB;")
+    postgres.sql("postgres", "ALTER ROLE netbranch_main CREATEDB;")
     try:
         invoke([*configs[FIRST], "prepare"], "refuse a privileged PostgreSQL account",
                error=rb"PostgreSQL role or database settings are not ready")
         if root.exists():
             raise LabError("PostgreSQL prerequisite refusal created an installation root")
     finally:
-        postgres.sql("postgres", "ALTER ROLE netbird_main NOCREATEDB;")
+        postgres.sql("postgres", "ALTER ROLE netbranch_main NOCREATEDB;")
     emit("installer_external_postgresql_prerequisite", "PASS", version="17.11", checked_existing_roles=True,
          privileged_role_refused=True, preflight_read_only=True)
 

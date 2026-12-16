@@ -82,7 +82,7 @@ export default function SessionExpirationDialog() {
     // Don't auto-close while busy (aborts our WaitExtend) or expired (hides the state).
     useEffect(() => {
         const off = Events.On(
-            "netbird:status",
+            "netbranch:status",
             (ev: { data: { status?: string; sessionExpiresAt?: string | null } }) => {
                 if (busyRef.current || expiredRef.current) return;
                 if (ev?.data?.status !== "Connected") return;

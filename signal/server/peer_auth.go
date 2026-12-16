@@ -16,7 +16,7 @@ import (
 
 	"golang.org/x/time/rate"
 
-	"github.com/netbirdio/netbird/shared/peerauth"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
 )
 
 // proofCacheSweepInterval is how often expired verifications are dropped from the cache.

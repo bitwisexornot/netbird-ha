@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 )
 
 func TestPrivateService_NetworkMap_UserPeer_AndProxyPeer(t *testing.T) {
@@ -28,10 +28,10 @@ func TestPrivateService_NetworkMap_UserPeer_AndProxyPeer(t *testing.T) {
 		nm := account.GetPeerNetworkMapFromComponents(ctx, "user-peer", nbdns.CustomZone{}, nil, validated, nil, nil, nil, nil)
 		require.NotNil(t, nm)
 
-		zone, ok := findCustomZone(nm.DNSConfig.CustomZones, "eu.proxy.netbird.io")
+		zone, ok := findCustomZone(nm.DNSConfig.CustomZones, "eu.proxy.netbranch.io")
 		require.True(t, ok)
 		require.Len(t, zone.Records, 1)
-		assert.Equal(t, "myapp.eu.proxy.netbird.io.", zone.Records[0].Name)
+		assert.Equal(t, "myapp.eu.proxy.netbranch.io.", zone.Records[0].Name)
 		assert.Equal(t, int(dns.TypeA), zone.Records[0].Type)
 		assert.Equal(t, "100.64.0.99", zone.Records[0].RData)
 

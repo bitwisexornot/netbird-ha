@@ -1,7 +1,7 @@
 <!-- docs/ha-parity/fork-path-disposition.md | rev 1.0.0 -->
 # Fork path dispositions
 
-The legacy fork snapshot is `f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442`. This list covers every path changed from common base `d6f08e48408a7a09995076c4bd595832555eb407` through that snapshot. The donor is the annotated tag `v0.85.1`, peeled to `27ae3fa4dd0a6de7e9ace81dffa3b87d6de74c31`. The cross-fork comparison returned 56 paths, with one fork commit ahead and 874 upstream commits beyond the common base. It is distinct from the 3,130-path tree comparison. [GitHub comparison](https://github.com/netbirdio/netbird/compare/v0.85.1...bitwisexornot:main)
+The legacy fork snapshot is `f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442`. This list covers every path changed from common base `d6f08e48408a7a09995076c4bd595832555eb407` through that snapshot. The donor is the annotated tag `v0.85.1`, peeled to `27ae3fa4dd0a6de7e9ace81dffa3b87d6de74c31`. The cross-fork comparison returned 56 paths, with one fork commit ahead and 874 upstream commits beyond the common base. It is distinct from the 3,130-path tree comparison. [GitHub comparison](https://github.com/bitwisexornot/netbranch/compare/v0.85.1...bitwisexornot:main)
 
 Each row gives the planned destination and the disposition observed in Stage 07. The observed classification compares path, Git blob and mode against both the pinned donor and the original fork. Retired paths remain available in the immutable legacy snapshot. [Stage 07 review](stage07-review.md) records the behavior and evidence. [Alterations](../../ALTERATIONS.md) inventories the full donor-to-fork tree difference.
 

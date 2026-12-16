@@ -17,9 +17,9 @@ import (
 	"github.com/spf13/cobra"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/internal/expose"
-	"github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/internal/expose"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 var pinRegexp = regexp.MustCompile(`^\d{6}$`)
@@ -35,12 +35,12 @@ var (
 
 var exposeCmd = &cobra.Command{
 	Use:   "expose <port>",
-	Short: "Expose a local port via the NetBird reverse proxy",
+	Short: "Expose a local port via the NetBranch reverse proxy",
 	Args:  cobra.ExactArgs(1),
-	Example: `  netbird expose --with-password safe-pass 8080
-  netbird expose --protocol tcp 5432
-  netbird expose --protocol tcp --with-external-port 5433 5432
-  netbird expose --protocol tls --with-custom-domain tls.example.com 4443`,
+	Example: `  netbranch expose --with-password safe-pass 8080
+  netbranch expose --protocol tcp 5432
+  netbranch expose --protocol tcp --with-external-port 5433 5432
+  netbranch expose --protocol tls --with-custom-domain tls.example.com 4443`,
 	RunE: exposeFn,
 }
 

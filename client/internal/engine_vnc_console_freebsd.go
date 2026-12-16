@@ -7,7 +7,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	vncserver "github.com/netbirdio/netbird/client/vnc/server"
+	vncserver "github.com/bitwisexornot/netbranch/client/vnc/server"
 )
 
 // newConsoleVNC builds the FreeBSD console fallback: the vt(4) framebuffer for

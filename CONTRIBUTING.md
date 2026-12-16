@@ -1,10 +1,10 @@
-# Contributing to NetBird HA
+# Contributing to NetBranch
 
-Use the [NetBird HA fork](https://github.com/bitwisexornot/netbird-ha) for fork changes. NetBird's upstream project maintains its own contribution and review process. Report upstream issues through that project.
+Use the [NetBranch fork](https://github.com/bitwisexornot/netbranch) for fork changes. NetBranch's upstream project maintains its own contribution and review process. Report upstream issues through that project.
 
 ## Code of conduct
 
-This project and everyone participating in it are governed by the [Code of Conduct](CODE_OF_CONDUCT.md). By participating, you are expected to uphold it. Report unacceptable behavior to community@netbird.io.
+This project and everyone participating in it are governed by the [Code of Conduct](CODE_OF_CONDUCT.md). By participating, you are expected to uphold it. Report unacceptable behavior to community@netbranch.io.
 
 ## Repository layout
 
@@ -29,8 +29,8 @@ Build the Combined and client smoke artifacts on the host into a guest input dir
 ```sh
 mkdir -p smoke-artifacts/bin
 CGO_ENABLED=1 CC=gcc CGO_CFLAGS=-O1 CGO_CXXFLAGS=-O1 \
-  go build -p 8 -mod=readonly -o smoke-artifacts/bin/netbird-server ./combined
-CGO_ENABLED=0 go build -p 8 -mod=readonly -o smoke-artifacts/bin/netbird ./client
+  go build -p 8 -mod=readonly -o smoke-artifacts/bin/netbranch-server ./combined
+CGO_ENABLED=0 go build -p 8 -mod=readonly -o smoke-artifacts/bin/netbranch ./client
 ```
 
 Use the recorded compiler paths and flags for qualified builds. For a protocol change, edit the `.proto` or OpenAPI source and invoke its repository generator with the pinned versions. Preserve original generator headers and check the resulting diff.

@@ -1,32 +1,35 @@
-// embed.go | client/embed/embed.go | rev 1.0.0
+// embed.go | client/embed/embed.go | rev 4.1.0
 package embed
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/bitwisexornot/netbranch/shared/auth/jwt"
 	"io"
 	"net"
 	"net/http"
 	"net/netip"
 	"os"
+	"runtime"
 	"sync"
+	"time"
 
 	"github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/client/iface/netstack"
-	"github.com/netbirdio/netbird/client/iface/wgbackend"
-	"github.com/netbirdio/netbird/client/internal"
-	"github.com/netbirdio/netbird/client/internal/auth"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/mdm"
-	nbssh "github.com/netbirdio/netbird/client/ssh"
-	"github.com/netbirdio/netbird/client/system"
-	"github.com/netbirdio/netbird/shared/management/domain"
-	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/util/capture"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/client/iface/netstack"
+	"github.com/bitwisexornot/netbranch/client/iface/wgbackend"
+	"github.com/bitwisexornot/netbranch/client/internal"
+	"github.com/bitwisexornot/netbranch/client/internal/auth"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/mdm"
+	nbssh "github.com/bitwisexornot/netbranch/client/ssh"
+	"github.com/bitwisexornot/netbranch/client/system"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
+	mgmProto "github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/util/capture"
 )
 
 var (
@@ -44,7 +47,7 @@ const (
 // PeerConnStatus is a peer's connection status.
 type PeerConnStatus = peer.ConnStatus
 
-// Client manages a netbird embedded client instance.
+// Client manages a netbranch embedded client instance.
 type Client struct {
 	deviceName string
 	config     *profilemanager.Config
@@ -79,9 +82,9 @@ type Options struct {
 	LogLevel string
 	// NoUserspace disables the userspace networking mode. Needs admin/root privileges
 	NoUserspace bool
-	// ConfigPath is the path to the netbird config file. If empty, the config will be stored in memory and not persisted.
+	// ConfigPath is the path to the netbranch config file. If empty, the config will be stored in memory and not persisted.
 	ConfigPath string
-	// StatePath is the path to the netbird state file. When empty in netstack
+	// StatePath is the path to the netbranch state file. When empty in netstack
 	// mode, state is kept in memory; with NoUserspace the default path is used.
 	StatePath string
 	// DisableClientRoutes disables the client routes
@@ -143,8 +146,14 @@ type Performance struct {
 	MaxBatchSize *uint32
 }
 
-// validateCredentials checks that exactly one credential type is provided
+// A pre-created browser peer needs both its private key and the active Dashboard generation.
 func (opts *Options) validateCredentials() error {
+	if runtime.GOOS == "js" && runtime.GOARCH == "wasm" {
+		if opts.SetupKey != "" || opts.ConfigPath != "" || opts.StatePath != "" || opts.PrivateKey == "" || !jwt.DashboardCandidate(opts.JWTToken, time.Now()) {
+			return fmt.Errorf("temporary browser peer and current Dashboard generation required")
+		}
+		return nil
+	}
 	credentialsProvided := 0
 	if opts.SetupKey != "" {
 		credentialsProvided++
@@ -166,7 +175,7 @@ func (opts *Options) validateCredentials() error {
 	return nil
 }
 
-// New creates a new netbird embedded client.
+// New creates a new netbranch embedded client.
 func New(opts Options) (*Client, error) {
 	if err := opts.validateCredentials(); err != nil {
 		return nil, err
@@ -299,21 +308,25 @@ func (c *Client) Start(startCtx context.Context) error {
 	//nolint:staticcheck
 	ctx = context.WithValue(ctx, system.DeviceNameCtxKey, c.deviceName)
 
-	authClient, err := auth.NewAuth(ctx, c.config.PrivateKey, c.config.ManagementURL, c.config)
-	if err != nil {
-		return fmt.Errorf("create auth client: %w", err)
-	}
-	defer authClient.Close()
-
-	if err, _ := authClient.Login(ctx, c.setupKey, c.jwtToken); err != nil {
-		return fmt.Errorf("login: %w", err)
-	}
 	var connectOpts []internal.ConnectClientOption
+	if runtime.GOOS == "js" && runtime.GOARCH == "wasm" {
+		connectOpts = append(connectOpts, internal.WithBrowserGeneration(c.jwtToken))
+	} else {
+		authClient, err := auth.NewAuth(ctx, c.config.PrivateKey, c.config.ManagementURL, c.config)
+		if err != nil {
+			return fmt.Errorf("create auth client: %w", err)
+		}
+		defer authClient.Close()
+
+		if err, _ := authClient.Login(ctx, c.setupKey, c.jwtToken); err != nil {
+			return fmt.Errorf("login: %w", err)
+		}
+	}
 	if c.inMemoryState {
 		connectOpts = append(connectOpts, internal.WithInMemoryState())
 	}
 	client := internal.NewConnectClient(ctx, c.config, c.recorder, connectOpts...)
-	client.SetSyncResponsePersistence(true)
+	client.SetSyncResponsePersistence(runtime.GOOS != "js")
 
 	// either startup error (permanent backoff err) or nil err (successful engine up)
 	// TODO: make after-startup backoff err available
@@ -392,7 +405,7 @@ func (c *Client) GetConfig() (profilemanager.Config, error) {
 	return *c.config, nil
 }
 
-// Dial dials a network address in the netbird network.
+// Dial dials a network address in the netbranch network.
 // Not applicable if the userspace networking mode is disabled.
 func (c *Client) Dial(ctx context.Context, network, address string) (net.Conn, error) {
 	engine, err := c.getEngine()
@@ -408,12 +421,12 @@ func (c *Client) Dial(ctx context.Context, network, address string) (net.Conn, e
 	return nsnet.DialContext(ctx, network, address)
 }
 
-// DialContext dials a network address in the netbird network with context
+// DialContext dials a network address in the netbranch network with context
 func (c *Client) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	return c.Dial(ctx, network, address)
 }
 
-// ListenTCP listens on the given address in the netbird network.
+// ListenTCP listens on the given address in the netbranch network.
 // Not applicable if the userspace networking mode is disabled.
 func (c *Client) ListenTCP(address string) (net.Listener, error) {
 	nsnet, addr, err := c.getNet()
@@ -434,7 +447,7 @@ func (c *Client) ListenTCP(address string) (net.Listener, error) {
 	return nsnet.ListenTCP(tcpAddr)
 }
 
-// ListenUDP listens on the given address in the netbird network.
+// ListenUDP listens on the given address in the netbranch network.
 // Not applicable if the userspace networking mode is disabled.
 func (c *Client) ListenUDP(address string) (net.PacketConn, error) {
 	nsnet, addr, err := c.getNet()
@@ -456,7 +469,7 @@ func (c *Client) ListenUDP(address string) (net.PacketConn, error) {
 	return nsnet.ListenUDP(udpAddr)
 }
 
-// NewHTTPClient returns a configured http.Client that uses the netbird network for requests.
+// NewHTTPClient returns a configured http.Client that uses the netbranch network for requests.
 // Not applicable if the userspace networking mode is disabled.
 func (c *Client) NewHTTPClient() *http.Client {
 	transport := &http.Transport{
@@ -468,7 +481,7 @@ func (c *Client) NewHTTPClient() *http.Client {
 	}
 }
 
-// Expose exposes a local service via the NetBird reverse proxy, making it accessible through a public URL.
+// Expose exposes a local service via the NetBranch reverse proxy, making it accessible through a public URL.
 // It returns an ExposeSession. Call Wait on the session to keep it alive.
 func (c *Client) Expose(ctx context.Context, req ExposeRequest) (*ExposeSession, error) {
 	engine, err := c.getEngine()

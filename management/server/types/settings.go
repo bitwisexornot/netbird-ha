@@ -5,9 +5,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/netbirdio/netbird/shared/management/networkmap"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // Settings represents Account settings structure that can be modified via API and Dashboard
@@ -85,7 +85,7 @@ type Settings struct {
 	PeerHostnameCollisionRejected bool `gorm:"default:false"`
 
 	// AgentNetworkOnly limits the dashboard to the Agent Network surface for this account.
-	// Set for accounts created via netbird.ai signups; users can disable it later.
+	// Set for accounts created via netbranch.ai signups; users can disable it later.
 	AgentNetworkOnly bool `gorm:"default:false"`
 
 	// PQMLKEMMode is the minimum ML-KEM post-quantum mode Management requires of peers

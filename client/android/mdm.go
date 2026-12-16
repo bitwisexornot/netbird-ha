@@ -1,7 +1,7 @@
 package android
 
 import (
-	"github.com/netbirdio/netbird/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/mdm"
 )
 
 // PolicyFetcher is implemented by the native layer to return the current

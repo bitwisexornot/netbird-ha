@@ -14,7 +14,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
-	vncserver "github.com/netbirdio/netbird/client/vnc/server"
+	vncserver "github.com/bitwisexornot/netbranch/client/vnc/server"
 )
 
 var (
@@ -36,7 +36,7 @@ func init() {
 }
 
 // vncAgentCmd runs a VNC server inside the user's interactive session,
-// listening on a Unix-domain socket (a named pipe on Windows). The NetBird
+// listening on a Unix-domain socket (a named pipe on Windows). The NetBranch
 // service spawns it: on Windows via CreateProcessAsUser into the console
 // session, on macOS via launchctl asuser into the Aqua session.
 var vncAgentCmd = &cobra.Command{

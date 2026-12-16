@@ -21,10 +21,10 @@ import tempfile
 import time
 
 
-GUEST_USER = "netbirdlab"
+GUEST_USER = "netbranchlab"
 GUEST_HOME = f"/home/{GUEST_USER}"
 GUEST_WORK = f"{GUEST_HOME}/stage01"
-MARKER = "/run/netbird-ha-qemu-stage01"
+MARKER = "/run/netbranch-qemu-stage01"
 MAX_LOG_BYTES = 1024 * 1024
 
 
@@ -256,7 +256,7 @@ def make_seed(path, node, index, user_key, tools):
     (seed_dir / "user-data").write_text(
         "#cloud-config\n" + json.dumps(user_data) + "\n", encoding="utf-8"
     )
-    write_json(seed_dir / "meta-data", {"instance-id": f"netbird-ha-{node['name']}", "local-hostname": node["name"]})
+    write_json(seed_dir / "meta-data", {"instance-id": f"netbranch-{node['name']}", "local-hostname": node["name"]})
     uplink_mac = f"52:54:00:00:10:{index:02x}"
     cluster_mac = f"52:54:00:00:20:{index:02x}"
     interfaces = {
@@ -553,7 +553,7 @@ def execute(args):
     if topology.get("peer_link_ssh"):
         metadata["peer_link_ssh"] = True
         metadata["peer_link_ssh_fixture"] = topology.get("peer_link_ssh_fixture", "signal")
-    with tempfile.TemporaryDirectory(prefix="netbird-ha-qemu-") as local:
+    with tempfile.TemporaryDirectory(prefix="netbranch-qemu-") as local:
         path = Path(local)
         guests = {}
         try:

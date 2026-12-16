@@ -10,19 +10,19 @@ import (
 	"github.com/google/nftables"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/iface"
+	"github.com/bitwisexornot/netbranch/client/iface"
 )
 
 // TestInterfaceAllowerInputOnly verifies the userspace-mode allower opens the
 // interface on the INPUT hook of foreign chains only (not FORWARD, since the
-// userspace router never forwards in the kernel), creates no netbird work
+// userspace router never forwards in the kernel), creates no netbranch work
 // table, and removes its rules on Close.
 func TestInterfaceAllowerInputOnly(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("root required")
 	}
 
-	require.False(t, ipTableExists(t, getTableName()), "precondition: no stale netbird table")
+	require.False(t, ipTableExists(t, getTableName()), "precondition: no stale netbranch table")
 
 	conn := &nftables.Conn{}
 	extTable := conn.AddTable(&nftables.Table{Name: "nbtest_extchains", Family: nftables.TableFamilyINet})
@@ -50,7 +50,7 @@ func TestInterfaceAllowerInputOnly(t *testing.T) {
 	require.Len(t, listRules(t, extTable, forwardChain), 0,
 		"external FORWARD chain must not be opened in userspace mode")
 	require.False(t, ipTableExists(t, getTableName()),
-		"allower must not create a netbird work table")
+		"allower must not create a netbranch work table")
 
 	require.NoError(t, allower.Close(), "close")
 	require.False(t, chainHasUserData(t, extTable, inputChain, userDataAcceptInputRule),

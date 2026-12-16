@@ -5,9 +5,9 @@ import (
 
 	"github.com/gorilla/mux"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/update_channel"
-	"github.com/netbirdio/netbird/management/server/account"
-	"github.com/netbirdio/netbird/management/server/http/testing/testing_tools"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/update_channel"
+	"github.com/bitwisexornot/netbranch/management/server/account"
+	"github.com/bitwisexornot/netbranch/management/server/http/testing/testing_tools"
 )
 
 // BuildApiBlackBoxWithRouters builds the API like BuildApiBlackBoxWithDBState, laid out the

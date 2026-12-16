@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/idp"
-	"github.com/netbirdio/netbird/shared/management/integration_reference"
-	"github.com/netbirdio/netbird/util/crypt"
+	"github.com/bitwisexornot/netbranch/management/server/idp"
+	"github.com/bitwisexornot/netbranch/shared/management/integration_reference"
+	"github.com/bitwisexornot/netbranch/util/crypt"
 )
 
 const (

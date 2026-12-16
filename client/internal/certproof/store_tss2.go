@@ -5,7 +5,7 @@ package certproof
 import (
 	"crypto"
 
-	"github.com/netbirdio/netbird/client/internal/tpm"
+	"github.com/bitwisexornot/netbranch/client/internal/tpm"
 )
 
 // tss2KeyPEMType is the PEM block type of a TPM 2.0 key file.

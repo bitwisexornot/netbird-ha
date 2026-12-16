@@ -1,8 +1,8 @@
 package types
 
 import (
-	"github.com/netbirdio/netbird/route"
-	"github.com/netbirdio/netbird/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/route"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
 )
 
 // RouteFirewallRule a firewall rule applicable for a routed network.

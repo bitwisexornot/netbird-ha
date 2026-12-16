@@ -16,7 +16,7 @@ import (
 
 const (
 	testTURNHost     = "127.0.0.1"
-	testTURNRealm    = "netbird.test"
+	testTURNRealm    = "netbranch.test"
 	testTURNUsername = "probe"
 	testTURNPassword = "probe-secret"
 )

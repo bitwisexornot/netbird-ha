@@ -1,4 +1,4 @@
-// peer.go|management/server/peer.go|rev 1.1.0
+// peer.go|management/server/peer.go|rev 4.1.0
 
 package server
 
@@ -19,24 +19,24 @@ import (
 	"golang.org/x/exp/maps"
 	"gorm.io/gorm"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/management/server/idp"
-	routerTypes "github.com/netbirdio/netbird/management/server/networks/routers/types"
-	"github.com/netbirdio/netbird/management/server/permissions/modules"
-	"github.com/netbirdio/netbird/management/server/permissions/operations"
-	"github.com/netbirdio/netbird/shared/management/domain"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	"github.com/bitwisexornot/netbranch/management/server/idp"
+	routerTypes "github.com/bitwisexornot/netbranch/management/server/networks/routers/types"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/modules"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/operations"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 
-	"github.com/netbirdio/netbird/management/server/activity"
-	"github.com/netbirdio/netbird/management/server/affectedpeers"
-	"github.com/netbirdio/netbird/management/server/authority"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/telemetry"
-	"github.com/netbirdio/netbird/shared/management/status"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	"github.com/bitwisexornot/netbranch/management/server/affectedpeers"
+	"github.com/bitwisexornot/netbranch/management/server/authority"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 type peerExpirationReason string
@@ -356,6 +356,9 @@ func (am *DefaultAccountManager) UpdatePeer(ctx context.Context, accountID, user
 			peerLabelChanged = true
 		}
 
+		if update.SSHEnabled {
+			return status.Errorf(status.InvalidArgument, "use an explicit netbranch-ssh policy")
+		}
 		if peer.SSHEnabled != update.SSHEnabled {
 			peer.SSHEnabled = update.SSHEnabled
 			sshChanged = true
@@ -736,11 +739,8 @@ func (am *DefaultAccountManager) handleUserAddedPeer(ctx context.Context, accoun
 	}
 
 	if temporary {
-		allowed, _, err := am.permissionsManager.ValidateUserPermissions(ctx, accountID, userID, modules.Peers, operations.Create)
-		if err != nil {
-			return status.NewPermissionValidationError(err)
-		}
-		if !allowed {
+		access, ok := authority.BrowserFromContext(ctx)
+		if !ok || !authority.DashboardUser(access.User) || access.User.UserId != userID || access.User.AccountId != accountID || user.AccountID != accountID {
 			return status.NewPermissionDeniedError()
 		}
 	} else {
@@ -952,7 +952,7 @@ func (am *DefaultAccountManager) AddPeer(ctx context.Context, accountID, setupKe
 				}
 			}
 
-			if !peer.ProxyMeta.Embedded {
+			if !peer.ProxyMeta.Embedded && !temporary {
 				err = transaction.AddPeerToAllGroup(ctx, accountID, newPeer.ID)
 				if err != nil {
 					return fmt.Errorf("failed adding peer to All group: %w", err)
@@ -987,6 +987,11 @@ func (am *DefaultAccountManager) AddPeer(ctx context.Context, accountID, setupKe
 				return fmt.Errorf("increment network serial: %w", err)
 			}
 
+			if temporary {
+				if err := commitBrowserAccess(ctx, transaction, newPeer); err != nil {
+					return err
+				}
+			}
 			if ephemeral {
 				// we should track ephemeral peers to be able to clean them if the peer doesn't sync and isn't marked as connected
 				am.networkMapController.TrackEphemeralPeer(ctx, newPeer)
@@ -1720,7 +1725,7 @@ func processPeerPostureChecks(policy *types.Policy, peerID string, peerGroupIDs 
 
 // checkIFPeerNeedsLoginWithoutLock checks if the peer needs login without acquiring the account lock. The check validate if the peer was not added via SSO
 // and if the peer login is expired.
-// The NetBird client doesn't have a way to check if the peer needs login besides sending a login request
+// The NetBranch client doesn't have a way to check if the peer needs login besides sending a login request
 // with no JWT token and usually no setup-key. As the client can send up to two login request to check if it is expired
 // and before starting the engine, we do the checks without an account lock to avoid piling up requests.
 func (am *DefaultAccountManager) checkIFPeerNeedsLoginWithoutLock(ctx context.Context, login types.PeerLogin, settings *types.Settings) error {
@@ -2170,4 +2175,50 @@ func isPeerLinkedToNetworkRouter(ctx context.Context, transaction store.Store, a
 	}
 
 	return false, nil
+}
+
+// commitBrowserAccess issues just the marker policies in the same transaction
+// as AddPeer. The caller never receives a general policy-writing capability.
+func commitBrowserAccess(ctx context.Context, tx store.Store, peer *nbpeer.Peer) error {
+	a, ok := authority.BrowserFromContext(ctx)
+	sqlTx, sqlOK := tx.(*store.SqlStore)
+	if !ok || !sqlOK || !peer.Ephemeral || a.User.UserId != peer.UserID || a.User.AccountId != peer.AccountID {
+		return status.NewPermissionDeniedError()
+	}
+	if err := createBrowserPolicies(ctx, tx, peer, a); err != nil {
+		return err
+	}
+	if a.Bind(ctx, sqlTx.GetDB(), peer.ID, peer.Key) != nil {
+		return status.NewPermissionDeniedError()
+	}
+	return nil
+}
+
+// The parent policy must exist before its associated rule. Save first tries
+// UPDATE for assigned IDs and can flush associations before the INSERT fallback.
+// Create inserts the fresh parent and child in the same AddPeer transaction.
+func createBrowserPolicies(ctx context.Context, tx store.Store, peer *nbpeer.Peer, a authority.BrowserAccess) error {
+	for _, kind := range []types.PolicyRuleProtocolType{types.PolicyRuleProtocolNetbranchSSH, types.PolicyRuleProtocolNetbranchVNC} {
+		vnc := kind == types.PolicyRuleProtocolNetbranchVNC
+		if vnc && a.SessionKey == "" || !vnc && !a.SSH {
+			continue
+		}
+		_, port, err := types.ParseRuleString(string(kind))
+		if err != nil {
+			return status.NewPermissionDeniedError()
+		}
+		id := xid.New().String()
+		rule := &types.PolicyRule{ID: xid.New().String(), PolicyID: id, Name: "Temporary access rule",
+			Enabled: true, Action: types.PolicyTrafficActionAccept, Protocol: kind, PortRanges: []types.RulePortRange{port},
+			SourceResource:      types.Resource{Type: types.ResourceTypePeer, ID: peer.ID},
+			DestinationResource: types.Resource{Type: types.ResourceTypePeer, ID: a.Target}, AuthorizedUser: peer.UserID}
+		if vnc {
+			rule.SessionPubKey = a.SessionKey
+			rule.SessionDisplayName = peer.UserID
+		}
+		if err := tx.CreatePolicy(ctx, &types.Policy{ID: id, PublicID: xid.New().String(), AccountID: peer.AccountID, Name: "Temporary access " + peer.ID + " " + string(kind), Enabled: true, Rules: []*types.PolicyRule{rule}}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

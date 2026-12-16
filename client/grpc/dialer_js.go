@@ -5,8 +5,8 @@ import (
 
 	"google.golang.org/grpc"
 
-	"github.com/netbirdio/netbird/client/netevents/sweep"
-	"github.com/netbirdio/netbird/util/wsproxy/client"
+	"github.com/bitwisexornot/netbranch/client/netevents/sweep"
+	"github.com/bitwisexornot/netbranch/util/wsproxy/client"
 )
 
 // Sweeper registers in-flight dials for the network change sweep.

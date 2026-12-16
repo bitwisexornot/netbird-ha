@@ -13,11 +13,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	networkmapdb "github.com/netbirdio/netbird/management/internals/network_map_db"
-	networkmap_pgsql "github.com/netbirdio/netbird/management/internals/network_map_db/pgsql"
-	networkmap_sqlite "github.com/netbirdio/netbird/management/internals/network_map_db/sqlite"
-	"github.com/netbirdio/netbird/management/server/testutil"
-	"github.com/netbirdio/netbird/management/server/types"
+	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
+	networkmap_pgsql "github.com/bitwisexornot/netbranch/management/internals/network_map_db/pgsql"
+	networkmap_sqlite "github.com/bitwisexornot/netbranch/management/internals/network_map_db/sqlite"
+	"github.com/bitwisexornot/netbranch/management/server/testutil"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 )
 
 //go:embed base_data.sql
@@ -35,7 +35,7 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	kind := os.Getenv("NETBIRD_STORE_ENGINE")
+	kind := os.Getenv("NETBRANCH_STORE_ENGINE")
 	if kind == "" && fixtures.PostgresDSN != "" {
 		kind = string(types.PostgresStoreEngine)
 	}
@@ -56,7 +56,7 @@ func TestMain(m *testing.M) {
 		engine = string(types.SqliteStoreEngine)
 		sqlitestore, cleanup = createSqliteTestStore(baseData)
 	default:
-		log.Fatalf("unsupported db '%s' in NETBIRD_STORE_ENGINE env var", kind)
+		log.Fatalf("unsupported db '%s' in NETBRANCH_STORE_ENGINE env var", kind)
 	}
 
 	code := m.Run()

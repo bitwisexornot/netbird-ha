@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	rpproxy "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
+	rpproxy "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
 )
 
 // TestSqlStore_GetProxyClusters_DerivesOnlineAndType guards the
@@ -62,13 +62,13 @@ func TestSqlStore_GetProxyClusters_DerivesOnlineAndType(t *testing.T) {
 		}
 
 		// shared-mixed: one fresh + one stale proxy → online, connected=1
-		mustSave("p-shared-fresh", "shared-mixed.netbird.io", nil, rpproxy.StatusConnected, fresh)
-		mustSave("p-shared-stale", "shared-mixed.netbird.io", nil, rpproxy.StatusConnected, stale)
+		mustSave("p-shared-fresh", "shared-mixed.netbranch.io", nil, rpproxy.StatusConnected, fresh)
+		mustSave("p-shared-stale", "shared-mixed.netbranch.io", nil, rpproxy.StatusConnected, stale)
 
 		// shared-offline: only stale proxies → offline, connected=0,
 		// but row must still appear (this is the new semantic — old
 		// query would have dropped it entirely).
-		mustSave("p-shared-off", "shared-offline.netbird.io", nil, rpproxy.StatusConnected, stale)
+		mustSave("p-shared-off", "shared-offline.netbranch.io", nil, rpproxy.StatusConnected, stale)
 
 		// account-online: BYOP cluster owned by acctID, fresh
 		mustSave("p-acct-fresh", "byop.acct.example", &acctID, rpproxy.StatusConnected, fresh)
@@ -87,15 +87,15 @@ func TestSqlStore_GetProxyClusters_DerivesOnlineAndType(t *testing.T) {
 		assert.NotContains(t, byAddr, "byop.other.example",
 			"another account's BYOP cluster must not leak into this account's listing")
 
-		require.Contains(t, byAddr, "shared-mixed.netbird.io")
-		mixed := byAddr["shared-mixed.netbird.io"]
+		require.Contains(t, byAddr, "shared-mixed.netbranch.io")
+		mixed := byAddr["shared-mixed.netbranch.io"]
 		assert.Equal(t, rpproxy.ClusterTypeShared, mixed.Type, "shared cluster (account_id IS NULL) must be reported as Type=shared")
 		assert.True(t, mixed.Online, "cluster with a fresh proxy must be online")
 		assert.Equal(t, 1, mixed.ConnectedProxies, "connected_proxies must count only fresh proxies; the stale one should not bump the count")
 
-		require.Contains(t, byAddr, "shared-offline.netbird.io",
+		require.Contains(t, byAddr, "shared-offline.netbranch.io",
 			"offline clusters must still appear so the dashboard can render them — the old GetActiveProxyClusters would have dropped this row, which is the regression this test guards against")
-		offline := byAddr["shared-offline.netbird.io"]
+		offline := byAddr["shared-offline.netbranch.io"]
 		assert.Equal(t, rpproxy.ClusterTypeShared, offline.Type)
 		assert.False(t, offline.Online, "no fresh heartbeat → offline")
 		assert.Equal(t, 0, offline.ConnectedProxies, "no fresh proxies → connected_proxies=0")

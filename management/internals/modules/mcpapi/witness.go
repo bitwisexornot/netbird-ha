@@ -16,12 +16,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
-	"github.com/netbirdio/netbird/management/server/mcptrust"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/mcptrust"
 )
 
-const witnessDomain = "netbird-ha/mcp/witness/v1"
+const witnessDomain = "netbranch/mcp/witness/v1"
 
 type witnessPin struct {
 	Socket string `json:"socket"`
@@ -56,6 +56,7 @@ type witnessConfig struct {
 	Scope   string `json:"scope"`
 	KeyFile string `json:"keyFile"`
 	Input   string `json:"input"`
+	Source  string `json:"source,omitempty"`
 }
 
 func external(tool string) bool {
@@ -163,7 +164,11 @@ func Publish(path string, in io.Reader, out io.Writer) error {
 	}
 	var record evidence
 	now := time.Now().Unix()
-	if cfg.Tool == "list_expiring_certificates" {
+	if cfg.Source == "signal-pair" && cfg.Tool == "get_cluster_health" {
+		record = evidence{cfg.Tool, cfg.Scope, signalReadiness(data, now)}
+	} else if cfg.Source != "" {
+		return errDenied
+	} else if cfg.Tool == "list_expiring_certificates" {
 		record = evidence{cfg.Tool, cfg.Scope, certificates(data, now)}
 	} else if len(data) > 4096 || transport.Decode(data, &record) != nil || record.Scope != cfg.Scope || record.Tool != q.Tool {
 		return errDenied

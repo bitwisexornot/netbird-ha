@@ -17,16 +17,16 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/ui/i18n"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/ui/i18n"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
-// Lives under os.UserConfigDir()/netbird (OS-user writable, not the daemon's
+// Lives under os.UserConfigDir()/netbranch (OS-user writable, not the daemon's
 // root-owned state).
 const preferencesFileName = "ui-preferences.json"
 
 // EventPreferencesChanged fires on every persisted update, payload UIPreferences.
-const EventPreferencesChanged = "netbird:preferences:changed"
+const EventPreferencesChanged = "netbranch:preferences:changed"
 
 // ViewMode is the preferred Main-window layout: "default" (compact, 380-wide)
 // or "advanced" (900-wide).
@@ -465,7 +465,7 @@ func preferencesPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "netbird", preferencesFileName), nil
+	return filepath.Join(dir, "netbranch", preferencesFileName), nil
 }
 
 // applyTo applies the proposal to prefs and reports whether prefs changed.

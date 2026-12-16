@@ -44,7 +44,7 @@ func New(name string) (*Gate, error) {
 	if name == "" || name == "." || name == ".." || len(name) >= unix.IFNAMSIZ || strings.ContainsAny(name, "\x00/ \t\r\n:") {
 		return nil, errGate
 	}
-	table := fmt.Sprintf("netbird_lease_%x", sha256.Sum256([]byte(name)))[:len("netbird_lease_")+24]
+	table := fmt.Sprintf("netbranch_lease_%x", sha256.Sum256([]byte(name)))[:len("netbranch_lease_")+24]
 	// The abstract socket belongs to this network namespace. Process loss
 	// releases ownership but leaves the kernel's cutoff in force.
 	lock, err := net.Listen("unix", "@"+table)
@@ -107,7 +107,7 @@ func (g *Gate) install(until time.Time, remaining time.Duration, policy *direct)
 	if err != nil {
 		return err
 	}
-	marker := []byte("netbird-lease/v2/" + g.name)
+	marker := []byte("netbranch-lease/v2/" + g.name)
 	for _, t := range tables {
 		if t.Name != g.table {
 			continue

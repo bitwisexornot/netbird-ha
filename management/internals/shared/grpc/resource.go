@@ -10,9 +10,9 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	svc "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	"github.com/netbirdio/netbird/management/server/resourcegate"
-	pb "github.com/netbirdio/netbird/shared/management/proto"
+	svc "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	"github.com/bitwisexornot/netbranch/management/server/resourcegate"
+	pb "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func (s *ProxyServiceServer) SetResourceAuthority(g *resourcegate.Manager) { s.resources = g }

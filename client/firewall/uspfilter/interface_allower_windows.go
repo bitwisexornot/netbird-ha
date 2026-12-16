@@ -8,8 +8,8 @@ import (
 	"github.com/hashicorp/go-multierror"
 	log "github.com/sirupsen/logrus"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	"github.com/netbirdio/netbird/client/internal/wincmd"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	"github.com/bitwisexornot/netbranch/client/internal/wincmd"
 )
 
 type action string
@@ -17,10 +17,10 @@ type action string
 const (
 	addRule          action = "add"
 	deleteRule       action = "delete"
-	firewallRuleName        = "Netbird"
+	firewallRuleName        = "Netbranch"
 )
 
-// WindowsInterfaceAllower opens the NetBird interface in the Windows firewall
+// WindowsInterfaceAllower opens the NetBranch interface in the Windows firewall
 // via netsh advfirewall rules. It implements InterfaceAllower for the userspace
 // firewall on Windows.
 type WindowsInterfaceAllower struct {

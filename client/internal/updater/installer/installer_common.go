@@ -16,8 +16,8 @@ import (
 	goversion "github.com/hashicorp/go-version"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/updater/downloader"
-	"github.com/netbirdio/netbird/client/internal/updater/reposign"
+	"github.com/bitwisexornot/netbranch/client/internal/updater/downloader"
+	"github.com/bitwisexornot/netbranch/client/internal/updater/reposign"
 )
 
 type Installer struct {
@@ -41,6 +41,9 @@ func NewWithDir(tempDir string) *Installer {
 // RunInstallation starts the updater process to run the installation
 // This will run by the original service process
 func (u *Installer) RunInstallation(ctx context.Context, targetVersion string) (err error) {
+	if !SelfUpdateEnabled() {
+		return ErrSelfUpdateDisabled
+	}
 	resultHandler := NewResultHandler(u.tempDir)
 	if err := resultHandler.ClearStaleResult(); err != nil {
 		log.Warnf("clear stale installer result: %v", err)
@@ -73,7 +76,7 @@ func (u *Installer) RunInstallation(ctx context.Context, targetVersion string) (
 			return err
 		}
 
-		artifactVerify, err := reposign.NewArtifactVerify(DefaultSigningKeysBaseURL)
+		artifactVerify, err := reposign.NewArtifactVerify(signingKeysBaseURL)
 		if err != nil {
 			log.Errorf("failed to create artifact verify: %v", err)
 			return err
@@ -187,6 +190,9 @@ func (u *Installer) CleanUpInstallerFiles() error {
 }
 
 func (u *Installer) downloadInstaller(ctx context.Context, installerType Type, targetVersion string) (string, error) {
+	if !SelfUpdateEnabled() {
+		return "", ErrSelfUpdateDisabled
+	}
 	fileURL := urlWithVersionArch(installerType, targetVersion)
 
 	// Clean up temp directory on error

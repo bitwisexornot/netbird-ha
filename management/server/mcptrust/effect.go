@@ -68,14 +68,14 @@ func (v *Verifier) decide(raw, claim []byte, target string) (proposal, ticket, e
 	var p proposal
 	var t ticket
 	denied := func() (proposal, ticket, error) { return proposal{}, ticket{}, errDenied }
-	if v.p.Mode != 4 || json.Unmarshal(raw, &p) != nil || p.V != 1 || p.Profile != v.c.ProfileSHA256 || p.Proposer != v.c.Subject || !uuid(p.Operation) || p.Target != target || !id.MatchString(target) || p.Risk != "isolated_fixture" || p.Tool != "set_review_label" || p.Effect != "replace_review_label" || p.Schema != sum([]byte("netbird-ha/mcp/v1/set_review_label")) {
+	if v.p.Mode != 4 || json.Unmarshal(raw, &p) != nil || p.V != 1 || p.Profile != v.c.ProfileSHA256 || p.Proposer != v.c.Subject || !uuid(p.Operation) || p.Target != target || !id.MatchString(target) || p.Risk != "isolated_fixture" || p.Tool != "set_review_label" || p.Effect != "replace_review_label" || p.Schema != sum([]byte("netbranch/mcp/set_review_label")) {
 		return denied()
 	}
 	if p.BeforeVersion < 1 || p.BeforeVersion == math.MaxInt64 || p.Before == p.After || p.After != p.Arguments || !id.MatchString(p.Before.Label) || !id.MatchString(p.After.Label) {
 		return denied()
 	}
 	canon, err := json.Marshal(p)
-	if err != nil || !bytes.Equal(raw, canon) || !check(claim, "claim", v.p.Key, &t) || t.V != 1 || t.Digest != sum(append([]byte("netbird-ha/mcp/v1/change\x00"), raw...)) || t.Profile != p.Profile || t.Operation != p.Operation || t.Iat < v.p.Iat || t.Exp > v.p.Exp || t.Exp <= t.Iat || t.Exp-t.Iat > 60 {
+	if err != nil || !bytes.Equal(raw, canon) || !check(claim, "claim", v.p.Key, &t) || t.V != 1 || t.Digest != sum(append([]byte("netbranch/mcp/change\x00"), raw...)) || t.Profile != p.Profile || t.Operation != p.Operation || t.Iat < v.p.Iat || t.Exp > v.p.Exp || t.Exp <= t.Iat || t.Exp-t.Iat > 60 {
 		return denied()
 	}
 	return p, t, nil
@@ -174,7 +174,7 @@ func Apply(path, change, token, out string) error {
 	if err != nil {
 		return errDenied
 	}
-	sig := ed25519.Sign(key, append([]byte("netbird-ha/mcp/v1/receipt\x00"), receipt...))
+	sig := ed25519.Sign(key, append([]byte("netbranch/mcp/receipt\x00"), receipt...))
 	enc := base64.RawURLEncoding.EncodeToString
 	wire := enc(receipt) + "." + enc(sig)
 	var ok bool

@@ -6,27 +6,27 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 	"github.com/google/uuid"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
 	"strings"
 	"testing"
 	"time"
 )
 
 func sample() Scope {
-	return Scope{1, uuid.NewString(), uuid.NewString(), uuid.NewString(), "https://issuer.example", "netbird-cli", 1}
+	return Scope{1, uuid.NewString(), uuid.NewString(), uuid.NewString(), "https://issuer.example", "netbranch-cli", 1}
 }
 func TestPairedScope(t *testing.T) {
 	s := sample()
-	s.Audience = "netbird-proxy-a123456789"
+	s.Audience = "netbranch-proxy-a123456789"
 	if !s.valid() {
 		t.Fatal("valid reader rejected")
 	}
-	s.Audience = "netbird-proxy-a1234567890"
+	s.Audience = "netbranch-proxy-a1234567890"
 	if s.valid() {
 		t.Fatal("reader name too long")
 	}
-	s.Audience = "netbird-dashboard"
+	s.Audience = "netbranch-dashboard"
 	s.Issuer += "/tenant"
 	if s.valid() {
 		t.Fatal("path-bearing issuer")
@@ -35,13 +35,13 @@ func TestPairedScope(t *testing.T) {
 
 func TestCorrelation(t *testing.T) {
 	for _, v := range []struct{ issuer, audience, jti, want string }{
-		{"https://issuer.example", "netbird-cli", "00000000-0000-4000-8000-00000000000a", "f112c366ccf8bc12c11197ab2aa3e1b734f58912523be77bf824139b5f9b9cf7"},
-		{"https://issuer.example", "netbird-dashboard", "00000000-0000-4000-8000-00000000000a", "33d848a25cb7bc0f627db392aff6c38dbe95ebcfab57bcc23916023a4ab7e3af"},
-		{"https://issuer.example/", "netbird-cli", "00000000-0000-4000-8000-00000000000a", "10823a4f7ed3ca47d585d076d1a1265e42b1f18e26c1677ba91246392f630800"},
-		{"https://auth.example", "netbird-dashboard", "00000000-0000-4000-8000-000000000001", "03463d73c476c978cb5ad87bae66c299b2634bcad3c7da1f8dc7d19be2385912"},
-		{"https://auth.example", "netbird-cli", "00000000-0000-4000-8000-000000000001", "9e2002af7dcd331d68d63bdbf92f598d3d9fd0c566fc4cfe170286bfcaeab11d"},
+		{"https://issuer.example", "netbranch-cli", "00000000-0000-4000-8000-00000000000a", "7ef15f9b47a9e6270586853c98621e8fe06b1a159742fd218a8e534fb8909c76"},
+		{"https://issuer.example", "netbranch-dashboard", "00000000-0000-4000-8000-00000000000a", "869c15f4f48c7949a1d19c5cae2ad6da11f80fd1444b8b3a68a411427b2ef0ed"},
+		{"https://issuer.example/", "netbranch-cli", "00000000-0000-4000-8000-00000000000a", "7f5ecaf15d7ed5d5cbd5b4acfc6c51a431f62770761b026e8aedd4456e3806e4"},
+		{"https://auth.example", "netbranch-dashboard", "00000000-0000-4000-8000-000000000001", "bfa3dff699fc6d02f25e0928ac0af9f2b077556d6b0ed7c21cc80fc627f40b94"},
+		{"https://auth.example", "netbranch-cli", "00000000-0000-4000-8000-000000000001", "11dc65d569576d203097d9bc7d26754d5b0a0f6d64827c46d855abcead502ad3"},
 	} {
-		if transport.Hash("netbird-ha/v1", "token", v.issuer, v.audience, v.jti) != v.want {
+		if transport.Hash("netbranch", "token", v.issuer, v.audience, v.jti) != v.want {
 			t.Fatal("correlation mismatch", v.audience)
 		}
 	}
@@ -100,7 +100,7 @@ func TestCompleteEntitlement(t *testing.T) {
 
 func TestSnapshot(t *testing.T) {
 	s := sample()
-	for _, n := range []int{0, 1, 32, 33, 64, 70} {
+	for _, n := range []int{0, 1, 32, 33, 64, 70, 131072} {
 		sID := uuid.NewString()
 		pages := make([]snapshot, max(1, (n+31)/32))
 		digest := Zero
@@ -170,5 +170,25 @@ func TestMonotonicDeadline(t *testing.T) {
 	}
 	if r.pin(cp, now.Add(2*time.Second)) == nil {
 		t.Fatal("stale monotonic replay")
+	}
+}
+
+func TestDashboardHostCapability(t *testing.T) {
+	s := sample()
+	subject := uuid.NewString()
+	digest := strings.Repeat("a", 64)
+	ev := Event{Cursor: 3, Previous: Zero, ID: uuid.NewString(), OperationID: uuid.NewString(), Reason: "host_granted", Scope: "generation", Target: digest, Subject: &subject, Revision: 2, Effective: 1, Horizon: 100, Group: &digest, Complete: true}
+	cp := Checkpoint{3, digest, 7, 100}
+	for _, aud := range []string{"netbranch-cli", "netbranch-proxy-lab", "netbranch-dashboard"} {
+		s.Audience = aud
+		ev.Digest = ev.hash(s)
+		if ev.valid(s, cp) != (aud == "netbranch-dashboard") {
+			t.Fatalf("unexpected host scope %s", aud)
+		}
+	}
+	ev.Complete = false
+	ev.Digest = ev.hash(s)
+	if ev.valid(s, cp) {
+		t.Fatal("accepted an incomplete host grant")
 	}
 }

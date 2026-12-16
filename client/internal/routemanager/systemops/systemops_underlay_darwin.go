@@ -11,14 +11,14 @@ import (
 	"golang.org/x/net/route"
 	"golang.org/x/sys/unix"
 
-	"github.com/netbirdio/netbird/client/internal/routemanager/vars"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/vars"
 )
 
 // GetUnderlayNextHop returns the physical network's default next hop for the
-// family of unspec, read from the routing table. With an exit node NetBird
+// family of unspec, read from the routing table. With an exit node NetBranch
 // installs 0/1 and 128/1 on its interface, so a lookup for the default
 // resolves to the tunnel, while the physical default stays in the table as
-// the unscoped /0. Scoped defaults, NetBird's own included, are skipped.
+// the unscoped /0. Scoped defaults, NetBranch's own included, are skipped.
 func GetUnderlayNextHop(unspec netip.Addr, vpnIntf string) (Nexthop, error) {
 	rib, err := retryFetchRIB()
 	if err != nil {

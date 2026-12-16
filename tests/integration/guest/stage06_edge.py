@@ -33,12 +33,12 @@ from stage04_signal import assert_role, put, stop_unit
 import stage05_management as management
 
 
-WORK = Path("/run/netbird-ha-stage06")
-INSTALL = Path("/var/lib/netbird-ha-stage06")
+WORK = Path("/run/netbranch-stage06")
+INSTALL = Path("/var/lib/netbranch-stage06")
 HOSTNAME = "edge.stage06.test"
-EDGESVC = "netbird-stage06-traefik"
-DASHSVC = "netbird-stage06-dashboard"
-RELAYSVC = "netbird-stage06-relay"
+EDGESVC = "netbranch-stage06-traefik"
+DASHSVC = "netbranch-stage06-dashboard"
+RELAYSVC = "netbranch-stage06-relay"
 EDGEUSER = "nbedgefixture"
 DASHUSER = "nbdashfixture"
 ASSETS = ("combined", "client", "relay", "traefik", "redis", "postgres", "icu", "credentials", "native")
@@ -76,7 +76,7 @@ def build_inputs(directory):
             cleanup.callback(private.unlink, missing_ok=True)
         checked_command([
             "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256",
-            "-days", "7", "-subj", "/CN=NetBird disposable stage06 lab CA",
+            "-days", "7", "-subj", "/CN=NetBranch disposable stage06 lab CA",
             "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign",
             "-addext", "subjectKeyIdentifier=hash",
             "-keyout", str(ca_key), "-out", str(pki / "ca.crt"),
@@ -142,7 +142,7 @@ def configure_ca(cfg):
     checked_command(["openssl", "verify", "-x509_strict", "-purpose", "sslserver", "-verify_hostname", HOSTNAME,
                      "-CAfile", str(pki / "ca.crt"), str(pki / "edge.crt")],
                     "verify the synthetic edge certificate using the strict guest verifier", timeout=10)
-    trusted = Path("/usr/local/share/ca-certificates/netbird-stage06-fixture.crt")
+    trusted = Path("/usr/local/share/ca-certificates/netbranch-stage06-fixture.crt")
     shutil.copyfile(pki / "ca.crt", trusted)
     trusted.chmod(0o644)
     checked_command(["update-ca-certificates"], "activate fixture CA on the disposable guest", timeout=24)
@@ -226,11 +226,11 @@ def start_backend(cfg, role):
 
 def safe_remote(cfg, action, payload=None):
     result = subprocess.run([
-        "ssh", "-T", "-F", "/dev/null", "-i", "/home/netbirdlab/.ssh/fixture-peer-key",
+        "ssh", "-T", "-F", "/dev/null", "-i", "/home/netbranchlab/.ssh/fixture-peer-key",
         "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "IdentityAgent=none",
-        "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=/home/netbirdlab/.ssh/fixture-peer-known-hosts",
+        "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=/home/netbranchlab/.ssh/fixture-peer-known-hosts",
         "-o", "GlobalKnownHostsFile=/dev/null", "-o", "ConnectTimeout=4",
-        f"netbirdlab@{cfg['right']}", action,
+        f"netbranchlab@{cfg['right']}", action,
     ], input=json.dumps(payload) + "\n" if payload is not None else "",
         capture_output=True, text=True, timeout=100, check=False)
     if result.returncode:
@@ -338,7 +338,7 @@ def start_relay(cfg):
     if len(key) != 44 or not key.startswith(bytes.fromhex("302a300506032b6570032100")):
         raise LabError("fixture peer issuer is not an Ed25519 key")
     public = base64.b64encode(key[12:]).decode("ascii")
-    binary = INSTALL / "netbird-relay"
+    binary = INSTALL / "netbranch-relay"
     os.link(cfg["relay"], binary)
     binary.chmod(0o755)
     management.unit(RELAYSVC, [

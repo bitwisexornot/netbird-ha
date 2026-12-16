@@ -3,8 +3,8 @@
 package client
 
 import (
-	"github.com/netbirdio/netbird/shared/relay/client/dialer"
-	"github.com/netbirdio/netbird/shared/relay/client/dialer/ws"
+	"github.com/bitwisexornot/netbranch/shared/relay/client/dialer"
+	"github.com/bitwisexornot/netbranch/shared/relay/client/dialer/ws"
 )
 
 func (c *Client) getDialers(_ TransportMode) []dialer.DialeFn {

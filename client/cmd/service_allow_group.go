@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/mdm"
 )
 
 // resolveAllowGroups turns configured group values into the typed principals

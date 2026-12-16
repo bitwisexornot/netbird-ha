@@ -16,7 +16,7 @@ from stage05_management import retry, unit
 NAMESPACE = "stage06-peer"
 HOSTLINK = "st06edgehost"
 PEERLINK = "st06edgepeer"
-SERVICE = "netbird-stage06-peer"
+SERVICE = "netbranch-stage06-peer"
 NETWORKS = {"left": ipaddress.IPv4Network("198.18.6.0/24"), "right": ipaddress.IPv4Network("198.18.7.0/24")}
 OVERLAY = ipaddress.IPv4Network("100.64.0.0/10")
 
@@ -97,7 +97,7 @@ def bring_up(cfg, role, setup_key=None, force_relay=False):
 def peer_state(cfg):
     raw = local_status(options(cfg))
     try:
-        address = ipaddress.ip_interface(raw.get("netbirdIp") or "").ip
+        address = ipaddress.ip_interface(raw.get("netbranchIp") or "").ip
     except (TypeError, ValueError):
         address = None
     entries = []
@@ -105,7 +105,7 @@ def peer_state(cfg):
         if not isinstance(value, dict):
             continue
         try:
-            ip = ipaddress.ip_interface(value.get("netbirdIp") or "").ip
+            ip = ipaddress.ip_interface(value.get("netbranchIp") or "").ip
         except (TypeError, ValueError):
             continue
         if ip in OVERLAY:

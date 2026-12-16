@@ -2,7 +2,7 @@
   "schema": 1,
   "readiness_timeout_seconds": 60,
   "services": [
-    {"unit":"netbird-ha-issuer-cli.service","ports":[],"readiness":{"kind":"issuer"}},
-    {"unit":"netbird-ha-issuer-dashboard.service","ports":[],"readiness":{"kind":"issuer"}}
+    {"unit":"netbranch-issuer-cli.service","ports":[],"readiness":{"kind":"issuer"}},
+    {"unit":"netbranch-issuer-dashboard.service","ports":[],"readiness":{"kind":"issuer"}}
   ]
 }

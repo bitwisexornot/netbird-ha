@@ -5,9 +5,9 @@ package middleware
 import (
 	"context"
 	"errors"
-	"github.com/netbirdio/netbird/management/internals/modules/mcpapi"
-	"github.com/netbirdio/netbird/management/internals/shared/db"
-	"github.com/netbirdio/netbird/management/server/authority"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/mcpapi"
+	"github.com/bitwisexornot/netbranch/management/internals/shared/db"
+	"github.com/bitwisexornot/netbranch/management/server/authority"
 	"gorm.io/gorm"
 	"net/http"
 	"strings"
@@ -15,15 +15,15 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
-	serverauth "github.com/netbirdio/netbird/management/server/auth"
-	nbcontext "github.com/netbirdio/netbird/management/server/context"
-	"github.com/netbirdio/netbird/management/server/http/middleware/bypass"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/auth"
-	"github.com/netbirdio/netbird/shared/management/http/util"
-	"github.com/netbirdio/netbird/shared/management/status"
-	"github.com/netbirdio/netbird/shared/ratelimit"
-	"github.com/netbirdio/netbird/trustedproxy"
+	serverauth "github.com/bitwisexornot/netbranch/management/server/auth"
+	nbcontext "github.com/bitwisexornot/netbranch/management/server/context"
+	"github.com/bitwisexornot/netbranch/management/server/http/middleware/bypass"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/auth"
+	"github.com/bitwisexornot/netbranch/shared/management/http/util"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
+	"github.com/bitwisexornot/netbranch/shared/ratelimit"
+	"github.com/bitwisexornot/netbranch/trustedproxy"
 )
 
 type EnsureAccountFunc func(ctx context.Context, userAuth auth.UserAuth) (string, string, error)

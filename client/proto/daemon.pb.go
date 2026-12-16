@@ -293,7 +293,7 @@ func (*EmptyRequest) Descriptor() ([]byte, []int) {
 
 type LoginRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// setupKey netbird setup key.
+	// setupKey netbranch setup key.
 	SetupKey string `protobuf:"bytes,1,opt,name=setupKey,proto3" json:"setupKey,omitempty"`
 	// This is the old PreSharedKey field which will be deprecated in favor of optionalPreSharedKey field that is defined as optional
 	// to allow clearing of preshared key while being able to persist in the config file.
@@ -1082,7 +1082,7 @@ type StatusResponse struct {
 	// status of the server.
 	Status     string      `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
 	FullStatus *FullStatus `protobuf:"bytes,2,opt,name=fullStatus,proto3" json:"fullStatus,omitempty"`
-	// NetBird daemon version
+	// NetBranch daemon version
 	DaemonVersion string `protobuf:"bytes,3,opt,name=daemonVersion,proto3" json:"daemonVersion,omitempty"`
 	// Absolute UTC instant at which the peer's SSO session expires.
 	// Unset when the peer is not SSO-registered or login expiration is disabled.
@@ -6336,15 +6336,11 @@ func (x *GetPeerSSHHostKeyResponse) GetFound() bool {
 	return false
 }
 
-// RequestJWTAuthRequest for initiating JWT authentication flow
+// Request a foreground SSH sign-in from the local peer owner only.
 type RequestJWTAuthRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Unused placeholder for unsupported SSH.
-	Hint *string `protobuf:"bytes,1,opt,name=hint,proto3,oneof" json:"hint,omitempty"`
-	// Deprecated.
-	HasGraphicalSession bool `protobuf:"varint,2,opt,name=hasGraphicalSession,proto3" json:"hasGraphicalSession,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RequestJWTAuthRequest) Reset() {
@@ -6377,39 +6373,15 @@ func (*RequestJWTAuthRequest) Descriptor() ([]byte, []int) {
 	return file_daemon_proto_rawDescGZIP(), []int{87}
 }
 
-func (x *RequestJWTAuthRequest) GetHint() string {
-	if x != nil && x.Hint != nil {
-		return *x.Hint
-	}
-	return ""
-}
-
-func (x *RequestJWTAuthRequest) GetHasGraphicalSession() bool {
-	if x != nil {
-		return x.HasGraphicalSession
-	}
-	return false
-}
-
-// RequestJWTAuthResponse contains authentication flow information
+// One-use authorization to submit a signed Dashboard proof on this IPC connection.
 type RequestJWTAuthResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// verification URI for user authentication
-	VerificationURI string `protobuf:"bytes,1,opt,name=verificationURI,proto3" json:"verificationURI,omitempty"`
-	// complete verification URI (with embedded user code)
-	VerificationURIComplete string `protobuf:"bytes,2,opt,name=verificationURIComplete,proto3" json:"verificationURIComplete,omitempty"`
-	// user code to enter on verification URI
-	UserCode string `protobuf:"bytes,3,opt,name=userCode,proto3" json:"userCode,omitempty"`
-	// device code for polling
-	DeviceCode string `protobuf:"bytes,4,opt,name=deviceCode,proto3" json:"deviceCode,omitempty"`
-	// expiration time in seconds
-	ExpiresIn int64 `protobuf:"varint,5,opt,name=expiresIn,proto3" json:"expiresIn,omitempty"`
-	// if a cached token is available, it will be returned here
-	CachedToken string `protobuf:"bytes,6,opt,name=cachedToken,proto3" json:"cachedToken,omitempty"`
-	// maximum age of JWT tokens in seconds (from management server)
-	MaxTokenAge   int64 `protobuf:"varint,7,opt,name=maxTokenAge,proto3" json:"maxTokenAge,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	ExpiresIn        int64                  `protobuf:"varint,5,opt,name=expiresIn,proto3" json:"expiresIn,omitempty"`
+	MaxTokenAge      int64                  `protobuf:"varint,7,opt,name=maxTokenAge,proto3" json:"maxTokenAge,omitempty"`
+	ManagementOrigin string                 `protobuf:"bytes,8,opt,name=management_origin,json=managementOrigin,proto3" json:"management_origin,omitempty"`
+	Operation        string                 `protobuf:"bytes,9,opt,name=operation,proto3" json:"operation,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *RequestJWTAuthResponse) Reset() {
@@ -6442,46 +6414,11 @@ func (*RequestJWTAuthResponse) Descriptor() ([]byte, []int) {
 	return file_daemon_proto_rawDescGZIP(), []int{88}
 }
 
-func (x *RequestJWTAuthResponse) GetVerificationURI() string {
-	if x != nil {
-		return x.VerificationURI
-	}
-	return ""
-}
-
-func (x *RequestJWTAuthResponse) GetVerificationURIComplete() string {
-	if x != nil {
-		return x.VerificationURIComplete
-	}
-	return ""
-}
-
-func (x *RequestJWTAuthResponse) GetUserCode() string {
-	if x != nil {
-		return x.UserCode
-	}
-	return ""
-}
-
-func (x *RequestJWTAuthResponse) GetDeviceCode() string {
-	if x != nil {
-		return x.DeviceCode
-	}
-	return ""
-}
-
 func (x *RequestJWTAuthResponse) GetExpiresIn() int64 {
 	if x != nil {
 		return x.ExpiresIn
 	}
 	return 0
-}
-
-func (x *RequestJWTAuthResponse) GetCachedToken() string {
-	if x != nil {
-		return x.CachedToken
-	}
-	return ""
 }
 
 func (x *RequestJWTAuthResponse) GetMaxTokenAge() int64 {
@@ -6491,15 +6428,26 @@ func (x *RequestJWTAuthResponse) GetMaxTokenAge() int64 {
 	return 0
 }
 
-// WaitJWTTokenRequest for waiting for authentication completion
+func (x *RequestJWTAuthResponse) GetManagementOrigin() string {
+	if x != nil {
+		return x.ManagementOrigin
+	}
+	return ""
+}
+
+func (x *RequestJWTAuthResponse) GetOperation() string {
+	if x != nil {
+		return x.Operation
+	}
+	return ""
+}
+
 type WaitJWTTokenRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// device code from RequestJWTAuthResponse
-	DeviceCode string `protobuf:"bytes,1,opt,name=deviceCode,proto3" json:"deviceCode,omitempty"`
-	// user code for verification
-	UserCode      string `protobuf:"bytes,2,opt,name=userCode,proto3" json:"userCode,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Operation      string                 `protobuf:"bytes,3,opt,name=operation,proto3" json:"operation,omitempty"`
+	DashboardToken string                 `protobuf:"bytes,4,opt,name=dashboard_token,json=dashboardToken,proto3" json:"dashboard_token,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *WaitJWTTokenRequest) Reset() {
@@ -6532,16 +6480,16 @@ func (*WaitJWTTokenRequest) Descriptor() ([]byte, []int) {
 	return file_daemon_proto_rawDescGZIP(), []int{89}
 }
 
-func (x *WaitJWTTokenRequest) GetDeviceCode() string {
+func (x *WaitJWTTokenRequest) GetOperation() string {
 	if x != nil {
-		return x.DeviceCode
+		return x.Operation
 	}
 	return ""
 }
 
-func (x *WaitJWTTokenRequest) GetUserCode() string {
+func (x *WaitJWTTokenRequest) GetDashboardToken() string {
 	if x != nil {
-		return x.UserCode
+		return x.DashboardToken
 	}
 	return ""
 }
@@ -6549,7 +6497,7 @@ func (x *WaitJWTTokenRequest) GetUserCode() string {
 // WaitJWTTokenResponse contains the JWT token after authentication
 type WaitJWTTokenResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// JWT token (access token or ID token)
+	// Verified Dashboard token, never cached
 	Token string `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
 	// token type (e.g., "Bearer")
 	TokenType string `protobuf:"bytes,2,opt,name=tokenType,proto3" json:"tokenType,omitempty"`
@@ -8394,26 +8342,16 @@ const file_daemon_proto_rawDesc = "" +
 	"sshHostKey\x12\x16\n" +
 	"\x06peerIP\x18\x02 \x01(\tR\x06peerIP\x12\x1a\n" +
 	"\bpeerFQDN\x18\x03 \x01(\tR\bpeerFQDN\x12\x14\n" +
-	"\x05found\x18\x04 \x01(\bR\x05found\"k\n" +
-	"\x15RequestJWTAuthRequest\x12\x17\n" +
-	"\x04hint\x18\x01 \x01(\tH\x00R\x04hint\x88\x01\x01\x120\n" +
-	"\x13hasGraphicalSession\x18\x02 \x01(\bR\x13hasGraphicalSessionB\a\n" +
-	"\x05_hint\"\x9a\x02\n" +
-	"\x16RequestJWTAuthResponse\x12(\n" +
-	"\x0fverificationURI\x18\x01 \x01(\tR\x0fverificationURI\x128\n" +
-	"\x17verificationURIComplete\x18\x02 \x01(\tR\x17verificationURIComplete\x12\x1a\n" +
-	"\buserCode\x18\x03 \x01(\tR\buserCode\x12\x1e\n" +
-	"\n" +
-	"deviceCode\x18\x04 \x01(\tR\n" +
-	"deviceCode\x12\x1c\n" +
+	"\x05found\x18\x04 \x01(\bR\x05found\"#\n" +
+	"\x15RequestJWTAuthRequestJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"\xc1\x01\n" +
+	"\x16RequestJWTAuthResponse\x12\x1c\n" +
 	"\texpiresIn\x18\x05 \x01(\x03R\texpiresIn\x12 \n" +
-	"\vcachedToken\x18\x06 \x01(\tR\vcachedToken\x12 \n" +
-	"\vmaxTokenAge\x18\a \x01(\x03R\vmaxTokenAge\"Q\n" +
-	"\x13WaitJWTTokenRequest\x12\x1e\n" +
-	"\n" +
-	"deviceCode\x18\x01 \x01(\tR\n" +
-	"deviceCode\x12\x1a\n" +
-	"\buserCode\x18\x02 \x01(\tR\buserCode\"h\n" +
+	"\vmaxTokenAge\x18\a \x01(\x03R\vmaxTokenAge\x12+\n" +
+	"\x11management_origin\x18\b \x01(\tR\x10managementOrigin\x12\x1c\n" +
+	"\toperation\x18\t \x01(\tR\toperationJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05J\x04\b\x06\x10\a\"h\n" +
+	"\x13WaitJWTTokenRequest\x12\x1c\n" +
+	"\toperation\x18\x03 \x01(\tR\toperation\x12'\n" +
+	"\x0fdashboard_token\x18\x04 \x01(\tR\x0edashboardTokenJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"h\n" +
 	"\x14WaitJWTTokenResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1c\n" +
 	"\ttokenType\x18\x02 \x01(\tR\ttokenType\x12\x1c\n" +
@@ -8857,7 +8795,6 @@ func file_daemon_proto_init() {
 	file_daemon_proto_msgTypes[61].OneofWrappers = []any{}
 	file_daemon_proto_msgTypes[76].OneofWrappers = []any{}
 	file_daemon_proto_msgTypes[81].OneofWrappers = []any{}
-	file_daemon_proto_msgTypes[87].OneofWrappers = []any{}
 	file_daemon_proto_msgTypes[104].OneofWrappers = []any{
 		(*ExposeServiceEvent_Ready)(nil),
 	}

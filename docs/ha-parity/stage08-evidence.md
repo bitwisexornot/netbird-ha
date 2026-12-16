@@ -1,5 +1,5 @@
 <!-- stage08-evidence.md|docs/ha-parity/stage08-evidence.md|rev 1.0.0 -->
-# NetBird HA qualification evidence
+# NetBranch qualification evidence
 
 This document records the earlier qualification, including the installer available at the tested revision. Follow the [current native installer guide](../../infrastructure_files/native/INSTALLER.md) for production use.
 
@@ -7,7 +7,7 @@ The [Ubuntu installer and remote PostgreSQL TLS record](ubuntu-remote-postgresql
 
 ## Tested source and inputs
 
-The final stage starts from the [Stage 07 merge](https://github.com/bitwisexornot/netbird-ha/commit/1a5e9c80c40bedce894418bdd7de8dad7ea769e4), tree `17a583438161fb82c76e4b8d946b9f0f06f01bd0`. The [archived upstream baseline](https://github.com/netbirdio/netbird/tree/v0.85.1) is commit `27ae3fa4dd0a6de7e9ace81dffa3b87d6de74c31`, tree `881592761860d8b9dbfbd3fbdb453a104b720ec4`, archive SHA-256 `f640190616210f9eb9553c0f5dcb387e73e7d1b642441a72f4201714fec5508f`. The legacy fork comparison starts at `f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442`. See [the canonical path inventory](../../ALTERATIONS.md) and [the legacy overlay crosswalk](fork-path-disposition.md).
+The final stage starts from the [Stage 07 merge](https://github.com/bitwisexornot/netbranch/commit/1a5e9c80c40bedce894418bdd7de8dad7ea769e4), tree `17a583438161fb82c76e4b8d946b9f0f06f01bd0`. The [archived upstream baseline](https://github.com/bitwisexornot/netbranch/tree/v0.85.1) is commit `27ae3fa4dd0a6de7e9ace81dffa3b87d6de74c31`, tree `881592761860d8b9dbfbd3fbdb453a104b720ec4`, archive SHA-256 `f640190616210f9eb9553c0f5dcb387e73e7d1b642441a72f4201714fec5508f`. The legacy fork comparison starts at `f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442`. See [the canonical path inventory](../../ALTERATIONS.md) and [the legacy overlay crosswalk](fork-path-disposition.md).
 
 | Input | Effective pin |
 | --- | --- |
@@ -22,15 +22,15 @@ The final stage starts from the [Stage 07 merge](https://github.com/bitwisexorno
 
 | Stage | Pull request | Merge into `main` |
 | --- | --- | --- |
-| 01 | [#1](https://github.com/bitwisexornot/netbird-ha/pull/1) | `8840957875b1ab663e1df84cebb9524c24d22b40` |
-| 02 | [#2](https://github.com/bitwisexornot/netbird-ha/pull/2) | `bdbd3020f91b7de5c3ebfbb6e1b71d0fcf762222` |
-| 02 follow-up | [#3](https://github.com/bitwisexornot/netbird-ha/pull/3) | `0069fbab4239d7e4e7c5b3fe702f3ff1b873b4cd` |
-| 03 | [#4](https://github.com/bitwisexornot/netbird-ha/pull/4) | `e9ef7d10a8a633f01aa644928ffa373668302625` |
-| 04 | [#5](https://github.com/bitwisexornot/netbird-ha/pull/5) | `f642952d004e83ddad44107bc5e5e8769921d6e7` |
-| 05 | [#6](https://github.com/bitwisexornot/netbird-ha/pull/6) | `6674a53c986415cd2058c8c4ca653e2b4f184e23` |
-| 06 | [#7](https://github.com/bitwisexornot/netbird-ha/pull/7) | `a95021e4fe57969a5ad718824ab2e0566e2d0df7` |
-| 07 | [#8](https://github.com/bitwisexornot/netbird-ha/pull/8) | `1a5e9c80c40bedce894418bdd7de8dad7ea769e4` |
-| 08 | [#9](https://github.com/bitwisexornot/netbird-ha/pull/9) | Stage 08 PR publication record |
+| 01 | [#1](https://github.com/bitwisexornot/netbranch/pull/1) | `8840957875b1ab663e1df84cebb9524c24d22b40` |
+| 02 | [#2](https://github.com/bitwisexornot/netbranch/pull/2) | `bdbd3020f91b7de5c3ebfbb6e1b71d0fcf762222` |
+| 02 follow-up | [#3](https://github.com/bitwisexornot/netbranch/pull/3) | `0069fbab4239d7e4e7c5b3fe702f3ff1b873b4cd` |
+| 03 | [#4](https://github.com/bitwisexornot/netbranch/pull/4) | `e9ef7d10a8a633f01aa644928ffa373668302625` |
+| 04 | [#5](https://github.com/bitwisexornot/netbranch/pull/5) | `f642952d004e83ddad44107bc5e5e8769921d6e7` |
+| 05 | [#6](https://github.com/bitwisexornot/netbranch/pull/6) | `6674a53c986415cd2058c8c4ca653e2b4f184e23` |
+| 06 | [#7](https://github.com/bitwisexornot/netbranch/pull/7) | `a95021e4fe57969a5ad718824ab2e0566e2d0df7` |
+| 07 | [#8](https://github.com/bitwisexornot/netbranch/pull/8) | `1a5e9c80c40bedce894418bdd7de8dad7ea769e4` |
+| 08 | [#9](https://github.com/bitwisexornot/netbranch/pull/9) | Stage 08 PR publication record |
 
 The Stage 02 mailbox covers the donor import in PR #2 and the native client DNS follow-up in PR #3. Each earlier mailbox checksum was compared to its delivery record. A clean `git am` replay on each stated base reproduced the exact published head tree, including file modes. The Stage 02 replay retained the donor's original whitespace.
 
@@ -50,11 +50,11 @@ Fresh candidate executables were linked from the Stage 07 product sources using 
 
 | Binary | SHA-256 |
 | --- | --- |
-| `netbird-server` | `4ada67da0bfa734cbada16f795d68e0742b238f63aea2890cbc041841ba8886c` |
-| `netbird-management` | `031b027713184e0ae57d5a1d595f68054516abbd317ca131923657cb39fad30b` |
-| `netbird-signal` | `270c93dab67dbd10081e5c12e4383b46626dd747031686691e42950177c7d2c6` |
-| `netbird-relay` | `b0dc173b355352dcd134a22e321ce8af276e824bc88786f101254b3358aa2808` |
-| `netbird` | `d372ac35241c304e6c5b00855f27d93d4f825d43c47d49dfb746c5392773d2ab` |
+| `netbranch-server` | `4ada67da0bfa734cbada16f795d68e0742b238f63aea2890cbc041841ba8886c` |
+| `netbranch-management` | `031b027713184e0ae57d5a1d595f68054516abbd317ca131923657cb39fad30b` |
+| `netbranch-signal` | `270c93dab67dbd10081e5c12e4383b46626dd747031686691e42950177c7d2c6` |
+| `netbranch-relay` | `b0dc173b355352dcd134a22e321ce8af276e824bc88786f101254b3358aa2808` |
+| `netbranch` | `d372ac35241c304e6c5b00855f27d93d4f825d43c47d49dfb746c5392773d2ab` |
 
 The frozen original fork server and Linux peer are comparison inputs. The legacy server SHA-256 is `89147ae4dabda853e49d349589138917cb05fb15f56d99e22045424cd873eb70`. The legacy peer SHA-256 is `8b2576bbcc4faabb4c56535a6668f6bd131c695e55c34c07fa3748f5fda4773f`. The Stage 06 rolling control is Combined SHA-256 `f97cf38efde0eae607096ff92297341094a39d8a575942b96bc1b9fe44da93ca`.
 
@@ -71,7 +71,7 @@ A QEMU `run.json` manifest records the locked image digest, QEMU version and acc
 - An isolated Chromium `159.0.8154.59` run passed in 117.145 s. Native Traefik and Combined served HTTPS with HTTP/2, Dex code login, and authenticated account and peer pages. The browser verified CSP, the static contract and WASM initialization. This run exercised one Combined backend. Remote SSH through a browser-backed peer remains unverified.
 - The deterministic donor end-to-end guest passed ten actions in 356.229 s. It exercised 20 named Go tests, 22 subtests and two daemon HTTP/JSON assertions. The selected cases covered MCP, Agent Network controls and local providers, reverse proxy, remote jobs, offline and online nblink, and the Linux daemon. The nblink action selected ordinary forwarding, policy and persistence flows. [Donor reproduction](../../tests/integration/guest/STAGE08.md)
 - Native coturn 4.19.2 passed 12 protected-configuration tests and subtests, plus a native service run in 57.543 s. The guest checked its service identity and permissions, independent STUN, encrypted Management-issued UDP TURN allocation, bidirectional UDP transfer, credential refresh and expiry refusal, two-secret overlap, and redacted logs. Both Combined and standalone Management issued usable credentials. TURN over TCP, TLS and DTLS and external NAT behavior remain unverified. [Native TURN guide](../../infrastructure_files/native/TURN.md)
-- The mixed-version native traffic action passed in 33.593 s. The older and current peers carried bidirectional direct WireGuard traffic, and the current peers carried forced NetBird Relay traffic. A separate standalone action in the guest passed in 71.451 s. It verified private and legacy listener bindings, embedded OIDC, both Management and Signal protocol entry points, Relay readiness and WebSocket negotiation, and credential redaction. [Compatibility fixture](../../tests/integration/guest/STAGE02.md) · [Standalone fixture](../../tests/integration/guest/STAGE06.md)
+- The mixed-version native traffic action passed in 33.593 s. The older and current peers carried bidirectional direct WireGuard traffic, and the current peers carried forced NetBranch Relay traffic. A separate standalone action in the guest passed in 71.451 s. It verified private and legacy listener bindings, embedded OIDC, both Management and Signal protocol entry points, Relay readiness and WebSocket negotiation, and credential redaction. [Compatibility fixture](../../tests/integration/guest/STAGE02.md) · [Standalone fixture](../../tests/integration/guest/STAGE06.md)
 
 ## Legacy cutover, compatible rolling replacement and restore
 

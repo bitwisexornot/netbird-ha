@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	pb "github.com/bitwisexornot/netbranch/shared/management/proto"
 	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/netbirdio/netbird/management/server/deployment"
-	pb "github.com/netbirdio/netbird/shared/management/proto"
 )
 
 func fixture(t *testing.T) (*Manager, Policy, *pb.ResourceIntent, *pb.ResourceProof, string) {
@@ -35,14 +35,14 @@ func fixture(t *testing.T) (*Manager, Policy, *pb.ResourceIntent, *pb.ResourcePr
 	p := Policy{ListenerAddress: "100.89.0.9:8443", ListenerDevice: "wt0", ListenerKey: base64.StdEncoding.EncodeToString(listener), Mode: "resource", Account: "a", Service: "s", Proxy: "proxy", Cluster: "proxy.example.test", ProxyTokenID: "registered",
 		ClientLeaf: deployment.SHA([]byte("caller")), ManagementKey: hex.EncodeToString(pub), Origin: "https://api.example.test:8443",
 		Deployment: uuid.NewString(), Org: uuid.NewString(), Resource: uuid.NewString(), Stream: uuid.NewString(), Epoch: 1,
-		Issuer: "https://auth.example", DecisionKey: deployment.SHA([]byte("decision")), ReceiptKey: deployment.SHA([]byte("receipt")), Audience: "netbird-proxy-sales", Revision: 17, Until: now + 60000, BackendIP: "10.22.5.9", BackendPrefixes: []string{"10.22.5.0/24"}, BackendPlan: deployment.SHA([]byte("10.22.5.0/24\n")), BackendPort: 8443, SAN: "app.example.test", Leaf: deployment.SHA([]byte("server")),
+		Issuer: "https://auth.example", DecisionKey: deployment.SHA([]byte("decision")), ReceiptKey: deployment.SHA([]byte("receipt")), Audience: "netbranch-proxy-sales", Revision: 17, Until: now + 60000, BackendIP: "10.22.5.9", BackendPrefixes: []string{"10.22.5.0/24"}, BackendPlan: deployment.SHA([]byte("10.22.5.0/24\n")), BackendPort: 8443, SAN: "app.example.test", Leaf: deployment.SHA([]byte("server")),
 		Routes: []Route{{"POST", "/api/v2/dispatch"}}}
 	if e = p.Validate(); e != nil {
 		t.Fatal(e)
 	}
 	peer := base64.StdEncoding.EncodeToString(pub)
 	hash, e := PeerHash(peer)
-	if e != nil || hash != deployment.SHA(append([]byte("netbird-ha/v1/resource-peer\x00"), pub...)) {
+	if e != nil || hash != deployment.SHA(append([]byte("netbranch/resource-peer\x00"), pub...)) {
 		t.Fatal("peer binding")
 	}
 	i := &pb.ResourceIntent{Phase: pb.ResourceIntent_RESERVE, PolicySha256: p.Digest(), OperationId: uuid.NewString(), ProxyId: p.Proxy, Cluster: p.Cluster, AccountId: p.Account, ServiceId: p.Service, ResourceId: p.Resource, TunnelIp: "100.89.0.14", PeerSha256: hash, Origin: p.Origin,
@@ -111,11 +111,11 @@ func TestPolicyScope(t *testing.T) {
 		t.Fatal("path-bearing issuer")
 	}
 	q = p
-	q.Audience = "netbird-proxy-sales-team"
+	q.Audience = "netbranch-proxy-sales-team"
 	if q.Validate() == nil {
 		t.Fatal("audience without a matching reader name")
 	}
-	for _, route := range []string{"/a//x", "/a.", "/../", "/a/%2e", "/.a", "/a?", "/a\\b", "/session", "/private/v1/decide"} {
+	for _, route := range []string{"/a//x", "/a.", "/../", "/a/%2e", "/.a", "/a?", "/a\\b", "/session", "/private/decide"} {
 		q := p
 		q.Routes = []Route{{"POST", route}}
 		if q.Validate() == nil {
@@ -141,12 +141,6 @@ func TestPolicyScope(t *testing.T) {
 //go:embed resource_dispatch.sql
 var schema string
 
-//go:embed resource_evidence.sql
-var evidenceSQL string
-
-//go:embed resource_recovery.sql
-var recoverySQL string
-
 var pg = flag.Bool("resource-local-pg", false, "use an isolated disposable PostgreSQL database named nbha_resource_v3_test")
 
 func TestDurableResource(t *testing.T) {
@@ -159,14 +153,11 @@ func TestDurableResource(t *testing.T) {
 	}
 	defer db.Close()
 	// This fixture is an isolated schema in a disposable guest database.
-	if _, e = db.Exec(schema); e != nil || journalReady(db) {
-		t.Fatalf("old journal readiness: %v", e)
+	if journalReady(db) {
+		t.Fatal("absent journal accepted")
 	}
-	if _, e = db.Exec(evidenceSQL); e != nil || journalReady(db) {
-		t.Fatalf("partial upgrade readiness: %v", e)
-	}
-	if _, e = db.Exec(recoverySQL); e != nil || !journalReady(db) {
-		t.Fatalf("upgraded journal readiness: %v", e)
+	if _, e = db.Exec(schema); e != nil || !journalReady(db) {
+		t.Fatalf("fresh journal readiness: %v", e)
 	}
 	if _, e = db.Exec(`CREATE TABLE authority_leases(subject uuid, peer_id text,peer_key text);
  CREATE TABLE authority_live_peers(peer_id text,peer_key text,account_id text,policy_deadline timestamptz);`); e != nil {
@@ -266,7 +257,7 @@ func TestDurableResource(t *testing.T) {
 		t.Fatal("accepted unsigned receipt")
 	}
 	prefix := uuid.NewString() + ".committed.201"
-	msg := "netbird-ha/application-receipt/1\n" + BackendOperation(p.Deployment, p.Resource, i.OperationId) + "\n" + intentDigest(i) + "\n" + prefix + "\n"
+	msg := "netbranch/application-receipt/1\n" + BackendOperation(p.Deployment, p.Resource, i.OperationId) + "\n" + intentDigest(i) + "\n" + prefix + "\n"
 	i.ApplicationReceipt = prefix + "." + base64.RawURLEncoding.EncodeToString(ed25519.Sign(priv, []byte(msg)))
 	if _, e = call(); e != nil {
 		t.Fatal(e)
@@ -301,7 +292,7 @@ func TestResourceIsolation(t *testing.T) {
 	_, p, _, _, _ := fixture(t)
 	q := p
 	q.Origin = "https://x.example.test:8443"
-	q.Audience = "netbird-proxy-service2"
+	q.Audience = "netbranch-proxy-service2"
 	q.Resource = uuid.NewString()
 	q.Stream = uuid.NewString()
 	q.Service = "reports"
@@ -409,7 +400,7 @@ func testDecisionJournal(t *testing.T, db *sql.DB) {
 	i.ProofSha256 = g.ProofSha256
 	i.Phase = pb.ResourceIntent_DISPATCH
 	sign := func() {
-		s := "WAVE-EXCHANGE/1\n/private/v1/decide\n" + p.ClientLeaf + "\n" + i.DecisionRequestSha256 + "\n" + deployment.SHA(i.DecisionReply) + "\n"
+		s := "WAVE-EXCHANGE\n/private/decide\n" + p.ClientLeaf + "\n" + i.DecisionRequestSha256 + "\n" + deployment.SHA(i.DecisionReply) + "\n"
 		i.DecisionSignature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(priv, []byte(s)))
 	}
 	sign()

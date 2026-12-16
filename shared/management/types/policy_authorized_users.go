@@ -6,8 +6,8 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	auth "github.com/netbirdio/netbird/shared/sessionauth"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	auth "github.com/bitwisexornot/netbranch/shared/sessionauth"
 )
 
 // VNCInternalPort is the internal port the VNC server listens on (behind DNAT from 5900).
@@ -83,7 +83,7 @@ func ApplyResolvedRuleToState[P any](
 	}
 
 	switch {
-	case rule.Protocol == string(PolicyRuleProtocolNetbirdSSH):
+	case rule.Protocol == string(PolicyRuleProtocolNetbranchSSH):
 		if !peerInDestinations {
 			return
 		}
@@ -92,7 +92,7 @@ func ApplyResolvedRuleToState[P any](
 		}
 		state.SSHEnabled = true
 		cb.CollectSSHUsers(rule, state.AuthorizedUsers)
-	case rule.Protocol == string(PolicyRuleProtocolNetbirdVNC):
+	case rule.Protocol == string(PolicyRuleProtocolNetbranchVNC):
 		cb.handleVNCRule(rule, peerInSources, peerInDestinations, state)
 	case nmdata.PolicyRuleImpliesLegacySSH(rule) && targetPeerSSHEnabled:
 		if !peerInDestinations {
@@ -205,40 +205,40 @@ func EnsureWildcardUser(target map[string]map[string]struct{}, authorizedUser st
 	target[auth.Wildcard][authorizedUser] = struct{}{}
 }
 
-// WirePolicyRuleProtocol maps the NetBird virtual protocols (netbird-ssh,
-// netbird-vnc) to the protocol that goes on the wire, and leaves every other
+// WirePolicyRuleProtocol maps the NetBranch virtual protocols (netbranch-ssh,
+// netbranch-vnc) to the protocol that goes on the wire, and leaves every other
 // protocol as it is.
 func WirePolicyRuleProtocol(protocol PolicyRuleProtocolType) PolicyRuleProtocolType {
 	switch protocol {
-	case PolicyRuleProtocolNetbirdSSH, PolicyRuleProtocolNetbirdVNC:
+	case PolicyRuleProtocolNetbranchSSH, PolicyRuleProtocolNetbranchVNC:
 		return PolicyRuleProtocolTCP
 	default:
 		return protocol
 	}
 }
 
-// VNCScopedPorts returns the ports a netbird-vnc rule is scoped to when it
+// VNCScopedPorts returns the ports a netbranch-vnc rule is scoped to when it
 // declares none of its own, so a VNC-only rule doesn't degrade into an
 // unscoped TCP allow.
 func VNCScopedPorts() []string {
 	return []string{strconv.Itoa(VNCInternalPort)}
 }
 
-// SSHScopedPorts returns the ports a netbird-ssh rule is scoped to when it
+// SSHScopedPorts returns the ports a netbranch-ssh rule is scoped to when it
 // declares none of its own: the standard SSH port, which the firewall rule
 // expansion pairs with the native SSH port for peers that support it.
 func SSHScopedPorts() []string {
 	return []string{defaultSSHPortString}
 }
 
-// MarkerScopedPorts returns the ports the NetBird marker protocols imply, for a
+// MarkerScopedPorts returns the ports the NetBranch marker protocols imply, for a
 // rule that declares none of its own. ok is false for every other protocol,
 // which carries no implied port.
 func MarkerScopedPorts(protocol PolicyRuleProtocolType) ([]string, bool) {
 	switch protocol {
-	case PolicyRuleProtocolNetbirdVNC:
+	case PolicyRuleProtocolNetbranchVNC:
 		return VNCScopedPorts(), true
-	case PolicyRuleProtocolNetbirdSSH:
+	case PolicyRuleProtocolNetbranchSSH:
 		return SSHScopedPorts(), true
 	default:
 		return nil, false

@@ -18,24 +18,24 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/testutil"
-	"github.com/netbirdio/netbird/management/server/types"
-	nbroute "github.com/netbirdio/netbird/route"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/testutil"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	nbroute "github.com/bitwisexornot/netbranch/route"
 )
 
 func runTestForAllEngines(t *testing.T, testDataFile string, f func(t *testing.T, store Store)) {
 	t.Helper()
 	for _, engine := range supportedEngines {
-		if os.Getenv("NETBIRD_STORE_ENGINE") != "" && os.Getenv("NETBIRD_STORE_ENGINE") != string(engine) {
+		if os.Getenv("NETBRANCH_STORE_ENGINE") != "" && os.Getenv("NETBRANCH_STORE_ENGINE") != string(engine) {
 			continue
 		}
 		t.Run(string(engine), func(t *testing.T) {
 			if engine == types.PostgresStoreEngine {
 				testutil.RequirePostgresFixture(t)
 			}
-			t.Setenv("NETBIRD_STORE_ENGINE", string(engine))
+			t.Setenv("NETBRANCH_STORE_ENGINE", string(engine))
 			store, cleanup, err := NewTestStoreFromSQL(t.Context(), testDataFile, t.TempDir())
 			require.NoError(t, err)
 			t.Cleanup(cleanup)
@@ -47,14 +47,14 @@ func runTestForAllEngines(t *testing.T, testDataFile string, f func(t *testing.T
 func runTestForAllEnginesNoSqliteSeed(t *testing.T, testDataFile string, f func(t *testing.T, engine string, store Store)) {
 	t.Helper()
 	for _, engine := range supportedEngines {
-		if os.Getenv("NETBIRD_STORE_ENGINE") != "" && os.Getenv("NETBIRD_STORE_ENGINE") != string(engine) {
+		if os.Getenv("NETBRANCH_STORE_ENGINE") != "" && os.Getenv("NETBRANCH_STORE_ENGINE") != string(engine) {
 			continue
 		}
 		t.Run(string(engine), func(t *testing.T) {
 			if engine == types.PostgresStoreEngine {
 				testutil.RequirePostgresFixture(t)
 			}
-			t.Setenv("NETBIRD_STORE_ENGINE", string(engine))
+			t.Setenv("NETBRANCH_STORE_ENGINE", string(engine))
 			store, cleanup, err := NewTestStore(t.Context(), testDataFile, t.TempDir())
 			require.NoError(t, err)
 			t.Cleanup(cleanup)
@@ -84,7 +84,7 @@ func TestMigrate(t *testing.T) {
 	}
 
 	// TODO: figure out why this fails on postgres
-	t.Setenv("NETBIRD_STORE_ENGINE", string(types.SqliteStoreEngine))
+	t.Setenv("NETBRANCH_STORE_ENGINE", string(types.SqliteStoreEngine))
 
 	store, cleanUp, err := NewTestStoreFromSQL(context.Background(), "", t.TempDir())
 	t.Cleanup(cleanUp)
@@ -194,7 +194,7 @@ func TestPostgresql_NewStore(t *testing.T) {
 	}
 
 	testutil.RequirePostgresFixture(t)
-	t.Setenv("NETBIRD_STORE_ENGINE", string(types.PostgresStoreEngine))
+	t.Setenv("NETBRANCH_STORE_ENGINE", string(types.PostgresStoreEngine))
 	store, cleanUp, err := NewTestStoreFromSQL(context.Background(), "", t.TempDir())
 	t.Cleanup(cleanUp)
 	assert.NoError(t, err)
@@ -205,7 +205,7 @@ func TestPostgresql_NewStore(t *testing.T) {
 }
 
 func TestSqlite_CreateAndGetObjectInTransaction(t *testing.T) {
-	t.Setenv("NETBIRD_STORE_ENGINE", string(types.SqliteStoreEngine))
+	t.Setenv("NETBRANCH_STORE_ENGINE", string(types.SqliteStoreEngine))
 	store, cleanup, err := NewTestStoreFromSQL(context.Background(), "../testdata/extended-store.sql", t.TempDir())
 	t.Cleanup(cleanup)
 	if err != nil {

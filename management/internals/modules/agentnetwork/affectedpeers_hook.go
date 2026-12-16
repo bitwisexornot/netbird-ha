@@ -1,6 +1,6 @@
 package agentnetwork
 
-import "github.com/netbirdio/netbird/management/server/affectedpeers"
+import "github.com/bitwisexornot/netbranch/management/server/affectedpeers"
 
 // init registers the agent-network service synthesiser with the affectedpeers
 // resolver. Agent-network reverse-proxy services are synthesised on demand and

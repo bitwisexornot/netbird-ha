@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	sharedllm "github.com/netbirdio/netbird/shared/llm"
+	sharedllm "github.com/bitwisexornot/netbranch/shared/llm"
 )
 
 // maxDiscoveryBodyBytes bounds the model-listing response the filter will

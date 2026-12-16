@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/proxy/internal/llm/pricing"
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
+	"github.com/bitwisexornot/netbranch/proxy/internal/llm/pricing"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
 )
 
 // fixtureConfig mirrors what management's buildCostMeterConfigJSON ships:

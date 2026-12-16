@@ -20,10 +20,10 @@ import time
 from stage01 import GEO_FIXTURES, GuestHTTP, LabError, checked_command, emit, require_guest, store_private
 
 
-WORK = Path("/run/netbird-ha-stage04")
-USER_SSH = Path("/home/netbirdlab/.ssh")
-SERVICE = "netbird-stage04-signal"
-REDIS = "netbird-stage04-redis"
+WORK = Path("/run/netbranch-stage04")
+USER_SSH = Path("/home/netbranchlab/.ssh")
+SERVICE = "netbranch-stage04-signal"
+REDIS = "netbranch-stage04-redis"
 PRIMARY = "stage04-main"
 ISOLATED = "stage04-isolated"
 LEASE_SECONDS = 9
@@ -229,7 +229,7 @@ def control_peer(config, operation):
         "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "IdentityAgent=none",
         "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={USER_SSH / 'fixture-peer-known-hosts'}",
         "-o", "GlobalKnownHostsFile=/dev/null", "-o", "ConnectTimeout=4",
-        f"netbirdlab@{config['right']}", operation,
+        f"netbranchlab@{config['right']}", operation,
     ], "private peer lifecycle action", timeout=20)
 
 

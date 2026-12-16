@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
-	signal "github.com/netbirdio/netbird/shared/signal/proto"
+	signal "github.com/bitwisexornot/netbranch/shared/signal/proto"
 )
 
 func TestSignalEnvelopeAuthentication(t *testing.T) {

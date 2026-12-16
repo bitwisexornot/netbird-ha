@@ -18,7 +18,7 @@ func TestWitness(t *testing.T) {
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "witness")
-	p := Profile{PlacementFile: "/etc/netbird/placement/allocation.toml", PlacementWitness: path, PlacementSHA256: SHA([]byte("allocation"))}
+	p := Profile{PlacementFile: "/etc/netbranch/placement/allocation.toml", PlacementWitness: path, PlacementSHA256: SHA([]byte("allocation"))}
 	if p.Placed() {
 		t.Fatal("missing observation")
 	}

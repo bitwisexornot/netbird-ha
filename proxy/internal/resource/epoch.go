@@ -1,4 +1,4 @@
-// epoch.go|proxy/internal/resource/epoch.go|rev 4.0.0
+// epoch.go|proxy/internal/resource/epoch.go|rev 4.1.0
 package resource
 
 import (
@@ -10,9 +10,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
-	"github.com/netbirdio/netbird/management/server/resourcegate"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/resourcegate"
 )
 
 // EpochDatabase is the per-resource, certificate-only reader enrollment.
@@ -70,6 +70,11 @@ func (s *sharedEpoch) AcceptEpoch(ctx context.Context, issuer string, epoch int6
 	dest := netip.MustParseAddrPort(c.TLS.Address)
 	cfg.Host, cfg.Port, cfg.Database, cfg.User, cfg.Password = dest.Addr().String(), dest.Port(), c.Name, c.User, ""
 	cfg.Fallbacks, cfg.TLSConfig = nil, tlsConfig
+	// One query per fresh authenticated connection. Direct TLS and a single
+	// extended-protocol exchange avoid negotiating SSL and then preparing a
+	// statement that will never be reused. Retain the complete role check.
+	cfg.SSLNegotiation = "direct"
+	cfg.DefaultQueryExecMode = pgx.QueryExecModeExec
 	cfg.RuntimeParams = map[string]string{"search_path": "pg_catalog", "default_transaction_read_only": "on", "statement_timeout": "1200"}
 	cfg.ValidateConnect, cfg.AfterConnect = nil, nil
 	dialer := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP(c.TLS.SourceIP)}}
@@ -91,7 +96,7 @@ func (s *sharedEpoch) AcceptEpoch(ctx context.Context, issuer string, epoch int6
 	if err != nil || !same || ctx.Err() != nil {
 		return resourcegate.ErrDenied
 	}
-	if _, err = s.channel.TLS(); err != nil {
+	if _, err = s.channel.TLS(); err != nil || ctx.Err() != nil {
 		return resourcegate.ErrDenied
 	}
 	return nil

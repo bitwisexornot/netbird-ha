@@ -4,7 +4,7 @@
 
 > **Historical test record.** These scenarios describe the pre-cutover branch. Local sign-in, enrollment and browser flows have been retired. For current checks, use the [revision fixtures](README.md#current-identity-and-installer-coverage).
 
-Run the [native QEMU harness](../README.md) with the locked Debian 13 amd64 image. Use a clean guest for each acceptance case. The prerequisite fixture provisions disposable PostgreSQL 17.11 and its scoped roles before invoking the installer. NetBird checks the existing server and activates only its own services. The database packages described by this fixture are test inputs. For production, follow the [PostgreSQL prerequisites](../../../docs/ha-parity/stage03-postgresql.md).
+Run the [native QEMU harness](../README.md) with the locked Debian 13 amd64 image. Use a clean guest for each acceptance case. The prerequisite fixture provisions disposable PostgreSQL 17.11 and its scoped roles before invoking the installer. NetBranch checks the existing server and activates only its own services. The database packages described by this fixture are test inputs. For production, follow the [PostgreSQL prerequisites](../../../docs/ha-parity/stage03-postgresql.md).
 
 ## Choose the PostgreSQL guest input
 
@@ -12,7 +12,7 @@ Use any trusted amd64 PostgreSQL server `.deb` providing version 17.11 or newer 
 
 1. Start a disposable full-system Debian or Ubuntu amd64 QEMU guest. Obtain and verify the server, client and dependency packages on the host against your distribution or vendor's published checksums. Transfer them before running the guest tests so the guest can stay isolated from the Internet.
 2. In the guest, install the verified packages using the database distribution's procedure. For a standard Debian or Ubuntu package set, `sudo apt-get install --no-download ./packages/*.deb` from the input directory uses the supplied packages and does not fetch missing dependencies. Start the server under its normal unprivileged PostgreSQL account and confirm its version using `SHOW server_version_num;` in an administrator's `psql` session. The minimum accepted value is `170011`.
-3. Bind the guest database to numeric loopback, restrict `pg_hba.conf` to the test logins, and provision disposable Management, Dex and activity databases and roles. Use writable UTF-8 databases, `READ COMMITTED`, and SCRAM as described in the [PostgreSQL guide](../../../docs/ha-parity/stage03-postgresql.md). Keep the database outside NetBird's activation unit list.
+3. Bind the guest database to numeric loopback, restrict `pg_hba.conf` to the test logins, and provision disposable Management, Dex and activity databases and roles. Use writable UTF-8 databases, `READ COMMITTED`, and SCRAM as described in the [PostgreSQL guide](../../../docs/ha-parity/stage03-postgresql.md). Keep the database outside NetBranch's activation unit list.
 4. Copy the tested Combined executable, verified selected GitHub sources, and native scripts into the guest. Populate the installer and service profiles with the actual binary SHA-256, real database address and protected test passfiles. Follow the [protected file layout](../../../infrastructure_files/native/INSTALLER.md#protected-files-and-service-ownership) and run `check`, `dry-run`, installer `prepare`, service `prepare`, and `activate` from inside the guest. Verify the Combined `/api/instance` readiness path and an authenticated sign-in. Use a fresh overlay to repeat a case, and record the PostgreSQL package digests, guest image checksum, binary SHA-256 and redacted results.
 
 ## Guest inputs
@@ -21,8 +21,8 @@ Use any trusted amd64 PostgreSQL server `.deb` providing version 17.11 or newer 
 | --- | --- |
 | `native/` | The current installer directory, source lock, PostgreSQL preflight helper and systemd templates. |
 | `guest/` | `stage01.py`, `stage03.py`, `stage03_lifecycle.py`, `stage03_postgres_app.py`, `stage03_transport.py`, `installer_postgres.py`, `native_stores.py`, `run_go_suite.py`, and `version_probe.py`. |
-| `bin/netbird-server` and `bin/netbird` | Combined and Linux client built on the host. |
-| `bin/netbird-stage02` and `bin/stage03-transport.test` | Reference client and host-compiled transport probe for the transport case. |
+| `bin/netbranch-server` and `bin/netbranch` | Combined and Linux client built on the host. |
+| `bin/netbranch-stage02` and `bin/stage03-transport.test` | Reference client and host-compiled transport probe for the transport case. |
 | `bin/redis-server`, `bin/redis-cli`, `bin/turnserver`, `bin/traefik` | Native executables from the releases prescribed by the [GitHub source lock](../../../infrastructure_files/native/sources.lock.json). |
 | `sources/go-redis-9.24.1.zip` | Verified direct GitHub download for the offline source checks. |
 | `packages/` | PostgreSQL and Debian ICU fixture files listed in the [installer fixture manifest](stage03.example.json). |
@@ -35,8 +35,8 @@ Compile the guest input binaries using the Go toolchain in `go.mod` and the host
 artifacts=/absolute/path/to/guest-inputs
 mkdir -p "$artifacts/bin"
 CGO_ENABLED=1 CC=gcc CGO_CFLAGS=-O1 CGO_CXXFLAGS=-O1 \
-  go build -mod=readonly -p 8 -o "$artifacts/bin/netbird-server" ./combined
-CGO_ENABLED=0 go build -mod=readonly -p 8 -o "$artifacts/bin/netbird" ./client
+  go build -mod=readonly -p 8 -o "$artifacts/bin/netbranch-server" ./combined
+CGO_ENABLED=0 go build -mod=readonly -p 8 -o "$artifacts/bin/netbranch" ./client
 CGO_ENABLED=1 CC=gcc CGO_CFLAGS=-O1 CGO_CXXFLAGS=-O1 \
   go test -mod=readonly -p 8 -tags=stage03_transport -c \
     -o "$artifacts/bin/stage03-transport.test" ./tests/integration/guest/transport

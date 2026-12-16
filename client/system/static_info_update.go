@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/netbirdio/netbird/client/system/detect_cloud"
-	"github.com/netbirdio/netbird/client/system/detect_platform"
+	"github.com/bitwisexornot/netbranch/client/system/detect_cloud"
+	"github.com/bitwisexornot/netbranch/client/system/detect_platform"
 )
 
 func newStaticInfo() StaticInfo {

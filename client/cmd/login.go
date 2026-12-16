@@ -8,19 +8,19 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
-	"github.com/netbirdio/netbird/client/internal"
-	"github.com/netbirdio/netbird/client/internal/auth"
-	"github.com/netbirdio/netbird/client/internal/portal"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/mdm"
-	nbnet "github.com/netbirdio/netbird/client/net"
-	"github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/client/server"
-	"github.com/netbirdio/netbird/client/system"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/internal"
+	"github.com/bitwisexornot/netbranch/client/internal/auth"
+	"github.com/bitwisexornot/netbranch/client/internal/portal"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/mdm"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/client/server"
+	"github.com/bitwisexornot/netbranch/client/system"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
-// extendSessionFlag drives the `netbird login --extend` flow: refresh the
+// extendSessionFlag drives the `netbranch login --extend` flow: refresh the
 // SSO session expiry on the management server without tearing down the
 // tunnel. Mutually exclusive with setup-key login (a setup-key cannot
 // refresh a human peer lease).
@@ -44,7 +44,7 @@ func validateExtendFlags(extend bool, setupKey, setupKeyPath string) error {
 
 var loginCmd = &cobra.Command{
 	Use:   "login",
-	Short: "Log in to the NetBird network",
+	Short: "Log in to the NetBranch network",
 	Long:  "Log in using the paired local daemon and protected portal. Fresh approval requires a controlling terminal and a current, unused authenticator code.",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if _, err := getSetupKey(); err != nil {
@@ -218,7 +218,7 @@ func getActiveProfile(ctx context.Context, pm *profilemanager.ProfileManager, pr
 	}
 
 	if activeProf == nil {
-		return nil, fmt.Errorf("active profile not found, please run 'netbird profile create' first")
+		return nil, fmt.Errorf("active profile not found, please run 'netbranch profile create' first")
 	}
 	return activeProf, nil
 }

@@ -1,6 +1,6 @@
 {
-  "combined": "bin/netbird-server",
-  "client": "bin/netbird",
+  "combined": "bin/netbranch-server",
+  "client": "bin/netbranch",
   "redis": "bin/redis-server",
   "probe": "bin/stage05-management.test",
   "postgres": "packages/postgresql-17-root_17.11-1+root1.0.0_amd64.deb",

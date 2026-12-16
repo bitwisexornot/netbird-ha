@@ -43,7 +43,7 @@ class ExportTests(unittest.TestCase):
                        dashboard=str(root / "dashboard.json"), edge=save("edge", edge), assets=assets,
                        evidence={k: x.sha(k.encode()) for k in x.EVIDENCE}, serviceDirectory=d,
                        expectedFiles={k: x.sha(v) for k, v in files.items()},
-                       migration=dict(planSha256="a"*64, reviewedSha256="a"*64, signer=str(uuid.uuid4())),
+                       commissioning=dict(planSha256="a"*64, reviewedSha256="a"*64, signer=str(uuid.uuid4())),
                        issuerEndpoints=dict(dashboardAddress="10.90.10.30:443", cliAddress="10.90.10.31:443",
                                             orgId=str(uuid.uuid4()), dashboardLeafSha256="b"*64,
                                             cliLeafSha256="c"*64))

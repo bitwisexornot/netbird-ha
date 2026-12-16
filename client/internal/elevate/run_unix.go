@@ -79,7 +79,7 @@ func run(ctx context.Context, self string, args []string) error {
 	case exitNotAuthorized:
 		return notAuthorized(full, out)
 	default:
-		return fmt.Errorf("elevated netbird exited with %d: %s", exitErr.ExitCode(), out)
+		return fmt.Errorf("elevated netbranch exited with %d: %s", exitErr.ExitCode(), out)
 	}
 }
 
@@ -98,7 +98,7 @@ func notAuthorized(full, out string) error {
 		// elevating altogether lands here too is why the reason is kept.
 		return fmt.Errorf("%w: %s", ErrDeclined, out)
 	default:
-		return fmt.Errorf("pkexec could not run elevated netbird: %s", out)
+		return fmt.Errorf("pkexec could not run elevated netbranch: %s", out)
 	}
 }
 

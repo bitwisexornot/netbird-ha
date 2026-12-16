@@ -5,7 +5,7 @@ package services
 import (
 	"context"
 
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 // Version reports only the GUI's own version; the daemon version comes from
@@ -18,5 +18,5 @@ func NewVersion() *Version {
 
 // GUI returns the UI binary's version, stamped via ldflags ("development" if un-stamped).
 func (v *Version) GUI(_ context.Context) string {
-	return version.NetbirdVersion()
+	return version.NetbranchVersion()
 }

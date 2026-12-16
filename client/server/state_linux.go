@@ -3,13 +3,13 @@
 package server
 
 import (
-	"github.com/netbirdio/netbird/client/firewall/iptables"
-	"github.com/netbirdio/netbird/client/firewall/nftables"
-	"github.com/netbirdio/netbird/client/internal/dns"
-	"github.com/netbirdio/netbird/client/internal/routemanager/systemops"
-	"github.com/netbirdio/netbird/client/internal/statemanager"
-	"github.com/netbirdio/netbird/client/ssh/config"
-	vncserver "github.com/netbirdio/netbird/client/vnc/server"
+	"github.com/bitwisexornot/netbranch/client/firewall/iptables"
+	"github.com/bitwisexornot/netbranch/client/firewall/nftables"
+	"github.com/bitwisexornot/netbranch/client/internal/dns"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/systemops"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
+	"github.com/bitwisexornot/netbranch/client/ssh/config"
+	vncserver "github.com/bitwisexornot/netbranch/client/vnc/server"
 )
 
 // registerStates registers all states that need crash recovery cleanup.

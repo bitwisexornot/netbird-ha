@@ -14,7 +14,7 @@ import (
 	reflect "reflect"
 	time "time"
 
-	proxy "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
+	proxy "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
 	gomock "go.uber.org/mock/gomock"
 )
 

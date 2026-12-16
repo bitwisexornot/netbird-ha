@@ -3,13 +3,13 @@ package authority
 
 import (
 	"context"
-	"github.com/netbirdio/netbird/management/server/issuerstate"
-	"github.com/netbirdio/netbird/management/server/workload"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate"
+	"github.com/bitwisexornot/netbranch/management/server/workload"
 	"strings"
 )
 
 func bodyOf(name string) string {
-	_, rest, ok := strings.Cut(upgrade, "CREATE FUNCTION "+name+"()")
+	_, rest, ok := strings.Cut(deploymentDDL, "CREATE FUNCTION "+name+"()")
 	if !ok {
 		return ""
 	}

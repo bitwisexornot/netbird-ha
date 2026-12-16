@@ -16,9 +16,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/netbirdio/netbird/shared/auth"
-	"github.com/netbirdio/netbird/shared/auth/jwt"
-	mgm "github.com/netbirdio/netbird/shared/management/client"
+	"github.com/bitwisexornot/netbranch/shared/auth"
+	"github.com/bitwisexornot/netbranch/shared/auth/jwt"
+	mgm "github.com/bitwisexornot/netbranch/shared/management/client"
 )
 
 var ErrSite = errors.New("a protected native portal profile matching this management origin and account is required")

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
 	"github.com/google/uuid"
-	"github.com/netbirdio/netbird/management/server/deployment"
 	"gorm.io/gorm"
 )
 
@@ -28,8 +28,9 @@ func upgradedSite(t *testing.T) (*Store, *gorm.DB, func(string, ...any)) {
 			t.Fatal(e)
 		}
 	}
-	// Use the exact offline upgrade batch. Receipts and owners must survive.
-	exec(UpgradeSQL())
+	// Install the commissioned scope objects.
+	exec(DeploymentSQL())
+	exec("UPDATE authority_site SET version=2")
 	if s.Ready(ctx) == nil {
 		t.Fatal("old binary could still admit")
 	}
@@ -39,7 +40,7 @@ func upgradedSite(t *testing.T) (*Store, *gorm.DB, func(string, ...any)) {
 		t.Fatal("absent stream accepted")
 	}
 	now := time.Now().UnixMilli()
-	for aud, stream := range map[string]string{"netbird-cli": p.CLIStream, "netbird-dashboard": p.DashboardStream} {
+	for aud, stream := range map[string]string{"netbranch-cli": p.CLIStream, "netbranch-dashboard": p.DashboardStream} {
 		exec(`INSERT INTO issuer_scope(stream_id,deployment_id,org_id,issuer,audience,epoch,cursor,digest,head_cursor,head_digest,issued_ms,expires_ms,deadline,acknowledged,blocked) VALUES(?,?,?,?,?,1,2,repeat('a',64),2,repeat('a',64),?,?,clock_timestamp()+interval '13 seconds',2,false)`, stream, p.DeploymentID, p.OrganizationID, issuer, aud, now-100, now+14400)
 	}
 	if e := s.Ready(ctx); e != nil {
@@ -113,7 +114,7 @@ func TestAuthorityLiveGeneration(t *testing.T) {
 		if _, err := s.Begin(ctx, u, uuid.NewString(), key, "register", []byte("mismatch")); !errors.Is(err, ErrDenied) {
 			t.Fatal("peer mismatch admitted")
 		}
-		u.PeerSHA256 = deployment.SHA([]byte("netbird-ha/v1/resource-peer\x00" + strings.Repeat(string(rune('a'+i)), 32)))
+		u.PeerSHA256 = deployment.SHA([]byte("netbranch/resource-peer\x00" + strings.Repeat(string(rune('a'+i)), 32)))
 		c, err := s.Begin(ctx, u, uuid.NewString(), key, "register", []byte("fixture"))
 		if err != nil {
 			t.Fatal(err)
@@ -169,7 +170,7 @@ func TestAuthorityLiveGeneration(t *testing.T) {
 	if _, e := s.Lease(ctx, keys[0]); e == nil {
 		t.Fatal("terminal bearer left a live peer")
 	}
-	exec(`INSERT INTO issuer_fence(stream_id,scope,target,subject,reason) VALUES(?,'peer',?,?,'peer_withdrawn')`, p.CLIStream, deployment.SHA([]byte("netbird-ha/v1/resource-peer\x00"+strings.Repeat("a", 32))), subject)
+	exec(`INSERT INTO issuer_fence(stream_id,scope,target,subject,reason) VALUES(?,'peer',?,?,'peer_withdrawn')`, p.CLIStream, deployment.SHA([]byte("netbranch/resource-peer\x00"+strings.Repeat("a", 32))), subject)
 	if _, e := s.Lease(ctx, keys[0]); e == nil {
 		t.Fatal("named withdrawal failed")
 	}

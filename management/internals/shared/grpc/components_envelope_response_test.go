@@ -5,12 +5,12 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 )
 
 // TestComputeSSHEnabledForPeer covers both Calculate-mirroring branches:
-// explicit NetbirdSSH protocol, and the legacy implicit case where a
+// explicit NetbranchSSH protocol, and the legacy implicit case where a
 // TCP/22 (or 22022 / ALL / port-range-covering-22) rule activates SSH when
 // the destination peer has SSHEnabled=true locally.
 func TestComputeSSHEnabledForPeer(t *testing.T) {
@@ -37,10 +37,10 @@ func TestComputeSSHEnabledForPeer(t *testing.T) {
 		wantEnabled bool
 	}{
 		{
-			name:    "explicit-netbird-ssh-activates-regardless-of-peer-ssh",
+			name:    "explicit-netbranch-ssh-activates-regardless-of-peer-ssh",
 			peerSSH: false,
 			rule: nmdata.PolicyRule{
-				Enabled: true, Action: "accept", Protocol: string(types.PolicyRuleProtocolNetbirdSSH),
+				Enabled: true, Action: "accept", Protocol: string(types.PolicyRuleProtocolNetbranchSSH),
 				Destinations: []string{targetGroupID},
 			},
 			wantEnabled: true,
@@ -106,7 +106,7 @@ func TestComputeSSHEnabledForPeer(t *testing.T) {
 			name:    "disabled-rule-skipped",
 			peerSSH: true,
 			rule: nmdata.PolicyRule{
-				Enabled: false, Protocol: string(types.PolicyRuleProtocolNetbirdSSH),
+				Enabled: false, Protocol: string(types.PolicyRuleProtocolNetbranchSSH),
 				Destinations: []string{targetGroupID},
 			},
 			wantEnabled: false,
@@ -115,16 +115,16 @@ func TestComputeSSHEnabledForPeer(t *testing.T) {
 			name:    "peer-not-in-destinations",
 			peerSSH: true,
 			rule: nmdata.PolicyRule{
-				Enabled: true, Action: "accept", Protocol: string(types.PolicyRuleProtocolNetbirdSSH),
+				Enabled: true, Action: "accept", Protocol: string(types.PolicyRuleProtocolNetbranchSSH),
 				Destinations: []string{"g_other"}, // target not in this group
 			},
 			wantEnabled: false,
 		},
 		{
-			name:    "drop-netbird-ssh-does-not-activate",
+			name:    "drop-netbranch-ssh-does-not-activate",
 			peerSSH: false,
 			rule: nmdata.PolicyRule{
-				Enabled: true, Action: "drop", Protocol: string(types.PolicyRuleProtocolNetbirdSSH),
+				Enabled: true, Action: "drop", Protocol: string(types.PolicyRuleProtocolNetbranchSSH),
 				Destinations: []string{targetGroupID},
 			},
 			wantEnabled: false,
@@ -144,7 +144,7 @@ func TestComputeSSHEnabledForPeer(t *testing.T) {
 			rule: nmdata.PolicyRule{
 				Enabled:             true,
 				Action:              "accept",
-				Protocol:            string(types.PolicyRuleProtocolNetbirdSSH),
+				Protocol:            string(types.PolicyRuleProtocolNetbranchSSH),
 				DestinationResource: nmdata.Resource{ID: targetPeerID, Type: string(types.ResourceTypePeer)},
 			},
 			wantEnabled: true,
@@ -155,7 +155,7 @@ func TestComputeSSHEnabledForPeer(t *testing.T) {
 			rule: nmdata.PolicyRule{
 				Enabled:             true,
 				Action:              "accept",
-				Protocol:            string(types.PolicyRuleProtocolNetbirdSSH),
+				Protocol:            string(types.PolicyRuleProtocolNetbranchSSH),
 				DestinationResource: nmdata.Resource{ID: targetPeerID, Type: "host"}, // wrong type
 				Destinations:        []string{targetGroupID},                         // saved by group fallback
 			},
@@ -178,7 +178,7 @@ func TestComputeSSHEnabledForPeer_AuthorizedUser(t *testing.T) {
 
 	mk := func(rule nmdata.PolicyRule, allowed map[string]struct{}) (*types.NetworkMapComponents, *nmdata.Peer) {
 		peer := &nmdata.Peer{ID: targetPeerID}
-		rule.Enabled, rule.Action, rule.Protocol = true, "accept", string(types.PolicyRuleProtocolNetbirdSSH)
+		rule.Enabled, rule.Action, rule.Protocol = true, "accept", string(types.PolicyRuleProtocolNetbranchSSH)
 		rule.Destinations = []string{targetGroupID}
 		return &types.NetworkMapComponents{
 			Peers:          map[string]*nmdata.Peer{targetPeerID: peer},
@@ -214,7 +214,7 @@ func TestComputeSSHEnabledForPeer_TargetMissingFromComponents(t *testing.T) {
 		Policies: []*nmdata.Policy{{
 			ID: "p", Enabled: true,
 			Rules: []*nmdata.PolicyRule{{
-				Enabled: true, Action: "accept", Protocol: string(types.PolicyRuleProtocolNetbirdSSH),
+				Enabled: true, Action: "accept", Protocol: string(types.PolicyRuleProtocolNetbranchSSH),
 				Destinations: []string{"g"},
 			}},
 		}},

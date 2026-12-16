@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	nblog "github.com/netbirdio/netbird/client/firewall/uspfilter/log"
+	nblog "github.com/bitwisexornot/netbranch/client/firewall/uspfilter/log"
 )
 
 const (

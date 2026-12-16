@@ -22,11 +22,11 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 
-	"github.com/netbirdio/netbird/client/firewall/uspfilter/conntrack"
-	nblog "github.com/netbirdio/netbird/client/firewall/uspfilter/log"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	"github.com/netbirdio/netbird/client/iface/wgbackend"
-	nftypes "github.com/netbirdio/netbird/client/internal/netflow/types"
+	"github.com/bitwisexornot/netbranch/client/firewall/uspfilter/conntrack"
+	nblog "github.com/bitwisexornot/netbranch/client/firewall/uspfilter/log"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/iface/wgbackend"
+	nftypes "github.com/bitwisexornot/netbranch/client/internal/netflow/types"
 )
 
 const (

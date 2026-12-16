@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   check-title:
-    if: ${{ github.repository == 'bitwisexornot/netbird-ha' && github.event.pull_request.draft == false }}
+    if: ${{ github.repository == 'bitwisexornot/netbranch' && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     steps:
       - name: Validate PR title prefix

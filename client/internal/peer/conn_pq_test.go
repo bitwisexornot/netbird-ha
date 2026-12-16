@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/client/internal/peer/worker"
-	signal "github.com/netbirdio/netbird/shared/signal/client"
+	"github.com/bitwisexornot/netbranch/client/internal/peer/worker"
+	signal "github.com/bitwisexornot/netbranch/shared/signal/client"
 )
 
 // fakePQ is a minimal PQHandshaker: only PSK is exercised by presharedKey, the rest
@@ -79,10 +79,10 @@ func TestConn_presharedKey_PQ(t *testing.T) {
 		pqPSK, _ := c.pqPSK()
 		got := c.presharedKey(nil, pqPSK)
 		require.NotNil(t, got, "non-strict must not block")
-		require.Equal(t, nbPSK, *got, "non-strict falls through to the NetBird PSK, not a sentinel")
+		require.Equal(t, nbPSK, *got, "non-strict falls through to the NetBranch PSK, not a sentinel")
 	})
 
-	t.Run("non-strict with no NetBird PSK programs the zero key", func(t *testing.T) {
+	t.Run("non-strict with no NetBranch PSK programs the zero key", func(t *testing.T) {
 		// A nil key leaves WireGuard's current one in place, so after a downgrade the stale
 		// PQ PSK would stay programmed and the classical handshake would never complete.
 		c := newConn()
@@ -91,7 +91,7 @@ func TestConn_presharedKey_PQ(t *testing.T) {
 		pqPSK, _ := c.pqPSK()
 		got := c.presharedKey(nil, pqPSK)
 		require.NotNil(t, got, "a nil key would keep a dropped PQ PSK programmed")
-		assert.Equal(t, wgtypes.Key{}, *got, "non-strict without a NetBird PSK must program the zero key")
+		assert.Equal(t, wgtypes.Key{}, *got, "non-strict without a NetBranch PSK must program the zero key")
 	})
 
 	t.Run("strict blocks with the per-conn sentinel before a PSK exists", func(t *testing.T) {

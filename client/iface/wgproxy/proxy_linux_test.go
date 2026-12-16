@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/netbirdio/netbird/client/iface/bind"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	bindproxy "github.com/netbirdio/netbird/client/iface/wgproxy/bind"
-	"github.com/netbirdio/netbird/client/iface/wgproxy/loopback"
-	"github.com/netbirdio/netbird/client/iface/wgproxy/udp"
+	"github.com/bitwisexornot/netbranch/client/iface/bind"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	bindproxy "github.com/bitwisexornot/netbranch/client/iface/wgproxy/bind"
+	"github.com/bitwisexornot/netbranch/client/iface/wgproxy/loopback"
+	"github.com/bitwisexornot/netbranch/client/iface/wgproxy/udp"
 )
 
 func seedProxies() ([]proxyInstance, error) {

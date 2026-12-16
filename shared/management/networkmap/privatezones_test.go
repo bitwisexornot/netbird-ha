@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 )
 
 func proxyPeer(id, ip, cluster string, connected bool) *nmdata.Peer {
@@ -27,7 +27,7 @@ func privateService(id, domain, cluster string, groups ...string) *nmdata.Servic
 func twinWithProxy(services ...*nmdata.Service) *NetworkMapData {
 	return &NetworkMapData{
 		Peers: map[string]*nmdata.Peer{
-			"proxy-1": proxyPeer("proxy-1", "100.64.0.99", "eu.proxy.netbird.io", true),
+			"proxy-1": proxyPeer("proxy-1", "100.64.0.99", "eu.proxy.netbranch.io", true),
 		},
 		Services: services,
 	}
@@ -38,7 +38,7 @@ func twinWithProxy(services ...*nmdata.Service) *NetworkMapData {
 // same field is what stops it from arriving with an ACL and no name.
 func TestBuildPrivateServiceCandidates_SynthesisedServiceGetsAZone(t *testing.T) {
 	nmd := twinWithProxy(privateService(
-		"agent-network-acct-1", "acct-1.agent.netbird.io", "eu.proxy.netbird.io", "grp-admins"))
+		"agent-network-acct-1", "acct-1.agent.netbranch.io", "eu.proxy.netbranch.io", "grp-admins"))
 
 	nmd.BuildPrivateServiceCandidates()
 
@@ -46,37 +46,37 @@ func TestBuildPrivateServiceCandidates_SynthesisedServiceGetsAZone(t *testing.T)
 		"a service whose domain sits under no registered apex publishes nothing")
 
 	nmd.Domains = []nmdata.ProxyDomain{
-		{Domain: "agent.netbird.io", TargetCluster: "eu.proxy.netbird.io"},
+		{Domain: "agent.netbranch.io", TargetCluster: "eu.proxy.netbranch.io"},
 	}
 	nmd.BuildPrivateServiceCandidates()
 
 	require.Len(t, nmd.PrivateServiceCandidates, 1)
 	got := nmd.PrivateServiceCandidates[0]
 	assert.Equal(t, []string{"grp-admins"}, got.AccessGroups)
-	assert.Equal(t, "agent.netbird.io.", got.Zone.Domain, "apex is the registered domain, not the service FQDN")
+	assert.Equal(t, "agent.netbranch.io.", got.Zone.Domain, "apex is the registered domain, not the service FQDN")
 	assert.True(t, got.Zone.NonAuthoritative, "zone stays match-only")
 	assert.True(t, got.Zone.SearchDomainDisabled)
 	require.Len(t, got.Zone.Records, 1)
 	assert.Equal(t, nmdata.SimpleRecord{
-		Name: "acct-1.agent.netbird.io.", Type: 1, Class: "IN", TTL: 5, RData: "100.64.0.99",
+		Name: "acct-1.agent.netbranch.io.", Type: 1, Class: "IN", TTL: 5, RData: "100.64.0.99",
 	}, got.Zone.Records[0])
 }
 
 func TestBuildPrivateServiceCandidates_ClusterApexNeedsNoRegisteredDomain(t *testing.T) {
-	nmd := twinWithProxy(privateService("svc-1", "myapp.eu.proxy.netbird.io", "eu.proxy.netbird.io", "grp-admins"))
+	nmd := twinWithProxy(privateService("svc-1", "myapp.eu.proxy.netbranch.io", "eu.proxy.netbranch.io", "grp-admins"))
 
 	nmd.BuildPrivateServiceCandidates()
 
 	require.Len(t, nmd.PrivateServiceCandidates, 1)
-	assert.Equal(t, "eu.proxy.netbird.io.", nmd.PrivateServiceCandidates[0].Zone.Domain)
+	assert.Equal(t, "eu.proxy.netbranch.io.", nmd.PrivateServiceCandidates[0].Zone.Domain)
 }
 
 func TestBuildPrivateServiceCandidates_LongestRegisteredApexWins(t *testing.T) {
-	nmd := twinWithProxy(privateService("svc-1", "app.sub.example.com", "eu.proxy.netbird.io", "grp-admins"))
+	nmd := twinWithProxy(privateService("svc-1", "app.sub.example.com", "eu.proxy.netbranch.io", "grp-admins"))
 	nmd.Domains = []nmdata.ProxyDomain{
-		{Domain: "example.com", TargetCluster: "eu.proxy.netbird.io"},
-		{Domain: "sub.example.com", TargetCluster: "eu.proxy.netbird.io"},
-		{Domain: "other.com", TargetCluster: "eu.proxy.netbird.io"},
+		{Domain: "example.com", TargetCluster: "eu.proxy.netbranch.io"},
+		{Domain: "sub.example.com", TargetCluster: "eu.proxy.netbranch.io"},
+		{Domain: "other.com", TargetCluster: "eu.proxy.netbranch.io"},
 	}
 
 	nmd.BuildPrivateServiceCandidates()
@@ -86,9 +86,9 @@ func TestBuildPrivateServiceCandidates_LongestRegisteredApexWins(t *testing.T) {
 }
 
 func TestBuildPrivateServiceCandidates_RegisteredApexOfAnotherClusterIsIgnored(t *testing.T) {
-	nmd := twinWithProxy(privateService("svc-1", "app.example.com", "eu.proxy.netbird.io", "grp-admins"))
+	nmd := twinWithProxy(privateService("svc-1", "app.example.com", "eu.proxy.netbranch.io", "grp-admins"))
 	nmd.Domains = []nmdata.ProxyDomain{
-		{Domain: "example.com", TargetCluster: "us.proxy.netbird.io"},
+		{Domain: "example.com", TargetCluster: "us.proxy.netbranch.io"},
 	}
 
 	nmd.BuildPrivateServiceCandidates()
@@ -99,8 +99,8 @@ func TestBuildPrivateServiceCandidates_RegisteredApexOfAnotherClusterIsIgnored(t
 // A disconnected proxy peer's tunnel IP does not answer, so publishing it
 // black-holes the name for as long as a client caches the record.
 func TestBuildPrivateServiceCandidates_OnlyConnectedProxyPeersSurface(t *testing.T) {
-	nmd := twinWithProxy(privateService("svc-1", "myapp.eu.proxy.netbird.io", "eu.proxy.netbird.io", "grp-admins"))
-	nmd.Peers["proxy-2"] = proxyPeer("proxy-2", "100.64.0.100", "eu.proxy.netbird.io", false)
+	nmd := twinWithProxy(privateService("svc-1", "myapp.eu.proxy.netbranch.io", "eu.proxy.netbranch.io", "grp-admins"))
+	nmd.Peers["proxy-2"] = proxyPeer("proxy-2", "100.64.0.100", "eu.proxy.netbranch.io", false)
 
 	nmd.BuildPrivateServiceCandidates()
 
@@ -119,11 +119,11 @@ func TestBuildPrivateServiceCandidates_SkipsServicesThatGrantNothing(t *testing.
 		"not private":      func(s *nmdata.Service) { s.Private = false },
 		"no access groups": func(s *nmdata.Service) { s.AccessGroups = nil },
 		"no domain":        func(s *nmdata.Service) { s.Domain = "" },
-		"other cluster":    func(s *nmdata.Service) { s.ProxyCluster = "us.proxy.netbird.io" },
+		"other cluster":    func(s *nmdata.Service) { s.ProxyCluster = "us.proxy.netbranch.io" },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
-			svc := privateService("svc-1", "myapp.eu.proxy.netbird.io", "eu.proxy.netbird.io", "grp-admins")
+			svc := privateService("svc-1", "myapp.eu.proxy.netbranch.io", "eu.proxy.netbranch.io", "grp-admins")
 			mutate(svc)
 			nmd := twinWithProxy(svc)
 
@@ -135,8 +135,8 @@ func TestBuildPrivateServiceCandidates_SkipsServicesThatGrantNothing(t *testing.
 }
 
 func TestBuildPrivateServiceCandidates_MultipleConnectedProxyPeersEachGetARecord(t *testing.T) {
-	nmd := twinWithProxy(privateService("svc-1", "myapp.eu.proxy.netbird.io", "eu.proxy.netbird.io", "grp-admins"))
-	nmd.Peers["proxy-2"] = proxyPeer("proxy-2", "100.64.0.100", "eu.proxy.netbird.io", true)
+	nmd := twinWithProxy(privateService("svc-1", "myapp.eu.proxy.netbranch.io", "eu.proxy.netbranch.io", "grp-admins"))
+	nmd.Peers["proxy-2"] = proxyPeer("proxy-2", "100.64.0.100", "eu.proxy.netbranch.io", true)
 
 	nmd.BuildPrivateServiceCandidates()
 

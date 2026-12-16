@@ -63,7 +63,7 @@ func TestDenyPolicyLevelCarriesPrivilegeGuidance(t *testing.T) {
 	assert.Equal(t, ErrorReasonPrivilegeRequired, info.GetReason())
 	assert.Equal(t, ErrorDomain, info.GetDomain())
 	assert.NotEmpty(t, info.GetMetadata()[ErrorMetaSummary])
-	assert.Contains(t, info.GetMetadata()[ErrorMetaCommand], "netbird profile claim default",
+	assert.Contains(t, info.GetMetadata()[ErrorMetaCommand], "netbranch profile claim default",
 		"the guidance names the profile the request resolved to, not a placeholder")
 }
 
@@ -135,7 +135,7 @@ func TestDenyPolicyLevelExplainsAHeldSession(t *testing.T) {
 
 	// An administrator outranks the session holder, so taking the connection
 	// down is a remedy the caller can actually be pointed at.
-	assert.Contains(t, info.GetMetadata()[ErrorMetaCommand], "netbird down")
+	assert.Contains(t, info.GetMetadata()[ErrorMetaCommand], "netbranch down")
 }
 
 // A caller who never owned the profile is refused for the profile, whatever the
@@ -190,7 +190,7 @@ func TestDenialFromReadsEveryReason(t *testing.T) {
 		reason  string
 		command bool
 	}{
-		{"privilege", PrivilegeError("Claiming a profile requires root.", "sudo netbird profile claim"), ErrorReasonPrivilegeRequired, true},
+		{"privilege", PrivilegeError("Claiming a profile requires root.", "sudo netbranch profile claim"), ErrorReasonPrivilegeRequired, true},
 		{"session held", SessionHeldError("connecting"), ErrorReasonSessionHeld, true},
 		{"not owner", NotOwnerError("switching profile"), ErrorReasonNotProfileOwner, false},
 	} {
@@ -256,7 +256,7 @@ func TestDenyPolicyLevelOffersTheClaimForAnUnownedProfile(t *testing.T) {
 	assert.NotContains(t, summary, "another user",
 		"nobody owns it, so blaming another user would be untrue")
 
-	assert.Contains(t, info.GetMetadata()[ErrorMetaCommand], "netbird profile claim default",
+	assert.Contains(t, info.GetMetadata()[ErrorMetaCommand], "netbranch profile claim default",
 		"the command names the profile that was refused")
 }
 
@@ -271,7 +271,7 @@ func TestDenyPolicyLevelOffersTheClaimBelowSessionHolderToo(t *testing.T) {
 
 	info := denialDetail(t, denyPolicyLevel(req, methodPolicies[servicePath+"GetConfig"], unownedProfile))
 	assert.Equal(t, ErrorReasonProfileUnowned, info.GetReason())
-	assert.Contains(t, info.GetMetadata()[ErrorMetaCommand], "netbird profile claim default")
+	assert.Contains(t, info.GetMetadata()[ErrorMetaCommand], "netbranch profile claim default")
 }
 
 // A session somebody else holds outranks the profile having no owner: the
@@ -289,8 +289,8 @@ func TestDenyPolicyLevelKeepsTheHeldSessionAheadOfOwnership(t *testing.T) {
 
 // The claim command names the profile it is going to act on.
 func TestClaimCommandNamesTheProfile(t *testing.T) {
-	assert.Equal(t, ElevatedCommand("netbird profile claim default"), ClaimCommand("default"))
-	assert.Equal(t, ElevatedCommand("netbird profile claim <profile>"), ClaimCommand(""),
+	assert.Equal(t, ElevatedCommand("netbranch profile claim default"), ClaimCommand("default"))
+	assert.Equal(t, ElevatedCommand("netbranch profile claim <profile>"), ClaimCommand(""),
 		"with no profile to name the caller fills in the placeholder")
 }
 
@@ -351,7 +351,7 @@ func TestDenyOwnershipKeepsTheClaimForAConsoleCaller(t *testing.T) {
 
 	info := denialDetail(t, denyOwnership("connecting", KnownForTest(Identity{UID: 1000}), unownedProfile))
 	assert.Equal(t, ErrorReasonProfileUnowned, info.GetReason())
-	assert.Contains(t, info.GetMetadata()[ErrorMetaCommand], "netbird profile claim default")
+	assert.Contains(t, info.GetMetadata()[ErrorMetaCommand], "netbranch profile claim default")
 	assert.NotContains(t, info.GetMetadata()[ErrorMetaSummary], "console")
 }
 
@@ -382,14 +382,14 @@ func TestDenialsOfferOnlyTheTwoRemedies(t *testing.T) {
 // A sudo prefix already says who has to run the command, so repeating it in the
 // summary would be noise.
 func TestRemedyNoteStaysQuietBehindSudo(t *testing.T) {
-	assert.Empty(t, remedyNote("root", "sudo netbird down"))
+	assert.Empty(t, remedyNote("root", "sudo netbranch down"))
 }
 
 // Windows has no sudo to prefix and neither does a delegating daemon, so the
 // summary is the only place that can name who must run the command.
 func TestRemedyNoteNamesTheActorWithoutSudo(t *testing.T) {
 	assert.Equal(t, " Running this requires administrator privileges.",
-		remedyNote("administrator privileges", "netbird down"))
+		remedyNote("administrator privileges", "netbranch down"))
 }
 
 // stubSelfDaemon pins what the daemon runs as, so a refusal's wording does not

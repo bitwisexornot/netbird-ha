@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 // UsersAPI APIs for users, do not use directly
@@ -14,7 +14,7 @@ type UsersAPI struct {
 }
 
 // List list all users, only returns one user always
-// See more: https://docs.netbird.io/api/resources/users#list-all-users
+// See more: https://docs.netbranch.io/api/resources/users#list-all-users
 func (a *UsersAPI) List(ctx context.Context) ([]api.User, error) {
 	resp, err := a.c.NewRequest(ctx, "GET", "/api/users", nil, nil)
 	if err != nil {
@@ -28,7 +28,7 @@ func (a *UsersAPI) List(ctx context.Context) ([]api.User, error) {
 }
 
 // Create create user
-// See more: https://docs.netbird.io/api/resources/users#create-a-user
+// See more: https://docs.netbranch.io/api/resources/users#create-a-user
 func (a *UsersAPI) Create(ctx context.Context, request api.PostApiUsersJSONRequestBody) (*api.User, error) {
 	requestBytes, err := json.Marshal(request)
 	if err != nil {
@@ -46,7 +46,7 @@ func (a *UsersAPI) Create(ctx context.Context, request api.PostApiUsersJSONReque
 }
 
 // Update update user settings
-// See more: https://docs.netbird.io/api/resources/users#update-a-user
+// See more: https://docs.netbranch.io/api/resources/users#update-a-user
 func (a *UsersAPI) Update(ctx context.Context, userID string, request api.PutApiUsersUserIdJSONRequestBody) (*api.User, error) {
 	requestBytes, err := json.Marshal(request)
 	if err != nil {
@@ -64,7 +64,7 @@ func (a *UsersAPI) Update(ctx context.Context, userID string, request api.PutApi
 }
 
 // Delete delete user
-// See more: https://docs.netbird.io/api/resources/users#delete-a-user
+// See more: https://docs.netbranch.io/api/resources/users#delete-a-user
 func (a *UsersAPI) Delete(ctx context.Context, userID string) error {
 	resp, err := a.c.NewRequest(ctx, "DELETE", "/api/users/"+userID, nil, nil)
 	if err != nil {
@@ -78,7 +78,7 @@ func (a *UsersAPI) Delete(ctx context.Context, userID string) error {
 }
 
 // Current gets the current user info
-// See more: https://docs.netbird.io/api/resources/users#retrieve-current-user
+// See more: https://docs.netbranch.io/api/resources/users#retrieve-current-user
 func (a *UsersAPI) Current(ctx context.Context) (*api.User, error) {
 	resp, err := a.c.NewRequest(ctx, "GET", "/api/users/current", nil, nil)
 	if err != nil {
@@ -93,7 +93,7 @@ func (a *UsersAPI) Current(ctx context.Context) (*api.User, error) {
 }
 
 // Approve approve a pending user
-// See more: https://docs.netbird.io/api/resources/users#approve-a-user
+// See more: https://docs.netbranch.io/api/resources/users#approve-a-user
 func (a *UsersAPI) Approve(ctx context.Context, userID string) (*api.User, error) {
 	resp, err := a.c.NewRequest(ctx, "POST", "/api/users/"+userID+"/approve", nil, nil)
 	if err != nil {
@@ -107,7 +107,7 @@ func (a *UsersAPI) Approve(ctx context.Context, userID string) (*api.User, error
 }
 
 // Reject reject a pending user
-// See more: https://docs.netbird.io/api/resources/users#reject-a-user
+// See more: https://docs.netbranch.io/api/resources/users#reject-a-user
 func (a *UsersAPI) Reject(ctx context.Context, userID string) error {
 	resp, err := a.c.NewRequest(ctx, "DELETE", "/api/users/"+userID+"/reject", nil, nil)
 	if err != nil {

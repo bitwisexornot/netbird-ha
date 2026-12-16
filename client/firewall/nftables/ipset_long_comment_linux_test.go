@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	firewall "github.com/netbirdio/netbird/client/firewall/manager"
+	firewall "github.com/bitwisexornot/netbranch/client/firewall/manager"
 )
 
 // A DNS route's set carries every domain in its comment. The kernel rejects a

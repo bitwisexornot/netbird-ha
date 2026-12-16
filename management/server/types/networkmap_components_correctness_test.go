@@ -13,14 +13,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	resourceTypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
-	routerTypes "github.com/netbirdio/netbird/management/server/networks/routers/types"
-	networkTypes "github.com/netbirdio/netbird/management/server/networks/types"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/posture"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/route"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	resourceTypes "github.com/bitwisexornot/netbranch/management/server/networks/resources/types"
+	routerTypes "github.com/bitwisexornot/netbranch/management/server/networks/routers/types"
+	networkTypes "github.com/bitwisexornot/netbranch/management/server/networks/types"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/posture"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 // scalableTestAccountWithoutDefaultPolicy creates an account without the blanket "Allow All" policy.
@@ -183,7 +183,7 @@ func buildScalableTestAccount(numPeers, numGroups int, withDefaultPolicy bool) (
 		networksList = append(networksList, &networkTypes.Network{ID: netID, PublicID: xid.New().String(), Name: fmt.Sprintf("Network %d", nr), AccountID: "test-account"})
 		networkResources = append(networkResources, &resourceTypes.NetworkResource{
 			ID: resID, PublicID: xid.New().String(), NetworkID: netID, AccountID: "test-account", Enabled: true,
-			Address: fmt.Sprintf("svc-%d.netbird.cloud", nr),
+			Address: fmt.Sprintf("svc-%d.netbranch.cloud", nr),
 		})
 		networkRouters = append(networkRouters, &routerTypes.NetworkRouter{
 			ID: fmt.Sprintf("router-%d", nr), PublicID: xid.New().String(), NetworkID: netID, Peer: routerPeerID,
@@ -752,10 +752,10 @@ func TestComponents_DNSNameServerGroupDistribution(t *testing.T) {
 func TestComponents_DNSCustomZone(t *testing.T) {
 	account, validatedPeers := scalableTestAccount(20, 2)
 	customZone := nbdns.CustomZone{
-		Domain: "netbird.cloud.",
+		Domain: "netbranch.cloud.",
 		Records: []nbdns.SimpleRecord{
-			{Name: "peer0.netbird.cloud.", Type: 1, Class: "IN", TTL: 300, RData: account.Peers["peer-0"].IP.String()},
-			{Name: "peer1.netbird.cloud.", Type: 1, Class: "IN", TTL: 300, RData: account.Peers["peer-1"].IP.String()},
+			{Name: "peer0.netbranch.cloud.", Type: 1, Class: "IN", TTL: 300, RData: account.Peers["peer-0"].IP.String()},
+			{Name: "peer1.netbranch.cloud.", Type: 1, Class: "IN", TTL: 300, RData: account.Peers["peer-1"].IP.String()},
 		},
 	}
 
@@ -779,7 +779,7 @@ func TestComponents_SSHPolicy(t *testing.T) {
 		ID: "policy-ssh", Name: "SSH Access", Enabled: true, AccountID: "test-account",
 		Rules: []*types.PolicyRule{{
 			ID: "rule-ssh", Name: "Allow SSH", Enabled: true,
-			Action: types.PolicyTrafficActionAccept, Protocol: types.PolicyRuleProtocolNetbirdSSH,
+			Action: types.PolicyTrafficActionAccept, Protocol: types.PolicyRuleProtocolNetbranchSSH,
 			Bidirectional: false,
 			Sources:       []string{"group-0"}, Destinations: []string{"group-1"},
 			AuthorizedGroups: map[string][]string{"ssh-users": {"root"}},
@@ -1046,7 +1046,7 @@ func TestComponents_SSHAuthorizedUsersContent(t *testing.T) {
 		ID: "policy-ssh", Name: "SSH Access", Enabled: true, AccountID: "test-account",
 		Rules: []*types.PolicyRule{{
 			ID: "rule-ssh", Name: "Allow SSH", Enabled: true,
-			Action: types.PolicyTrafficActionAccept, Protocol: types.PolicyRuleProtocolNetbirdSSH,
+			Action: types.PolicyTrafficActionAccept, Protocol: types.PolicyRuleProtocolNetbranchSSH,
 			Bidirectional: false,
 			Sources:       []string{"group-0"}, Destinations: []string{"group-1"},
 			AuthorizedGroups: map[string][]string{"ssh-users": {"root", "admin"}},
@@ -1171,7 +1171,7 @@ func TestComponents_MultipleRoutersPerNetwork(t *testing.T) {
 	account.Networks = append(account.Networks, &networkTypes.Network{ID: netID, Name: "Multi Router Network", AccountID: "test-account"})
 	account.NetworkResources = append(account.NetworkResources, &resourceTypes.NetworkResource{
 		ID: resID, NetworkID: netID, AccountID: "test-account", Enabled: true,
-		Address: "multi-svc.netbird.cloud",
+		Address: "multi-svc.netbranch.cloud",
 	})
 	account.NetworkRouters = append(account.NetworkRouters,
 		&routerTypes.NetworkRouter{ID: "router-a", NetworkID: netID, Peer: "peer-5", Enabled: true, AccountID: "test-account", Metric: 100},
@@ -1332,14 +1332,14 @@ func assertSSHEquivalence(t *testing.T, account *types.Account, peerID string, v
 	assert.Equalf(t, nm.EnableSSH, got, "PeerSSHEnabledFromPolicies mismatch for %s", peerID)
 }
 
-func TestPeerSSHEnabledFromPolicies_MatchesMap_NetbirdSSHProtocol(t *testing.T) {
+func TestPeerSSHEnabledFromPolicies_MatchesMap_NetbranchSSHProtocol(t *testing.T) {
 	account, validatedPeers := scalableTestAccount(20, 2)
 	account.Groups["ssh-users"] = &types.Group{ID: "ssh-users", Name: "SSH Users", Peers: []string{}}
 	account.Policies = append(account.Policies, &types.Policy{
 		ID: "policy-ssh", Name: "SSH Access", Enabled: true, AccountID: "test-account",
 		Rules: []*types.PolicyRule{{
 			ID: "rule-ssh", Name: "Allow SSH", Enabled: true,
-			Action: types.PolicyTrafficActionAccept, Protocol: types.PolicyRuleProtocolNetbirdSSH,
+			Action: types.PolicyTrafficActionAccept, Protocol: types.PolicyRuleProtocolNetbranchSSH,
 			Bidirectional: false,
 			Sources:       []string{"group-0"}, Destinations: []string{"group-1"},
 			AuthorizedGroups: map[string][]string{"ssh-users": {"root"}},
@@ -1368,7 +1368,7 @@ func TestPeerSSHEnabledFromPolicies_MatchesMap_PeerAsDestinationResource(t *test
 		ID: "policy-ssh-res", Name: "SSH to peer", Enabled: true, AccountID: "test-account",
 		Rules: []*types.PolicyRule{{
 			ID: "rule-ssh-res", Name: "SSH to peer-5", Enabled: true,
-			Action: types.PolicyTrafficActionAccept, Protocol: types.PolicyRuleProtocolNetbirdSSH,
+			Action: types.PolicyTrafficActionAccept, Protocol: types.PolicyRuleProtocolNetbranchSSH,
 			Sources:             []string{"group-0"},
 			DestinationResource: types.Resource{ID: "peer-5", Type: types.ResourceTypePeer},
 		}},
@@ -1384,7 +1384,7 @@ func TestPeerSSHEnabledFromPolicies_MatchesMap_DisabledSSHPolicy(t *testing.T) {
 		ID: "policy-ssh-off", Name: "SSH disabled", Enabled: false, AccountID: "test-account",
 		Rules: []*types.PolicyRule{{
 			ID: "rule-ssh-off", Name: "Allow SSH", Enabled: true,
-			Action: types.PolicyTrafficActionAccept, Protocol: types.PolicyRuleProtocolNetbirdSSH,
+			Action: types.PolicyTrafficActionAccept, Protocol: types.PolicyRuleProtocolNetbranchSSH,
 			Sources: []string{"group-0"}, Destinations: []string{"group-1"},
 		}},
 	})
@@ -1397,7 +1397,7 @@ func TestPeerSSHEnabledFromPolicies_MatchesMap_Sweep(t *testing.T) {
 		ID: "policy-ssh-sweep", Name: "SSH sweep", Enabled: true, AccountID: "test-account",
 		Rules: []*types.PolicyRule{{
 			ID: "rule-ssh-sweep", Name: "Allow SSH", Enabled: true,
-			Action: types.PolicyTrafficActionAccept, Protocol: types.PolicyRuleProtocolNetbirdSSH,
+			Action: types.PolicyTrafficActionAccept, Protocol: types.PolicyRuleProtocolNetbranchSSH,
 			Sources: []string{"group-0"}, Destinations: []string{"group-2"},
 		}},
 	})
@@ -1418,7 +1418,7 @@ func TestPeerSSHEnabledFromPolicies_MatchesMap_Sweep(t *testing.T) {
 // ruleEnablesSSHForPeer, and the login/register path walks
 // PeerSSHEnabledFromPolicies. Every other case in this file sets
 // Bidirectional:false or omits it, so none of them exercise the source side.
-func TestPeerSSHEnabledFromPolicies_MatchesMap_BidirectionalNetbirdSSH(t *testing.T) {
+func TestPeerSSHEnabledFromPolicies_MatchesMap_BidirectionalNetbranchSSH(t *testing.T) {
 	account, validatedPeers := scalableTestAccountWithoutDefaultPolicy(20, 2)
 	account.Groups["ssh-users"] = &types.Group{ID: "ssh-users", Name: "SSH Users", Peers: []string{}}
 	// A member, so the rule authorizes somebody: with an empty group every map
@@ -1429,7 +1429,7 @@ func TestPeerSSHEnabledFromPolicies_MatchesMap_BidirectionalNetbirdSSH(t *testin
 		ID: "policy-ssh-bidi", Name: "SSH Access", Enabled: true, AccountID: "test-account",
 		Rules: []*types.PolicyRule{{
 			ID: "rule-ssh-bidi", Name: "Allow SSH", Enabled: true,
-			Action: types.PolicyTrafficActionAccept, Protocol: types.PolicyRuleProtocolNetbirdSSH,
+			Action: types.PolicyTrafficActionAccept, Protocol: types.PolicyRuleProtocolNetbranchSSH,
 			Bidirectional: true,
 			Sources:       []string{"group-0"}, Destinations: []string{"group-1"},
 			AuthorizedGroups: map[string][]string{"ssh-users": {"root"}},
@@ -1443,7 +1443,7 @@ func TestPeerSSHEnabledFromPolicies_MatchesMap_BidirectionalNetbirdSSH(t *testin
 	sourceOnly := componentsNetworkMap(account, "peer-0", validatedPeers)
 	require.NotNil(t, sourceOnly)
 	assert.False(t, sourceOnly.EnableSSH,
-		"a bidirectional netbird-ssh rule must not enable SSH on its source-side peer")
+		"a bidirectional netbranch-ssh rule must not enable SSH on its source-side peer")
 	assert.Empty(t, sourceOnly.AuthorizedUsers,
 		"a source-side peer must carry no authorized users")
 

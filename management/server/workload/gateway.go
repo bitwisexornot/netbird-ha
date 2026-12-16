@@ -19,10 +19,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
 	"golang.org/x/net/netutil"
 )
 
@@ -313,9 +313,9 @@ func (s *Gateway) handle(r *http.Request) (any, error) {
 	var secret []byte
 	switch g.Family {
 	case "pat", "setup":
-		scheme := "NBHA-PAT2 "
+		scheme := "NetBranch-PAT "
 		if g.Family == "setup" {
-			scheme = "NBHA-Setup2 "
+			scheme = "NetBranch-Setup "
 		}
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), scheme)
 		if !ok {
@@ -352,7 +352,8 @@ func (s *Gateway) handle(r *http.Request) (any, error) {
 // scope and account locks cover the final short, deadline-bounded flush.
 // Neither a retry nor a lookup is a second chance to retrieve protected data.
 func (s *Gateway) disclosure(ctx context.Context, w http.ResponseWriter, r Result) error {
-	if r.Online == nil || !s.current() {
+	until, err := s.beforeWrite(ctx, r)
+	if err != nil || !s.current() {
 		return errDenied
 	}
 	data, e := json.Marshal(r)
@@ -360,17 +361,11 @@ func (s *Gateway) disclosure(ctx context.Context, w http.ResponseWriter, r Resul
 		return errDenied
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		head, online, e := s.guard(ctx, tx, "pat_access")
-		if e != nil || *r.Online != online || head.Expires < r.Until {
+		head, online, e := s.guard(ctx, tx, r.Action)
+		if e != nil || (r.Action == "pat_access" && (r.Online == nil || *r.Online != online)) || head.Expires < r.Until {
 			return errDenied
 		}
-		var ok bool
-		if e := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM credential_v2.operations
-   WHERE credential=$1 AND operation=$2 AND outcome='committed' AND action='pat_access'
-    AND until_utc=$3 AND until_utc>clock_timestamp())`, s.cfg.Grant.ID, r.Operation, time.UnixMilli(r.Until)).Scan(&ok); e != nil || !ok {
-			return errDenied
-		}
-		return deliver(ctx, w, data, r.Until, s.current)
+		return deliver(ctx, w, data, min(until, r.Until), s.current)
 	})
 }
 
@@ -404,15 +399,7 @@ func (s *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if result, ok := answer.(Result); ok && result.Until != 0 {
-		if result.Action == "pat_access" {
-			err = s.disclosure(r.Context(), w, result)
-		} else {
-			var data []byte
-			data, err = json.Marshal(result)
-			if err == nil {
-				err = deliver(r.Context(), w, data, result.Until, s.current)
-			}
-		}
+		err = s.disclosure(r.Context(), w, result)
 		if err != nil {
 			if w.Header().Get("Content-Length") != "" {
 				panic(http.ErrAbortHandler)

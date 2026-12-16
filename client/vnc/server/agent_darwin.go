@@ -18,7 +18,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/sys/unix"
 
-	"github.com/netbirdio/netbird/client/configs"
+	"github.com/bitwisexornot/netbranch/client/configs"
 )
 
 // agentTokenStdinFlag tells the agent to read its token from stdin instead of
@@ -176,7 +176,7 @@ func (m *darwinAgentManager) Release() {
 	log.Info("last VNC connection closed; agent stopped, a fresh one starts on the next connection")
 }
 
-// prepareAgentSocketDir creates a per-uid subdirectory under the netbird
+// prepareAgentSocketDir creates a per-uid subdirectory under the netbranch
 // runtime directory where the agent will bind its Unix socket. The leaf is
 // owned by uid with mode 0700, so only the target user and root can write
 // there. The parent is created root-owned with mode 0755 if missing.
@@ -328,7 +328,7 @@ func consoleUserID() (uint32, error) {
 	return st.Uid, nil
 }
 
-// spawnAgentForUser uses launchctl asuser to start a netbird vnc-agent
+// spawnAgentForUser uses launchctl asuser to start a netbranch vnc-agent
 // process inside the target user's launchd bootstrap namespace. That is
 // the only spawn mode on macOS that gives the child access to the user's
 // WindowServer. The agent's stderr is relogged into the daemon log so

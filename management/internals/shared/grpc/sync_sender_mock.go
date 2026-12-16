@@ -13,7 +13,7 @@ import (
 	context "context"
 	reflect "reflect"
 
-	proto "github.com/netbirdio/netbird/shared/management/proto"
+	proto "github.com/bitwisexornot/netbranch/shared/management/proto"
 	gomock "go.uber.org/mock/gomock"
 )
 

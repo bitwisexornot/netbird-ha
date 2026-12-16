@@ -4,7 +4,7 @@
 
 This document records a retired migration rehearsal. Its identity, credential and mixed-client procedures do not apply to 3.0.0. For a current deployment follow the [native installer](../../infrastructure_files/native/INSTALLER.md) and the [Signal HA guide](stage04-signal-configuration.md). Start a fresh namespace with mandatory signed peer credentials. Never route an uncredentialed client to the new cluster.
 
-The frozen legacy fork is `f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442`. The current fork uses NetBird `v0.85.1` with native deployment, PostgreSQL-backed Management authority and a separately configured Signal namespace. Plan a maintenance cutover between those generations. Existing accounts, peer keys, policy, routes, Dex identity and audit rows are persistent data. Legacy Redis lease, peer registry, login-filter and notification keys belong to the old protocol generation. Allocate a fresh target namespace and keep the old Redis deployment available for rollback.
+The frozen legacy fork is `f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442`. The current fork uses NetBranch `v0.85.1` with native deployment, PostgreSQL-backed Management authority and a separately configured Signal namespace. Plan a maintenance cutover between those generations. Existing accounts, peer keys, policy, routes, Dex identity and audit rows are persistent data. Legacy Redis lease, peer registry, login-filter and notification keys belong to the old protocol generation. Allocate a fresh target namespace and keep the old Redis deployment available for rollback.
 
 For updates within the current protocol generation, consider a rolling replacement only after checking the participating versions' schema, Redis binding, Relay and Signal authentication, and Management transport identity. Drain one replica, upgrade it, verify the issuer and backend readiness, and reconnect an enrolled peer before moving the next replica. Same-version initial setup and committed state must remain shared. A rolling deployment is unsuitable when the versions advertise different Management RPC keys or use incompatible Signal ownership or signing policies. [Management authority](stage05-management-ha.md) · [Signal configuration](stage04-signal-configuration.md) · [Edge cutover](stage06-edge.md#management-transport-identity-and-cutover)
 
@@ -24,7 +24,7 @@ Use the immutable legacy configuration and live file and database inventory as t
 | Legacy origins, listener ports, and Relay or TURN values | Keep the issuer and client-visible URLs stable over the cutover. Configure the native edge routes, explicit private listeners and trust rules, protected Relay authentication, and separate coturn credential settings. Review the compatibility listeners before opening traffic. |
 | Legacy Dashboard image and application overrides | Use the pinned static export and file-backed public settings. Keep browser OAuth clients public and keep secret-bearing inputs with Management or the identity provider. |
 
-Prepare and start PostgreSQL 17.11 or later independently of NetBird. Use the installer and service profile checks with the actual target inputs. Store DSNs, credentials and signing keys in protected paths with the required ownership and modes. Do not place per-process configuration, secrets or database state under the versioned binary tree. [Installer](../../infrastructure_files/native/INSTALLER.md) · [PostgreSQL prerequisites](stage03-postgresql.md) · [TURN](../../infrastructure_files/native/TURN.md) · [Dashboard](../../infrastructure_files/native/dashboard/README.md)
+Prepare and start PostgreSQL 17.11 or later independently of NetBranch. Use the installer and service profile checks with the actual target inputs. Store DSNs, credentials and signing keys in protected paths with the required ownership and modes. Do not place per-process configuration, secrets or database state under the versioned binary tree. [Installer](../../infrastructure_files/native/INSTALLER.md) · [PostgreSQL prerequisites](stage03-postgresql.md) · [TURN](../../infrastructure_files/native/TURN.md) · [Dashboard](../../infrastructure_files/native/dashboard/README.md)
 
 ## Back up and verify one consistent checkpoint
 
@@ -37,9 +37,9 @@ For example, with `pg_service.conf` entries already set for protected connection
 
 ```sh
 umask 077
-pg_dump --format=custom --file=main.dump 'service=netbird_backup_main'
-pg_dump --format=custom --file=dex.dump 'service=netbird_backup_dex'
-pg_dump --format=custom --file=events.dump 'service=netbird_backup_events'
+pg_dump --format=custom --file=main.dump 'service=netbranch_backup_main'
+pg_dump --format=custom --file=dex.dump 'service=netbranch_backup_dex'
+pg_dump --format=custom --file=events.dump 'service=netbranch_backup_events'
 sha256sum main.dump dex.dump events.dump > SHA256SUMS
 sha256sum --check SHA256SUMS
 pg_restore --list main.dump
@@ -47,12 +47,12 @@ pg_restore --list dex.dump
 pg_restore --list events.dump
 ```
 
-Use `pg_restore --exit-on-error --single-transaction --dbname='service=netbird_restore_main' main.dump` with an empty, correctly provisioned database. Repeat for the Dex and event databases with their own service entries. Check archive hashes again immediately before a restore and test the restored service roles through their normal connections.
+Use `pg_restore --exit-on-error --single-transaction --dbname='service=netbranch_restore_main' main.dump` with an empty, correctly provisioned database. Repeat for the Dex and event databases with their own service entries. Check archive hashes again immediately before a restore and test the restored service roles through their normal connections.
 
 ## Cut over or roll back
 
 1. Keep the old binaries and the verified checkpoint while preparing the target. Keep the edge out of service and start only the authority needed to run Management startup migrations. Let that instance establish the intended target deployment binding before starting more replicas. Confirm an authenticated API read, unchanged owner and peer identifiers, a policy and route read, visible audit history, and normal connections from previously registered peers.
-2. Use the original credentials to verify compatibility before issuing replacements. NetBird preserves existing credential hashes and transport identities where the version contract supports them. Verify the scope of a tenant credential with its intended account. Rotate credentials after all reachable Management replicas accept the target format. Keep any required original credentials under the original rollback policy. [Proxy token compatibility](stage05-proxy-tokens.md)
+2. Use the original credentials to verify compatibility before issuing replacements. NetBranch preserves existing credential hashes and transport identities where the version contract supports them. Verify the scope of a tenant credential with its intended account. Rotate credentials after all reachable Management replicas accept the target format. Keep any required original credentials under the original rollback policy. [Proxy token compatibility](stage05-proxy-tokens.md)
 3. Add the target replicas and edge routes in a controlled order. Verify live peer traffic, committed update delivery and the expected public issuer from client networks. Record the time authority was stopped, the snapshot point, the first healthy API and the first restored peer traffic.
 4. If migration fails after any schema or persisted-state change, stop the candidate, move traffic away and restore the verified old checkpoint to a clean data authority. Install its original binary and protected service profiles, including configuration files outside the binary generation. Restore the matching Redis generation when applicable. Start the original writers and check the same state and traffic markers before reopening access. A binary pointer change cannot reverse database schema or replace stable service profiles. Do not run the old binary against the migrated data unless that specific compatibility was established.
 

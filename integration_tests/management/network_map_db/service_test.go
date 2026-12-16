@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	networkmapdb "github.com/netbirdio/netbird/management/internals/network_map_db"
+	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
 )
 
 func TestGetPrivateServices(t *testing.T) {

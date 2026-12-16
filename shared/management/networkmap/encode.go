@@ -20,13 +20,13 @@ import (
 
 	"net/netip"
 
-	nbdns "github.com/netbirdio/netbird/dns"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
 
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	"github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/shared/management/types"
-	"github.com/netbirdio/netbird/shared/netiputil"
-	"github.com/netbirdio/netbird/shared/sshauth"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/types"
+	"github.com/bitwisexornot/netbranch/shared/netiputil"
+	"github.com/bitwisexornot/netbranch/shared/sshauth"
 )
 
 // ToProtocolRoutes converts a slice of typed routes to their proto form.
@@ -144,10 +144,10 @@ func GetProtoProtocol(protocol string) proto.RuleProtocol {
 		return proto.RuleProtocol_UDP
 	case types.PolicyRuleProtocolICMP:
 		return proto.RuleProtocol_ICMP
-	case types.PolicyRuleProtocolNetbirdSSH:
-		return proto.RuleProtocol_NETBIRD_SSH
-	case types.PolicyRuleProtocolNetbirdVNC:
-		return proto.RuleProtocol_NETBIRD_VNC
+	case types.PolicyRuleProtocolNetbranchSSH:
+		return proto.RuleProtocol_NETBRANCH_SSH
+	case types.PolicyRuleProtocolNetbranchVNC:
+		return proto.RuleProtocol_NETBRANCH_VNC
 	default:
 		return proto.RuleProtocol_UNKNOWN
 	}

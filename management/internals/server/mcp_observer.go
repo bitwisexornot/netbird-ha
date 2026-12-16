@@ -4,9 +4,9 @@ package server
 import (
 	"context"
 
-	"github.com/netbirdio/netbird/management/internals/modules/mcpobserve"
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/mcptrust"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/mcpobserve"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/mcptrust"
 )
 
 func (s *BaseServer) mcpObservation(ctx context.Context, p *mcptrust.Proof, d deployment.Profile, tool string) (map[string]any, int64, int64) {

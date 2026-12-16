@@ -73,7 +73,7 @@ export const NetworkFilters = ({ value, onChange, counts, disabled }: Props) => 
                                 aria-hidden={"true"}
                                 className={"flex w-4 shrink-0 items-center justify-center"}
                             >
-                                {checked && <CheckIcon size={14} className={"text-netbird"} />}
+                                {checked && <CheckIcon size={14} className={"text-netbranch"} />}
                             </span>
                         </DropdownMenuItem>
                     );

@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 )
 
 // TestHandleVNCRule_BidirectionalDistributesPubkeyToSourcePeer covers the
@@ -19,7 +19,7 @@ import (
 // bidirectional rule.
 func TestHandleVNCRule_BidirectionalDistributesPubkeyToSourcePeer(t *testing.T) {
 	rule := &nmdata.PolicyRule{
-		Protocol:           string(PolicyRuleProtocolNetbirdVNC),
+		Protocol:           string(PolicyRuleProtocolNetbranchVNC),
 		Bidirectional:      true,
 		AuthorizedUser:     "user1",
 		SessionPubKey:      "pubkey-base64",
@@ -46,7 +46,7 @@ func TestHandleVNCRule_BidirectionalDistributesPubkeyToSourcePeer(t *testing.T) 
 // SessionPubKey to peers that appear only in sources.
 func TestHandleVNCRule_UnidirectionalSourceGetsNoPubkey(t *testing.T) {
 	rule := &nmdata.PolicyRule{
-		Protocol:       string(PolicyRuleProtocolNetbirdVNC),
+		Protocol:       string(PolicyRuleProtocolNetbranchVNC),
 		Bidirectional:  false,
 		AuthorizedUser: "user1",
 		SessionPubKey:  "pubkey-base64",
@@ -68,7 +68,7 @@ func TestHandleVNCRule_UnidirectionalSourceGetsNoPubkey(t *testing.T) {
 // the ones that need to authenticate the incoming Noise handshake.
 func TestHandleVNCRule_DestinationAlwaysGetsPubkey(t *testing.T) {
 	rule := &nmdata.PolicyRule{
-		Protocol:       string(PolicyRuleProtocolNetbirdVNC),
+		Protocol:       string(PolicyRuleProtocolNetbranchVNC),
 		Bidirectional:  false,
 		AuthorizedUser: "user1",
 		SessionPubKey:  "pubkey-base64",
@@ -100,7 +100,7 @@ func TestApplyResolvedRule_SSHSkipsSourcePeer(t *testing.T) {
 				},
 			}
 			rule := &nmdata.PolicyRule{
-				Protocol:      string(PolicyRuleProtocolNetbirdSSH),
+				Protocol:      string(PolicyRuleProtocolNetbranchSSH),
 				Action:        string(PolicyTrafficActionAccept),
 				Bidirectional: bidirectional,
 			}
@@ -130,7 +130,7 @@ func TestApplyResolvedRule_SSHEnablesDestinationPeer(t *testing.T) {
 		},
 	}
 	rule := &nmdata.PolicyRule{
-		Protocol:      string(PolicyRuleProtocolNetbirdSSH),
+		Protocol:      string(PolicyRuleProtocolNetbranchSSH),
 		Action:        string(PolicyTrafficActionAccept),
 		Bidirectional: true,
 	}
@@ -177,13 +177,13 @@ func TestApplyResolvedRule_LegacySSHSkipsSourcePeer(t *testing.T) {
 
 // TestApplyResolvedRule_DropRuleGrantsNoAuthorization covers a rule written to
 // deny: the firewall rule it emits carries the drop, but the authorization
-// switch must not read it as a grant. Without this, a netbird-ssh rule with
+// switch must not read it as a grant. Without this, a netbranch-ssh rule with
 // action=drop and no authorized groups falls to the default branch and hands
 // the account's whole allowed-user set to the wildcard key.
 func TestApplyResolvedRule_DropRuleGrantsNoAuthorization(t *testing.T) {
 	for _, protocol := range []PolicyRuleProtocolType{
-		PolicyRuleProtocolNetbirdSSH,
-		PolicyRuleProtocolNetbirdVNC,
+		PolicyRuleProtocolNetbranchSSH,
+		PolicyRuleProtocolNetbranchVNC,
 	} {
 		t.Run(string(protocol), func(t *testing.T) {
 			collectedSSH, collectedVNC := false, false
@@ -236,7 +236,7 @@ func TestApplyResolvedRule_UnknownActionGrantsNoAuthorization(t *testing.T) {
 		},
 	}
 	rule := &nmdata.PolicyRule{
-		Protocol: string(PolicyRuleProtocolNetbirdSSH),
+		Protocol: string(PolicyRuleProtocolNetbranchSSH),
 		Action:   "quarantine",
 	}
 	state := NewPeerConnResolveState()
@@ -250,15 +250,15 @@ func TestApplyResolvedRule_UnknownActionGrantsNoAuthorization(t *testing.T) {
 
 // TestNormalizePolicyRuleProtocol_PortlessMarkerRulesAreScoped: a marker-protocol
 // rule with no ports of its own must be scoped to the port that protocol
-// implies. A portless netbird-ssh rule otherwise generates a bare tcp firewall
+// implies. A portless netbranch-ssh rule otherwise generates a bare tcp firewall
 // rule, which opens every TCP port on the destination.
 func TestNormalizePolicyRuleProtocol_PortlessMarkerRulesAreScoped(t *testing.T) {
 	cases := []struct {
 		protocol  PolicyRuleProtocolType
 		wantPorts []string
 	}{
-		{PolicyRuleProtocolNetbirdSSH, []string{"22"}},
-		{PolicyRuleProtocolNetbirdVNC, []string{strconv.Itoa(VNCInternalPort)}},
+		{PolicyRuleProtocolNetbranchSSH, []string{"22"}},
+		{PolicyRuleProtocolNetbranchVNC, []string{strconv.Itoa(VNCInternalPort)}},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.protocol), func(t *testing.T) {
@@ -281,7 +281,7 @@ func TestNormalizePolicyRuleProtocol_PortlessMarkerRulesAreScoped(t *testing.T) 
 // A marker rule that declares its own ports keeps them, and a plain protocol is
 // never given ports it did not ask for.
 func TestNormalizePolicyRuleProtocol_LeavesOtherRulesAlone(t *testing.T) {
-	explicit := &nmdata.PolicyRule{Protocol: string(PolicyRuleProtocolNetbirdSSH), Ports: []string{"2222"}}
+	explicit := &nmdata.PolicyRule{Protocol: string(PolicyRuleProtocolNetbranchSSH), Ports: []string{"2222"}}
 	effective, _ := NormalizePolicyRuleProtocol(explicit)
 	if effective != explicit {
 		t.Fatal("expected a rule with its own ports to be returned as-is")

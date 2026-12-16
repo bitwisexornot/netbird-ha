@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/netbirdio/netbird/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
 )
 
 const (
@@ -19,7 +19,7 @@ const (
 	ServiceSignal Service = 2
 )
 
-const proofContext = "netbird-peer-auth-proof-v1"
+const proofContext = "netbranch-peer-auth-proof-v1"
 
 var (
 	ErrBadProofSig   = errors.New("invalid proof signature")

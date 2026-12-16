@@ -9,7 +9,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 )
 
 var transcript = flag.String("issuer-conformance", "", "external independent signed conformance transcript (test only)")
@@ -36,7 +36,7 @@ func TestExternalTranscript(t *testing.T) {
 		Negatives []string `json:"negative_cases"`
 	}
 	src, e := os.ReadFile(*transcript)
-	if e != nil || transport.Decode(src, &v) != nil || v.Version != 1 || !validUUID(v.JTI) || v.Path != "/private/v1/poll" {
+	if e != nil || transport.Decode(src, &v) != nil || v.Version != 1 || !validUUID(v.JTI) || v.Path != "/private/poll" {
 		t.Fatal("invalid independent fixture")
 	}
 	pk, e := hex.DecodeString(v.Public)
@@ -70,7 +70,7 @@ func TestExternalTranscript(t *testing.T) {
 		t.Fatal(e)
 	}
 	ev := got.Events[0]
-	if ev.Scope != "generation" || ev.Reason != "bearer_retired" || ev.Target != transport.Hash("netbird-ha/v1", "token", got.Issuer, got.Audience, v.JTI) {
+	if ev.Scope != "generation" || ev.Reason != "bearer_retired" || ev.Target != transport.Hash("netbranch", "token", got.Issuer, got.Audience, v.JTI) {
 		t.Fatal("wrong withdrawal")
 	}
 	if _, e := advance(got.Scope, cp, cursor{1, cp.Digest}, got.Events); e == nil {

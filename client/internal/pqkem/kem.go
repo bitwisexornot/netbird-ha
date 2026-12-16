@@ -39,7 +39,7 @@ const (
 	// AnswerSize is the responder message: ML-KEM-1024 ciphertext ‖ X25519 public key.
 	AnswerSize = mlkem.CiphertextSize1024 + 32 // 1600
 
-	pskLabel = "netbird-pq-psk-v1"
+	pskLabel = "netbranch-pq-psk-v1"
 )
 
 // PSK is the 32-byte derived pre-shared key handed to the consumer to key its channel.

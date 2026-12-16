@@ -13,10 +13,10 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/time/rate"
 
-	"github.com/netbirdio/netbird/proxy/internal/accesslog"
-	"github.com/netbirdio/netbird/proxy/internal/netutil"
-	"github.com/netbirdio/netbird/proxy/internal/restrict"
-	"github.com/netbirdio/netbird/proxy/internal/types"
+	"github.com/bitwisexornot/netbranch/proxy/internal/accesslog"
+	"github.com/bitwisexornot/netbranch/proxy/internal/netutil"
+	"github.com/bitwisexornot/netbranch/proxy/internal/restrict"
+	"github.com/bitwisexornot/netbranch/proxy/internal/types"
 )
 
 const (

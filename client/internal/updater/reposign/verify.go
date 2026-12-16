@@ -10,7 +10,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/updater/downloader"
+	"github.com/bitwisexornot/netbranch/client/internal/updater/downloader"
 )
 
 const (

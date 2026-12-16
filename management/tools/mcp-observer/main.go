@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/netbirdio/netbird/management/internals/modules/mcpapi"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/mcpapi"
 )
 
 func main() {

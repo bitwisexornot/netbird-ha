@@ -6,15 +6,15 @@ import (
 
 	"github.com/gorilla/mux"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	"github.com/netbirdio/netbird/management/server/account"
-	"github.com/netbirdio/netbird/shared/management/http/apiv1alpha1"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	"github.com/bitwisexornot/netbranch/management/server/account"
+	"github.com/bitwisexornot/netbranch/shared/management/http/apiv1alpha1"
 
-	"github.com/netbirdio/netbird/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
 
-	peersmodule "github.com/netbirdio/netbird/management/internals/modules/peers"
-	"github.com/netbirdio/netbird/management/server/api/v1alpha1/peers"
-	"github.com/netbirdio/netbird/management/server/api/v1alpha1/users"
+	peersmodule "github.com/bitwisexornot/netbranch/management/internals/modules/peers"
+	"github.com/bitwisexornot/netbranch/management/server/api/v1alpha1/peers"
+	"github.com/bitwisexornot/netbranch/management/server/api/v1alpha1/users"
 )
 
 func NewAPIV1Handler(

@@ -17,7 +17,7 @@ import (
 
 const (
 	defaultListenAddr  = ":8087"
-	defaultInfluxDBURL = "http://influxdb:8086/api/v2/write?org=netbird&bucket=metrics&precision=ns"
+	defaultInfluxDBURL = "http://influxdb:8086/api/v2/write?org=netbranch&bucket=metrics&precision=ns"
 	maxBodySize        = 50 * 1024 * 1024 // 50 MB max request body
 	maxDurationSeconds = 86400.0          // reject any duration field > 24 hours
 	peerIDLength       = 16               // truncated SHA-256: 8 bytes = 16 hex chars
@@ -35,7 +35,7 @@ type measurementSpec struct {
 }
 
 var allowedMeasurements = map[string]measurementSpec{
-	"netbird_peer_connection": {
+	"netbranch_peer_connection": {
 		allowedFields: map[string]bool{
 			"signaling_to_connection_seconds":    true,
 			"connection_to_wg_handshake_seconds": true,
@@ -52,7 +52,7 @@ var allowedMeasurements = map[string]measurementSpec{
 			"connection_pair_id": true,
 		},
 	},
-	"netbird_sync": {
+	"netbranch_sync": {
 		allowedFields: map[string]bool{
 			"duration_seconds": true,
 		},
@@ -64,7 +64,7 @@ var allowedMeasurements = map[string]measurementSpec{
 			"peer_id":         true,
 		},
 	},
-	"netbird_sync_phase": {
+	"netbranch_sync_phase": {
 		allowedFields: map[string]bool{
 			"duration_seconds": true,
 		},
@@ -77,7 +77,7 @@ var allowedMeasurements = map[string]measurementSpec{
 			"phase":           true,
 		},
 	},
-	"netbird_login": {
+	"netbranch_login": {
 		allowedFields: map[string]bool{
 			"duration_seconds": true,
 		},
@@ -91,7 +91,7 @@ var allowedMeasurements = map[string]measurementSpec{
 		},
 	},
 	// Emitted per VNC session tick by influxDBMetrics.RecordVNCSessionTick.
-	"netbird_vnc_traffic": {
+	"netbranch_vnc_traffic": {
 		allowedFields: map[string]bool{
 			"period_seconds":     true,
 			"bytes_out":          true,

@@ -6,7 +6,7 @@ import (
 	"net"
 	"testing"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/domain"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/domain"
 )
 
 type resolver struct {

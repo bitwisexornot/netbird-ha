@@ -144,7 +144,7 @@ type Peer struct {
 	// Connected Peer to Management connection status.
 	// Connected example value is defined in the OpenAPI schema.
 	Connected bool `json:"connected"`
-	// LastSeen Last time peer connected to Netbird's management service.
+	// LastSeen Last time peer connected to Netbranch's management service.
 	// LastSeen example value is defined in the OpenAPI schema.
 	LastSeen time.Time `json:"last_seen"`
 	// Os Peer's operating system and version.
@@ -173,7 +173,7 @@ type Peer struct {
 	// UiVersion Peer's desktop UI version.
 	// UiVersion example value is defined in the OpenAPI schema.
 	UiVersion string `json:"ui_version"`
-	// DnsLabel Peer's DNS label is the parsed peer name for domain resolution. It is used to form an FQDN by appending the account's domain to the peer label. e.g. peer-dns-label.netbird.cloud.
+	// DnsLabel Peer's DNS label is the parsed peer name for domain resolution. It is used to form an FQDN by appending the account's domain to the peer label. e.g. peer-dns-label.netbranch.cloud.
 	// DnsLabel example value is defined in the OpenAPI schema.
 	DnsLabel string `json:"dns_label"`
 	// LoginExpirationEnabled Indicates whether peer login expiration has been enabled or not.
@@ -246,7 +246,7 @@ type User struct {
 	// Name User's name from idp provider.
 	// Name example value is defined in the OpenAPI schema.
 	Name string `json:"name"`
-	// Role User's NetBird account role.
+	// Role User's NetBranch account role.
 	// Role example value is defined in the OpenAPI schema.
 	Role string `json:"role"`
 	// Status User's status.
@@ -284,7 +284,7 @@ type UserCreateRequest struct {
 	// Name User's full name.
 	// Name example value is defined in the OpenAPI schema.
 	Name *string `json:"name,omitempty"`
-	// Role User's NetBird account role.
+	// Role User's NetBranch account role.
 	// Role example value is defined in the OpenAPI schema.
 	Role string `json:"role"`
 	// AutoGroups Group IDs to auto-assign to peers registered by this user.
@@ -295,7 +295,7 @@ type UserCreateRequest struct {
 }
 
 type UserRequest struct {
-	// Role User's NetBird account role.
+	// Role User's NetBranch account role.
 	// Role example value is defined in the OpenAPI schema.
 	Role string `json:"role"`
 	// AutoGroups Group IDs to auto-assign to peers registered by this user.

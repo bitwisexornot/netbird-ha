@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
 )
 
 func TestLegacyOwnershipSwitchCannotReadUnownedProfile(t *testing.T) {
@@ -24,8 +24,8 @@ func TestLegacyOwnershipSwitchCannotReadUnownedProfile(t *testing.T) {
 func withTempConfigDir(t *testing.T, testFunc func(configDir string)) {
 	t.Helper()
 	tempDir := t.TempDir()
-	t.Setenv("NETBIRD_CONFIG_DIR", tempDir)
-	defer os.Unsetenv("NETBIRD_CONFIG_DIR")
+	t.Setenv("NETBRANCH_CONFIG_DIR", tempDir)
+	defer os.Unsetenv("NETBRANCH_CONFIG_DIR")
 	testFunc(tempDir)
 }
 

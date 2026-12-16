@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/internal/metrics/remoteconfig"
+	"github.com/bitwisexornot/netbranch/client/internal/metrics/remoteconfig"
 )
 
 func mustVersion(s string) *goversion.Version {

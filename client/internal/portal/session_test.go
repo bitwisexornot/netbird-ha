@@ -22,9 +22,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitwisexornot/netbranch/shared/auth/jwt"
 	gojwt "github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
-	"github.com/netbirdio/netbird/shared/auth/jwt"
 )
 
 func TestInputLimitsAndOrigin(t *testing.T) {
@@ -79,6 +79,14 @@ func TestNativePortalLifecycle(t *testing.T) {
 	}
 	first := makeToken(jwt.CLIAudience, subject)
 	wrong := []string{makeToken(jwt.DashboardAudience, subject), makeToken(jwt.CLIAudience, uuid.NewString())}
+	jti := uuid.NewString()
+	now := time.Now().Unix()
+	token := gojwt.NewWithClaims(gojwt.SigningMethodES256, gojwt.MapClaims{"iss": "example", "aud": jwt.DashboardAudience, "sub": subject, "iat": now, "exp": now + 3600, "preferred_username": "tester", "groups": []string{"engineering"}, "jti": jti})
+	token.Header["kid"] = "fixture"
+	dashboard, err := token.SignedString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var writes atomic.Int32
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -129,6 +137,19 @@ func TestNativePortalLifecycle(t *testing.T) {
 		case 9:
 			w.WriteHeader(401)
 			fmt.Fprint(w, "{\"error\":\"mfa_required\"}")
+			return
+		case 14:
+			var input map[string]string
+			if r.URL.Path != "/session" || r.Header.Get("Authorization") != "" || json.Unmarshal(b, &input) != nil || len(input) != 3 || input["username"] != "tester" || input["password"] != "p" || input["totp"] != "000123" {
+				t.Error("invalid Dashboard request")
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": dashboard, "expires_in": 3600, "token_type": "Bearer"})
+			return
+		case 15:
+			if r.URL.Path != "/session/logout" || len(b) != 0 || r.Header.Get("Authorization") != "Bearer "+dashboard {
+				t.Error("wrong Dashboard logout")
+			}
+			fmt.Fprint(w, `{"revoked":true}`)
 			return
 		case 10:
 			fmt.Fprint(w, strings.Repeat("a", maxResponse+1))
@@ -217,5 +238,27 @@ func TestNativePortalLifecycle(t *testing.T) {
 	}
 	if err := site.Enroll(ctx, c, strings.Repeat("0", 64), approved); err != ErrInvalid || writes.Load() != 13 {
 		t.Fatal("invalid peer commitment submitted")
+	}
+
+	identity.DashboardOrigin, identity.ClientOrigin = identity.ClientOrigin, identity.DashboardOrigin
+	site.config.Identity = identity
+	client, err := jwt.NewPortalTLSClient(identity.DashboardOrigin, ca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := &Session{site: site, dashboard: true, client: client}
+	defer host.Close()
+	body, err := c.encodeFor("", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clear(body)
+	started := time.Unix(now-8, 0)
+	host.current, err = host.exchange(ctx, "/session", body, grant{}, started)
+	if err != nil || host.DashboardID() != jti || !host.current.deadline.Equal(started.Add(time.Hour)) {
+		t.Fatalf("Dashboard proof or signed lifetime mismatch: %v", err)
+	}
+	if err = host.Logout(ctx); err != nil || host.DashboardID() != "" || writes.Load() != 15 {
+		t.Fatalf("Dashboard logout failed: %v", err)
 	}
 }

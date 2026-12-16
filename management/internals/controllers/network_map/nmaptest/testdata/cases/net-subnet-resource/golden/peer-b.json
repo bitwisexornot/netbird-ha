@@ -3,7 +3,7 @@
   "peerConfig": {
     "address": "100.64.0.2/10",
     "sshConfig": {},
-    "fqdn": "peer-b.netbird.test",
+    "fqdn": "peer-b.netbranch.test",
     "RoutingPeerDnsResolutionEnabled": true,
     "autoUpdate": {}
   },
@@ -14,7 +14,7 @@
         "100.64.0.9/32"
       ],
       "sshConfig": {},
-      "fqdn": "peer-r.netbird.test",
+      "fqdn": "peer-r.netbranch.test",
       "agentVersion": "0.60.0"
     }
   ],
@@ -33,10 +33,10 @@
     "ServiceEnable": true,
     "CustomZones": [
       {
-        "Domain": "netbird.test.",
+        "Domain": "netbranch.test.",
         "Records": [
           {
-            "Name": "peer-b.netbird.test",
+            "Name": "peer-b.netbranch.test",
             "Type": "1",
             "Class": "IN",
             "TTL": "300",

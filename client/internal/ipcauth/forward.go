@@ -21,17 +21,17 @@ const (
 	// mdFwd marks a request as forwarded by the JSON gateway. It is always
 	// set, even when the gateway could not read its client's identity, so the
 	// daemon can tell "no identity available" apart from "not forwarded".
-	mdFwd         = "x-netbird-fwd"
-	mdFwdUID      = "x-netbird-fwd-uid"      // Unix user ID
-	mdFwdGID      = "x-netbird-fwd-gid"      // Unix primary group ID
-	mdFwdSID      = "x-netbird-fwd-sid"      // Windows user SID
-	mdFwdGroup    = "x-netbird-fwd-group"    // Windows group SID, repeated
-	mdFwdElevated = "x-netbird-fwd-elevated" // Windows, "1" when elevated
+	mdFwd         = "x-netbranch-fwd"
+	mdFwdUID      = "x-netbranch-fwd-uid"      // Unix user ID
+	mdFwdGID      = "x-netbranch-fwd-gid"      // Unix primary group ID
+	mdFwdSID      = "x-netbranch-fwd-sid"      // Windows user SID
+	mdFwdGroup    = "x-netbranch-fwd-group"    // Windows group SID, repeated
+	mdFwdElevated = "x-netbranch-fwd-elevated" // Windows, "1" when elevated
 
 	// mdFwdProof proves the forwarded identity was stamped by this process. The
 	// gateway runs inside the daemon, so a secret held in memory is available to
 	// the only legitimate producer and to nothing else.
-	mdFwdProof = "x-netbird-fwd-proof"
+	mdFwdProof = "x-netbranch-fwd-proof"
 )
 
 // forwardKeys is every metadata key the gateway sets. An HTTP client must never
@@ -67,7 +67,7 @@ func mustForwardProof() string {
 //
 // grpc-gateway maps "Grpc-Metadata-<key>" request headers into gRPC metadata and
 // joins them ahead of the values its own annotators add. Without dropping these,
-// an HTTP client could hand the daemon "x-netbird-fwd-uid: 0" and be believed,
+// an HTTP client could hand the daemon "x-netbranch-fwd-uid: 0" and be believed,
 // because the daemon trusts forwarded metadata when the transport peer is the
 // (privileged) gateway.
 func IsReservedForwardKey(key string) bool {

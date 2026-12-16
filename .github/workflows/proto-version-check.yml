@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   check-proto-versions:
-    if: ${{ github.repository == 'bitwisexornot/netbird-ha' && github.event.pull_request.draft == false }}
+    if: ${{ github.repository == 'bitwisexornot/netbranch' && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:

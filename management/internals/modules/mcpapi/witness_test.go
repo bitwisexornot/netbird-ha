@@ -37,7 +37,7 @@ func TestIndependentPublisher(t *testing.T) {
 			pub, key, e := ed25519.GenerateKey(rand.Reader)
 			require.NoError(t, e)
 			w := Witnesses{1, strings.Repeat("1", 64), p.AccountID, p.UserID, map[string]witnessPin{op.Name: {filepath.Join(dir, "socket"), hex.EncodeToString(pub)}}}
-			cfg := witnessConfig{1, op.Name, w.scope(op.Name), filepath.Join(dir, "key"), filepath.Join(dir, "input")}
+			cfg := witnessConfig{Version: 1, Tool: op.Name, Scope: w.scope(op.Name), KeyFile: filepath.Join(dir, "key"), Input: filepath.Join(dir, "input")}
 			write := func(name string, v any) {
 				b, e := json.Marshal(v)
 				require.NoError(t, e)

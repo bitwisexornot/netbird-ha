@@ -16,14 +16,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/ssh"
-	sshserver "github.com/netbirdio/netbird/client/ssh/server"
-	"github.com/netbirdio/netbird/client/ssh/testutil"
+	"github.com/bitwisexornot/netbranch/client/ssh"
+	"github.com/bitwisexornot/netbranch/client/ssh/testutil"
+	fixture "github.com/gliderlabs/ssh"
+	cryptossh "golang.org/x/crypto/ssh"
+	"path/filepath"
 )
 
 // TestMain handles package-level setup and cleanup
 func TestMain(m *testing.M) {
-	// Guard against infinite recursion when test binary is called as "netbird ssh exec"
+	// Guard against infinite recursion when test binary is called as "netbranch ssh exec"
 	// This happens when running tests as non-privileged user with fallback
 	if len(os.Args) > 2 && os.Args[1] == "ssh" && os.Args[2] == "exec" {
 		// Just exit with error to break the recursion
@@ -40,20 +42,41 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
+// Conventional SSH interoperability uses a separate loopback-only server.
+// It has no shell, accepts exactly one test key, and never issues a JWT.
+type conventional struct {
+	server *fixture.Server
+	key    string
+}
+
+func (c *conventional) Stop() error { return c.server.Close() }
+func conventionalServer(t *testing.T, forward bool) (*conventional, string) {
+	t.Helper()
+	host, err := ssh.GeneratePrivateKey(ssh.ED25519)
+	require.NoError(t, err)
+	key, err := ssh.GeneratePrivateKey(ssh.ED25519)
+	require.NoError(t, err)
+	file := filepath.Join(t.TempDir(), "test.key")
+	require.NoError(t, os.WriteFile(file, key, 0600))
+	signer, err := cryptossh.ParsePrivateKey(key)
+	require.NoError(t, err)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	srv := &fixture.Server{
+		Handler:                     func(s fixture.Session) { _ = s.Exit(0) },
+		PublicKeyHandler:            func(_ fixture.Context, k fixture.PublicKey) bool { return fixture.KeysEqual(k, signer.PublicKey()) },
+		LocalPortForwardingCallback: func(_ fixture.Context, host string, port uint32) bool { return forward && host == "127.0.0.1" },
+		ChannelHandlers:             map[string]fixture.ChannelHandler{"session": fixture.DefaultSessionHandler, "direct-tcpip": fixture.DirectTCPIPHandler},
+	}
+	require.NoError(t, srv.SetOption(fixture.HostKeyPEM(host)))
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = ln.Close() })
+	return &conventional{server: srv, key: file}, ln.Addr().String()
+}
+
 func TestSSHClient_DialWithKey(t *testing.T) {
 	// Generate host key for server
-	hostKey, err := ssh.GeneratePrivateKey(ssh.ED25519)
-	require.NoError(t, err)
-
-	// Create and start server
-	serverConfig := &sshserver.Config{
-		HostKeyPEM: hostKey,
-		JWT:        nil,
-	}
-	server := sshserver.New(serverConfig)
-	server.SetAllowRootLogin(true) // Allow root/admin login for tests
-
-	serverAddr := sshserver.StartTestServer(t, server)
+	server, serverAddr := conventionalServer(t, false)
 	defer func() {
 		err := server.Stop()
 		require.NoError(t, err)
@@ -65,7 +88,7 @@ func TestSSHClient_DialWithKey(t *testing.T) {
 
 	currentUser := testutil.GetTestUsername(t)
 	client, err := Dial(ctx, serverAddr, currentUser, DialOptions{
-		InsecureSkipVerify: true,
+		InsecureSkipVerify: true, IdentityFile: server.key,
 	})
 	require.NoError(t, err)
 	defer func() {
@@ -93,7 +116,7 @@ func TestSSHClient_ConnectionHandling(t *testing.T) {
 	for i := 0; i < numClients; i++ {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		client, err := Dial(ctx, serverAddr, currentUser, DialOptions{
-			InsecureSkipVerify: true,
+			InsecureSkipVerify: true, IdentityFile: server.key,
 		})
 		cancel()
 		require.NoError(t, err, "Client %d should connect successfully", i)
@@ -106,37 +129,12 @@ func TestSSHClient_ConnectionHandling(t *testing.T) {
 	}
 }
 
-func TestSSHClient_NoAuthMode(t *testing.T) {
-	hostKey, err := ssh.GeneratePrivateKey(ssh.ED25519)
-	require.NoError(t, err)
-
-	serverConfig := &sshserver.Config{
-		HostKeyPEM: hostKey,
-		JWT:        nil,
-	}
-	server := sshserver.New(serverConfig)
-	server.SetAllowRootLogin(true) // Allow root/admin login for tests
-
-	serverAddr := sshserver.StartTestServer(t, server)
-	defer func() {
-		err := server.Stop()
-		require.NoError(t, err)
-	}()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	currentUser := testutil.GetTestUsername(t)
-
-	t.Run("any key succeeds in no-auth mode", func(t *testing.T) {
-		client, err := Dial(ctx, serverAddr, currentUser, DialOptions{
-			InsecureSkipVerify: true,
-		})
-		assert.NoError(t, err)
-		if client != nil {
-			require.NoError(t, client.Close(), "Client should close without error")
-		}
-	})
+func TestSSHClient_NoAuthModeRefused(t *testing.T) {
+	server, addr := conventionalServer(t, false)
+	defer server.Stop()
+	c, err := Dial(t.Context(), addr, testutil.GetTestUsername(t), DialOptions{InsecureSkipVerify: true})
+	require.Error(t, err)
+	require.Nil(t, c)
 }
 
 func TestSSHClient_TerminalState(t *testing.T) {
@@ -180,25 +178,15 @@ func TestSSHClient_TerminalState(t *testing.T) {
 	}
 }
 
-func setupTestSSHServerAndClient(t *testing.T) (*sshserver.Server, string, *Client) {
-	hostKey, err := ssh.GeneratePrivateKey(ssh.ED25519)
-	require.NoError(t, err)
-
-	serverConfig := &sshserver.Config{
-		HostKeyPEM: hostKey,
-		JWT:        nil,
-	}
-	server := sshserver.New(serverConfig)
-	server.SetAllowRootLogin(true) // Allow root/admin login for tests
-
-	serverAddr := sshserver.StartTestServer(t, server)
+func setupTestSSHServerAndClient(t *testing.T) (*conventional, string, *Client) {
+	server, serverAddr := conventionalServer(t, false)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	currentUser := testutil.GetTestUsername(t)
 	client, err := Dial(ctx, serverAddr, currentUser, DialOptions{
-		InsecureSkipVerify: true,
+		InsecureSkipVerify: true, IdentityFile: server.key,
 	})
 	require.NoError(t, err)
 
@@ -258,18 +246,7 @@ func TestSSHClient_PortForwardingDataTransfer(t *testing.T) {
 		t.Skip("Skipping data transfer test in short mode")
 	}
 
-	hostKey, err := ssh.GeneratePrivateKey(ssh.ED25519)
-	require.NoError(t, err)
-
-	serverConfig := &sshserver.Config{
-		HostKeyPEM: hostKey,
-		JWT:        nil,
-	}
-	server := sshserver.New(serverConfig)
-	server.SetAllowLocalPortForwarding(true)
-	server.SetAllowRootLogin(true) // Allow root/admin login for tests
-
-	serverAddr := sshserver.StartTestServer(t, server)
+	server, serverAddr := conventionalServer(t, true)
 	defer func() {
 		err := server.Stop()
 		require.NoError(t, err)
@@ -288,7 +265,7 @@ func TestSSHClient_PortForwardingDataTransfer(t *testing.T) {
 	}
 
 	client, err := Dial(ctx, serverAddr, realUser, DialOptions{
-		InsecureSkipVerify: true, // Skip host key verification for test
+		InsecureSkipVerify: true, IdentityFile: server.key, // Skip host key verification for test
 	})
 	require.NoError(t, err)
 	defer func() {

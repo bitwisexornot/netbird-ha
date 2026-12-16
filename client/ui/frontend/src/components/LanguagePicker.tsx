@@ -209,7 +209,7 @@ export function LanguagePicker() {
                                                             {checked && (
                                                                 <CheckIcon
                                                                     size={14}
-                                                                    className={"text-netbird"}
+                                                                    className={"text-netbranch"}
                                                                 />
                                                             )}
                                                         </span>

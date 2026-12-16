@@ -10,9 +10,9 @@ import (
 	"github.com/hashicorp/go-multierror"
 	log "github.com/sirupsen/logrus"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	"github.com/netbirdio/netbird/client/internal/routemanager/util"
-	"github.com/netbirdio/netbird/client/net/hooks"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/util"
+	"github.com/bitwisexornot/netbranch/client/net/hooks"
 )
 
 // DialContext wraps the net.Dialer's DialContext method to use the custom connection

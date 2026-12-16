@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
 
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/relay/server"
-	"github.com/netbirdio/netbird/shared/relay/auth/allow"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/relay/server"
+	"github.com/bitwisexornot/netbranch/shared/relay/auth/allow"
 )
 
 // TestClient_ServerIPRecoversFromUnresolvableFQDN verifies that when the
@@ -129,10 +129,10 @@ func TestSubstituteHost(t *testing.T) {
 	}{
 		{
 			name:           "rels with port",
-			serverURL:      "rels://relay.netbird.io:443",
+			serverURL:      "rels://relay.netbranch.invalid:443",
 			ip:             "10.0.0.5",
 			wantURL:        "rels://10.0.0.5:443",
-			wantServerName: "relay.netbird.io",
+			wantServerName: "relay.netbranch.invalid",
 		},
 		{
 			name:           "rel with port",

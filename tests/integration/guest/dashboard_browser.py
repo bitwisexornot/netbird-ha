@@ -1,4 +1,4 @@
-# tests/integration/guest/dashboard_browser.py | rev 1.0.0
+# tests/integration/guest/dashboard_browser.py | rev 4.1.0
 
 """Verify the native Dashboard in a real Chromium browser inside QEMU."""
 
@@ -9,6 +9,7 @@ import os
 import pwd
 import re
 import shutil
+import stat
 import socket
 import subprocess
 import tempfile
@@ -16,7 +17,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
+from urllib.parse import urlencode
 from urllib.request import ProxyHandler, Request, build_opener
 
 from stage01 import LabError, emit, require_guest
@@ -36,7 +37,7 @@ class WebDriver:
         request = Request(self.url + endpoint, data=payload, method=method,
                           headers={"Content-Type": "application/json; charset=utf-8"})
         try:
-            with self.opener.open(request, timeout=70) as response:
+            with self.opener.open(request, timeout=340) as response:
                 return json.load(response)["value"]
         except HTTPError as exc:
             with exc:
@@ -70,22 +71,6 @@ class WebDriver:
 
     def click(self, element):
         self.command("POST", f"element/{element}/click", {})
-
-    def read_performance(self, state):
-        for value in self.command("POST", "se/log", {"type": "performance"}):
-            message = json.loads(value["message"])["message"]
-            if message["method"] == "Network.requestWillBeSent":
-                url = urlsplit(message["params"]["request"]["url"])
-                state["callback"] |= url.path == "/removed-auth-callback" and "code=" in url.query
-            if message["method"] != "Network.responseReceived":
-                continue
-            response = message["params"]["response"]
-            url = urlsplit(response["url"])
-            if response["status"] == 200:
-                state["responses"].add(url.path)
-                if url.path == "/api/users/current":
-                    state["ownerRequest"] = message["params"]["requestId"]
-
 
 def package_integrity(tools):
     manifest = json.loads((tools / "manifest.json").read_text(encoding="utf-8"))
@@ -121,11 +106,11 @@ def start_process(binary, args, work, tools, diagnostics=subprocess.DEVNULL):
 
 def run_certutil(tools, work, args):
     process = start_process(tools / "certutil", args, work, tools)
-    if process.wait(timeout=12) != 0:
+    if process.wait(timeout=60) != 0:
         raise LabError("could not install the fixture CA into Chromium's NSS database")
 
 
-def ready(check, description, deadline=70):
+def ready(check, description, deadline=300):
     end = time.monotonic() + deadline
     while time.monotonic() < end:
         try:
@@ -150,7 +135,7 @@ def stop_process(process):
 
 def wait_debugger(process, port, log):
     opener = build_opener(ProxyHandler({}))
-    end = time.monotonic() + 65
+    end = time.monotonic() + 320
     while time.monotonic() < end and process.poll() is None:
         try:
             with opener.open(f"http://127.0.0.1:{port}/json/version", timeout=1.5) as response:
@@ -184,11 +169,12 @@ def chromium(tools, work, ca):
         f'<fontconfig><dir>{tools / "fonts"}</dir><cachedir>{work / "font-cache"}</cachedir></fontconfig>\n',
         encoding="utf-8",
     )
+    (work / "fonts.conf").chmod(0o644)
     run_certutil(tools, work, ["-N", "--empty-password", "-d", f"sql:{database}"])
-    run_certutil(tools, work, ["-A", "-i", certificate, "-n", "Stage 06 fixture CA",
+    run_certutil(tools, work, ["-A", "-i", certificate, "-n", "Guest fixture CA",
                               "-t", "C,,", "-d", f"sql:{database}"])
     debugger_port = free_port()
-    args = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--renderer-process-limit=1",
+    args = ["--disable-dev-shm-usage", "--disable-gpu", "--renderer-process-limit=1",
             "--disable-background-networking", "--disable-default-apps", "--no-proxy-server",
             "--no-first-run", "--lang=en-US", "--window-size=1280,900", "--remote-debugging-address=127.0.0.1",
             f"--remote-debugging-port={debugger_port}", f"--user-data-dir={work / 'browser-profile'}", "about:blank"]
@@ -202,20 +188,19 @@ def chromium(tools, work, ca):
         port = free_port()
         driver = WebDriver(port)
         process = start_process(tools / "chromedriver", [f"--port={port}", "--allowed-ips=127.0.0.1"], work, tools)
-        ready(lambda: driver.call("GET", "/status").get("ready"), "ChromeDriver did not become ready", 25)
+        ready(lambda: driver.call("GET", "/status").get("ready"), "ChromeDriver did not become ready", 125)
         session = driver.call("POST", "/session", {"capabilities": {"alwaysMatch": {
             "browserName": "chrome",
             "acceptInsecureCerts": False,
             "pageLoadStrategy": "eager",
             "goog:chromeOptions": {"debuggerAddress": f"127.0.0.1:{debugger_port}"},
-            "goog:loggingPrefs": {"performance": "ALL"},
         }}})
         driver.session = session["sessionId"]
         browser = session["capabilities"]["browserVersion"]
         if browser != VERSION:
             raise LabError("unexpected running Chromium version")
-        driver.command("POST", "timeouts", {"script": 60000, "pageLoad": 60000, "implicit": 0})
-        emit("stage06_dashboard_chromium_started", "PASS", chromium=browser)
+        driver.command("POST", "timeouts", {"script": 300000, "pageLoad": 300000, "implicit": 0})
+        emit("dashboard_chromium_started", "PASS", chromium=browser)
         yield driver
     finally:
         if driver is not None and driver.session:
@@ -229,7 +214,113 @@ def chromium(tools, work, ca):
 
 
 def verify_browser(driver, fixture):
-    raise LabError("pre-cutover identity scenario retired; use the revision acceptance fixtures")
+    mode = fixture["mode"]
+    origin = fixture["origin"]
+    if mode not in ("dashboard", "ssh", "vnc"):
+        raise LabError("unsupported browser scenario")
+    url = origin + "/"
+    if mode != "dashboard":
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", fixture["peerID"]):
+            raise LabError("invalid target")
+        fields = {"id": fixture["peerID"]}
+        if mode == "ssh" or fixture.get("osUser"):
+            if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", fixture["osUser"]) or fixture["osUser"] == "root":
+                raise LabError("explicit unprivileged OS account required")
+            fields.update(user=fixture["osUser"])
+            if mode == "ssh":
+                fields.update(port="22")
+            else:
+                fields.update(mode="session")
+        url += "peer/" + mode + "?" + urlencode(fields)
+    driver.navigate(url)
+    ready(lambda: driver.input_element("input[name=username]:enabled"), "sign-in unavailable")
+    if driver.script("return location.href") != url:
+        raise LabError("unapproved sign-in target")
+    if driver.script("return document.activeElement.name") != "username":
+        raise LabError("sign-in keyboard focus unavailable")
+    for name in ("username", "password"):
+        driver.send_keys(driver.input_element(f"input[name={name}]"), fixture[name])
+    code = ""
+    if "factorFile" in fixture:
+        # Independently supplied fresh code in a protected, guest-only file.
+        # Never capture account factors, issuance responses or login traffic.
+        factor = Path(fixture["factorFile"])
+        emit("dashboard_factor_required", "READY")
+        ready(factor.is_file, "factor not supplied", 100)
+        info = factor.lstat()
+        if info.st_uid or info.st_mode & 0o077 or not stat.S_ISREG(info.st_mode):
+            raise LabError("unprotected approval")
+        code = factor.read_text().strip()
+        if not re.fullmatch(r"[0-9]{6,10}", code):
+            raise LabError("invalid approval format")
+    # Simulate a single paste and submit. A sequence of separate browser
+    # commands can consume the one-time code's entire lifetime under TCG.
+    # Use the actual form, including constraint checks and the submit handler.
+    if not driver.script("""
+        if (location.href !== arguments[0]) return false;
+        const input = document.querySelector('input[name=totp]:enabled');
+        const form = input && input.form;
+        const submit = form && form.querySelector('button[type=submit]:enabled');
+        if (!submit || form.method !== 'post' || form.action !== location.href) return false;
+        input.value = arguments[1];
+        input.dispatchEvent(new Event('input', {bubbles: true}));
+        if (!form.checkValidity()) return false;
+        form.requestSubmit(submit);
+        return true;
+    """, url, code):
+        raise LabError("sign-in form unavailable")
+    button = "Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Sign out')"
+    ready(lambda: driver.script("return !!" + button), "authenticated page unavailable", 110)
+    try:
+        if driver.script("return Boolean(navigator.serviceWorker.controller || document.cookie)"):
+            raise LabError("unexpected browser credentials or service worker")
+        if mode == "dashboard":
+            original = driver.command("GET", "window")
+            tab = driver.command("POST", "window/new", {"type": "tab"})["handle"]
+            try:
+                driver.command("POST", "window", {"handle": tab})
+                driver.navigate(url)
+                ready(lambda: driver.input_element("input[name=username]:enabled"), "second tab inherited sign-in")
+                if driver.script("return Boolean(navigator.serviceWorker.controller || document.cookie)"):
+                    raise LabError("unexpected credentials in second tab")
+            finally:
+                driver.command("DELETE", "window")
+                driver.command("POST", "window", {"handle": original})
+            if not driver.script("return !!" + button):
+                raise LabError("lost foreground session")
+            emit("dashboard_independent_tabs", "PASS")
+        if mode == "vnc":
+            ready(lambda: driver.script("""
+                const b=Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Connect');
+                if (!b || b.disabled) return false;
+                b.click();
+                return true;
+            """), "VNC attach action unavailable")
+        if mode != "dashboard":
+            emit("dashboard_host_requested", "READY", mode=mode)
+            marker = ".xterm .xterm-screen" if mode == "ssh" else "canvas"
+            ready(lambda: driver.input_element(marker), "host console unavailable", 300)
+            if not driver.script("return typeof NetBranchClient==='function' && typeof netbranchGenerateVNCSessionKey==='function'"):
+                raise LabError("unexpected browser peer runtime")
+            if mode == "ssh":
+                terminal = ready(lambda: driver.input_element("textarea.xterm-helper-textarea"),
+                                 "interactive terminal unavailable")
+                driver.send_keys(terminal, "id -un\ue007")
+                ready(lambda: driver.script("""
+                    return Array.from(document.querySelectorAll('.xterm-rows > div'))
+                      .some(row => row.textContent.trim() === arguments[0]);
+                """, fixture["osUser"]), "shell did not confirm the authorized OS account")
+            else:
+                ready(lambda: driver.script("""
+                    return Array.from(document.querySelectorAll('button'))
+                      .some(b => b.textContent.trim()==='End session') &&
+                      Array.from(document.querySelectorAll('canvas'))
+                        .some(c => c.offsetWidth > 1 && c.offsetHeight > 1 && c.width > 1 && c.height > 1);
+                """), "no connected remote framebuffer", 300)
+    finally:
+        driver.script(button + ".click()")
+        ready(lambda: driver.script("return document.body.innerText.includes('Signed out.')"), "logout unconfirmed")
+    emit("dashboard_" + mode, "PASS")
 
 
 def main():
@@ -241,15 +332,16 @@ def main():
         require_guest()
         tools = args.tools.resolve(strict=True)
         package_integrity(tools)
-        emit("stage06_dashboard_browser_artifacts_verified", "PASS", chromium=VERSION)
-        if args.config.stat().st_mode & 0o077:
+        emit("dashboard_browser_artifacts_verified", "PASS", chromium=VERSION)
+        info = args.config.lstat()
+        if info.st_uid or info.st_mode & 0o077 or not stat.S_ISREG(info.st_mode):
             raise LabError("browser fixture credentials must be private")
         fixture = json.loads(args.config.read_text(encoding="utf-8"))
-        if set(fixture) - {"origin", "email", "password", "caFile", "ownerID"}:
+        if set(fixture) - {"origin", "username", "password", "caFile", "mode", "peerID", "osUser", "factorFile"}:
             raise LabError("unexpected browser fixture fields")
         if not re.fullmatch(r"https://[a-z0-9.-]+\.test:[0-9]+", fixture["origin"]):
             raise LabError("browser fixture must use a private .test origin")
-        with tempfile.TemporaryDirectory(dir="/var/lib", prefix="stage06-dashboard-browser-") as work:
+        with tempfile.TemporaryDirectory(dir="/var/lib", prefix="dashboard-browser-") as work:
             # QEMU's staged artifact directory is private to its SSH account.
             # Use the guest root filesystem to avoid duplicating the binaries
             # or moving hundreds of MiB into the guest's temporary memory.
@@ -259,10 +351,10 @@ def main():
                 verify_browser(driver, fixture)
     except (LabError, OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
         message = str(exc) if isinstance(exc, LabError) else "invalid browser fixture or browser process failure"
-        emit("stage06_dashboard_browser", "FAIL", detail=message)
+        emit("dashboard_browser", "FAIL", detail=message)
         return 1
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit("This pre-cutover identity suite is retired. Use the revision acceptance fixtures.")
+    raise SystemExit(main())

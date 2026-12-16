@@ -10,7 +10,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/netbirdio/netbird/management/server/http/testing/testing_tools/channel"
+	"github.com/bitwisexornot/netbranch/management/server/http/testing/testing_tools/channel"
 )
 
 func TestRetiredAuthRoutesUnavailable(t *testing.T) {

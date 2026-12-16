@@ -17,12 +17,12 @@ import (
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc"
 
-	"github.com/netbirdio/netbird/proxy/auth"
-	"github.com/netbirdio/netbird/proxy/internal/proxy"
-	"github.com/netbirdio/netbird/proxy/internal/restrict"
-	"github.com/netbirdio/netbird/proxy/internal/types"
-	"github.com/netbirdio/netbird/proxy/web"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/proxy/auth"
+	"github.com/bitwisexornot/netbranch/proxy/internal/proxy"
+	"github.com/bitwisexornot/netbranch/proxy/internal/restrict"
+	"github.com/bitwisexornot/netbranch/proxy/internal/types"
+	"github.com/bitwisexornot/netbranch/proxy/web"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // errValidationUnavailable indicates that session validation failed due to
@@ -303,7 +303,7 @@ func (mw *Middleware) checkIPRestrictions(w http.ResponseWriter, r *http.Request
 	var verdict restrict.Verdict
 	if types.IsOverlayOrigin(r.Context()) {
 		// Geo/CrowdSec checks don't apply over the WireGuard overlay:
-		// the source address is always inside the NetBird CGNAT range,
+		// the source address is always inside the NetBranch CGNAT range,
 		// which is never in a GeoIP database or a CrowdSec decision
 		// list. Enforcing them here would either no-op (best case) or
 		// fail-closed when the geo database is missing.
@@ -563,14 +563,14 @@ func (mw *Middleware) tryTunnelPeer(w http.ResponseWriter, r *http.Request, host
 	return true, 0
 }
 
-// cgnatPrefix covers RFC 6598 100.64.0.0/10, the CGNAT block NetBird
+// cgnatPrefix covers RFC 6598 100.64.0.0/10, the CGNAT block NetBranch
 // allocates tunnel addresses from by default. IsPrivate() doesn't include
 // it, so we check it explicitly.
 var cgnatPrefix = netip.MustParsePrefix("100.64.0.0/10")
 
 // isTunnelSourceIP reports whether ip falls within an address range typical
-// of NetBird tunnels: RFC1918 private space, IPv6 ULA, or CGNAT 100.64/10
-// (NetBird's default range). Loopback and link-local are excluded — the
+// of NetBranch tunnels: RFC1918 private space, IPv6 ULA, or CGNAT 100.64/10
+// (NetBranch's default range). Loopback and link-local are excluded — the
 // fast-path is meant for peer-to-peer mesh traffic, not localhost.
 func isTunnelSourceIP(ip netip.Addr) bool {
 	if !ip.IsValid() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {

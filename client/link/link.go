@@ -14,7 +14,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	embed "github.com/netbirdio/netbird/client/embed"
+	embed "github.com/bitwisexornot/netbranch/client/embed"
 )
 
 const (

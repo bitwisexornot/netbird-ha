@@ -12,10 +12,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/netbirdio/netbird/client/configs"
-	"github.com/netbirdio/netbird/client/internal/daemonaddr"
-	"github.com/netbirdio/netbird/client/internal/elevate"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/configs"
+	"github.com/bitwisexornot/netbranch/client/internal/daemonaddr"
+	"github.com/bitwisexornot/netbranch/client/internal/elevate"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 const serviceParamsFile = "service.json"

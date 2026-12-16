@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
 )
 
 // The delivery identity is different from the assistant client. The
@@ -92,7 +92,7 @@ func Serve(ctx context.Context, path string) error {
 	}
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		if r.Method != "POST" || r.Host != c.Host || r.RequestURI != "/mcp/v1/state/"+c.Arm || r.TLS == nil || r.TLS.ServerName != strings.Split(c.Host, ":")[0] || len(r.TLS.VerifiedChains) == 0 || sum(r.TLS.PeerCertificates[0].Raw) != c.SenderSHA256 || r.ContentLength < 1 || r.ContentLength > 65536 || len(r.TransferEncoding) != 0 || len(r.Header.Values("Content-Encoding")) > 0 || len(r.Header.Values("Content-Type")) != 1 || r.Header.Get("Content-Type") != "application/octet-stream" {
+		if r.Method != "POST" || r.Host != c.Host || r.RequestURI != "/mcp/state/"+c.Arm || r.TLS == nil || r.TLS.ServerName != strings.Split(c.Host, ":")[0] || len(r.TLS.VerifiedChains) == 0 || sum(r.TLS.PeerCertificates[0].Raw) != c.SenderSHA256 || r.ContentLength < 1 || r.ContentLength > 65536 || len(r.TransferEncoding) != 0 || len(r.Header.Values("Content-Encoding")) > 0 || len(r.Header.Values("Content-Type")) != 1 || r.Header.Get("Content-Type") != "application/octet-stream" {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}

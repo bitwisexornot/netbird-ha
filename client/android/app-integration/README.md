@@ -1,10 +1,10 @@
-<!-- README.md | client/android/app-integration/README.md | rev 4.0.0 -->
+<!-- README.md | client/android/app-integration/README.md | rev 4.1.0 -->
 # Android client integration
 
 The Android app is a separate upstream project. This directory contains a source patch for [netbirdio/android-client at 2370dfa80de8906dd445ea81c40c8d89931b8cea](https://github.com/netbirdio/android-client/tree/2370dfa80de8906dd445ea81c40c8d89931b8cea) and its upstream GPLv3 license. The patch does not include an app binary or third party vendor implementation. Keep this distribution separate from the Go library.
 
 1. Clone the Android project and check out exactly that revision. Set `fork` to the absolute checkout path of this fork in the example below. Use a clean Android worktree.
-2. Apply the patch. Populate the Android project's `netbird` directory with this revision of the HA fork. Do not initialize that submodule from upstream over this checkout.
+2. Apply the patch. Populate the Android project's `netbranch` directory with this revision of NetBranch. Do not initialize that submodule from upstream over this checkout.
 3. Use Android SDK platform 36 (minimum API 26), NDK 23.1.7779620, JDK 17 and the donor Gradle 8.14.3 wrapper in an isolated build environment. Use Go 1.26.10 and build both `gomobile` and `gobind` from `golang.org/x/mobile` at `v0.0.0-20260816165457-f98cc9b3c733`. Rebuild the complete AAR from this source using the donor's `build-android-lib.sh`, then use its Gradle wrapper to assemble a debug app. Do not link a previously published AAR.
 4. Provision the private application directory returned by `getNoBackupFilesDir()` with the two approved files described in [native enrollment](../../PORTAL.md). Put both files directly in this directory, mode 0600 with a 0700 parent. Use the absolute app-private path for `caFile`. Use managed provisioning on the device. Interactive login checks the active Activity before any Management probe and again before transferring proof. The service derives the app's adjacent `no_backup` directory from the absolute `Context.getCacheDir()` returned by the pinned companion. The Activity must supply the same root. A TV or background process cannot initiate a fresh approval. An always-on reconnect rechecks the enrollment and pending receipt before requesting a new map. No URL, key or path is accepted through a browser callback.
 5. Use the peer-bound CLI contract documented in [the native enrollment guide](../../PORTAL.md). Rebuild the mobile binding from this version. Do not distribute a client in a mixed fleet requiring the direct endpoint policy until a supported enforcement implementation passes independent packet cutoff tests. Android still refuses the kernel-only policy.
@@ -16,8 +16,8 @@ cd android-client
 git checkout --detach 2370dfa80de8906dd445ea81c40c8d89931b8cea
 git apply --check "$fork/client/android/app-integration/native-portal.patch"
 git apply "$fork/client/android/app-integration/native-portal.patch"
-git clone --no-local "$fork" netbird
-./build-android-lib.sh
+git clone --no-local "$fork" netbranch
+./build-android-lib.sh 4.1.0
 ./gradlew :app:assembleDebug
 ```
 
@@ -27,10 +27,10 @@ The Go module pins the mobile tooling. `abi.sha256` records selected generated J
 
 ```sh
 cd "$fork"
-go build -o /tmp/netbird-gobind golang.org/x/mobile/cmd/gobind
-GOOS=android GOARCH=arm64 CGO_ENABLED=0 /tmp/netbird-gobind -lang=java \
-  -javapkg=io.netbird.gomobile -outdir=/tmp/netbird-bindings ./client/android
-(cd /tmp/netbird-bindings/java && sha256sum -c "$fork/client/android/app-integration/abi.sha256")
+go build -o /tmp/netbranch-gobind golang.org/x/mobile/cmd/gobind
+GOOS=android GOARCH=arm64 CGO_ENABLED=0 /tmp/netbranch-gobind -lang=java \
+  -javapkg=io.netbranch.gomobile -outdir=/tmp/netbranch-bindings ./client/android
+(cd /tmp/netbranch-bindings/java && sha256sum -c "$fork/client/android/app-integration/abi.sha256")
 ```
 
 The Activity supplies a short-lived input interface through the in-process service binding. A protected native dialog uses the secure window flag, disables saved state, autofill, selection, context-menu paste and drag insertion, hides credentials and rejects obscured touches. Username, password and current unused 6–10 digit factor must arrive in that order. Activity prompts expire after 110 seconds of elapsed time. Activity pause and profile changes invalidate the attempt. The service can reconnect an admitted peer without foreground input. It cannot start a sign-in from a background tile. A distinct app process or remote Binder implementation would require a separate security review.

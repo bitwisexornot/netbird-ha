@@ -17,7 +17,7 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
-	"github.com/netbirdio/netbird/shared/auth"
+	"github.com/bitwisexornot/netbranch/shared/auth"
 )
 
 var dsnFile = flag.String("authority-test-dsn-file", "", "protected PostgreSQL DSN in a disposable QEMU guest")
@@ -93,6 +93,11 @@ func fixture(t *testing.T) (*Store, *gorm.DB) {
 		if err := CreateSchema(ctx, tx); err != nil {
 			return err
 		}
+		// Exercise the base principal and lease primitives in isolation, before
+		// the fixture attaches any signed streams.
+		if err := tx.Exec("ALTER TABLE authority_site DROP CONSTRAINT authority_site_version_check").Error; err != nil {
+			return err
+		}
 		for _, stmt := range []string{
 			`INSERT INTO authority_site(version,operation_id,tenant,issuer,plan_sha256,approval_sha256,before_counts,after_counts)
                VALUES(1,gen_random_uuid(),'site','https://issuer.example','a','b','{}','{}')`,
@@ -116,7 +121,7 @@ func fixture(t *testing.T) (*Store, *gorm.DB) {
 }
 
 func assertion() auth.UserAuth {
-	return auth.UserAuth{Issuer: issuer, Subject: subject, Audience: "netbird-cli", TokenID: uuid.NewString(),
+	return auth.UserAuth{Issuer: issuer, Subject: subject, Audience: "netbranch-cli", TokenID: uuid.NewString(),
 		IssuedAt: time.Now().UTC().Truncate(time.Second).Add(-time.Minute), ExpiresAt: time.Now().UTC().Truncate(time.Second).Add(10 * time.Minute),
 		Groups: []string{"Admin", "Engineering", "Unknown"}}
 }
@@ -241,7 +246,7 @@ func TestAuthorityReceipts(t *testing.T) {
 		t.Fatal("existing peer owner switch")
 	}
 	dashboard := u
-	dashboard.Audience = "netbird-dashboard"
+	dashboard.Audience = "netbranch-dashboard"
 	if _, err := s.Begin(ctx, dashboard, uuid.NewString(), "key", "register", intent); err == nil {
 		t.Fatal("dashboard admission")
 	}
@@ -498,7 +503,7 @@ func TestUnreviewedRoleDrift(t *testing.T) {
 	if s.Ready(t.Context()) == nil {
 		t.Fatal("unreviewed owner accepted at startup")
 	}
-	for _, audience := range []string{"netbird-dashboard", "netbird-cli"} {
+	for _, audience := range []string{"netbranch-dashboard", "netbranch-cli"} {
 		user := assertion()
 		user.Audience = audience
 		if _, err := s.Resolve(t.Context(), user); !errors.Is(err, ErrDenied) {

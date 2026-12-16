@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
 )
 
 func TestPeerIPv6Allowed(t *testing.T) {
@@ -237,7 +237,7 @@ func TestPeerIPv6AllowedEmbeddedProxy(t *testing.T) {
 	account := &Account{
 		Peers: map[string]*nbpeer.Peer{
 			"peer1": {ID: "peer1"},
-			"proxy": {ID: "proxy", ProxyMeta: nbpeer.ProxyMeta{Embedded: true, Cluster: "netbird.test"}},
+			"proxy": {ID: "proxy", ProxyMeta: nbpeer.ProxyMeta{Embedded: true, Cluster: "netbranch.test"}},
 		},
 		Groups: map[string]*Group{
 			"group-devs": {ID: "group-devs", Peers: []string{"peer1"}},

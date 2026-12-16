@@ -1,3 +1,4 @@
+// proxy.go|client/ssh/proxy/proxy.go|rev 4.1.0
 package proxy
 
 import (
@@ -17,13 +18,12 @@ import (
 	cryptossh "golang.org/x/crypto/ssh"
 	"google.golang.org/grpc"
 
-	"github.com/netbirdio/netbird/client/internal/daemonaddr"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/proto"
-	nbssh "github.com/netbirdio/netbird/client/ssh"
-	"github.com/netbirdio/netbird/client/ssh/detection"
-	"github.com/netbirdio/netbird/util/netrelay"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/client/internal/daemonaddr"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	nbssh "github.com/bitwisexornot/netbranch/client/ssh"
+	"github.com/bitwisexornot/netbranch/client/ssh/detection"
+	"github.com/bitwisexornot/netbranch/util/netrelay"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 const (
@@ -36,13 +36,12 @@ const (
 )
 
 type SSHProxy struct {
-	daemonAddr    string
-	targetHost    string
-	targetPort    int
-	stderr        io.Writer
-	conn          *grpc.ClientConn
-	daemonClient  proto.DaemonServiceClient
-	browserOpener func(string) error
+	daemonAddr   string
+	targetHost   string
+	targetPort   int
+	stderr       io.Writer
+	conn         *grpc.ClientConn
+	daemonClient proto.DaemonServiceClient
 
 	mu            sync.RWMutex
 	backendClient *cryptossh.Client
@@ -53,7 +52,7 @@ type SSHProxy struct {
 	forwardedChannelsOnce sync.Once
 }
 
-func New(daemonAddr, targetHost string, targetPort int, stderr io.Writer, browserOpener func(string) error) (*SSHProxy, error) {
+func New(daemonAddr, targetHost string, targetPort int, stderr io.Writer) (*SSHProxy, error) {
 	target, opts := daemonaddr.DialTarget(daemonAddr)
 	grpcConn, err := grpc.NewClient(target, opts...)
 	if err != nil {
@@ -61,13 +60,12 @@ func New(daemonAddr, targetHost string, targetPort int, stderr io.Writer, browse
 	}
 
 	return &SSHProxy{
-		daemonAddr:    daemonAddr,
-		targetHost:    targetHost,
-		targetPort:    targetPort,
-		stderr:        stderr,
-		conn:          grpcConn,
-		daemonClient:  proto.NewDaemonServiceClient(grpcConn),
-		browserOpener: browserOpener,
+		daemonAddr:   daemonAddr,
+		targetHost:   targetHost,
+		targetPort:   targetPort,
+		stderr:       stderr,
+		conn:         grpcConn,
+		daemonClient: proto.NewDaemonServiceClient(grpcConn),
 	}, nil
 }
 
@@ -89,21 +87,29 @@ func (p *SSHProxy) Close() error {
 	return nil
 }
 
-func (p *SSHProxy) Connect(ctx context.Context) error {
-	hint := profilemanager.GetLoginHint()
+func (p *SSHProxy) Connect(ctx context.Context, showReceipt bool) error {
+	if !daemonaddr.CarriesIdentity(p.daemonAddr) {
+		return errors.New("SSH requires local daemon IPC")
+	}
 
-	jwtToken, err := nbssh.RequestJWTToken(ctx, p.daemonClient, nil, p.stderr, true, hint, p.browserOpener)
+	jwtToken, logout, err := nbssh.RequestJWTToken(ctx, p.daemonClient, showReceipt)
 	if err != nil {
 		return fmt.Errorf(jwtAuthErrorMsg, err)
 	}
 
+	// Revoke on cancellation even when HandleConn is still blocked on
+	// standard input. The session supplies a sync.OnceFunc so the deferred
+	// call joins any in-flight logout before the ProxyCommand exits.
+	defer logout()
+	stop := context.AfterFunc(ctx, logout)
+	defer stop()
 	log.Debugf("JWT authentication successful, starting proxy to %s:%d", p.targetHost, p.targetPort)
 	return p.runProxySSHServer(jwtToken)
 }
 
 func (p *SSHProxy) runProxySSHServer(jwtToken string) error {
 	p.jwtToken = jwtToken
-	serverVersion := fmt.Sprintf("%s-%s", detection.ProxyIdentifier, version.NetbirdVersion())
+	serverVersion := fmt.Sprintf("%s-%s", detection.ProxyIdentifier, version.NetbranchVersion())
 
 	sshServer := &ssh.Server{
 		Handler: p.handleSSHSession,
@@ -145,7 +151,8 @@ func (p *SSHProxy) handleSSHSession(session ssh.Session) {
 
 	sshClient, err := p.getOrCreateBackendClient(session.Context(), session.User())
 	if err != nil {
-		_, _ = fmt.Fprintf(p.stderr, "SSH connection to NetBird server failed: %v\n", err)
+		_, _ = fmt.Fprintf(p.stderr, "SSH connection to NetBranch server failed: %v\n", err)
+		_ = session.Exit(255)
 		return
 	}
 
@@ -157,6 +164,7 @@ func (p *SSHProxy) handleSSHSession(session ssh.Session) {
 	serverSession, err := sshClient.NewSession()
 	if err != nil {
 		_, _ = fmt.Fprintf(p.stderr, "create server session: %v\n", err)
+		_ = session.Exit(255)
 		return
 	}
 	defer func() { _ = serverSession.Close() }()
@@ -168,6 +176,8 @@ func (p *SSHProxy) handleSSHSession(session ssh.Session) {
 	if isPty {
 		if err := serverSession.RequestPty(ptyReq.Term, ptyReq.Window.Width, ptyReq.Window.Height, nil); err != nil {
 			log.Debugf("PTY request to backend: %v", err)
+			_ = session.Exit(255)
+			return
 		}
 
 		go func() {
@@ -189,6 +199,7 @@ func (p *SSHProxy) handleSSHSession(session ssh.Session) {
 
 	if err = serverSession.Shell(); err != nil {
 		log.Debugf("start shell: %v", err)
+		_ = session.Exit(255)
 		return
 	}
 	if err := serverSession.Wait(); err != nil {
@@ -198,11 +209,15 @@ func (p *SSHProxy) handleSSHSession(session ssh.Session) {
 }
 
 func (p *SSHProxy) handleProxyExitCode(session ssh.Session, err error) {
+	// Without an explicit exit status the local SSH server supplies zero,
+	// even after a transport failure. Preserve only a valid remote status.
+	status := 255
 	var exitErr *cryptossh.ExitError
-	if errors.As(err, &exitErr) {
-		if err := session.Exit(exitErr.ExitStatus()); err != nil {
-			log.Debugf("set exit status: %v", err)
-		}
+	if errors.As(err, &exitErr) && exitErr.ExitStatus() > 0 && exitErr.ExitStatus() <= 255 {
+		status = exitErr.ExitStatus()
+	}
+	if err := session.Exit(status); err != nil {
+		log.Debugf("set exit status: %v", err)
 	}
 }
 
@@ -210,6 +225,7 @@ func (p *SSHProxy) handleNonInteractiveSession(session ssh.Session, sshClient *c
 	serverSession, err := sshClient.NewSession()
 	if err != nil {
 		_, _ = fmt.Fprintf(p.stderr, "create server session: %v\n", err)
+		_ = session.Exit(255)
 		return
 	}
 	defer func() { _ = serverSession.Close() }()
@@ -220,6 +236,7 @@ func (p *SSHProxy) handleNonInteractiveSession(session ssh.Session, sshClient *c
 
 	if err := serverSession.Shell(); err != nil {
 		log.Debugf("start shell: %v", err)
+		_ = session.Exit(255)
 		return
 	}
 
@@ -604,6 +621,11 @@ func (p *SSHProxy) dialBackend(ctx context.Context, addr, user, jwtToken string)
 
 	dialer := &net.Dialer{
 		Timeout: sshConnectionTimeout,
+		// A closed overlay gate can silently discard the backend FIN.
+		// Probe the transport even for an otherwise idle terminal.
+		KeepAliveConfig: net.KeepAliveConfig{
+			Enable: true, Idle: 10 * time.Second, Interval: 5 * time.Second, Count: 3,
+		},
 	}
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
@@ -619,5 +641,8 @@ func (p *SSHProxy) dialBackend(ctx context.Context, addr, user, jwtToken string)
 func (p *SSHProxy) verifyHostKey(hostname string, remote net.Addr, key cryptossh.PublicKey) error {
 	verifier := nbssh.NewDaemonHostKeyVerifier(p.daemonClient)
 	callback := nbssh.CreateHostKeyCallback(verifier)
+	if host, _, err := net.SplitHostPort(hostname); err == nil {
+		hostname = host
+	}
 	return callback(hostname, remote, key)
 }

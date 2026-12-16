@@ -14,7 +14,7 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
-	nbdns "github.com/netbirdio/netbird/client/internal/dns"
+	nbdns "github.com/bitwisexornot/netbranch/client/internal/dns"
 )
 
 const dnsInfoFileName = "dns_windows.txt"
@@ -103,7 +103,7 @@ func (g *BundleGenerator) writeNRPTRules(sb *strings.Builder, title, root string
 	for _, name := range names {
 		owner := ""
 		if strings.HasPrefix(strings.ToLower(name), strings.ToLower(nbdns.NRPTKeyPrefix)) {
-			owner = "  (netbird)"
+			owner = "  (netbranch)"
 		}
 		fmt.Fprintf(sb, "%s%s\n", name, owner)
 		g.writeValues(sb, root+`\`+name, nil, "  ")
@@ -136,7 +136,7 @@ func (g *BundleGenerator) writeEffectiveNRPTPolicies(sb *strings.Builder) {
 }
 
 // writeInterfaceDNS reports the DNS values of every interface that has any, so
-// the netbird interface can be compared against the physical ones. The registry
+// the netbranch interface can be compared against the physical ones. The registry
 // keys the values by GUID, so each is named from the adapter list; a GUID with
 // no adapter is a leftover key of an interface that no longer exists.
 func (g *BundleGenerator) writeInterfaceDNS(sb *strings.Builder, title, root string, names map[string]string) {

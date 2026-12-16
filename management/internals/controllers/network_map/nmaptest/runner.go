@@ -48,13 +48,13 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/testing/protocmp"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/controller"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/controller/cache"
-	mgmtgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
-	"github.com/netbirdio/netbird/shared/management/networkmap"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/controller"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/controller/cache"
+	mgmtgrpc "github.com/bitwisexornot/netbranch/management/internals/shared/grpc"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // Mode selects the wire shape a case is verified through. Both end in a
@@ -71,7 +71,7 @@ const (
 	ModeEnvelope Mode = "envelope"
 
 	defaultAccountID = "account"
-	defaultDNSDomain = "netbird.test"
+	defaultDNSDomain = "netbranch.test"
 )
 
 var defaultModes = []Mode{ModeFull, ModeEnvelope}

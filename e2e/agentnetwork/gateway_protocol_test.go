@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/e2e/harness"
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/e2e/harness"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 // Models each catalog surface is registered with in the matrix below. They
@@ -339,7 +339,7 @@ func TestGatewayProtocolProviderMatrix(t *testing.T) {
 		}, 403)
 		require.Equal(t, 403, code, "a model no provider claims must still be refused; body: %s%s", body, diag())
 
-		// The NetBird fields stay where they were for existing consumers.
+		// The NetBranch fields stay where they were for existing consumers.
 		assert.Contains(t, body, "llm_policy.model_not_routable", "the deny code must be preserved")
 		// And the vendor's own envelope rides alongside, so the client can show
 		// the reason instead of an unexplained API error.

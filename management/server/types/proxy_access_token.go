@@ -12,8 +12,8 @@ import (
 	b "github.com/hashicorp/go-secure-stdlib/base62"
 	"github.com/rs/xid"
 
-	"github.com/netbirdio/netbird/base62"
-	"github.com/netbirdio/netbird/management/server/util"
+	"github.com/bitwisexornot/netbranch/base62"
+	"github.com/bitwisexornot/netbranch/management/server/util"
 )
 
 const (
@@ -28,7 +28,7 @@ const (
 
 	// legacyProxyTokenFormatKey is the public checksum constant from the old
 	// fork. It identifies the encoding and grants no authorization.
-	legacyProxyTokenFormatKey = "netbird-proxy-token-checksum-secret-v1"
+	legacyProxyTokenFormatKey = "netbranch-proxy-token-checksum-secret-v1"
 )
 
 // HashedProxyToken is a SHA-256 hash of a plain proxy token, base64-encoded.

@@ -5,10 +5,10 @@ package services
 import (
 	"context"
 
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
-// DaemonConn returns a lazy gRPC client to the NetBird daemon.
+// DaemonConn returns a lazy gRPC client to the NetBranch daemon.
 // All services receive a DaemonConn so they share a single connection.
 type DaemonConn interface {
 	Client() (proto.DaemonServiceClient, error)

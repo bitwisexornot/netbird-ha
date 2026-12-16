@@ -9,8 +9,8 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 const (
@@ -25,7 +25,7 @@ const (
 )
 
 // profileAccountPathFor derives the account file path from a profile's config
-// path: netbird.cfg -> netbird.account.json, <id>.json -> <id>.account.json.
+// path: netbranch.cfg -> netbranch.account.json, <id>.json -> <id>.account.json.
 //
 // Deriving from the config path rather than resolving the active profile keeps
 // the write on the profile the login actually ran for: login flows run in a

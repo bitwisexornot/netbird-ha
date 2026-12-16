@@ -1,0 +1,25 @@
+# infrastructure_files/native/dashboard/netbranch-dashboard.service | rev 4.1.0
+
+[Unit]
+Description=NetBranch Dashboard static export
+
+[Service]
+Type=exec
+DynamicUser=yes
+LoadCredential=dashboard.json:/etc/netbranch/dashboard.json
+ExecStart=/usr/bin/python3 -I /usr/libexec/netbranch/dashboard-serve.py --site /srv/netbranch/site --config %d/dashboard.json --port 19647
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET
+RestrictSUIDSGID=yes
+UMask=027
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

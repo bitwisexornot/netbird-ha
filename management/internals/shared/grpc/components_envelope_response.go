@@ -3,14 +3,14 @@ package grpc
 import (
 	"context"
 
-	integrationsConfig "github.com/netbirdio/management-integrations/integrations/config"
+	integrationsConfig "github.com/bitwisexornot/netbranch/management/internals/integrations/config"
 
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/management/server/types"
-	sharedgrpc "github.com/netbirdio/netbird/shared/management/grpc"
-	nmdata "github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	"github.com/netbirdio/netbird/shared/management/proto"
-	auth "github.com/netbirdio/netbird/shared/sessionauth"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	sharedgrpc "github.com/bitwisexornot/netbranch/shared/management/grpc"
+	nmdata "github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
+	auth "github.com/bitwisexornot/netbranch/shared/sessionauth"
 )
 
 // ToComponentSyncResponse builds a SyncResponse carrying the compact
@@ -67,8 +67,8 @@ func ToComponentSyncResponse(
 		Version:            int32(sharedgrpc.ComponentNetworkMap),
 	}
 
-	nbConfig := toNetbirdConfig(config, turnCredentials, relayCredentials, extraSettings, settings)
-	resp.NetbirdConfig = integrationsConfig.ExtendNetBirdConfig(peer.ID, peerGroups, nbConfig, extraSettings)
+	nbConfig := toNetbranchConfig(config, turnCredentials, relayCredentials, extraSettings, settings)
+	resp.NetbranchConfig = integrationsConfig.ExtendNetBranchConfig(peer.ID, peerGroups, nbConfig, extraSettings)
 
 	// settings == nil → field stays nil → "no info in this snapshot", client
 	// preserves the deadline it already had. settings non-nil → emit either a
@@ -91,7 +91,7 @@ func ToComponentSyncResponse(
 // peer.SSHEnabled set locally.
 //
 // Mirrors the two activation paths Calculate() uses:
-//  1. Explicit: rule.Protocol == NetbirdSSH and peer is in the rule's
+//  1. Explicit: rule.Protocol == NetbranchSSH and peer is in the rule's
 //     destinations.
 //  2. Legacy implicit: rule covers TCP/22 or TCP/22022 (or ALL), peer is in
 //     destinations, AND the peer has SSHEnabled set locally — this is the
@@ -131,7 +131,7 @@ func ruleEnablesSSHForPeer(c *types.NetworkMapComponents, rule *nmdata.PolicyRul
 	if !peerInDestinations(c, rule, peer.ID) {
 		return false
 	}
-	if rule.Protocol == string(types.PolicyRuleProtocolNetbirdSSH) {
+	if rule.Protocol == string(types.PolicyRuleProtocolNetbranchSSH) {
 		return !c.IsAuthorizedUserDenied(rule)
 	}
 	return peer.SSHEnabled && nmdata.PolicyRuleImpliesLegacySSH(rule)

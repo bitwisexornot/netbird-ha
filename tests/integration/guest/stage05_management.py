@@ -25,13 +25,13 @@ from stage01 import GEO_FIXTURES, GuestHTTP, LabError, authenticate, bootstrap_o
 from stage03_lifecycle import ICU_SHA256, POSTGRES_SHA256
 from stage04_signal import assert_role, put, stop_unit
 
-WORK = Path("/run/netbird-ha-stage05")
-PG_HOME = Path("/var/lib/netbird-ha-stage05")
+WORK = Path("/run/netbranch-stage05")
+PG_HOME = Path("/var/lib/netbranch-stage05")
 PG_BIN = PG_HOME / "package/opt/postgresql/17-root/bin"
-PG_USER = "netbirdpg"
-PG_SERVICE = "netbird-stage05-postgres"
-REDIS_SERVICE = "netbird-stage05-redis"
-MANAGEMENT = "netbird-stage05-management"
+PG_USER = "netbranchpg"
+PG_SERVICE = "netbranch-stage05-postgres"
+REDIS_SERVICE = "netbranch-stage05-redis"
+MANAGEMENT = "netbranch-stage05-management"
 DBS = {"main": "stage05_main", "auth": "stage05_auth", "events": "stage05_events"}
 OWNER_STAGE = "stage05-management"
 PORTS = ("management_port", "health_port", "metrics_port", "stun_port", "pg_port", "redis_port")
@@ -279,11 +279,11 @@ def redis_ready_caught(host, port):
 
 def peer_control(cfg, operation):
     process = subprocess.run([
-        "ssh", "-n", "-T", "-F", "/dev/null", "-i", "/home/netbirdlab/.ssh/fixture-peer-key",
+        "ssh", "-n", "-T", "-F", "/dev/null", "-i", "/home/netbranchlab/.ssh/fixture-peer-key",
         "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "IdentityAgent=none",
-        "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=/home/netbirdlab/.ssh/fixture-peer-known-hosts",
+        "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=/home/netbranchlab/.ssh/fixture-peer-known-hosts",
         "-o", "GlobalKnownHostsFile=/dev/null", "-o", "ConnectTimeout=4",
-        f"netbirdlab@{cfg['right']}", operation,
+        f"netbranchlab@{cfg['right']}", operation,
     ], capture_output=True, text=True, timeout=65, check=False)
     if process.returncode:
         labels = re.findall(r"right Management readiness expired \(([a-z_]+)\)", process.stdout)

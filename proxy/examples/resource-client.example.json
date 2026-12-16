@@ -2,23 +2,23 @@
   "version": 1,
   "origin": "https://sales.private.example:8443",
   "path": "/v1/status",
-  "audience": "netbird-proxy-sales",
+  "audience": "netbranch-proxy-sales",
   "applicationCredential": true,
   "portal": {
     "ip": "10.26.20.16",
-    "ca": "/etc/netbird-ha/resource-client/portal-ca.pem",
+    "ca": "/etc/netbranch/resource-client/portal-ca.pem",
     "leafSHA256": "PORTAL_SERVER_DER_SHA256"
   },
   "overlay": {
     "ip": "100.89.0.9",
-    "ca": "/etc/netbird-ha/resource-client/proxy-ca.pem",
+    "ca": "/etc/netbranch/resource-client/proxy-ca.pem",
     "leafSHA256": "OVERLAY_SERVER_DER_SHA256"
   },
   "identity": {
     "version": 1,
     "issuer": "https://auth.example",
-    "jwksURL": "https://console.example/.well-known/jwks.json",
-    "caFile": "/etc/netbird-ha/resource-client/issuer-ca.pem",
+    "jwksURL": "https://auth.example/.well-known/jwks.json",
+    "caFile": "/etc/netbranch/resource-client/issuer-ca.pem",
     "dashboardOrigin": "https://console.example",
     "clientOrigin": "https://login.example",
     "tenant": "site-one",
@@ -28,5 +28,5 @@
   },
   "minimumEpoch": 1,
   "minimumKeyset": "REVIEWED_RESOURCE_KEYSET_SHA256",
-  "epochFile": "/var/lib/netbird-ha/resource-client/alice/sales.epoch"
+  "epochFile": "/var/lib/netbranch/resource-client/alice/sales.epoch"
 }

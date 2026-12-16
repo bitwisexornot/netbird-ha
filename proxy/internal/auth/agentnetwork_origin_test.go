@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/proxy/internal/proxy"
-	"github.com/netbirdio/netbird/proxy/internal/restrict"
-	"github.com/netbirdio/netbird/proxy/internal/types"
+	"github.com/bitwisexornot/netbranch/proxy/internal/proxy"
+	"github.com/bitwisexornot/netbranch/proxy/internal/restrict"
+	"github.com/bitwisexornot/netbranch/proxy/internal/types"
 )
 
 // serveProtected runs one request through Protect and returns the captured
@@ -54,7 +54,7 @@ func agentNetworkResolver(t *testing.T) *proxy.TargetResolver {
 
 // TestPrivateDenyLeavesAgentNetworkLog covers a caller the private gateway
 // refuses after matching it to an agent-network target, such as a client that
-// is not connected to NetBird. The 403 is the proxy's own, and the request goes
+// is not connected to NetBranch. The 403 is the proxy's own, and the request goes
 // to the regular reverse-proxy log rather than an agent-network row with no
 // user, provider or model. The account's agent-network log collection setting
 // does not hide it, since the caller was never identified as one of its users.

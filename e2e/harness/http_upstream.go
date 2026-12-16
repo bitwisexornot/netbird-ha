@@ -33,7 +33,7 @@ http {
     listen 8080;
     location / {
       default_type application/json;
-      return 200 '{"source":"netbird-e2e-http-upstream","path":"$uri","request_uri":"$request_uri","configured_auth":"$http_x_e2e_proxy_key","authorization":"$http_authorization","cookie":"$http_cookie","netbird_user":"$http_x_netbird_user","netbird_groups":"$http_x_netbird_groups"}';
+      return 200 '{"source":"netbranch-e2e-http-upstream","path":"$uri","request_uri":"$request_uri","configured_auth":"$http_x_e2e_proxy_key","authorization":"$http_authorization","cookie":"$http_cookie","netbranch_user":"$http_x_netbranch_user","netbranch_groups":"$http_x_netbranch_groups"}';
     }
   }
 }

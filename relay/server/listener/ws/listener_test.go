@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	relaylistener "github.com/netbirdio/netbird/relay/server/listener"
+	relaylistener "github.com/bitwisexornot/netbranch/relay/server/listener"
 )
 
 func TestListener_ShutdownBeforeServe(t *testing.T) {

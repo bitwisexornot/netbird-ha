@@ -19,14 +19,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/anonymize"
-	"github.com/netbirdio/netbird/client/configs"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/mdm"
-	"github.com/netbirdio/netbird/shared/management/domain"
-	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/shared/netiputil"
+	"github.com/bitwisexornot/netbranch/client/anonymize"
+	"github.com/bitwisexornot/netbranch/client/configs"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/mdm"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
+	mgmProto "github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/netiputil"
 )
 
 func mustEncodePrefix(t *testing.T, p netip.Prefix) []byte {
@@ -50,7 +50,7 @@ func TestAnonymizeStateFile(t *testing.T) {
 			"domain":         "test.example.com",
 			"uri":            "stun:stun.example.com:3478",
 			"uri_with_ip":    "turn:203.0.113.1:3478",
-			"netbird_domain": "device.netbird.cloud",
+			"netbranch_domain": "device.netbranch.cloud",
 
 			// Test CIDR ranges
 			"public_cidr":       "203.0.113.0/24",
@@ -189,7 +189,7 @@ func TestAnonymizeStateFile(t *testing.T) {
 	assert.NotEqual(t, "fd00::1", state["private_ipv6"]) // ULA IPv6 anonymized (global ID is a fingerprint)
 	assert.NotEqual(t, "test.example.com", state["domain"])
 	assert.True(t, strings.HasSuffix(state["domain"].(string), ".domain"))
-	assert.Equal(t, "device.netbird.cloud", state["netbird_domain"]) // Netbird domain unchanged
+	assert.Equal(t, "device.netbranch.cloud", state["netbranch_domain"]) // Netbranch domain unchanged
 
 	// CIDR ranges
 	assert.NotEqual(t, "203.0.113.0/24", state["public_cidr"])
@@ -901,7 +901,7 @@ func TestAddConfig_AllFieldsCovered(t *testing.T) {
 		ClientCertKeyPath:             "/tmp/key",
 		LazyConnection:                "on",
 		DebugBundleUploadURL:          "https://upload.example.test/bundle?token=secret",
-		CertPKCS11URI:                 "pkcs11:token=netbird?pin-value=pin-secret",
+		CertPKCS11URI:                 "pkcs11:token=netbranch?pin-value=pin-secret",
 		MTU:                           1280,
 		DisableIPv6:                   true,
 		SyncMessageVersion:            func(v int) *int { return &v }(1),
@@ -1154,11 +1154,11 @@ func mustActiveState(t *testing.T) *profilemanager.ActiveProfileState {
 
 func TestRemoveStaleBundles(t *testing.T) {
 	dir := t.TempDir()
-	stale := filepath.Join(dir, "netbird.debug.111.zip")
-	fresh := filepath.Join(dir, "netbird.debug.222.zip")
-	other := filepath.Join(dir, "netbird.debug.333.txt")
-	owned := filepath.Join(dir, "netbird.debug.444.zip")
-	abandoned := filepath.Join(dir, "netbird.debug.555.zip")
+	stale := filepath.Join(dir, "netbranch.debug.111.zip")
+	fresh := filepath.Join(dir, "netbranch.debug.222.zip")
+	other := filepath.Join(dir, "netbranch.debug.333.txt")
+	owned := filepath.Join(dir, "netbranch.debug.444.zip")
+	abandoned := filepath.Join(dir, "netbranch.debug.555.zip")
 	for _, p := range []string{stale, fresh, other, owned, abandoned} {
 		require.NoError(t, os.WriteFile(p, []byte("x"), 0o600))
 	}
@@ -1203,10 +1203,10 @@ func TestBundleOmitsNetworkMapWithoutSyncResponse(t *testing.T) {
 
 func TestMaskSecrets_AuthToken(t *testing.T) {
 	g := &BundleGenerator{syncResponse: &mgmProto.SyncResponse{
-		NetbirdConfig: &mgmProto.NetbirdConfig{AuthToken: []byte("bound-token")},
+		NetbranchConfig: &mgmProto.NetbranchConfig{AuthToken: []byte("bound-token")},
 	}}
 	g.maskSecrets()
-	assert.Equal(t, []byte(maskedValue), g.syncResponse.NetbirdConfig.AuthToken, "the auth token must not reach the bundle")
+	assert.Equal(t, []byte(maskedValue), g.syncResponse.NetbranchConfig.AuthToken, "the auth token must not reach the bundle")
 }
 
 // The profile value alone misleads support when NB_FORCE_RELAY or an MDM
@@ -1231,7 +1231,7 @@ func TestAddMDMOnlyValues(t *testing.T) {
 	cfg := (&profilemanager.Config{}).WithMDMPolicy(mdm.NewPolicy(map[string]any{
 		mdm.KeyDisableProfiles:  true,
 		mdm.KeyDefaultLanguage:  "it",
-		mdm.KeyAllowGroups:      "corp-netbird-admins",
+		mdm.KeyAllowGroups:      "corp-netbranch-admins",
 		mdm.KeyDisableAutostart: false,
 	}))
 
@@ -1246,6 +1246,6 @@ func TestAddMDMOnlyValues(t *testing.T) {
 		assert.Contains(t, out, "MDM defaultLanguage: it\n", "anonymize=%v", anonymize)
 		assert.Contains(t, out, "MDM disableAutostart: false\n", "a pinned false must be reported, anonymize=%v", anonymize)
 		assert.Contains(t, out, "MDM allowGroups: ", "anonymize=%v", anonymize)
-		assert.Equal(t, !anonymize, strings.Contains(out, "corp-netbird-admins"), "group names only in the clear without anonymize")
+		assert.Equal(t, !anonymize, strings.Contains(out, "corp-netbranch-admins"), "group names only in the clear without anonymize")
 	}
 }

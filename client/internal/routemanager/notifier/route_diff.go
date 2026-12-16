@@ -4,7 +4,7 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/netbirdio/netbird/route"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 // routePrefixes returns the distinct prefixes a route set covers, sorted.

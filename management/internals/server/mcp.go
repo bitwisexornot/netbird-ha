@@ -11,10 +11,10 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/management/internals/modules/mcpapi"
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/mcptrust"
-	"github.com/netbirdio/netbird/management/server/resourcegate"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/mcpapi"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/mcptrust"
+	"github.com/bitwisexornot/netbranch/management/server/resourcegate"
 )
 
 func enrolledMCP(path string, d deployment.Profile, until int64) (*mcptrust.Verifier, *deployment.MCPScope, error) {

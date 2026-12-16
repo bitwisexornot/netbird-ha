@@ -10,7 +10,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/peer/ice"
+	"github.com/bitwisexornot/netbranch/client/internal/peer/ice"
 )
 
 func newTestGuard(status connStatusFunc) *Guard {

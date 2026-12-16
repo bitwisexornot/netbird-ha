@@ -6,10 +6,10 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/management/internals/modules/zones"
-	routerTypes "github.com/netbirdio/netbird/management/server/networks/routers/types"
-	"github.com/netbirdio/netbird/management/server/telemetry"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/zones"
+	routerTypes "github.com/bitwisexornot/netbranch/management/server/networks/routers/types"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
 )
 
 func (a *Account) GetPeerNetworkMapFromComponents(

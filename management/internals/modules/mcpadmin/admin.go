@@ -15,13 +15,13 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/netbirdio/netbird/management/internals/modules/mcpapi"
-	"github.com/netbirdio/netbird/management/internals/shared/db"
-	nbcontext "github.com/netbirdio/netbird/management/server/context"
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/mcptrust"
-	"github.com/netbirdio/netbird/shared/auth"
-	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/mcpapi"
+	"github.com/bitwisexornot/netbranch/management/internals/shared/db"
+	nbcontext "github.com/bitwisexornot/netbranch/management/server/context"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/mcptrust"
+	"github.com/bitwisexornot/netbranch/shared/auth"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
 )
 
 type Handler struct {
@@ -71,7 +71,7 @@ type summary struct {
 // stopDigest binds the signed, fresh confirmation to a single terminal operation.
 // NUL separators are unambiguous for the approved ASCII identifiers.
 func stopDigest(account, profile, operation string) string {
-	return deployment.SHA([]byte("netbird-ha/mcp/stop/v1\x00" + account + "\x00" + profile + "\x00" + operation))
+	return deployment.SHA([]byte("netbranch/mcp/stop/v1\x00" + account + "\x00" + profile + "\x00" + operation))
 }
 
 func validRequest(r *http.Request, p nbjwt.Profile, u auth.UserAuth, now time.Time) bool {

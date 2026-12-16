@@ -1,4 +1,4 @@
-// peer_update_handler.go|management/internals/shared/grpc/peer_update_handler.go|rev 4.0.0
+// peer_update_handler.go|management/internals/shared/grpc/peer_update_handler.go|rev 4.1.0
 
 package grpc
 
@@ -14,11 +14,11 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/encryption"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	"github.com/netbirdio/netbird/management/server/telemetry"
-	"github.com/netbirdio/netbird/shared/management/certposture"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/encryption"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/shared/management/certposture"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func PeerUpdateHandlerFactory(
@@ -191,6 +191,10 @@ func (pu *PeerUpdateHandler) HandleUpdates(ctx context.Context) error {
 	}
 }
 
+// Keep a local pre-write decision separate from any error the transport can
+// return. Only this private error proves that no bytes could have been sent.
+var errSupersededBeforeWrite = errors.New("map superseded before Sync write")
+
 func (pu *PeerUpdateHandler) SendUpdate(ctx context.Context, update *network_map.UpdateMessage) error {
 	key, err := pu.secretsManager.GetWGKey()
 	if err != nil {
@@ -244,6 +248,9 @@ func (pu *PeerUpdateHandler) SendUpdate(ctx context.Context, update *network_map
 	err = pu.sessionCheck.send(ctx, func() error {
 		if pu.policy != nil {
 			current, err := pu.policy(ctx, pu.peerKey.String(), serial)
+			if errors.Is(err, errStaleMap) {
+				return errSupersededBeforeWrite
+			}
 			if err != nil {
 				return err
 			}
@@ -256,6 +263,12 @@ func (pu *PeerUpdateHandler) SendUpdate(ctx context.Context, update *network_map
 			Body:     encryptedResp,
 		})
 	})
+	if err == errSupersededBeforeWrite {
+		if pu.endpoint != nil && !pu.endpoint.disabled {
+			pu.endpoint.unsent = true
+		}
+		return pu.skipSuperseded()
+	}
 	if err != nil {
 		pu.cleanup()
 		if _, ok := status.FromError(err); ok && pu.sessionCheck != nil {
@@ -274,8 +287,8 @@ func (pu *PeerUpdateHandler) SendUpdate(ctx context.Context, update *network_map
 }
 
 // The update queue can contain a newer full map when a heartbeat runs.
-// Before allocating any endpoint offer, skip the superseded serial without
-// changing either deadline. After an offer, abort to preserve its ordering.
+// A definitely unsent offer reserves its sequence for the next fresh full
+// map. Never advance either delivered deadline while skipping an update.
 func (pu *PeerUpdateHandler) skipSuperseded() error {
 	if pu.hasMap && pu.deliveredUntil > time.Now().Unix() {
 		return nil

@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/netbirdio/netbird/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
 )
 
 const (

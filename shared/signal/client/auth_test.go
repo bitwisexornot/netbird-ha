@@ -18,9 +18,9 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/shared/peerauth"
-	sigProto "github.com/netbirdio/netbird/shared/signal/proto"
-	"github.com/netbirdio/netbird/signal/server"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
+	sigProto "github.com/bitwisexornot/netbranch/shared/signal/proto"
+	"github.com/bitwisexornot/netbranch/signal/server"
 )
 
 // recordingSignalServer is a real Signal that also records the metadata of every call, as a
@@ -53,7 +53,7 @@ func (s *recordingSignalServer) Send(ctx context.Context, msg *sigProto.Encrypte
 func TestAuthCredentials_NoTokenSendsNothing(t *testing.T) {
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
-	a := authCredentials{key: priv, hostname: "signal.netbird.io"}
+	a := authCredentials{key: priv, hostname: "signal.netbranch.invalid"}
 
 	pairs, err := a.metadataPairs(time.Now())
 	require.NoError(t, err)
@@ -63,7 +63,7 @@ func TestAuthCredentials_NoTokenSendsNothing(t *testing.T) {
 func TestAuthCredentials_ProofIsReusedWithinTheWindow(t *testing.T) {
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
-	a := authCredentials{key: priv, hostname: "signal.netbird.io"}
+	a := authCredentials{key: priv, hostname: "signal.netbranch.invalid"}
 	a.update([]byte("token-1"))
 	now := time.Now()
 
@@ -96,7 +96,7 @@ func TestAuthCredentials_ProofIsReusedWithinTheWindow(t *testing.T) {
 func TestAuthCredentials_EmptyTokenStopsPresenting(t *testing.T) {
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
-	a := authCredentials{key: priv, hostname: "signal.netbird.io"}
+	a := authCredentials{key: priv, hostname: "signal.netbranch.invalid"}
 	a.update([]byte("token"))
 
 	// Management stops issuing the auth token: the client goes back to calling Signal as today.
@@ -115,9 +115,9 @@ func TestAuthCredentials_TokenWithoutKeyFails(t *testing.T) {
 
 func TestSignalHostname(t *testing.T) {
 	for addr, want := range map[string]string{
-		"signal.netbird.io:443":         "signal.netbird.io",
-		"https://signal.netbird.io:443": "signal.netbird.io",
-		"signal.netbird.io":             "signal.netbird.io",
+		"signal.netbranch.invalid:443":         "signal.netbranch.invalid",
+		"https://signal.netbranch.invalid:443": "signal.netbranch.invalid",
+		"signal.netbranch.invalid":             "signal.netbranch.invalid",
 		"[2001:db8::1]:10000":           "2001:db8::1",
 	} {
 		assert.Equal(t, want, signalHostname(addr), "hostname of %q", addr)

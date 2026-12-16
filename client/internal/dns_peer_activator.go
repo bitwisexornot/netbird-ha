@@ -5,8 +5,8 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/peerstore"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/peerstore"
 )
 
 const dnsActivationPollInterval = 50 * time.Millisecond

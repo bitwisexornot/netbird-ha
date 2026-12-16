@@ -13,10 +13,10 @@ import (
 	"github.com/hashicorp/go-multierror"
 	log "github.com/sirupsen/logrus"
 
-	cerrors "github.com/netbirdio/netbird/client/errors"
-	"github.com/netbirdio/netbird/client/iface/bufsize"
-	"github.com/netbirdio/netbird/client/iface/wgproxy/listener"
-	nbnet "github.com/netbirdio/netbird/client/net"
+	cerrors "github.com/bitwisexornot/netbranch/client/errors"
+	"github.com/bitwisexornot/netbranch/client/iface/bufsize"
+	"github.com/bitwisexornot/netbranch/client/iface/wgproxy/listener"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
 // WGUDPProxy proxies

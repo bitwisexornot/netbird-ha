@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/internal/pqkem"
-	"github.com/netbirdio/netbird/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/internal/pqkem"
+	"github.com/bitwisexornot/netbranch/client/mdm"
 )
 
 // setMLKEMEnv sets the ML-KEM environment variables for the test, leaving a variable

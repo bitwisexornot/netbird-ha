@@ -14,7 +14,7 @@ import type { Profile } from "@bindings/services/models.js";
 import i18next from "@/lib/i18n";
 import { errorDialogFor, isDaemonUnavailable } from "@/lib/errors";
 
-const EVENT_PROFILE_CHANGED = "netbird:profile:changed";
+const EVENT_PROFILE_CHANGED = "netbranch:profile:changed";
 
 type ProfileContextValue = {
     username: string;

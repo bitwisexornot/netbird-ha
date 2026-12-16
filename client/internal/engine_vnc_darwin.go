@@ -7,7 +7,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	vncserver "github.com/netbirdio/netbird/client/vnc/server"
+	vncserver "github.com/bitwisexornot/netbranch/client/vnc/server"
 )
 
 func newPlatformVNC() (vncserver.ScreenCapturer, vncserver.InputInjector, bool) {
@@ -15,7 +15,7 @@ func newPlatformVNC() (vncserver.ScreenCapturer, vncserver.InputInjector, bool) 
 
 	// Screen Recording is asked for only when this process is the one that will
 	// capture. It is a user-scope TCC service, so the request is dropped from a
-	// LaunchDaemon: no prompt appears and NetBird never even reaches the Screen
+	// LaunchDaemon: no prompt appears and NetBranch never even reaches the Screen
 	// Recording list. In that case the per-user agent asks instead, see
 	// newAgentResources. Without service mode there is no agent, so nothing
 	// else will ever raise the prompt and the client would serve a windowless

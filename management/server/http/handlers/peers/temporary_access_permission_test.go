@@ -11,12 +11,12 @@ import (
 	"github.com/gorilla/mux"
 	"go.uber.org/mock/gomock"
 
-	nbcontext "github.com/netbirdio/netbird/management/server/context"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/permissions/modules"
-	"github.com/netbirdio/netbird/management/server/permissions/operations"
-	"github.com/netbirdio/netbird/shared/auth"
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	nbcontext "github.com/bitwisexornot/netbranch/management/server/context"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/modules"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/operations"
+	"github.com/bitwisexornot/netbranch/shared/auth"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 // TestCreateTemporaryAccess_RejectsCallerWithoutPeersCreate verifies the
@@ -45,7 +45,7 @@ func TestCreateTemporaryAccess_RejectsCallerWithoutPeersCreate(t *testing.T) {
 	pubKey := "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 	body, _ := json.Marshal(api.PeerTemporaryAccessRequest{
 		Name:     "temp",
-		Rules:    []string{"netbird-vnc"},
+		Rules:    []string{"netbranch-vnc"},
 		WgPubKey: pubKey,
 	})
 
@@ -88,7 +88,7 @@ func TestCreateTemporaryAccess_RejectsCallerWithoutPoliciesCreate(t *testing.T) 
 
 	body, _ := json.Marshal(api.PeerTemporaryAccessRequest{
 		Name:  "temp",
-		Rules: []string{"netbird-vnc"},
+		Rules: []string{"netbranch-vnc"},
 	})
 	req := httptest.NewRequest(http.MethodPost, "/peers/peer-id/temporary-access", bytes.NewReader(body))
 	req = mux.SetURLVars(req, map[string]string{"peerId": "peer-id"})

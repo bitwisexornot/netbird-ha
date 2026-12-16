@@ -16,7 +16,7 @@ func paths(context.Context) (string, string, error) {
 	if err != nil || !filepath.IsAbs(u.HomeDir) {
 		return "", "", ErrSite
 	}
-	return "/etc/netbird-portal/portal.json", filepath.Join(u.HomeDir, ".netbird-portal"), nil
+	return "/etc/netbranch-portal/portal.json", filepath.Join(u.HomeDir, ".netbranch-portal"), nil
 }
 func protected(file string) bool {
 	if !filepath.IsAbs(file) || filepath.Clean(file) != file {
@@ -30,10 +30,10 @@ func protected(file string) bool {
 		if p == file && !st.Mode().IsRegular() || p != file && !st.IsDir() {
 			return false
 		}
-		if p == file && (st.Sys().(*syscall.Stat_t).Nlink != 1 || (file == "/usr/bin/zenity" && st.Mode().Perm() != 0755) || (file != "/usr/bin/zenity" && (st.Mode().Perm() != 0644 || filepath.Dir(file) != "/etc/netbird-portal"))) {
+		if p == file && (st.Sys().(*syscall.Stat_t).Nlink != 1 || (file == "/usr/bin/zenity" && st.Mode().Perm() != 0755) || (file != "/usr/bin/zenity" && (st.Mode().Perm() != 0644 || filepath.Dir(file) != "/etc/netbranch-portal"))) {
 			return false
 		}
-		if p == "/etc/netbird-portal" && st.Mode().Perm() != 0755 {
+		if p == "/etc/netbranch-portal" && st.Mode().Perm() != 0755 {
 			return false
 		}
 		if p == "/" {

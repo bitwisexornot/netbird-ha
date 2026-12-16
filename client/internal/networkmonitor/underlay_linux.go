@@ -11,15 +11,15 @@ import (
 	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
 
-	"github.com/netbirdio/netbird/client/internal/routemanager/systemops"
-	"github.com/netbirdio/netbird/client/internal/routemanager/vars"
-	nbnet "github.com/netbirdio/netbird/client/net"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/systemops"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/vars"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
-// underlayNextHop resolves the default next hop as NetBird's own control
+// underlayNextHop resolves the default next hop as NetBranch's own control
 // traffic sees it. The lookup carries the control plane fwmark, which skips
-// the NetBird routing table, so an exit node does not hide the physical
-// default behind the NetBird interface.
+// the NetBranch routing table, so an exit node does not hide the physical
+// default behind the NetBranch interface.
 func underlayNextHop(family netip.Addr) (systemops.Nexthop, error) {
 	if !nbnet.AdvancedRouting() {
 		return systemops.GetNextHop(family)

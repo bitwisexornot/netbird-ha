@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/netbirdio/netbird/shared/management/endpoint"
-	rpc "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/endpoint"
+	rpc "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func TestPeerLeaseExtensionCannotRenewStaleMap(t *testing.T) {

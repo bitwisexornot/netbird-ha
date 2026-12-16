@@ -5,17 +5,17 @@ import (
 	"strings"
 )
 
-// DeploymentType represents the type of NetBird deployment
+// DeploymentType represents the type of NetBranch deployment
 type DeploymentType int
 
 const (
 	// DeploymentTypeUnknown represents an unknown or uninitialized deployment type
 	DeploymentTypeUnknown DeploymentType = iota
 
-	// DeploymentTypeCloud represents a cloud-hosted NetBird deployment
+	// DeploymentTypeCloud represents a cloud-hosted NetBranch deployment
 	DeploymentTypeCloud
 
-	// DeploymentTypeSelfHosted represents a self-hosted NetBird deployment
+	// DeploymentTypeSelfHosted represents a self-hosted NetBranch deployment
 	DeploymentTypeSelfHosted
 )
 
@@ -43,7 +43,7 @@ func DetermineDeploymentType(managementURL string) DeploymentType {
 		return DeploymentTypeSelfHosted
 	}
 
-	if strings.ToLower(u.Hostname()) == "api.netbird.io" {
+	if strings.ToLower(u.Hostname()) == "api.netbranch.invalid" {
 		return DeploymentTypeCloud
 	}
 

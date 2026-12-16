@@ -7,9 +7,9 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal"
-	"github.com/netbirdio/netbird/client/internal/sleep"
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/internal"
+	"github.com/bitwisexornot/netbranch/client/internal/sleep"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 const envDisableSleepDetector = "NB_DISABLE_SLEEP_DETECTOR"

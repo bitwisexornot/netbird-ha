@@ -19,16 +19,16 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
-	"github.com/netbirdio/netbird/encryption"
-	"github.com/netbirdio/netbird/relay/healthcheck"
-	"github.com/netbirdio/netbird/relay/server"
-	"github.com/netbirdio/netbird/shared/distributed"
-	"github.com/netbirdio/netbird/shared/metrics"
-	"github.com/netbirdio/netbird/shared/peerauth"
-	"github.com/netbirdio/netbird/shared/relay/auth"
-	"github.com/netbirdio/netbird/stun"
-	"github.com/netbirdio/netbird/trustedproxy"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/encryption"
+	"github.com/bitwisexornot/netbranch/relay/healthcheck"
+	"github.com/bitwisexornot/netbranch/relay/server"
+	"github.com/bitwisexornot/netbranch/shared/distributed"
+	"github.com/bitwisexornot/netbranch/shared/metrics"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
+	"github.com/bitwisexornot/netbranch/shared/relay/auth"
+	"github.com/bitwisexornot/netbranch/stun"
+	"github.com/bitwisexornot/netbranch/trustedproxy"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 type Config struct {
@@ -129,7 +129,7 @@ var (
 	rootCmd     = &cobra.Command{
 		Use:           "relay",
 		Short:         "Relay service",
-		Long:          "Relay service for NetBird clients",
+		Long:          "Relay service for NetBranch clients",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE:          execute,
@@ -255,6 +255,7 @@ func execute(cmd *cobra.Command, args []string) error {
 	}
 
 	hCfg := healthcheck.Config{
+		TLSConfig:      tlsConfig,
 		ListenAddress:  cobraConfig.HealthcheckListenAddress,
 		ServiceChecker: srv,
 	}

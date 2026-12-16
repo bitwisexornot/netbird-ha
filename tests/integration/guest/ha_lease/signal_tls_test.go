@@ -35,7 +35,7 @@ func waitForAdminOnly(t *testing.T, ctx context.Context, redis *nativeRedis) {
 
 func TestStandaloneRedisMutualTLS(t *testing.T) {
 	backend := newNativeRedis(t)
-	binary := stagedBinary(t, "netbird-signal")
+	binary := stagedBinary(t, "netbranch-signal")
 	ctx, cancel := context.WithTimeout(context.Background(), 65*time.Second)
 	defer cancel()
 	issuer, _, err := ed25519.GenerateKey(rand.Reader)

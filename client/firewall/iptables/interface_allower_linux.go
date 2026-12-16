@@ -7,10 +7,10 @@ import (
 	"github.com/hashicorp/go-multierror"
 	log "github.com/sirupsen/logrus"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
 )
 
-// InterfaceAllower opens the NetBird interface on the iptables filter INPUT
+// InterfaceAllower opens the NetBranch interface on the iptables filter INPUT
 // chain so the host firewall doesn't drop traffic the userspace firewall
 // handles. It is the fallback used when nftables is unavailable (an
 // iptables-legacy host).

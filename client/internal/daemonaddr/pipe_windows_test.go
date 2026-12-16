@@ -18,7 +18,7 @@ import (
 
 // A denied first path and a missing second path must return the denial.
 func TestDialPipePaths_PrefersAccessDenied(t *testing.T) {
-	base := fmt.Sprintf(`\\.\pipe\netbird-test-%d-%d`, os.Getpid(), time.Now().UnixNano())
+	base := fmt.Sprintf(`\\.\pipe\netbranch-test-%d-%d`, os.Getpid(), time.Now().UnixNano())
 	denied := base + "-denied"
 
 	// An empty DACL denies everyone.
@@ -36,7 +36,7 @@ func TestDialPipePaths_PrefersAccessDenied(t *testing.T) {
 }
 
 func TestDialPipePaths_MissingIsNotDenied(t *testing.T) {
-	missing := fmt.Sprintf(`\\.\pipe\netbird-test-%d-%d-missing`, os.Getpid(), time.Now().UnixNano())
+	missing := fmt.Sprintf(`\\.\pipe\netbranch-test-%d-%d-missing`, os.Getpid(), time.Now().UnixNano())
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()

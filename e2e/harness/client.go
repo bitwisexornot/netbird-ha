@@ -25,7 +25,7 @@ work=$1
 name=$2
 hosts=$3
 shift 3
-mount --bind "$work/profile" /var/lib/netbird
+mount --bind "$work/profile" /var/lib/netbranch
 mount -t overlay overlay -o "lowerdir=/etc,upperdir=$work/etc-upper,workdir=$work/etc-work" /etc
 install -m 0644 "$hosts" /etc/hosts
 rm -f /etc/resolv.conf
@@ -97,7 +97,7 @@ func StartClient(ctx context.Context, c *Combined, setupKey string, opts ...Clie
 		return nil, err
 	}
 	for _, path := range []string{
-		"/var/lib/netbird", filepath.Join(workDir, "profile"), filepath.Join(workDir, "etc-upper"),
+		"/var/lib/netbranch", filepath.Join(workDir, "profile"), filepath.Join(workDir, "etc-upper"),
 		filepath.Join(workDir, "etc-work"), filepath.Join(workDir, "no-dbus"),
 	} {
 		if err := os.MkdirAll(path, 0700); err != nil {
@@ -130,7 +130,7 @@ func StartClient(ctx context.Context, c *Combined, setupKey string, opts ...Clie
 		return nil, err
 	}
 	defer os.Remove(keyFile)
-	code, output, err := cl.Exec(ctx, "netbird", "up", "--management-url", c.exposedURL, "--setup-key-file", keyFile, "--hostname", o.name)
+	code, output, err := cl.Exec(ctx, "netbranch", "up", "--management-url", c.exposedURL, "--setup-key-file", keyFile, "--hostname", o.name)
 	if err != nil {
 		return nil, fmt.Errorf("enroll client: %w", err)
 	}
@@ -164,7 +164,7 @@ func (cl *Client) Exec(ctx context.Context, args ...string) (int, string, error)
 	if len(args) == 0 {
 		return 0, "", fmt.Errorf("missing client command")
 	}
-	if args[0] == "netbird" {
+	if args[0] == "netbranch" {
 		args = cl.cli(args[1:]...)
 	}
 	return execOutput(ctx, cl.command(args...), nil)
@@ -176,32 +176,32 @@ func (cl *Client) Hostname() string {
 	return cl.name
 }
 
-// Restart bounces the client connection (netbird down/up) so it pulls a fresh
+// Restart bounces the client connection (netbranch down/up) so it pulls a fresh
 // network map — the documented workaround for a freshly-joined client not yet
 // seeing a synthesized agent-network service.
 func (cl *Client) Restart(ctx context.Context) error {
 	return cl.Up(ctx)
 }
 
-// Up re-runs `netbird up` inside the client with the given extra flags (e.g.
+// Up re-runs `netbranch up` inside the client with the given extra flags (e.g.
 // "--allow-remote-jobs"), bouncing the connection first so the new config is
 // picked up and re-synced to management. Used to toggle peer options that ride
 // on the login/sync request without recreating the container.
 func (cl *Client) Up(ctx context.Context, extraArgs ...string) error {
-	if code, _, err := cl.Exec(ctx, "netbird", "down"); err != nil || code != 0 {
-		return fmt.Errorf("netbird down exited %d: %w", code, err)
+	if code, _, err := cl.Exec(ctx, "netbranch", "down"); err != nil || code != 0 {
+		return fmt.Errorf("netbranch down exited %d: %w", code, err)
 	}
-	code, _, err := cl.Exec(ctx, append([]string{"netbird", "up"}, extraArgs...)...)
+	code, _, err := cl.Exec(ctx, append([]string{"netbranch", "up"}, extraArgs...)...)
 	if err != nil || code != 0 {
-		return fmt.Errorf("netbird up exited %d: %w", code, err)
+		return fmt.Errorf("netbranch up exited %d: %w", code, err)
 	}
 	return nil
 }
 
 func (cl *Client) Status(ctx context.Context) (string, error) {
-	code, out, err := cl.Exec(ctx, "netbird", "status")
+	code, out, err := cl.Exec(ctx, "netbranch", "status")
 	if err != nil || code != 0 {
-		return "", fmt.Errorf("netbird status exited %d: %w", code, err)
+		return "", fmt.Errorf("netbranch status exited %d: %w", code, err)
 	}
 	return out, nil
 }
@@ -232,7 +232,7 @@ func (cl *Client) WaitProxyPeer(ctx context.Context, timeout time.Duration) erro
 	return fmt.Errorf("timed out waiting for a connected proxy peer; last status:\n%s", last)
 }
 
-// connectedPeers parses the "Peers count: X/Y Connected" line from `netbird
+// connectedPeers parses the "Peers count: X/Y Connected" line from `netbranch
 // status` and returns X (the connected count), or 0 when absent/unparseable.
 func connectedPeers(status string) int {
 	for _, line := range strings.Split(status, "\n") {

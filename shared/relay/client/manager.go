@@ -6,12 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"runtime"
 	"sync"
 	"time"
 
 	log "github.com/sirupsen/logrus"
 
-	relayAuth "github.com/netbirdio/netbird/shared/relay/auth/hmac"
+	relayAuth "github.com/bitwisexornot/netbranch/shared/relay/auth/hmac"
 )
 
 var (
@@ -189,6 +190,12 @@ func (m *Manager) OpenConn(ctx context.Context, serverAddress, peerKey string, s
 	foreign, err := m.isForeignServer(homeClient, serverAddress)
 	if err != nil {
 		return nil, err
+	}
+
+	// A browser can use only its existing same-origin relay. Recheck here in
+	// case a reconnect changed the instance after the worker chose its home.
+	if foreign && runtime.GOOS == "js" {
+		return nil, ErrRelayClientNotConnected
 	}
 
 	var netConn *Conn

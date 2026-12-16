@@ -30,7 +30,7 @@ from stage01 import LabError, checked_command, emit, require_guest, running, sto
 from version_probe import PG_ROOT, local_file
 
 
-FIXTURE = Path("/run/netbird-ha-test/fixtures.json")
+FIXTURE = Path("/run/netbranch-test/fixtures.json")
 REDIS_PORT = 56379
 POSTGRES_PORT = 55432
 SILO_PORT = 59000
@@ -214,7 +214,7 @@ def postgres_cluster(work, paths, identity, unprivileged, ready_seconds=20):
 def postgres_store(work, paths, identity, unprivileged, ready_seconds=20):
     with postgres_cluster(work, paths, identity, unprivileged, ready_seconds) as (pg, sockets, _, _):
         password = secrets.token_hex(24)
-        statement = f"CREATE ROLE netbird_test WITH LOGIN CREATEDB PASSWORD '{password}';\n"
+        statement = f"CREATE ROLE netbranch_test WITH LOGIN CREATEDB PASSWORD '{password}';\n"
         result = subprocess.run(
             pg("psql", "-X", "-h", str(sockets), "-p", str(POSTGRES_PORT), "-U", "postgres",
                "--dbname", "postgres", "--set", "ON_ERROR_STOP=1", "--file", "-"),
@@ -223,14 +223,14 @@ def postgres_store(work, paths, identity, unprivileged, ready_seconds=20):
         if result.returncode != 0:
             raise LabError("creation of the disposable PostgreSQL fixture role failed")
         emit("fixture_postgresql", "PASS", version="17.11", unprivileged=True, loopback=True)
-        yield f"postgres://netbird_test:{password}@127.0.0.1:{POSTGRES_PORT}/postgres?sslmode=disable"
+        yield f"postgres://netbranch_test:{password}@127.0.0.1:{POSTGRES_PORT}/postgres?sslmode=disable"
 
 
 @contextlib.contextmanager
 def silo_store(work, paths, identity, unprivileged):
     data = directory_for_service(work, "silo-data", identity)
     credentials = directory_for_service(work, "silo-credentials", identity)
-    access_key, secret_key = "netbird" + secrets.token_hex(10), secrets.token_hex(24)
+    access_key, secret_key = "netbranch" + secrets.token_hex(10), secrets.token_hex(24)
     for name, value in (("access-key", access_key), ("secret-key", secret_key)):
         path = credentials / name
         store_private(path, value)
@@ -268,7 +268,7 @@ def run(configuration, suite):
         "setpriv", "--reuid", str(identity.pw_uid), "--regid", str(identity.pw_gid),
         "--clear-groups", "--no-new-privs",
     ]
-    with tempfile.TemporaryDirectory(prefix="netbird-native-stores-", dir="/var/tmp") as scratch:
+    with tempfile.TemporaryDirectory(prefix="netbranch-native-stores-", dir="/var/tmp") as scratch:
         work = Path(scratch)
         work.chmod(0o755)
         with contextlib.ExitStack() as services:

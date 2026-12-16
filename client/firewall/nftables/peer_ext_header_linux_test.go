@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
 
-	"github.com/netbirdio/netbird/client/firewall/fwtest"
-	fw "github.com/netbirdio/netbird/client/firewall/manager"
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/firewall/fwtest"
+	fw "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
 )
 
 // setDestOpts adds a Destination Options header to every packet of the socket: next header
@@ -34,7 +34,7 @@ func setDestOpts(_, _ string, c syscall.RawConn) error {
 // With a wider accept behind it, a protocol match that only looks at the fixed header's
 // Next Header field lets such a packet fall through to the accept.
 //
-// The peer rules only see traffic arriving on the NetBird interface, so the test puts a
+// The peer rules only see traffic arriving on the NetBranch interface, so the test puts a
 // veth named like it in the host namespace and sends from a second namespace.
 func TestNftablesManagerPeerDropMatchesBehindExtensionHeader(t *testing.T) {
 	if check() != NFTABLES {

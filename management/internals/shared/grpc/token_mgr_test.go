@@ -6,7 +6,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha1"
-	"crypto/sha256"
+
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
@@ -24,20 +24,20 @@ import (
 	"go.uber.org/mock/gomock"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/update_channel"
-	"github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/management/server/groups"
-	"github.com/netbirdio/netbird/management/server/settings"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/shared/peerauth"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/update_channel"
+	"github.com/bitwisexornot/netbranch/management/internals/server/config"
+	"github.com/bitwisexornot/netbranch/management/server/groups"
+	"github.com/bitwisexornot/netbranch/management/server/settings"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 var TurnTestHost = &config.Host{
 	Proto:    config.UDP,
-	URI:      "turn:turn.netbird.io:77777",
+	URI:      "turn:turn.netbranch.io:77777",
 	Username: "username",
 	Password: "",
 }
@@ -78,18 +78,6 @@ func TestTimeBasedAuthSecretsManager_GenerateCredentials(t *testing.T) {
 
 	validateMAC(t, sha1.New, turnCredentials.Payload, turnCredentials.Signature, []byte(secret))
 
-	relayCredentials, err := tested.GenerateRelayToken()
-	require.NoError(t, err)
-
-	if relayCredentials.Payload == "" {
-		t.Errorf("expected generated relay payload not to be empty, got empty")
-	}
-	if relayCredentials.Signature == "" {
-		t.Errorf("expected generated relay signature not to be empty, got empty")
-	}
-
-	hashedSecret := sha256.Sum256([]byte(secret))
-	validateMAC(t, sha256.New, relayCredentials.Payload, relayCredentials.Signature, hashedSecret[:])
 }
 
 func TestTimeBasedAuthSecretsManager_SetupRefresh(t *testing.T) {
@@ -111,18 +99,20 @@ func TestTimeBasedAuthSecretsManager_SetupRefresh(t *testing.T) {
 	settingsMockManager.EXPECT().GetExtraSettings(gomock.Any(), "someAccountID").Return(&types.ExtraSettings{}, nil).AnyTimes()
 	groupsManager := groups.NewManagerMock()
 
+	keyFile, _ := writePeerAuthSigningKey(t)
+	keys, _, _ := newPeerAuthTestKeys(t)
 	tested, err := NewTimeBasedAuthSecretsManager(peersManager, &config.TURNConfig{
 		CredentialsTTL:       ttl,
 		Secret:               secret,
 		Turns:                []*config.Host{TurnTestHost},
 		TimeBasedCredentials: true,
-	}, rc, settingsMockManager, groupsManager)
+	}, rc, settingsMockManager, groupsManager, WithPeerAuth(config.PeerAuth{SigningKeyFile: keyFile}))
 	require.NoError(t, err)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	tested.SetupRefresh(ctx, "someAccountID", peer, PeerAuthKeys{})
+	tested.SetupRefresh(ctx, "someAccountID", peer, keys)
 
 	if _, ok := tested.turnCancelMap[peer]; !ok {
 		t.Errorf("expecting peer to be present in the turn cancel map, got not present")
@@ -154,10 +144,9 @@ loop:
 
 	var turnUpdates, relayUpdates int
 	var firstTurnUpdate, secondTurnUpdate *proto.ProtectedHostConfig
-	var firstRelayUpdate, secondRelayUpdate *proto.RelayConfig
 
 	for _, update := range updates {
-		if turns := update.Update.GetNetbirdConfig().GetTurns(); len(turns) > 0 {
+		if turns := update.Update.GetNetbranchConfig().GetTurns(); len(turns) > 0 {
 			turnUpdates++
 			if turnUpdates == 1 {
 				firstTurnUpdate = turns[0]
@@ -165,15 +154,13 @@ loop:
 				secondTurnUpdate = turns[0]
 			}
 		}
-		if relay := update.Update.GetNetbirdConfig().GetRelay(); relay != nil {
+		if relay := update.Update.GetNetbranchConfig().GetRelay(); relay != nil {
 			// avoid updating on turn updates since they also send relay credentials
-			if update.Update.GetNetbirdConfig().GetTurns() == nil {
+			if update.Update.GetNetbranchConfig().GetTurns() == nil {
 				relayUpdates++
-				if relayUpdates == 1 {
-					firstRelayUpdate = relay
-				} else {
-					secondRelayUpdate = relay
-				}
+				require.NotEmpty(t, update.Update.GetNetbranchConfig().GetAuthToken())
+				require.Empty(t, relay.TokenSignature)
+				require.Empty(t, relay.TokenPayload)
 			}
 		}
 	}
@@ -191,11 +178,6 @@ loop:
 		}
 	}
 
-	if firstRelayUpdate != nil && secondRelayUpdate != nil {
-		if firstRelayUpdate.TokenSignature == secondRelayUpdate.TokenSignature {
-			t.Errorf("expecting first relay credential update signature %v to be different from second, got equal", firstRelayUpdate.TokenSignature)
-		}
-	}
 }
 
 func TestTimeBasedAuthSecretsManager_CancelRefresh(t *testing.T) {
@@ -255,7 +237,7 @@ func newPeerAuthTestManager(t *testing.T, peerAuth config.PeerAuth) (*TimeBasedA
 		Turns:                []*config.Host{TurnTestHost},
 		TimeBasedCredentials: true,
 	}, &config.Relay{
-		Addresses:      []string{"rels://relay.netbird.io:443"},
+		Addresses:      []string{"rels://relay.netbranch.invalid:443"},
 		CredentialsTTL: util.Duration{Duration: time.Hour},
 		Secret:         peerAuthTestSecret,
 	}, settingsMockManager, groups.NewManagerMock(), WithPeerAuth(peerAuth))
@@ -302,7 +284,7 @@ func TestTimeBasedAuthSecretsManager_GenerateAuthToken(t *testing.T) {
 		tested, _ := newPeerAuthTestManager(t, config.PeerAuth{})
 		token, err := tested.GenerateAuthToken(keys)
 		require.NoError(t, err)
-		assert.Nil(t, token, "without a signing key every peer keeps the legacy relay token")
+		assert.Nil(t, token, "without a signing key no credential is available")
 	})
 
 	keyFile, mgmtPub := writePeerAuthSigningKey(t)
@@ -311,7 +293,7 @@ func TestTimeBasedAuthSecretsManager_GenerateAuthToken(t *testing.T) {
 	t.Run("peer without auth key", func(t *testing.T) {
 		token, err := tested.GenerateAuthToken(PeerAuthKeys{WGPubKey: keys.WGPubKey})
 		require.NoError(t, err)
-		assert.Nil(t, token, "a peer that sent no auth key keeps the legacy relay token")
+		assert.Nil(t, token, "a missing peer key cannot obtain a credential")
 	})
 
 	t.Run("peer with auth key", func(t *testing.T) {
@@ -368,7 +350,7 @@ func TestNewTimeBasedAuthSecretsManager_PeerAuthSigningKeyFile(t *testing.T) {
 }
 
 // While peer auth is on, every credentials refresh must carry the auth token and no legacy relay
-// token: a NetbirdConfig without it makes the client fall back to legacy credentials.
+// token: a NetbranchConfig without it makes the client fall back to legacy credentials.
 func TestTimeBasedAuthSecretsManager_RefreshCarriesAuthToken(t *testing.T) {
 	keys, _, _ := newPeerAuthTestKeys(t)
 	keyFile, mgmtPub := writePeerAuthSigningKey(t)
@@ -383,6 +365,10 @@ func TestTimeBasedAuthSecretsManager_RefreshCarriesAuthToken(t *testing.T) {
 			tested.pushNewRelayTokens(ctx, "account", "peer", keys, nil)
 			tested.pushNewTURNAndRelayTokens(ctx, "account", "peer", keys, nil)
 
+			if keys.AuthPubKey == "" {
+				require.Empty(t, updates, "no bearer fallback is permitted")
+				return
+			}
 			for _, kind := range []string{"relay refresh", "TURN refresh"} {
 				var update *network_map.UpdateMessage
 				select {
@@ -390,13 +376,8 @@ func TestTimeBasedAuthSecretsManager_RefreshCarriesAuthToken(t *testing.T) {
 				case <-time.After(5 * time.Second):
 					t.Fatalf("no %s sent", kind)
 				}
-				cfg := update.Update.GetNetbirdConfig()
+				cfg := update.Update.GetNetbranchConfig()
 				require.NotNil(t, cfg.GetRelay(), "%s must carry the relay config", kind)
-				if keys.AuthPubKey == "" {
-					assert.Nil(t, cfg.GetAuthToken(), "%s must not carry an auth token for a legacy peer", kind)
-					assert.NotEmpty(t, cfg.GetRelay().GetTokenPayload(), "%s must carry the legacy relay token", kind)
-					continue
-				}
 				verifyPeerAuthToken(t, mgmtPub, cfg.GetAuthToken())
 				assert.Empty(t, cfg.GetRelay().GetTokenPayload(), "%s must not carry the legacy relay token too", kind)
 				assert.Empty(t, cfg.GetRelay().GetTokenSignature(), "%s must not carry the legacy relay token too", kind)
@@ -434,7 +415,7 @@ func TestTimeBasedAuthSecretsManager_TURNRefreshWithoutRelayCarriesAuthToken(t *
 	case <-time.After(5 * time.Second):
 		t.Fatal("no TURN refresh sent")
 	}
-	cfg := update.Update.GetNetbirdConfig()
+	cfg := update.Update.GetNetbranchConfig()
 	assert.Nil(t, cfg.GetRelay(), "no relay config without a Relay")
 	verifyPeerAuthToken(t, mgmtPub, cfg.GetAuthToken())
 }
@@ -470,7 +451,7 @@ func TestTimeBasedAuthSecretsManager_AuthTokenRefreshWithoutRelay(t *testing.T) 
 	case <-time.After(5 * time.Second):
 		t.Fatal("no auth token refresh sent")
 	}
-	cfg := update.Update.GetNetbirdConfig()
+	cfg := update.Update.GetNetbranchConfig()
 	assert.Nil(t, cfg.GetRelay(), "no relay config without a Relay")
 	assert.Empty(t, cfg.GetTurns(), "no TURN config without TURN")
 	verifyPeerAuthToken(t, mgmtPub, cfg.GetAuthToken())
@@ -512,11 +493,11 @@ func TestCredentialRefreshUsesEffectiveTTLAndExactSession(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	const peer = "stage05-credential-peer"
+	const peer = "credential-peer"
 	oldSession := updateManager.CreateChannel(ctx, peer)
 	manager.SetupSessionRefresh(ctx, "fixture-account", peer, PeerAuthKeys{}, oldSession)
 	newSession := updateManager.CreateChannel(ctx, peer)
-	message := &proto.SyncResponse{NetbirdConfig: &proto.NetbirdConfig{}}
+	message := &proto.SyncResponse{NetbranchConfig: &proto.NetbranchConfig{}}
 	manager.sendCredentials(ctx, peer, oldSession, message)
 	require.Empty(t, newSession, "the previous stream must never publish credentials to its replacement")
 	manager.sendCredentials(ctx, peer, newSession, message)

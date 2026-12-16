@@ -7,7 +7,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/netbirdio/netbird/client/internal"
+	"github.com/bitwisexornot/netbranch/client/internal"
 )
 
 // StateChangeListener receives client state notifications.

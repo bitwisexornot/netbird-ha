@@ -1,0 +1,264 @@
+diff --git a/src/contexts/AnnouncementProvider.tsx b/src/contexts/AnnouncementProvider.tsx
+--- a/src/contexts/AnnouncementProvider.tsx
++++ b/src/contexts/AnnouncementProvider.tsx
+@@ -19,2 +18,0 @@
+-const ANNOUNCEMENTS_URL =
+-  "https://raw.githubusercontent.com/netbranchio/dashboard/main/announcements.json";
+@@ -22 +19,0 @@
+-const CACHE_DURATION_MS = 30 * 60 * 1000;
+@@ -79,46 +76,2 @@
+-  try {
+-    let stored: AnnouncementStore | null = null;
+-    try {
+-      const data = localStorage.getItem(STORAGE_KEY);
+-      stored = data ? JSON.parse(data) : null;
+-    } catch {}
+-
+-    const now = Date.now();
+-
+-    let raw: Announcement[];
+-
+-    if (stored && now - stored.timestamp < CACHE_DURATION_MS) {
+-      raw = stored.announcements;
+-    } else {
+-      const response = await fetch(ANNOUNCEMENTS_URL);
+-      if (!response.ok) {
+-        return {
+-          announcements: [],
+-          closedAnnouncements: stored?.closedAnnouncements ?? [],
+-        };
+-      }
+-      raw = await response.json();
+-    }
+-
+-    const isCloud = isNetBranchCloud();
+-    const filtered = raw.filter((a) => !a.isCloudOnly || isCloud);
+-    const hashes = new Set(filtered.map((a) => md5(a.text).toString()));
+-    const closed = (stored?.closedAnnouncements ?? []).filter((h) =>
+-      hashes.has(h),
+-    );
+-
+-    try {
+-      localStorage.setItem(
+-        STORAGE_KEY,
+-        JSON.stringify({
+-          timestamp: now,
+-          announcements: raw,
+-          closedAnnouncements: closed,
+-        }),
+-      );
+-    } catch {}
+-
+-    return { announcements: filtered, closedAnnouncements: closed };
+-  } catch {
+-    return { announcements: [], closedAnnouncements: [] };
+-  }
++  // This deployment uses local operator notices only.
++  return { announcements: [], closedAnnouncements: [] };
+diff --git a/src/utils/version.ts b/src/utils/version.ts
+--- a/src/utils/version.ts
++++ b/src/utils/version.ts
+@@ -2 +1,0 @@
+-import dayjs from "dayjs";
+@@ -6,3 +5 @@
+-const GITHUB_API_ENDPOINT = "https://api.github.com";
+-const LATEST_RELEASE_CHECK_INTERVAL_IN_MINUTES = 10;
+-
++// Releases are commissioned by the site operator.
+@@ -10,28 +7,2 @@
+-  release?: NetbranchRelease,
+-): Promise<NetbranchRelease | undefined> => {
+-  const runFetch =
+-    release === undefined ||
+-    release.last_checked === undefined ||
+-    dayjs(release.last_checked).isBefore(
+-      dayjs().subtract(LATEST_RELEASE_CHECK_INTERVAL_IN_MINUTES, "minute"),
+-    );
+-
+-  if (runFetch) {
+-    const data = (await fetch(
+-      `${GITHUB_API_ENDPOINT}/repos/netbranchio/netbranch/releases/latest`,
+-    ).then((response) => response.json())) as any;
+-
+-    try {
+-      return {
+-        latest_version: data.name,
+-        last_checked: new Date(),
+-        url: data.html_url as string,
+-      } as NetbranchRelease;
+-    } catch (e) {
+-      console.warn(e);
+-      return undefined;
+-    }
+-  } else {
+-    return release;
+-  }
+-};
++  _release?: NetbranchRelease,
++): Promise<NetbranchRelease | undefined> => undefined;
+diff --git a/src/utils/netbranch.ts b/src/utils/netbranch.ts
+--- a/src/utils/netbranch.ts
++++ b/src/utils/netbranch.ts
+@@ -15 +15 @@
+-  return window.location.origin + "/install";
++  return "https://github.com/bitwisexornot/netbranch/blob/main/client/PORTAL.md";
+diff --git a/src/components/ui/HelpAndSupportButton.tsx b/src/components/ui/HelpAndSupportButton.tsx
+--- a/src/components/ui/HelpAndSupportButton.tsx
++++ b/src/components/ui/HelpAndSupportButton.tsx
+@@ -14 +13,0 @@
+-import { isNetBranchCloud } from "@utils/netbranch";
+@@ -19,4 +17,0 @@
+-  MailIcon,
+-  MessageSquareShare,
+-  MessagesSquareIcon,
+-  TriangleAlert,
+@@ -25,2 +19,0 @@
+-import { FaDiscord } from "react-icons/fa6";
+-import SlackIcon from "@/assets/icons/SlackIcon";
+@@ -38,0 +32 @@
++          aria-label="Help and Support"
+@@ -58,34 +52,16 @@
+-        <DropdownMenuItem
+-          href="https://docs.netbranch.io/"
+-          target="_blank"
+-          rel="noopener noreferrer"
+-          asChild
+-        >
+-          <div className={"flex gap-3 items-center"}>
+-            <BookText size={14} />
+-            Documentation
+-          </div>
+-          <DropdownMenuShortcut>
+-            <ArrowUpRightIcon size={16} />
+-          </DropdownMenuShortcut>
+-        </DropdownMenuItem>
+-        <DropdownMenuItem
+-          href="https://docs.netbranch.io/help/troubleshooting-client"
+-          target="_blank"
+-          rel="noopener noreferrer"
+-          asChild
+-        >
+-          <div className={"flex gap-3 items-center"}>
+-            <TriangleAlert size={14} />
+-            Troubleshooting
+-          </div>
+-          <DropdownMenuShortcut>
+-            <ArrowUpRightIcon size={16} />
+-          </DropdownMenuShortcut>
+-        </DropdownMenuItem>
+-
+-        {isNetBranchCloud() && (
+-          <DropdownMenuItem href="mailto:support@netbranch.io?subject=Support Request">
+-            <div className={"flex gap-3 items-center"}>
+-              <MailIcon size={14} />
+-              support@netbranch.io
++        {[
++          ["Documentation", "README.md"],
++          ["Client enrollment", "client/PORTAL.md"],
++          ["SSH and desktop access", "docs/Host_Access.md"],
++          ["Site commissioning", "docs/COMMISSIONING.md"],
++        ].map(([label, path]) => (
++          <DropdownMenuItem
++            key={path}
++            href={`https://github.com/bitwisexornot/netbranch/blob/main/${path}`}
++            target="_blank"
++            rel="noopener noreferrer"
++            asChild
++          >
++            <div className="flex gap-3 items-center">
++              <BookText size={14} />
++              {label}
+@@ -92,0 +69,3 @@
++            <DropdownMenuShortcut>
++              <ArrowUpRightIcon size={16} />
++            </DropdownMenuShortcut>
+@@ -94,63 +73 @@
+-        )}
+-
+-        <DropdownMenuSeparator />
+-
+-        <DropdownMenuItem
+-          href="https://forum.netbranch.io/"
+-          target="_blank"
+-          rel="noopener noreferrer"
+-          asChild
+-        >
+-          <div className={"flex gap-3 items-center"}>
+-            <MessagesSquareIcon size={14} />
+-            NetBranch Forum
+-          </div>
+-          <DropdownMenuShortcut>
+-            <ArrowUpRightIcon size={16} />
+-          </DropdownMenuShortcut>
+-        </DropdownMenuItem>
+-        <DropdownMenuItem
+-          href="https://docs.netbranch.io/slack-url"
+-          target="_blank"
+-          rel="noopener noreferrer"
+-          asChild
+-        >
+-          <div className={"flex gap-3 items-center"}>
+-            <SlackIcon size={14} />
+-            NetBranch Slack
+-          </div>
+-          <DropdownMenuShortcut>
+-            <ArrowUpRightIcon size={16} />
+-          </DropdownMenuShortcut>
+-        </DropdownMenuItem>
+-        <DropdownMenuItem
+-          href="https://docs.netbranch.io/discord-url"
+-          target="_blank"
+-          rel="noopener noreferrer"
+-          asChild
+-        >
+-          <div className={"flex gap-3 items-center"}>
+-            <FaDiscord size={14} />
+-            NetBranch Discord
+-          </div>
+-          <DropdownMenuShortcut>
+-            <ArrowUpRightIcon size={16} />
+-          </DropdownMenuShortcut>
+-        </DropdownMenuItem>
+-
+-        <DropdownMenuSeparator />
+-
+-        <DropdownMenuItem
+-          href={"https://forms.gle/TeLw2zrXEdw6RcQ36"}
+-          target={"_blank"}
+-          rel="noopener noreferrer"
+-          asChild
+-        >
+-          <div className={"flex gap-3 items-center"}>
+-            <MessageSquareShare size={14} />
+-            Feedback
+-          </div>
+-          <DropdownMenuShortcut>
+-            <ArrowUpRightIcon size={16} />
+-          </DropdownMenuShortcut>
+-        </DropdownMenuItem>
++        ))}
+diff --git a/src/modules/control-center/header/ControlCenterHeader.tsx b/src/modules/control-center/header/ControlCenterHeader.tsx
+--- a/src/modules/control-center/header/ControlCenterHeader.tsx
++++ b/src/modules/control-center/header/ControlCenterHeader.tsx
+@@ -22 +21,0 @@
+-  MessageSquareShare,
+@@ -523,17 +521,0 @@
+-function FeedbackButton() {
+-  return (
+-    <div className={"absolute bottom-0 right-0 z-10 p-3 md:px-6 md:py-4"}>
+-      <a
+-        href={"https://forms.gle/WURodsLqdsoRrgKHA"}
+-        target={"_blank"}
+-        rel={"noopener noreferrer"}
+-      >
+-        <Button variant={"secondary"} size={"xs"} className={"h-[39px] px-4.5"}>
+-          <MessageSquareShare size={14} />
+-          Feedback
+-        </Button>
+-      </a>
+-    </div>
+-  );
+-}
+-
+@@ -553 +534,0 @@
+-      <FeedbackButton />

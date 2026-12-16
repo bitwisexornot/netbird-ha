@@ -15,11 +15,11 @@ import (
 	"github.com/pion/transport/v3"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/stdnet"
+	"github.com/bitwisexornot/netbranch/client/internal/stdnet"
 )
 
 /*
- Most of this code was copied from https://github.com/pion/ice and modified to fulfill NetBird's requirements
+ Most of this code was copied from https://github.com/pion/ice and modified to fulfill NetBranch's requirements
 */
 
 const receiveMTU = 8192

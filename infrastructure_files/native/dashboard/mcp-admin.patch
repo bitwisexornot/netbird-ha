@@ -4,16 +4,16 @@ index bdf0d5e..bba7506 100644
 +++ b/src/app/(dashboard)/settings/page.tsx
 @@ -30,0 +31 @@ import GroupsSettings from "@/modules/settings/GroupsSettings";
 +import MCPAdmin from "@/modules/settings/MCPAdmin";
-@@ -50,0 +52 @@ export default function NetBirdSettings() {
+@@ -50,0 +52 @@ export default function NetBranchSettings() {
 +  const { isOwner } = useLoggedInUser();
-@@ -104,0 +107,6 @@ export default function NetBirdSettings() {
+@@ -104,0 +107,6 @@ export default function NetBranchSettings() {
 +              {isOwner && account && (
 +                <VerticalTabs.Trigger value="mcp-admin">
 +                  <ShieldIcon size={14} />
 +                  MCP access
 +                </VerticalTabs.Trigger>
 +              )}
-@@ -124,0 +133,3 @@ export default function NetBirdSettings() {
+@@ -124,0 +133,3 @@ export default function NetBranchSettings() {
 +            {permission.settings.read && isOwner && account && (
 +              <MCPAdmin key={account.id} accountID={account.id} />
 +            )}

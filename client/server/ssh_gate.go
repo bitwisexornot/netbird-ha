@@ -9,13 +9,13 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/daemonaddr"
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/client/internal/localmetrics"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/mdm"
-	"github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/internal/daemonaddr"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/localmetrics"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 // The daemon runs as root/LocalSystem, so a handful of config changes cross the
@@ -157,7 +157,7 @@ func requirePrivilegeForConfigChange(ctx context.Context, stored *profilemanager
 	}
 
 	if enables(sshServerCurrentlyAllowed(stored), change.serverSSHAllowed) {
-		return denyPrivileged(ctx, "enabling the NetBird SSH server", ipcauth.UpCommand("--allow-server-ssh"))
+		return denyPrivileged(ctx, "enabling the NetBranch SSH server", ipcauth.UpCommand("--allow-server-ssh"))
 	}
 
 	// Enabling remote jobs lets the management server run jobs (e.g. debug
@@ -193,7 +193,7 @@ func requirePrivilegeForConfigChange(ctx context.Context, stored *profilemanager
 
 	if change.managementURL != "" && !sameManagementURL(fileManagementURL(stored), change.managementURL) {
 		return denyPrivileged(ctx,
-			fmt.Sprintf("changing the management URL while the NetBird %s server is enabled", server),
+			fmt.Sprintf("changing the management URL while the NetBranch %s server is enabled", server),
 			ipcauth.UpCommand("-m "+change.managementURL))
 	}
 
@@ -202,7 +202,7 @@ func requirePrivilegeForConfigChange(ctx context.Context, stored *profilemanager
 	// starts it. That is the same privilege as enabling it in the first place.
 	if disables(storedBlockInbound(stored), change.blockInbound) {
 		return denyPrivileged(ctx,
-			fmt.Sprintf("unblocking inbound connections while the NetBird %s server is enabled", server),
+			fmt.Sprintf("unblocking inbound connections while the NetBranch %s server is enabled", server),
 			ipcauth.UpCommand("--block-inbound=false"))
 	}
 
@@ -224,8 +224,8 @@ func requirePrivilegeForDeregistration(ctx context.Context, cfg *profilemanager.
 	}
 
 	return denyPrivileged(ctx,
-		fmt.Sprintf("deregistering this peer while the NetBird %s server is enabled", server),
-		ipcauth.ElevatedCommand("netbird logout"))
+		fmt.Sprintf("deregistering this peer while the NetBranch %s server is enabled", server),
+		ipcauth.ElevatedCommand("netbranch logout"))
 }
 
 // denyPrivileged returns nil when the caller is privileged, and otherwise a
@@ -272,9 +272,9 @@ func unidentifiableCallerSummary() string {
 // callers can be identified.
 func reinstallCommand() string {
 	if runtime.GOOS == "windows" {
-		return fmt.Sprintf("netbird service install --daemon-addr %s", daemonaddr.WindowsPipeAddr)
+		return fmt.Sprintf("netbranch service install --daemon-addr %s", daemonaddr.WindowsPipeAddr)
 	}
-	return "sudo netbird service install --daemon-addr unix:///var/run/netbird.sock"
+	return "sudo netbranch service install --daemon-addr unix:///var/run/netbranch.sock"
 }
 
 func capitalize(s string) string {
@@ -342,22 +342,15 @@ func storedFlag(cfg *profilemanager.Config, get func(*profilemanager.Config) *bo
 
 // sshServerEnabled reports whether the profile currently runs the SSH server.
 //
-// A nil flag means ON, matching what the engine does with the same config
-// (util.ReturnBoolWithDefaultTrue in internal/connect.go, kept for configs written
-// before the flag existed). Reading it as OFF here would open the management-URL
-// and deregistration guards on exactly those legacy hosts, whose SSH server is
-// running. Configs loaded through profilemanager have already been materialised by
-// apply(), so this is the same answer by a route that does not depend on that.
+// Missing approval is off. Keep the privilege check aligned with the engine.
 func sshServerEnabled(cfg *profilemanager.Config) bool {
 	if cfg == nil {
 		return false
 	}
-	return util.ReturnBoolWithDefaultTrue(cfg.ServerSSHAllowed)
+	return util.ReturnBoolWithDefaultFalse(cfg.ServerSSHAllowed)
 }
 
-// sshServerCurrentlyAllowed is the value an enable request is compared against. It
-// shares sshServerEnabled's nil-means-on default, so restating "on" for a legacy
-// config is correctly seen as no change.
+// sshServerCurrentlyAllowed is the value an enable request is compared against.
 func sshServerCurrentlyAllowed(cfg *profilemanager.Config) *bool {
 	enabled := sshServerEnabled(cfg)
 	if cfg == nil {
@@ -420,8 +413,8 @@ func metricsAddrOrDefault(addr string) string {
 
 // sameManagementURL reports whether requested addresses the same management
 // server as stored, comparing scheme, host and effective port so that an
-// equivalent spelling ("https://api.netbird.io" for a stored
-// "https://api.netbird.io:443") is not treated as a change. It fails closed:
+// equivalent spelling ("https://api.netbranch.invalid" for a stored
+// "https://api.netbranch.invalid:443") is not treated as a change. It fails closed:
 // anything unparseable counts as a change and therefore needs privilege.
 func sameManagementURL(stored *url.URL, requested string) bool {
 	if stored == nil {

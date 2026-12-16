@@ -14,8 +14,8 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	nbssh "github.com/netbirdio/netbird/client/ssh"
-	"github.com/netbirdio/netbird/shared/management/domain"
+	nbssh "github.com/bitwisexornot/netbranch/client/ssh"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
 )
 
 const (
@@ -87,7 +87,7 @@ func writeFileWithTimeout(filename string, data []byte, perm os.FileMode) error 
 	}
 }
 
-// Manager handles SSH client configuration for NetBird peers
+// Manager handles SSH client configuration for NetBranch peers
 type Manager struct {
 	sshConfigDir  string
 	sshConfigFile string
@@ -106,7 +106,7 @@ func New() *Manager {
 	sshConfigDir := getSystemSSHConfigDir()
 	return &Manager{
 		sshConfigDir:  sshConfigDir,
-		sshConfigFile: nbssh.NetBirdSSHConfigFile,
+		sshConfigFile: nbssh.NetBranchSSHConfigFile,
 	}
 }
 
@@ -126,7 +126,7 @@ func getWindowsSSHConfigDir() string {
 	return filepath.Join(programData, nbssh.WindowsSSHConfigDir)
 }
 
-// SetupSSHClientConfig creates SSH client configuration for NetBird peers
+// SetupSSHClientConfig creates SSH client configuration for NetBranch peers
 func (m *Manager) SetupSSHClientConfig(peers []PeerSSHInfo) error {
 	if !shouldGenerateSSHConfig(len(peers)) {
 		m.logSkipReason(len(peers))
@@ -170,11 +170,11 @@ func (m *Manager) buildSSHConfig(peers []PeerSSHInfo) (string, error) {
 }
 
 func (m *Manager) buildConfigHeader() string {
-	return "# NetBird SSH client configuration\n" +
+	return "# NetBranch SSH client configuration\n" +
 		"# Generated automatically - do not edit manually\n" +
 		"#\n" +
 		"# To disable SSH config management, use:\n" +
-		"#   netbird service reconfigure --service-env NB_DISABLE_SSH_CONFIG=true\n" +
+		"#   netbranch service reconfigure --service-env NB_DISABLE_SSH_CONFIG=true\n" +
 		"#\n\n"
 }
 
@@ -188,9 +188,9 @@ func (m *Manager) buildPeerConfig(allHostPatterns []string) (string, error) {
 		}
 	}
 
-	execPath, err := m.getNetBirdExecutablePath()
+	execPath, err := m.getNetBranchExecutablePath()
 	if err != nil {
-		return "", fmt.Errorf("get NetBird executable path: %w", err)
+		return "", fmt.Errorf("get NetBranch executable path: %w", err)
 	}
 
 	return renderPeerConfig(strings.Join(deduplicatedPatterns, ","), execPath), nil
@@ -201,8 +201,8 @@ func renderPeerConfig(hostList, execPath string) string {
 	var config string
 	if strings.Contains(execPath, " ") {
 		proxyExec = `"` + execPath + `"`
-		config = "# WARNING: the NetBird executable path contains a space, so OpenSSH skips this block\n" +
-			"# and native ssh bypasses the NetBird proxy for these peers.\n"
+		config = "# WARNING: the NetBranch executable path contains a space, so OpenSSH skips this block\n" +
+			"# and native ssh bypasses the NetBranch proxy for these peers.\n"
 	}
 
 	config += fmt.Sprintf("Match host \"%s\" exec \"%s ssh detect %%h %%p\"\n", hostList, execPath)
@@ -285,11 +285,11 @@ func (m *Manager) writeSSHConfig(sshConfig string) error {
 		return fmt.Errorf("rename SSH config %s -> %s: %w", tmpPath, sshConfigPath, err)
 	}
 
-	log.Infof("Created NetBird SSH client config: %s", sshConfigPath)
+	log.Infof("Created NetBranch SSH client config: %s", sshConfigPath)
 	return nil
 }
 
-// RemoveSSHClientConfig removes NetBird SSH configuration
+// RemoveSSHClientConfig removes NetBranch SSH configuration
 func (m *Manager) RemoveSSHClientConfig() error {
 	sshConfigPath := filepath.Join(m.sshConfigDir, m.sshConfigFile)
 	err := os.Remove(sshConfigPath)
@@ -297,12 +297,12 @@ func (m *Manager) RemoveSSHClientConfig() error {
 		return fmt.Errorf("remove SSH config %s: %w", sshConfigPath, err)
 	}
 	if err == nil {
-		log.Infof("Removed NetBird SSH config: %s", sshConfigPath)
+		log.Infof("Removed NetBranch SSH config: %s", sshConfigPath)
 	}
 	return nil
 }
 
-func (m *Manager) getNetBirdExecutablePath() (string, error) {
+func (m *Manager) getNetBranchExecutablePath() (string, error) {
 	execPath, err := os.Executable()
 	if err != nil {
 		return "", fmt.Errorf("retrieve executable path: %w", err)
@@ -326,7 +326,7 @@ func (m *Manager) getNetBirdExecutablePath() (string, error) {
 
 	if strings.Contains(execPath, " ") {
 		spacePathWarnOnce.Do(func() {
-			log.Errorf("NetBird executable path %s contains a space and has no usable 8.3 short name; native OpenSSH will bypass the NetBird proxy for peers", execPath)
+			log.Errorf("NetBranch executable path %s contains a space and has no usable 8.3 short name; native OpenSSH will bypass the NetBranch proxy for peers", execPath)
 		})
 	}
 

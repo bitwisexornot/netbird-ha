@@ -9,7 +9,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/netbirdio/netbird/proxy/internal/metrics"
+	"github.com/bitwisexornot/netbranch/proxy/internal/metrics"
 )
 
 func TestRegisterClientObserver(t *testing.T) {

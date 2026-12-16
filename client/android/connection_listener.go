@@ -3,7 +3,7 @@
 package android
 
 import (
-	"github.com/netbirdio/netbird/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
 )
 
 // Client state values delivered via ConnectionListener.OnStateChanged,

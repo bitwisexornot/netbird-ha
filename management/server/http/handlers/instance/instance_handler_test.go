@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	nbinstance "github.com/netbirdio/netbird/management/server/instance"
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	nbinstance "github.com/bitwisexornot/netbranch/management/server/instance"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 // mockInstanceManager implements instance.Manager for testing

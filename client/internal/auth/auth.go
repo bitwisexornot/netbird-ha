@@ -13,12 +13,12 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/internal/portal"
-	"github.com/netbirdio/netbird/client/internal/pqkem"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/ssh"
-	"github.com/netbirdio/netbird/client/system"
-	mgm "github.com/netbirdio/netbird/shared/management/client"
+	"github.com/bitwisexornot/netbranch/client/internal/portal"
+	"github.com/bitwisexornot/netbranch/client/internal/pqkem"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/ssh"
+	"github.com/bitwisexornot/netbranch/client/system"
+	mgm "github.com/bitwisexornot/netbranch/shared/management/client"
 )
 
 // Auth manages authentication operations with the management server

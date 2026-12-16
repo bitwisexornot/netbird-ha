@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
-	guardrail "github.com/netbirdio/netbird/proxy/internal/middleware/builtin/llm_guardrail"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
+	guardrail "github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin/llm_guardrail"
 )
 
 func TestReverseProxy_PinnedTargetFailsClosedAcrossMiddlewareRevisions(t *testing.T) {

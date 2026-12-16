@@ -16,12 +16,12 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
 )
 
 const (
-	realIPProbeMethod       = "/netbird.test.RealIPProbe/Probe"
-	realIPProbeStreamMethod = "/netbird.test.RealIPProbe/ProbeStream"
+	realIPProbeMethod       = "/netbranch.test.RealIPProbe/Probe"
+	realIPProbeStreamMethod = "/netbranch.test.RealIPProbe/ProbeStream"
 )
 
 // realIPProbe records the real IP the middleware derived for each call.
@@ -59,7 +59,7 @@ func startProbeServer(t *testing.T, cfg nbconfig.ReverseProxy) (*grpc.ClientConn
 		grpc.ChainStreamInterceptor(realip.StreamServerInterceptorOpts(opts...)),
 	)
 	srv.RegisterService(&grpc.ServiceDesc{
-		ServiceName: "netbird.test.RealIPProbe",
+		ServiceName: "netbranch.test.RealIPProbe",
 		HandlerType: (*any)(nil),
 		Methods: []grpc.MethodDesc{{
 			MethodName: "Probe",

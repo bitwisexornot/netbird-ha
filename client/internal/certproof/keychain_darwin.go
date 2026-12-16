@@ -26,11 +26,11 @@ const (
 	errSecInteractionNotAllowed = -25308
 )
 
-// errKeyNeedsApproval reports a key whose access list does not include netbird, so using
+// errKeyNeedsApproval reports a key whose access list does not include netbranch, so using
 // it needs the user's approval, which a daemon has no UI to ask for.
-var errKeyNeedsApproval = errors.New("the key's access control requires user approval for netbird; " +
-	"import the identity with netbird allowed (security import <identity.p12> -k <keychain> " +
-	"-T /Applications/NetBird.app/Contents/MacOS/netbird), " +
+var errKeyNeedsApproval = errors.New("the key's access control requires user approval for netbranch; " +
+	"import the identity with netbranch allowed (security import <identity.p12> -k <keychain> " +
+	"-T /Applications/NetBranch.app/Contents/MacOS/netbranch), " +
 	"or set AllowAllAppsAccess in the MDM certificate payload, which allows every application")
 
 var (

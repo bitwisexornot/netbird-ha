@@ -9,9 +9,9 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/netbirdio/netbird/proxy/internal/proxy"
-	"github.com/netbirdio/netbird/proxy/internal/responsewriter"
-	"github.com/netbirdio/netbird/proxy/internal/types"
+	"github.com/bitwisexornot/netbranch/proxy/internal/proxy"
+	"github.com/bitwisexornot/netbranch/proxy/internal/responsewriter"
+	"github.com/bitwisexornot/netbranch/proxy/internal/types"
 )
 
 // Metrics collects OpenTelemetry metrics for the proxy.
@@ -84,7 +84,7 @@ func (m *Metrics) initHTTPMetrics(meter metric.Meter) error {
 	m.requestsTotal, err = meter.Int64Counter(
 		"proxy.http.request.counter",
 		metric.WithUnit("1"),
-		metric.WithDescription("Total number of requests made to the netbird proxy"),
+		metric.WithDescription("Total number of requests made to the netbranch proxy"),
 	)
 	if err != nil {
 		return err
@@ -93,7 +93,7 @@ func (m *Metrics) initHTTPMetrics(meter metric.Meter) error {
 	m.activeRequests, err = meter.Int64UpDownCounter(
 		"proxy.http.active_requests",
 		metric.WithUnit("1"),
-		metric.WithDescription("Current in-flight requests handled by the netbird proxy"),
+		metric.WithDescription("Current in-flight requests handled by the netbranch proxy"),
 	)
 	if err != nil {
 		return err
@@ -102,7 +102,7 @@ func (m *Metrics) initHTTPMetrics(meter metric.Meter) error {
 	m.configuredDomains, err = meter.Int64UpDownCounter(
 		"proxy.domains.count",
 		metric.WithUnit("1"),
-		metric.WithDescription("Current number of domains configured on the netbird proxy"),
+		metric.WithDescription("Current number of domains configured on the netbranch proxy"),
 	)
 	if err != nil {
 		return err
@@ -111,7 +111,7 @@ func (m *Metrics) initHTTPMetrics(meter metric.Meter) error {
 	m.totalPaths, err = meter.Int64UpDownCounter(
 		"proxy.paths.count",
 		metric.WithUnit("1"),
-		metric.WithDescription("Total number of paths configured on the netbird proxy"),
+		metric.WithDescription("Total number of paths configured on the netbranch proxy"),
 	)
 	if err != nil {
 		return err
@@ -120,7 +120,7 @@ func (m *Metrics) initHTTPMetrics(meter metric.Meter) error {
 	m.requestDuration, err = meter.Int64Histogram(
 		"proxy.http.request.duration.ms",
 		metric.WithUnit("milliseconds"),
-		metric.WithDescription("Duration of requests made to the netbird proxy"),
+		metric.WithDescription("Duration of requests made to the netbranch proxy"),
 	)
 	if err != nil {
 		return err
@@ -129,7 +129,7 @@ func (m *Metrics) initHTTPMetrics(meter metric.Meter) error {
 	m.backendDuration, err = meter.Int64Histogram(
 		"proxy.backend.duration.ms",
 		metric.WithUnit("milliseconds"),
-		metric.WithDescription("Duration of peer round trip time from the netbird proxy"),
+		metric.WithDescription("Duration of peer round trip time from the netbranch proxy"),
 	)
 	if err != nil {
 		return err
@@ -202,7 +202,7 @@ func (m *Metrics) RegisterClientObserver(clientCount func() int) error {
 	_, err := m.meter.Int64ObservableGauge(
 		"proxy.clients.count",
 		metric.WithUnit("1"),
-		metric.WithDescription("Current number of embedded NetBird clients running on the netbird proxy"),
+		metric.WithDescription("Current number of embedded NetBranch clients running on the netbranch proxy"),
 		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
 			o.Observe(int64(clientCount()))
 			return nil

@@ -28,7 +28,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	cProto "github.com/netbirdio/netbird/client/proto"
+	cProto "github.com/bitwisexornot/netbranch/client/proto"
 )
 
 const (

@@ -14,8 +14,8 @@ func TestShellQuote(t *testing.T) {
 		input string
 		want  string
 	}{
-		{"plain path", "/usr/bin/netbird", "'/usr/bin/netbird'"},
-		{"path with space", "/opt/net bird/netbird", "'/opt/net bird/netbird'"},
+		{"plain path", "/usr/bin/netbranch", "'/usr/bin/netbranch'"},
+		{"path with space", "/opt/net bird/netbranch", "'/opt/net bird/netbranch'"},
 		{"embedded single quote", "/home/o'brien", `'/home/o'\''brien'`},
 		{"multiple embedded quotes", "it's a 'test'", `'it'\''s a '\''test'\'''`},
 		{"empty string", "", "''"},

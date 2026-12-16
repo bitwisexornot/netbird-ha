@@ -28,9 +28,9 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/term"
 
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
-	jwt "github.com/netbirdio/netbird/shared/auth/jwt"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
+	jwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
 )
 
 var (

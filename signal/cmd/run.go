@@ -22,18 +22,18 @@ import (
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c" //nolint:staticcheck
 
-	"github.com/netbirdio/netbird/shared/distributed"
-	"github.com/netbirdio/netbird/shared/legacyha"
-	"github.com/netbirdio/netbird/shared/metrics"
-	"github.com/netbirdio/netbird/shared/peerauth"
+	"github.com/bitwisexornot/netbranch/shared/distributed"
+	"github.com/bitwisexornot/netbranch/shared/legacyha"
+	"github.com/bitwisexornot/netbranch/shared/metrics"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
 
-	"github.com/netbirdio/netbird/encryption"
-	"github.com/netbirdio/netbird/shared/signal/proto"
-	"github.com/netbirdio/netbird/signal/server"
-	"github.com/netbirdio/netbird/util"
-	"github.com/netbirdio/netbird/util/wsproxy"
-	wsproxyserver "github.com/netbirdio/netbird/util/wsproxy/server"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/encryption"
+	"github.com/bitwisexornot/netbranch/shared/signal/proto"
+	"github.com/bitwisexornot/netbranch/signal/server"
+	"github.com/bitwisexornot/netbranch/util"
+	"github.com/bitwisexornot/netbranch/util/wsproxy"
+	wsproxyserver "github.com/bitwisexornot/netbranch/util/wsproxy/server"
+	"github.com/bitwisexornot/netbranch/version"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
@@ -84,7 +84,7 @@ var (
 
 	runCmd = &cobra.Command{
 		Use:          "run",
-		Short:        "start NetBird Signal Server daemon",
+		Short:        "start NetBranch Signal Server daemon",
 		SilenceUsage: true,
 		PreRunE: func(cmd *cobra.Command, args []string) error {
 			if err := legacyha.RequireDisabled(legacyHA); err != nil {
@@ -240,7 +240,7 @@ func runSignal(cmd *cobra.Command, _ []string) error {
 			reportServeError(errCh, endpoint.name, endpoint.server.Serve(endpoint.listener))
 		}()
 	}
-	log.Infof("started Signal Service version %s", version.NetbirdVersion())
+	log.Infof("started Signal Service version %s", version.NetbranchVersion())
 
 	select {
 	case <-ctx.Done():

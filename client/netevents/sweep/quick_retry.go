@@ -5,7 +5,7 @@ import (
 
 	"github.com/cenkalti/backoff/v4"
 
-	"github.com/netbirdio/netbird/client/netevents/netstate"
+	"github.com/bitwisexornot/netbranch/client/netevents/netstate"
 )
 
 const quickRetryDelay = 200 * time.Millisecond

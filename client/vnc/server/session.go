@@ -126,7 +126,7 @@ type session struct {
 	// showRemoteCursor switches the encoder to compositing the server
 	// cursor sprite into the captured framebuffer at the remote position
 	// instead of emitting the Cursor pseudo-encoding. Toggled by the
-	// client via clientNetbirdShowRemoteCursor.
+	// client via clientNetbranchShowRemoteCursor.
 	showRemoteCursor bool
 	// cursorWarnOnce throttles the diagnostic emitted when remote-cursor
 	// compositing falls back to a no-op (capturer cannot supply a sprite
@@ -292,7 +292,7 @@ func (s *session) handshake() error {
 }
 
 // sendSecurityTypes advertises only secNone. Authentication and access
-// control happen in the NetBird connection header (Noise_IK handshake,
+// control happen in the NetBranch connection header (Noise_IK handshake,
 // mode, username) that precedes the RFB handshake; the protocol-level
 // password scheme is not supported.
 func (s *session) sendSecurityTypes() error {
@@ -310,7 +310,7 @@ func (s *session) handleSecurity(secType byte) error {
 }
 
 // ViewOnlyDesktopNamePrefix tags the RFB desktop name when the host
-// approved the connection in view-only mode, so a NetBird-aware client
+// approved the connection in view-only mode, so a NetBranch-aware client
 // can switch its UI into read-only state. NUL framing guarantees no
 // collision with a user-set name.
 const ViewOnlyDesktopNamePrefix = "\x00NB-VIEW-ONLY\x00"
@@ -318,7 +318,7 @@ const ViewOnlyDesktopNamePrefix = "\x00NB-VIEW-ONLY\x00"
 func (s *session) sendServerInit() error {
 	desktop := s.desktopName
 	if desktop == "" {
-		desktop = "NetBird VNC"
+		desktop = "NetBranch VNC"
 	}
 	if s.viewOnly {
 		desktop = ViewOnlyDesktopNamePrefix + desktop
@@ -375,9 +375,9 @@ func (s *session) messageLoop() error {
 			err = s.handleCutText()
 		case clientQEMUMessage:
 			err = s.handleQEMUMessage()
-		case clientNetbirdTypeText:
+		case clientNetbranchTypeText:
 			err = s.handleTypeText()
-		case clientNetbirdShowRemoteCursor:
+		case clientNetbranchShowRemoteCursor:
 			err = s.handleShowRemoteCursor()
 		default:
 			return fmt.Errorf("unknown client message type: %d", msgType[0])

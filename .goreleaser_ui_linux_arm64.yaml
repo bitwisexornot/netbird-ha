@@ -1,5 +1,5 @@
 version: 2
-project_name: netbird-ui
+project_name: netbranch-ui
 
 before:
   hooks:
@@ -14,9 +14,9 @@ builds:
   # built natively on an arm64 runner instead of being cross-compiled next to
   # the amd64 one. Keep the packaging below in sync with the Linux packages in
   # .goreleaser_ui.yaml.
-  - id: netbird-ui-linux-arm64
+  - id: netbranch-ui-linux-arm64
     dir: client/ui
-    binary: netbird-ui
+    binary: netbranch-ui
     env:
       - CGO_ENABLED=1
     goos:
@@ -24,7 +24,7 @@ builds:
     goarch:
       - arm64
     ldflags:
-      - -s -w -X github.com/netbirdio/netbird/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
+      - -s -w -X github.com/bitwisexornot/netbranch/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
     mod_timestamp: "{{ .CommitTimestamp }}"
     tags:
       - production
@@ -33,63 +33,63 @@ archives:
   - id: linux-arm64-arch
     name_template: "{{ .ProjectName }}-linux_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     builds:
-      - netbird-ui-linux-arm64
+      - netbranch-ui-linux-arm64
 
 nfpms:
-  - maintainer: Netbird <dev@netbird.io>
-    description: Netbird client UI.
-    homepage: https://netbird.io/
+  - maintainer: Netbranch <dev@netbranch.io>
+    description: Netbranch client UI.
+    homepage: https://netbranch.io/
     license: BSD-3-Clause
-    vendor: NetBird
-    id: netbird_ui_deb_arm64
-    package_name: netbird-ui
+    vendor: NetBranch
+    id: netbranch_ui_deb_arm64
+    package_name: netbranch-ui
     builds:
-      - netbird-ui-linux-arm64
+      - netbranch-ui-linux-arm64
     formats:
       - deb
     scripts:
       postinstall: "release_files/ui-post-install.sh"
     contents:
-      - src: client/ui/build/linux/netbird.desktop
-        dst: /usr/share/applications/org.wails.netbird.desktop
+      - src: client/ui/build/linux/netbranch.desktop
+        dst: /usr/share/applications/org.wails.netbranch.desktop
       - src: client/ui/build/appicon.png
-        dst: /usr/share/pixmaps/netbird.png
+        dst: /usr/share/pixmaps/netbranch.png
       # Names the polkit action for the elevation prompt the app raises when an
       # unprivileged user changes a privileged setting; without it the dialog
       # shows a raw command line.
-      - src: client/ui/build/linux/polkit/io.netbird.settings.policy
-        dst: /usr/share/polkit-1/actions/io.netbird.settings.policy
+      - src: client/ui/build/linux/polkit/io.netbranch.settings.policy
+        dst: /usr/share/polkit-1/actions/io.netbranch.settings.policy
     dependencies:
-      - netbird (>= 0.75.0)
+      - netbranch (>= 0.75.0)
       - libgtk-4-1 (>= 4.14)
       - libwebkitgtk-6.0-4
       - xdg-utils
 
-  - maintainer: Netbird <dev@netbird.io>
-    description: Netbird client UI.
-    homepage: https://netbird.io/
+  - maintainer: Netbranch <dev@netbranch.io>
+    description: Netbranch client UI.
+    homepage: https://netbranch.io/
     license: BSD-3-Clause
-    vendor: NetBird
-    id: netbird_ui_rpm_arm64
-    package_name: netbird-ui
+    vendor: NetBranch
+    id: netbranch_ui_rpm_arm64
+    package_name: netbranch-ui
     builds:
-      - netbird-ui-linux-arm64
+      - netbranch-ui-linux-arm64
     formats:
       - rpm
     scripts:
       postinstall: "release_files/ui-post-install.sh"
     contents:
-      - src: client/ui/build/linux/netbird.desktop
-        dst: /usr/share/applications/org.wails.netbird.desktop
+      - src: client/ui/build/linux/netbranch.desktop
+        dst: /usr/share/applications/org.wails.netbranch.desktop
       - src: client/ui/build/appicon.png
-        dst: /usr/share/pixmaps/netbird.png
+        dst: /usr/share/pixmaps/netbranch.png
       # Names the polkit action for the elevation prompt the app raises when an
       # unprivileged user changes a privileged setting; without it the dialog
       # shows a raw command line.
-      - src: client/ui/build/linux/polkit/io.netbird.settings.policy
-        dst: /usr/share/polkit-1/actions/io.netbird.settings.policy
+      - src: client/ui/build/linux/polkit/io.netbranch.settings.policy
+        dst: /usr/share/polkit-1/actions/io.netbranch.settings.policy
     dependencies:
-      - netbird >= 0.75.0
+      - netbranch >= 0.75.0
       - (gtk4 >= 4.14 or libgtk-4-1 >= 4.14)
       - (webkitgtk6.0 or libwebkitgtk-6_0-4)
       - xdg-utils

@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/netbirdio/netbird/management/server/authority"
+	"github.com/bitwisexornot/netbranch/management/server/authority"
 	"io"
 	"net"
 	"net/netip"
@@ -26,30 +26,30 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/shared/management/grpc"
+	"github.com/bitwisexornot/netbranch/shared/management/grpc"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/management/server/job"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	rpservice "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
+	"github.com/bitwisexornot/netbranch/management/server/job"
 
-	"github.com/netbirdio/netbird/management/server/integrations/integrated_validator"
-	"github.com/netbirdio/netbird/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/integrations/integrated_validator"
+	"github.com/bitwisexornot/netbranch/management/server/store"
 
-	"github.com/netbirdio/netbird/encryption"
-	"github.com/netbirdio/netbird/management/server/account"
-	"github.com/netbirdio/netbird/management/server/activity"
-	"github.com/netbirdio/netbird/management/server/auth"
-	nbcache "github.com/netbirdio/netbird/management/server/cache"
-	nbContext "github.com/netbirdio/netbird/management/server/context"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/settings"
-	"github.com/netbirdio/netbird/management/server/telemetry"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/certposture"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	"github.com/netbirdio/netbird/shared/management/proto"
-	internalStatus "github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/encryption"
+	"github.com/bitwisexornot/netbranch/management/server/account"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	"github.com/bitwisexornot/netbranch/management/server/auth"
+	nbcache "github.com/bitwisexornot/netbranch/management/server/cache"
+	nbContext "github.com/bitwisexornot/netbranch/management/server/context"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/settings"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/certposture"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
+	internalStatus "github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 const (
@@ -279,7 +279,22 @@ func (s *Server) Sync(req *proto.EncryptedMessage, srv proto.ManagementService_S
 		s.syncSem.Add(-1)
 		return err
 	}
-	endpointStream, err := s.endpointStream(syncReq.GetEndpoint())
+	storeAuth := s.authManager.(auth.PeerManager).Authority()
+	browser, err := storeAuth.Browser(ctx, peerKey.String())
+	if err != nil || browser && (syncReq.GetEndpoint() != nil || syncReq.GetMeta().GetGoOS() != "js") {
+		s.syncSem.Add(-1)
+		return deniedPeer()
+	}
+	var endpointStream *endpointSession
+	if browser {
+		endpointStream = &endpointSession{disabled: true, browser: true}
+	} else {
+		endpointStream, err = s.endpointStream(syncReq.GetEndpoint())
+	}
+	if err == nil {
+		endpointStream.store = storeAuth
+		endpointStream.identity = &s.config.Identity
+	}
 	if err != nil {
 		s.syncSem.Add(-1)
 		return err
@@ -688,7 +703,7 @@ func extractPeerMeta(ctx context.Context, meta *proto.PeerSystemMeta) nbpeer.Pee
 		Platform:           cleanClientString(meta.GetPlatform()),
 		OS:                 cleanClientString(meta.GetOS()),
 		OSVersion:          osVersion,
-		WtVersion:          cleanClientString(meta.GetNetbirdVersion()),
+		WtVersion:          cleanClientString(meta.GetNetbranchVersion()),
 		UIVersion:          cleanClientString(meta.GetUiVersion()),
 		KernelVersion:      cleanClientString(meta.GetKernelVersion()),
 		NetworkAddresses:   networkAddresses,
@@ -819,7 +834,30 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 	}
 	var claim *authority.Claim
 	var userID string
-	if loginReq.JwtToken != "" {
+	manager, ok := s.authManager.(auth.PeerManager)
+	if !ok {
+		return nil, deniedPeer()
+	}
+	browser, err := manager.Authority().Browser(ctx, peerKey.String())
+	if err != nil {
+		return nil, deniedPeer()
+	}
+	if browser {
+		if !accountKnown || loginReq.JwtToken == "" || loginReq.OperationId != "" || peerMeta.GoOS != "js" || len(loginReq.GetDnsLabels()) > 0 {
+			return nil, deniedPeer()
+		}
+		user, t, e := manager.ValidateAndParseToken(ctx, loginReq.JwtToken)
+		loginReq.JwtToken = ""
+		if e != nil {
+			return nil, deniedPeer()
+		}
+		user, e = manager.EnsureUserAccessByJWTGroups(ctx, user, t)
+		if e != nil || manager.Authority().AdmitBrowser(ctx, user, peerKey.String(), loginAuthPubKey(loginReq),
+			cleanClientString(string(loginReq.GetPeerKeys().GetSshPubKey()))) != nil {
+			return nil, deniedPeer()
+		}
+		ctx = authority.WithReconnect(ctx, manager.Authority())
+	} else if loginReq.JwtToken != "" {
 		token := loginReq.JwtToken
 		loginReq.JwtToken = ""
 		claim, userID, err = s.admit(ctx, peerKey.String(), token, loginReq.OperationId, "register", loginReq)
@@ -892,7 +930,19 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 		return nil, err
 	}
 	loginResp.SessionExpiresAt = encodeSessionExpiresAt(deadline)
-	loginResp.EndpointPolicy = s.endpointPolicy()
+	if !browser {
+		loginResp.EndpointPolicy = s.endpointPolicy()
+	} else if browserOrigin(s.config.Identity, loginResp.NetbranchConfig) != nil {
+		return nil, deniedPeer()
+	}
+	rules, err := manager.Authority().HostRules(ctx, peerKey.String())
+	if err != nil {
+		return nil, deniedPeer()
+	}
+	loginResp.PeerConfig.SshConfig, err = projectHostRules(s.config.Identity, rules, nil)
+	if err != nil {
+		return nil, err
+	}
 	loginResp.PolicyExpiresAt, err = s.policyHorizon(ctx, peerKey.String())
 	if err != nil {
 		return nil, err
@@ -982,7 +1032,10 @@ func (s *Server) ExtendAuthSession(ctx context.Context, req *proto.EncryptedMess
 
 func (s *Server) prepareLoginResponse(ctx context.Context, peer *nbpeer.Peer, network *types.Network, postureChecks []*nmdata.PostureChecks, enableSSH bool, settings *types.Settings) (*proto.LoginResponse, error) {
 	var err error
-	relayToken, authToken := s.relayCredentials(ctx, peer)
+	authToken, err := s.relayCredentials(ctx, peer)
+	if err != nil {
+		return nil, err
+	}
 
 	if settings == nil {
 		settings, err = s.settingsManager.GetSettings(ctx, peer.AccountID, activity.SystemInitiator)
@@ -994,11 +1047,11 @@ func (s *Server) prepareLoginResponse(ctx context.Context, peer *nbpeer.Peer, ne
 
 	// if peer has reached this point then it has logged in
 	loginResp := &proto.LoginResponse{
-		NetbirdConfig: toNetbirdConfig(s.config, nil, relayToken, nil, types.TwinAccountSettings(settings)),
-		PeerConfig:    toPeerConfig(types.TwinPeer(peer), types.TwinNetwork(network), s.networkMapController.GetDNSDomain(settings), types.TwinAccountSettings(settings), s.config.HttpConfig, s.config.DeviceAuthorizationFlow, enableSSH, false),
-		Checks:        toProtocolChecks(ctx, postureChecks),
+		NetbranchConfig: toNetbranchConfig(s.config, nil, nil, nil, types.TwinAccountSettings(settings)),
+		PeerConfig:      toPeerConfig(types.TwinPeer(peer), types.TwinNetwork(network), s.networkMapController.GetDNSDomain(settings), types.TwinAccountSettings(settings), s.config.HttpConfig, s.config.DeviceAuthorizationFlow, enableSSH, false),
+		Checks:          toProtocolChecks(ctx, postureChecks),
 	}
-	setAuthToken(loginResp.NetbirdConfig, authToken)
+	setAuthToken(loginResp.NetbranchConfig, authToken)
 
 	// settings is always non-nil here, so we never emit nil — encoder returns
 	// either a valid deadline or the explicit-zero "disabled" sentinel.
@@ -1025,7 +1078,10 @@ func (s *Server) sendInitialSync(ctx context.Context, peerKey wgtypes.Key, peer 
 		}
 	}
 
-	relayToken, authToken := s.relayCredentials(ctx, peer)
+	authToken, err := s.relayCredentials(ctx, peer)
+	if err != nil {
+		return nil, err
+	}
 
 	peerGroups, err := s.accountManager.GetStore().GetPeerGroupIDs(ctx, store.LockingStrengthNone, peer.AccountID, peer.ID)
 	if err != nil {
@@ -1065,9 +1121,9 @@ func (s *Server) sendInitialSync(ctx context.Context, peerKey wgtypes.Key, peer 
 			log.WithContext(ctx).Errorf("failed to build components for peer %s on initial sync: %v", peer.ID, err)
 			return nil, status.Errorf(codes.Internal, "failed to build initial sync envelope")
 		}
-		plainResp = ToComponentSyncResponse(ctx, s.config, s.config.HttpConfig, s.config.DeviceAuthorizationFlow, types.TwinPeer(freshPeer), turnToken, relayToken, components, dnsName, freshPostureChecks, types.TwinAccountSettings(settings), settings.Extra, peerGroups, freshDnsFwdPort)
+		plainResp = ToComponentSyncResponse(ctx, s.config, s.config.HttpConfig, s.config.DeviceAuthorizationFlow, types.TwinPeer(freshPeer), turnToken, nil, components, dnsName, freshPostureChecks, types.TwinAccountSettings(settings), settings.Extra, peerGroups, freshDnsFwdPort)
 	} else {
-		plainResp = ToSyncResponse(ctx, s.config, s.config.HttpConfig, s.config.DeviceAuthorizationFlow, types.TwinPeer(peer), turnToken, relayToken, networkMap, dnsName, postureChecks, nil, types.TwinAccountSettings(settings), settings.Extra, peerGroups, dnsFwdPort)
+		plainResp = ToSyncResponse(ctx, s.config, s.config.HttpConfig, s.config.DeviceAuthorizationFlow, types.TwinPeer(peer), turnToken, nil, networkMap, dnsName, postureChecks, nil, types.TwinAccountSettings(settings), settings.Extra, peerGroups, dnsFwdPort)
 	}
 
 	deadline, err := s.liveLease(ctx, peerKey.String())
@@ -1088,7 +1144,7 @@ func (s *Server) sendInitialSync(ctx context.Context, peerKey wgtypes.Key, peer 
 	if e := endpointStream.issue(ctx, peerKey.String(), plainResp); e != nil {
 		return nil, e
 	}
-	setAuthToken(plainResp.NetbirdConfig, authToken)
+	setAuthToken(plainResp.NetbranchConfig, authToken)
 
 	key, err := s.secretsManager.GetWGKey()
 	if err != nil {

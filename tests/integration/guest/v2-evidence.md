@@ -1,3 +1,5 @@
+> Historical result only. Reproduction tools for retired conversions are excluded. Use the [current fresh-site procedure](../../../docs/COMMISSIONING.md).
+
 <!-- v2-evidence.md|tests/integration/guest/v2-evidence.md|rev 2.0.0 -->
 
 # Generation two guest evidence
@@ -25,7 +27,7 @@ On December 15, 2026, one full-system Debian Trixie guest exercised the code und
 | PASS | Signed HA transition | A second local computation checked the SHA-256 fingerprint framing and review digest. Missing signatures and differing peer approvals were rejected. Apply and replay returned the same receipt and preserved the isolated Redis marker. The test used two distinct Ed25519 reviewer keys and a third custodian key under one test process. |
 | PASS | Kernel packets | Two independent WireGuard pairs carried real IPv4 UDP payloads in both directions. The leased pair was blocked before grant, after explicit withdrawal, at expiry after its writer exited and after a renewed wall deadline. The control peer remained usable. Two earlier attempts used overlapping fixture ports. This test exercised the kernel gate directly. |
 | PASS | Browser | Chromium 156.0.8078.79 exercised MFA, API headers, renewal and sign-out. Firefox ESR 153.5.1 exercised keyboard MFA rejection and success, secret clearing, authenticated API access, storage checks, independent tabs and logout with a separate trusted root and leaf. The first Firefox navigation failed and the second was interrupted. No Firefox renewal claim is made. |
-| PASS | Release executable startup | The guest matched SHA-256 for the rebuilt netbird-server, proxy, netbird-roster, portalguard and issuer-sync, then each executable returned usage text with exit zero. This smoke test did not repeat the installed-service or browser campaigns with these rebuilt artifacts. |
+| PASS | Release executable startup | The guest matched SHA-256 for the rebuilt netbranch-server, proxy, netbranch-roster, portalguard and issuer-sync, then each executable returned usage text with exit zero. This smoke test did not repeat the installed-service or browser campaigns with these rebuilt artifacts. |
 
 ## Repeating the probes
 

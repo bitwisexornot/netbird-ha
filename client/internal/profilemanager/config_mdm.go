@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/mdm"
 )
 
 // ErrMDMManagedFields marks a config change rejected because it diverges from

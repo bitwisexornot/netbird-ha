@@ -9,7 +9,7 @@ import (
 
 	gproto "google.golang.org/protobuf/proto"
 
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 var stableMapPayload = gproto.MarshalOptions{Deterministic: true}
@@ -31,7 +31,7 @@ func networkViewHash(update *proto.SyncResponse) [32]byte {
 		return [32]byte{}
 	}
 	view := gproto.CloneOf(update)
-	view.NetbirdConfig = nil
+	view.NetbranchConfig = nil
 	view.RemotePeers = nil
 	view.RemotePeersIsEmpty = false
 	for _, check := range view.Checks {

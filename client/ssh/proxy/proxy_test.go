@@ -13,9 +13,9 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	"github.com/netbirdio/netbird/client/proto"
-	nbssh "github.com/netbirdio/netbird/client/ssh"
-	"github.com/netbirdio/netbird/client/ssh/testutil"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	nbssh "github.com/bitwisexornot/netbranch/client/ssh"
+	"github.com/bitwisexornot/netbranch/client/ssh/testutil"
 )
 
 func TestMain(m *testing.M) {
@@ -105,7 +105,7 @@ func (m *mockDaemonServer) GetPeerSSHHostKey(ctx context.Context, req *proto.Get
 
 func (m *mockDaemonServer) RequestJWTAuth(ctx context.Context, req *proto.RequestJWTAuthRequest) (*proto.RequestJWTAuthResponse, error) {
 	return &proto.RequestJWTAuthResponse{
-		CachedToken: m.jwtToken,
+		Operation: "test-operation",
 	}, nil
 }
 

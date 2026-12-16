@@ -13,8 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/ssh"
-	sshclient "github.com/netbirdio/netbird/client/ssh/client"
+	"github.com/bitwisexornot/netbranch/client/ssh"
 )
 
 func TestServer_RootLoginRestriction(t *testing.T) {
@@ -376,9 +375,7 @@ func TestServer_PortConflictHandling(t *testing.T) {
 	ctx1, cancel1 := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel1()
 
-	client1, err := sshclient.Dial(ctx1, serverAddr, currentUser.Username, sshclient.DialOptions{
-		InsecureSkipVerify: true,
-	})
+	client1, err := dialFixture(ctx1, serverAddr, currentUser.Username)
 	require.NoError(t, err)
 	defer func() {
 		err := client1.Close()
@@ -389,9 +386,7 @@ func TestServer_PortConflictHandling(t *testing.T) {
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel2()
 
-	client2, err := sshclient.Dial(ctx2, serverAddr, currentUser.Username, sshclient.DialOptions{
-		InsecureSkipVerify: true,
-	})
+	client2, err := dialFixture(ctx2, serverAddr, currentUser.Username)
 	require.NoError(t, err)
 	defer func() {
 		err := client2.Close()
@@ -543,9 +538,7 @@ func TestServer_NonPtyShellSession(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 
-			client, err := sshclient.Dial(ctx, serverAddr, currentUser.Username, sshclient.DialOptions{
-				InsecureSkipVerify: true,
-			})
+			client, err := dialFixture(ctx, serverAddr, currentUser.Username)
 			require.NoError(t, err)
 			defer func() {
 				_ = client.Close()

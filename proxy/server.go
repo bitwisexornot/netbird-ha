@@ -1,4 +1,4 @@
-// Package proxy runs a NetBird proxy server.
+// Package proxy runs a NetBranch proxy server.
 // It attempts to do everything it needs to do within the context
 // of a single request to the server to try to reduce the amount
 // of concurrency coordination that is required. However, it does
@@ -43,34 +43,34 @@ import (
 	goproto "google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/netbirdio/netbird/client/embed"
-	"github.com/netbirdio/netbird/proxy/internal/accesslog"
-	"github.com/netbirdio/netbird/proxy/internal/acme"
-	"github.com/netbirdio/netbird/proxy/internal/auth"
-	"github.com/netbirdio/netbird/proxy/internal/certwatch"
-	"github.com/netbirdio/netbird/proxy/internal/conntrack"
-	"github.com/netbirdio/netbird/proxy/internal/crowdsec"
-	"github.com/netbirdio/netbird/proxy/internal/debug"
-	"github.com/netbirdio/netbird/proxy/internal/geolocation"
-	proxygrpc "github.com/netbirdio/netbird/proxy/internal/grpc"
-	"github.com/netbirdio/netbird/proxy/internal/health"
-	"github.com/netbirdio/netbird/proxy/internal/k8s"
-	proxymetrics "github.com/netbirdio/netbird/proxy/internal/metrics"
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
-	mwbuiltin "github.com/netbirdio/netbird/proxy/internal/middleware/builtin"
-	"github.com/netbirdio/netbird/proxy/internal/netutil"
-	"github.com/netbirdio/netbird/proxy/internal/proxy"
-	"github.com/netbirdio/netbird/proxy/internal/resource"
-	"github.com/netbirdio/netbird/proxy/internal/restrict"
-	"github.com/netbirdio/netbird/proxy/internal/roundtrip"
-	nbtcp "github.com/netbirdio/netbird/proxy/internal/tcp"
-	"github.com/netbirdio/netbird/proxy/internal/types"
-	udprelay "github.com/netbirdio/netbird/proxy/internal/udp"
-	"github.com/netbirdio/netbird/proxy/web"
-	"github.com/netbirdio/netbird/shared/management/domain"
-	"github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/trustedproxy"
-	"github.com/netbirdio/netbird/util/embeddedroots"
+	"github.com/bitwisexornot/netbranch/client/embed"
+	"github.com/bitwisexornot/netbranch/proxy/internal/accesslog"
+	"github.com/bitwisexornot/netbranch/proxy/internal/acme"
+	"github.com/bitwisexornot/netbranch/proxy/internal/auth"
+	"github.com/bitwisexornot/netbranch/proxy/internal/certwatch"
+	"github.com/bitwisexornot/netbranch/proxy/internal/conntrack"
+	"github.com/bitwisexornot/netbranch/proxy/internal/crowdsec"
+	"github.com/bitwisexornot/netbranch/proxy/internal/debug"
+	"github.com/bitwisexornot/netbranch/proxy/internal/geolocation"
+	proxygrpc "github.com/bitwisexornot/netbranch/proxy/internal/grpc"
+	"github.com/bitwisexornot/netbranch/proxy/internal/health"
+	"github.com/bitwisexornot/netbranch/proxy/internal/k8s"
+	proxymetrics "github.com/bitwisexornot/netbranch/proxy/internal/metrics"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
+	mwbuiltin "github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin"
+	"github.com/bitwisexornot/netbranch/proxy/internal/netutil"
+	"github.com/bitwisexornot/netbranch/proxy/internal/proxy"
+	"github.com/bitwisexornot/netbranch/proxy/internal/resource"
+	"github.com/bitwisexornot/netbranch/proxy/internal/restrict"
+	"github.com/bitwisexornot/netbranch/proxy/internal/roundtrip"
+	nbtcp "github.com/bitwisexornot/netbranch/proxy/internal/tcp"
+	"github.com/bitwisexornot/netbranch/proxy/internal/types"
+	udprelay "github.com/bitwisexornot/netbranch/proxy/internal/udp"
+	"github.com/bitwisexornot/netbranch/proxy/web"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/trustedproxy"
+	"github.com/bitwisexornot/netbranch/util/embeddedroots"
 )
 
 // portRouter bundles a per-port Router with its listener and cancel func.
@@ -86,7 +86,7 @@ type Server struct {
 	ctx               context.Context
 	mgmtClient        proto.ProxyServiceClient
 	proxy             *proxy.ReverseProxy
-	netbird           *roundtrip.NetBird
+	netbranch           *roundtrip.NetBranch
 	acme              *acme.Manager
 	staticCertWatcher *certwatch.Watcher
 	auth              *auth.Middleware
@@ -134,7 +134,7 @@ type Server struct {
 	// The mapping worker waits on this before processing updates.
 	routerReady chan struct{}
 
-	// removePeer defaults to netbird.RemovePeer; overridable in tests.
+	// removePeer defaults to netbranch.RemovePeer; overridable in tests.
 	removePeer func(ctx context.Context, accountID types.AccountID, key roundtrip.ServiceKey) error
 
 	// inbound, when non-nil, manages per-account inbound listeners. Set by
@@ -201,7 +201,7 @@ type Server struct {
 	// forwarding headers from these sources are preserved and appended to
 	// instead of being stripped.
 	TrustedProxies *trustedproxy.List
-	// WireguardPort is the port for the NetBird tunnel interface. Use 0
+	// WireguardPort is the port for the NetBranch tunnel interface. Use 0
 	// for a random OS-assigned port. A fixed port only works with
 	// single-account deployments; multiple accounts will fail to bind
 	// the same port.
@@ -225,8 +225,8 @@ type Server struct {
 	// in front of this proxy's cluster domain. When true, accounts cannot
 	// create services on the bare cluster domain.
 	RequireSubdomain bool
-	// Private flags this proxy as embedded in a netbird client and serving
-	// exclusively over the WireGuard tunnel (i.e. `netbird proxy`). Reported
+	// Private flags this proxy as embedded in a netbranch client and serving
+	// exclusively over the WireGuard tunnel (i.e. `netbranch proxy`). Reported
 	// upstream as a capability so dashboards can distinguish per-peer
 	// clusters from centralised ones, and turns on per-account inbound
 	// listeners on each embedded client's netstack: every account that
@@ -407,12 +407,12 @@ func (s *Server) Start(ctx context.Context) error {
 	runCtx, runCancel := context.WithCancel(ctx)
 	s.runCancel = runCancel
 
-	if err := s.initNetBirdClient(); err != nil {
+	if err := s.initNetBranchClient(); err != nil {
 		return err
 	}
 	// Create health checker before the mapping worker so it can track
 	// management connectivity from the first stream connection.
-	s.healthChecker = health.NewChecker(s.Logger, s.netbird)
+	s.healthChecker = health.NewChecker(s.Logger, s.netbranch)
 
 	s.crowdsecRegistry = crowdsec.NewRegistry(s.CrowdSecAPIURL, s.CrowdSecAPIKey, log.NewEntry(s.Logger))
 	s.crowdsecServices = make(map[types.ServiceID]bool)
@@ -620,11 +620,11 @@ func (s *Server) initManagementClient() error {
 	return nil
 }
 
-// initNetBirdClient builds the multi-tenant embedded NetBird client used
+// initNetBranchClient builds the multi-tenant embedded NetBranch client used
 // for outbound RoundTripping and (when --private is on) per-account
 // inbound listeners.
-func (s *Server) initNetBirdClient() error {
-	s.netbird = roundtrip.NewNetBird(s.ctx, s.ID, s.ProxyURL, roundtrip.ClientConfig{
+func (s *Server) initNetBranchClient() error {
+	s.netbranch = roundtrip.NewNetBranch(s.ctx, s.ID, s.ProxyURL, roundtrip.ClientConfig{
 		MgmtAddr:       s.ManagementAddress,
 		WGPort:         s.WireguardPort,
 		PreSharedKey:   s.PreSharedKey,
@@ -636,8 +636,8 @@ func (s *Server) initNetBirdClient() error {
 		// the embedded client never accepts inbound, so block.
 		BlockInbound: !s.Private,
 	}, s.Logger, s, s.mgmtClient)
-	s.netbird.OnAddPeer = s.meter.RecordAddPeerDuration
-	if err := s.meter.RegisterClientObserver(s.netbird.ClientCount); err != nil {
+	s.netbranch.OnAddPeer = s.meter.RecordAddPeerDuration
+	if err := s.meter.RegisterClientObserver(s.netbranch.ClientCount); err != nil {
 		return fmt.Errorf("register client metrics: %w", err)
 	}
 	return nil
@@ -645,11 +645,11 @@ func (s *Server) initNetBirdClient() error {
 
 // initReverseProxy builds the meter-instrumented reverse proxy. MultiTransport
 // routes targets opted into direct_upstream through the host's network stack
-// (stdlib transport); everything else falls through to the embedded NetBird
+// (stdlib transport); everything else falls through to the embedded NetBranch
 // client. The split is needed so direct_upstream targets resolve DNS via the
 // proxy host's resolver instead of the tunnel's DNS.
 func (s *Server) initReverseProxy() {
-	upstreamRT := roundtrip.NewMultiTransport(s.netbird, s.Logger)
+	upstreamRT := roundtrip.NewMultiTransport(s.netbranch, s.Logger)
 	var rpOpts []proxy.Option
 	if s.middlewareManager != nil {
 		rpOpts = append(rpOpts, proxy.WithMiddlewareManager(s.middlewareManager))
@@ -721,7 +721,7 @@ func (s *Server) initDefaults() {
 
 	// If no ID is set then one can be generated.
 	if s.ID == "" {
-		s.ID = fmt.Sprintf("netbird-proxy-%s", uuid.NewString())
+		s.ID = fmt.Sprintf("netbranch-proxy-%s", uuid.NewString())
 	}
 	// Fallback version option in case it is not set.
 	if s.Version == "" {
@@ -740,7 +740,7 @@ func (s *Server) startDebugEndpoint() {
 		return
 	}
 	debugAddr := debugEndpointAddr(s.DebugEndpointAddress)
-	debugHandler := debug.NewHandler(s.netbird, s.healthChecker, s.Logger)
+	debugHandler := debug.NewHandler(s.netbranch, s.healthChecker, s.Logger)
 	if s.acme != nil {
 		debugHandler.SetCertStatus(s.acme)
 	}
@@ -1056,14 +1056,14 @@ func (s *Server) shutdownServices() {
 		shutdownHTTP("acme http", s.http.Shutdown)
 	}
 
-	if s.netbird != nil {
+	if s.netbranch != nil {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			ctx, cancel := context.WithTimeout(context.Background(), shutdownDrainTimeout)
 			defer cancel()
-			if err := s.netbird.StopAll(ctx); err != nil {
-				s.Logger.Warnf("stop netbird clients: %v", err)
+			if err := s.netbranch.StopAll(ctx); err != nil {
+				s.Logger.Warnf("stop netbranch clients: %v", err)
 			}
 		}()
 	}
@@ -1123,9 +1123,9 @@ func (s *Server) shutdownCrowdSec() {
 }
 
 // resolveDialFunc returns a DialContextFunc that dials through the
-// NetBird tunnel for the given account.
+// NetBranch tunnel for the given account.
 func (s *Server) resolveDialFunc(accountID types.AccountID) (types.DialContextFunc, error) {
-	client, ok := s.netbird.GetClient(accountID)
+	client, ok := s.netbranch.GetClient(accountID)
 	if !ok {
 		return nil, fmt.Errorf("no client for account %s", accountID)
 	}
@@ -1140,7 +1140,7 @@ func (s *Server) initPrivateInbound(handler http.Handler, tlsConfig *tls.Config)
 		return
 	}
 	s.inbound = newInboundManager(s.Logger, handler, tlsConfig)
-	s.netbird.SetClientLifecycle(s.inbound.onClientReady, s.inbound.onClientStop)
+	s.netbranch.SetClientLifecycle(s.inbound.onClientReady, s.inbound.onClientStop)
 	s.Logger.Info("private inbound listeners enabled (per-account :80 + :443)")
 }
 
@@ -1714,13 +1714,13 @@ func (s *Server) addMapping(ctx context.Context, mapping *proto.ProxyMapping) er
 		return nil
 	}
 	svcKey := s.serviceKeyForMapping(mapping)
-	if err := s.netbird.AddPeer(ctx, accountID, svcKey, authToken, svcID); err != nil {
+	if err := s.netbranch.AddPeer(ctx, accountID, svcKey, authToken, svcID); err != nil {
 		return fmt.Errorf("create peer for service %s: %w", svcID, err)
 	}
 
 	if err := s.setupMappingRoutes(ctx, mapping); err != nil {
 		s.cleanupMappingRoutes(mapping)
-		if peerErr := s.netbird.RemovePeer(ctx, accountID, svcKey); peerErr != nil {
+		if peerErr := s.netbranch.RemovePeer(ctx, accountID, svcKey); peerErr != nil {
 			s.Logger.WithError(peerErr).WithField("service_id", svcID).Warn("failed to remove peer after setup failure")
 		}
 		return err
@@ -1730,7 +1730,7 @@ func (s *Server) addMapping(ctx context.Context, mapping *proto.ProxyMapping) er
 }
 
 // modifyMapping updates a service mapping in place without tearing down the
-// NetBird peer. It cleans up old routes using the previously stored mapping
+// NetBranch peer. It cleans up old routes using the previously stored mapping
 // state and re-applies them from the new mapping.
 func (s *Server) modifyMapping(ctx context.Context, mapping *proto.ProxyMapping) error {
 	if old := s.loadMapping(types.ServiceID(mapping.GetId())); old != nil {
@@ -1766,7 +1766,7 @@ func (s *Server) modifyMapping(ctx context.Context, mapping *proto.ProxyMapping)
 }
 
 // setupMappingRoutes configures the appropriate routes or relays for the given
-// service mapping based on its mode. The NetBird peer must already exist.
+// service mapping based on its mode. The NetBranch peer must already exist.
 func (s *Server) setupMappingRoutes(ctx context.Context, mapping *proto.ProxyMapping) error {
 	if s.Private != mapping.GetPrivate() || s.resident != nil && mapping.GetAccountId() != s.resident.Account || mapping.GetPrivate() && types.ServiceMode(mapping.GetMode()).IsL4() {
 		return errors.New("service outside proxy role")
@@ -2343,7 +2343,7 @@ func buildMiddlewareBindings(svcID types.ServiceID, m proxy.Mapping) []middlewar
 	return bindings
 }
 
-// removeMapping tears down routes/relays and the NetBird peer for a service.
+// removeMapping tears down routes/relays and the NetBranch peer for a service.
 // Uses the stored mapping state when available to ensure all previously
 // configured routes are cleaned up.
 func (s *Server) removeMapping(ctx context.Context, mapping *proto.ProxyMapping) {
@@ -2352,14 +2352,14 @@ func (s *Server) removeMapping(ctx context.Context, mapping *proto.ProxyMapping)
 	if s.resident == nil {
 		removePeer := s.removePeer
 		if removePeer == nil {
-			removePeer = s.netbird.RemovePeer
+			removePeer = s.netbranch.RemovePeer
 		}
 		if err := removePeer(ctx, accountID, svcKey); err != nil {
 			s.Logger.WithFields(log.Fields{
 				"account_id": accountID,
 				"service_id": mapping.GetId(),
 				"error":      err,
-			}).Error("failed to remove NetBird peer, continuing cleanup")
+			}).Error("failed to remove NetBranch peer, continuing cleanup")
 		}
 	}
 
@@ -2374,7 +2374,7 @@ func (s *Server) removeMapping(ctx context.Context, mapping *proto.ProxyMapping)
 }
 
 // cleanupMappingRoutes removes HTTP/TLS/L4 routes and custom port state for a
-// service without touching the NetBird peer. This is used for both full
+// service without touching the NetBranch peer. This is used for both full
 // removal and in-place modification of mappings.
 func (s *Server) cleanupMappingRoutes(mapping *proto.ProxyMapping) {
 	svcID := types.ServiceID(mapping.GetId())

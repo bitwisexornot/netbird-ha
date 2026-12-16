@@ -12,8 +12,8 @@ import (
 	"github.com/Microsoft/go-winio"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/daemonaddr"
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/daemonaddr"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
 )
 
 // protectedPipeWait bounds how long a daemon retries a taken protected name before

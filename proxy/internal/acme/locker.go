@@ -7,9 +7,9 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/proxy/internal/flock"
-	"github.com/netbirdio/netbird/proxy/internal/k8s"
-	"github.com/netbirdio/netbird/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/proxy/internal/flock"
+	"github.com/bitwisexornot/netbranch/proxy/internal/k8s"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
 )
 
 // certLocker provides distributed mutual exclusion for certificate operations.

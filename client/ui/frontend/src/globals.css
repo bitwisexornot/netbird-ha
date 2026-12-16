@@ -119,19 +119,19 @@
     --color-pink-800: #99154b;
     --color-pink-900: #751a3d;
 
-    --color-netbird-50: #fff6ed;
-    --color-netbird-100: #feecd6;
-    --color-netbird-150: #ffdfb8;
-    --color-netbird-200: #ffd4a6;
-    --color-netbird-300: #fab677;
-    --color-netbird-400: #f68330;
-    --color-netbird-500: #f46d1b;
-    --color-netbird-600: #e55311;
-    --color-netbird-700: #be3e10;
-    --color-netbird-800: #973215;
-    --color-netbird-900: #7a2b14;
-    --color-netbird-950: #421308;
-    --color-netbird: #f68330;
+    --color-netbranch-50: #fff6ed;
+    --color-netbranch-100: #feecd6;
+    --color-netbranch-150: #ffdfb8;
+    --color-netbranch-200: #ffd4a6;
+    --color-netbranch-300: #fab677;
+    --color-netbranch-400: #f68330;
+    --color-netbranch-500: #f46d1b;
+    --color-netbranch-600: #e55311;
+    --color-netbranch-700: #be3e10;
+    --color-netbranch-800: #973215;
+    --color-netbranch-900: #7a2b14;
+    --color-netbranch-950: #421308;
+    --color-netbranch: #f68330;
 
     /* Tailwind 4 rebuilt its default palette in OKLCH, which shifts hues such as
        sky-400 and orange-400 noticeably. These are the Tailwind 3 values for the
@@ -197,7 +197,7 @@
     --color-amber-900: #78350f;
     --color-amber-950: #451a03;
 
-    --background-image-conic-netbird: conic-gradient(
+    --background-image-conic-netbranch: conic-gradient(
         from 0deg,
         #e55311 0%,
         #f68330 10%,

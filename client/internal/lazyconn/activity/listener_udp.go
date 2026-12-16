@@ -9,8 +9,8 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/iface/bufsize"
-	"github.com/netbirdio/netbird/client/internal/lazyconn"
+	"github.com/bitwisexornot/netbranch/client/iface/bufsize"
+	"github.com/bitwisexornot/netbranch/client/internal/lazyconn"
 )
 
 // UDPListener uses UDP sockets for activity detection in kernel mode.

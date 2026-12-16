@@ -16,10 +16,10 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/net/ipv6"
 
-	"github.com/netbirdio/netbird/client/iface/udpmux"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	"github.com/netbirdio/netbird/client/iface/wgbackend"
-	nbnet "github.com/netbirdio/netbird/client/net"
+	"github.com/bitwisexornot/netbranch/client/iface/udpmux"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/iface/wgbackend"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
 const (

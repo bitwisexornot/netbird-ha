@@ -6,16 +6,16 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	mwbuiltin "github.com/netbirdio/netbird/proxy/internal/middleware/builtin"
+	mwbuiltin "github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin"
 
-	_ "github.com/netbirdio/netbird/proxy/internal/middleware/builtin/cost_meter"
-	_ "github.com/netbirdio/netbird/proxy/internal/middleware/builtin/llm_guardrail"
-	_ "github.com/netbirdio/netbird/proxy/internal/middleware/builtin/llm_identity_inject"
-	_ "github.com/netbirdio/netbird/proxy/internal/middleware/builtin/llm_limit_check"
-	_ "github.com/netbirdio/netbird/proxy/internal/middleware/builtin/llm_limit_record"
-	_ "github.com/netbirdio/netbird/proxy/internal/middleware/builtin/llm_request_parser"
-	_ "github.com/netbirdio/netbird/proxy/internal/middleware/builtin/llm_response_parser"
-	_ "github.com/netbirdio/netbird/proxy/internal/middleware/builtin/llm_router"
+	_ "github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin/cost_meter"
+	_ "github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin/llm_guardrail"
+	_ "github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin/llm_identity_inject"
+	_ "github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin/llm_limit_check"
+	_ "github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin/llm_limit_record"
+	_ "github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin/llm_request_parser"
+	_ "github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin/llm_response_parser"
+	_ "github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin/llm_router"
 )
 
 // TestDefaultRegistry_BuiltinIDs locks the set of middleware IDs that

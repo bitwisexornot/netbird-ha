@@ -26,9 +26,9 @@ class TestObservation(unittest.TestCase):
         signature = bytes.fromhex(signed.pop("signature"))
         raw = json.dumps(signed, sort_keys=True, separators=(",", ":")).encode("ascii")
         key = Ed25519PrivateKey.from_private_bytes(seed).public_key()
-        key.verify(signature, b"netbird-ha/site-observation/v1\0"+raw)
+        key.verify(signature, b"netbranch/site-observation/v1\0"+raw)
         with self.assertRaises(InvalidSignature):
-            key.verify(signature, b"netbird-ha/site-observation/v1\0"+raw+b"\n")
+            key.verify(signature, b"netbranch/site-observation/v1\0"+raw+b"\n")
 
     def test_refusals(self):
         owner, latest, policy, seed = fixture()

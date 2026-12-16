@@ -4,13 +4,13 @@
         <key>CFBundlePackageType</key>
             <string>APPL</string>
         <key>CFBundleName</key>
-            <string>NetBird</string>
+            <string>NetBranch</string>
         <key>CFBundleDisplayName</key>
-            <string>NetBird</string>
+            <string>NetBranch</string>
         <key>CFBundleExecutable</key>
-            <string>netbird-ui</string>
+            <string>netbranch-ui</string>
         <key>CFBundleIdentifier</key>
-            <string>io.netbird.client</string>
+            <string>io.netbranch.client</string>
         <key>CFBundleVersion</key>
             <string>0.0.1</string>
         <key>CFBundleGetInfoString</key>

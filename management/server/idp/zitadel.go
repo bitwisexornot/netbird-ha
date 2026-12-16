@@ -15,7 +15,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
 )
 
 // ZitadelManager zitadel manager client instance.

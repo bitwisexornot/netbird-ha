@@ -5,7 +5,7 @@
     "proxy-peer": {
       "IP": "100.64.0.99",
       "Meta": {"WtVersion": "0.60.0"},
-      "ProxyMeta": {"Embedded": true, "Cluster": "eu.proxy.netbird.io"}
+      "ProxyMeta": {"Embedded": true, "Cluster": "eu.proxy.netbranch.io"}
     },
     "app-peer": {"IP": "100.64.0.10", "Meta": {"WtVersion": "0.60.0"}}
   },
@@ -14,7 +14,7 @@
       "ID": "svc-1",
       "Enabled": true,
       "Mode": "http",
-      "ProxyCluster": "eu.proxy.netbird.io",
+      "ProxyCluster": "eu.proxy.netbranch.io",
       "Targets": [
         {
           "ID": 1,

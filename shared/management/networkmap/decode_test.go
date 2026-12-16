@@ -7,9 +7,9 @@ import (
 	"github.com/stretchr/testify/require"
 	protobuf "google.golang.org/protobuf/proto"
 
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	"github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/shared/management/types"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/types"
 )
 
 func TestDecodePolicy(t *testing.T) {
@@ -94,8 +94,8 @@ func TestProtocolFromProto_KnownValuesRoundTrip(t *testing.T) {
 		proto.RuleProtocol_TCP,
 		proto.RuleProtocol_UDP,
 		proto.RuleProtocol_ICMP,
-		proto.RuleProtocol_NETBIRD_SSH,
-		proto.RuleProtocol_NETBIRD_VNC,
+		proto.RuleProtocol_NETBRANCH_SSH,
+		proto.RuleProtocol_NETBRANCH_VNC,
 	}
 	for _, p := range known {
 		decoded, ok := protocolFromProto(p)

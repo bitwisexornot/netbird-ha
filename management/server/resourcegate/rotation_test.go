@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/netbirdio/netbird/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
 )
 
 func TestRotationResources(t *testing.T) {

@@ -1,4 +1,4 @@
-// transport.go|shared/auth/jwt/transport.go|rev 4.0.0
+// transport.go|shared/auth/jwt/transport.go|rev 4.1.0
 
 package jwt
 
@@ -17,17 +17,42 @@ import (
 // the system roots, proxy environment and automatic redirect handling cannot
 // change the destination or disclose credentials to another server.
 func NewTLSClient(origin, caFile string) (*http.Client, error) {
-	return newTLSClient(origin, caFile, 5*time.Second)
+	return newTLSClient(origin, caFile, false)
 }
 
-// NewPortalTLSClient permits the portal to finish its bounded password
-// verification within the existing ten-second end-to-end exchange limit.
-// The separate key publication client retains its shorter header budget.
+// NewPortalTLSClient uses the ordinary ten-second exchange limit for
+// non-password operations. Key publication uses a separate client.
 func NewPortalTLSClient(origin, caFile string) (*http.Client, error) {
-	return newTLSClient(origin, caFile, 10*time.Second)
+	return newTLSClient(origin, caFile, true)
 }
 
-func newTLSClient(origin, caFile string, headerLimit time.Duration) (*http.Client, error) {
+// PasswordTimeout includes transport, response decoding and local validation.
+// Caller deadlines, signed deadlines and key publication limits still apply.
+const PasswordTimeout = 30 * time.Second
+
+// DoPortalRequest isolates the expensive password proof from other operations.
+// Clone the pinned transport without changing shared timeouts or trust roots.
+// The request context is propagated unchanged and the request is never retried.
+func DoPortalRequest(c *http.Client, r *http.Request) (*http.Response, error) {
+	return portalClient(c, r).Do(r)
+}
+
+func portalClient(c *http.Client, r *http.Request) *http.Client {
+	pinned, ok := c.Transport.(*originTransport)
+	if !ok || !pinned.portal || r.Method != http.MethodPost || r.URL.RequestURI() != "/session" ||
+		r.Body == nil || r.Body == http.NoBody || r.Header.Get("Authorization") != "" {
+		return c
+	}
+	limited := *c
+	tr := *pinned
+	tr.transport = pinned.transport.Clone()
+	tr.transport.ResponseHeaderTimeout = 28 * time.Second
+	limited.Transport = &tr
+	limited.Timeout = PasswordTimeout
+	return &limited
+}
+
+func newTLSClient(origin, caFile string, portal bool) (*http.Client, error) {
 	if !validOrigin(origin) {
 		return nil, ErrProfile
 	}
@@ -35,6 +60,10 @@ func newTLSClient(origin, caFile string, headerLimit time.Duration) (*http.Clien
 	roots, err := readRoots(caFile)
 	if err != nil {
 		return nil, ErrProfile
+	}
+	headerLimit := 5 * time.Second
+	if portal {
+		headerLimit = 10 * time.Second
 	}
 	tr := &http.Transport{
 		DialContext: (&net.Dialer{Timeout: 3 * time.Second}).DialContext,
@@ -51,7 +80,7 @@ func newTLSClient(origin, caFile string, headerLimit time.Duration) (*http.Clien
 		DisableKeepAlives:      true,
 	}
 	return &http.Client{
-		Transport:     &originTransport{host: u.Host, transport: tr},
+		Transport:     &originTransport{host: u.Host, transport: tr, portal: portal},
 		Timeout:       10 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}, nil
@@ -59,6 +88,7 @@ func newTLSClient(origin, caFile string, headerLimit time.Duration) (*http.Clien
 
 type originTransport struct {
 	host      string
+	portal    bool
 	transport *http.Transport
 }
 

@@ -1,4 +1,4 @@
-// peer_lease.go|client/internal/peer_lease.go|rev 4.0.0
+// peer_lease.go|client/internal/peer_lease.go|rev 4.1.0
 package internal
 
 import (
@@ -6,15 +6,16 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"runtime"
 	"sync"
 	"time"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/netbirdio/netbird/client/internal/leaseguard"
-	"github.com/netbirdio/netbird/shared/management/endpoint"
-	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/leaseguard"
+	"github.com/bitwisexornot/netbranch/shared/management/endpoint"
+	mgmProto "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // Both clocks must remain eligible. The monotonic component of time.Now does
@@ -28,15 +29,19 @@ type peerLease struct {
 	bootSeen, forwardSeen time.Duration
 	expired, ready        bool
 	policyTimedOut        bool
-	confirmed             chan struct{}
-	confirmedOnce         sync.Once
-	wake                  chan struct{}
-	gate                  *leaseguard.Gate
-	revision              policyRevision
-	direct                bool
-	local                 string
-	hosts                 []endpoint.Host
-	epoch, cursor         uint64
+	initialSyncUntil      time.Time
+	// An authenticated temporary browser peer has a bounded in-memory
+	// session. No kernel endpoint policy may be selected for this peer.
+	browser       bool
+	confirmed     chan struct{}
+	confirmedOnce sync.Once
+	wake          chan struct{}
+	gate          *leaseguard.Gate
+	revision      policyRevision
+	direct        bool
+	local         string
+	hosts         []endpoint.Host
+	epoch, cursor uint64
 }
 
 func newPeerLease() *peerLease {
@@ -56,7 +61,7 @@ func (l *peerLease) waitForInstallation(ctx context.Context) bool {
 		case <-l.confirmed:
 		}
 	}
-	return ctx.Err() == nil && l.remaining(time.Now()) > 0
+	return ctx.Err() == nil && l.remainingNow() > 0
 }
 
 // A policy timeout tears down the whole engine. It may justify a new
@@ -122,7 +127,11 @@ func (l *peerLease) remainingAt(now time.Time, boot time.Duration) time.Duration
 	}
 	l.bootSeen = boot
 	l.forwardSeen = max(l.forwardSeen, skew)
-	left := max(0, min(l.effective().Sub(l.budgetNow(now, boot)), l.elapsed.Sub(now), l.bootExpiry-boot))
+	bound := l.effective()
+	if !l.initialSyncUntil.IsZero() {
+		bound = l.initialSyncUntil
+	}
+	left := max(0, min(bound.Sub(l.budgetNow(now, boot)), l.elapsed.Sub(now), l.bootExpiry-boot))
 	if t := now.Add(left); t.Before(l.elapsed) {
 		l.elapsed = t
 	}
@@ -139,16 +148,45 @@ func (l *peerLease) update(ts *timestamppb.Timestamp, renew bool, now time.Time)
 	return l.authorize(ts, 0, renew, now)
 }
 
+// Never sample wall time before waiting for the lease lock. A slow kernel
+// publication would otherwise look like a clock rollback against a later
+// suspend-aware reading. Tests can supply an explicit wall clock.
+func leaseClocks(now time.Time) (time.Time, time.Duration, error) {
+	boot, err := leaseguard.Clock()
+	if now.IsZero() {
+		now = time.Now()
+	}
+	return now, boot, err
+}
+
+func (l *peerLease) authorizeNow(ts *timestamppb.Timestamp, policy int64, renew bool) bool {
+	return l.authorize(ts, policy, renew, time.Time{})
+}
+
+func (l *peerLease) remainingNow() time.Duration {
+	return l.remaining(time.Time{})
+}
+
 // Only interactive renewal can increase the underlying login deadline. A
 // verified Sync may replace the shorter online horizon of an unexpired lease.
 func (l *peerLease) authorize(ts *timestamppb.Timestamp, policy int64, renew bool, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	boot, err := leaseguard.Clock()
+	now, boot, err := leaseClocks(now)
 	if err != nil || l.expired || !l.wall.IsZero() && l.remainingAt(now, boot) <= 0 {
 		return l.expireLocked()
 	}
+	if l.browser && (runtime.GOOS != "js" || runtime.GOARCH != "wasm" || policy <= 0 || l.direct || (renew && !l.wall.IsZero())) {
+		return l.expireLocked()
+	}
 	previous := l.effective()
+	if !l.initialSyncUntil.IsZero() {
+		if renew || policy <= 0 || !l.direct || l.ready || l.revision.seen {
+			return l.expireLocked()
+		}
+		previous = l.initialSyncUntil
+		l.initialSyncUntil = time.Time{}
+	}
 	// An extension (including recovery from a lost response) can renew the
 	// human lease but does not attest the installed network map. Only a Sync
 	// from the current writer may increase the online horizon.
@@ -215,6 +253,11 @@ func (l *peerLease) openGuard(name string, unsupported bool) error {
 	if l.policy.IsZero() {
 		return nil
 	}
+	if l.browser && runtime.GOOS == "js" && runtime.GOARCH == "wasm" && !l.direct {
+		// No host interface exists. Destination peers enforce authorization
+		// independently of this page's earlier-of-session-and-stream timer.
+		return nil
+	}
 	if unsupported || l.gate != nil {
 		return errors.New("online policy requires a kernel-enforced tunnel")
 	}
@@ -223,7 +266,34 @@ func (l *peerLease) openGuard(name string, unsupported bool) error {
 		return err
 	}
 	l.gate = g
+	if l.direct {
+		boot, e := leaseguard.Clock()
+		if e != nil || !l.armInitialSync(time.Now(), boot) {
+			l.expireLocked()
+			return errors.New("no current authority for initial endpoint sync")
+		}
+	}
 	return nil
+}
+
+// armInitialSync bounds only the time to fetch the first map while the new
+// kernel gate denies every packet. A slow interface startup can consume the
+// login checkpoint. No policy can be installed from it. The first Sync must
+// supply a fresh horizon, map and endpoint frame before any peer is admitted.
+// Caller holds mu and has just installed a new drop-only gate.
+func (l *peerLease) armInitialSync(now time.Time, boot time.Duration) bool {
+	if !l.direct || l.browser || l.ready || l.revision.seen || !l.initialSyncUntil.IsZero() || l.remainingAt(now, boot) <= 0 {
+		return false
+	}
+	current := l.budgetNow(now, boot)
+	delta := min(30*time.Second, l.wall.Sub(current))
+	if delta <= 0 {
+		return false
+	}
+	l.initialSyncUntil = current.Add(delta)
+	l.elapsed = now.Add(delta)
+	l.bootExpiry = boot + delta
+	return true
 }
 
 // A revision can be retransmitted but cannot name different bytes. No
@@ -260,7 +330,7 @@ func (r *policyRevision) accept(nm *mgmProto.NetworkMap) bool {
 func (l *peerLease) beginMap(nm *mgmProto.NetworkMap) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.expired || l.gate == nil || !l.revision.accept(nm) || l.ready && l.gate.Suspend() != nil {
+	if l.expired || !l.initialSyncUntil.IsZero() || !l.revision.accept(nm) || !l.browser && (l.gate == nil || l.ready && l.gate.Suspend() != nil) {
 		return l.expireLocked()
 	}
 	if l.direct {
@@ -291,13 +361,13 @@ func (l *peerLease) publish(mapApplied bool, frame *mgmProto.EndpointFrame) bool
 	if l.expired {
 		return false
 	}
-	if (frame != nil) != l.direct {
+	if !l.initialSyncUntil.IsZero() || (frame != nil) != l.direct {
 		return l.expireLocked()
 	}
 	if l.policy.IsZero() {
 		return !l.direct
 	}
-	if l.gate == nil {
+	if !l.browser && l.gate == nil {
 		return l.expireLocked()
 	}
 	l.ready = l.ready || mapApplied
@@ -305,6 +375,9 @@ func (l *peerLease) publish(mapApplied bool, frame *mgmProto.EndpointFrame) bool
 	remaining := l.remainingAt(time.Now(), boot)
 	if err != nil || remaining <= 0 {
 		return l.expireLocked()
+	}
+	if l.browser {
+		return !l.direct && frame == nil && l.gate == nil
 	}
 	if l.direct {
 		peers, ok := l.directPeers(frame)
@@ -351,7 +424,7 @@ func (l *peerLease) close() {
 func (l *peerLease) remaining(now time.Time) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	boot, err := leaseguard.Clock()
+	now, boot, err := leaseClocks(now)
 	var d time.Duration
 	if err == nil {
 		d = l.remainingAt(now, boot)
@@ -365,7 +438,7 @@ func (l *peerLease) remaining(now time.Time) time.Duration {
 
 func (l *peerLease) watch(ctx context.Context, cancel context.CancelFunc) {
 	for {
-		d := l.remaining(time.Now())
+		d := l.remainingNow()
 		if d <= 0 {
 			cancel()
 			return

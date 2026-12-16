@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/shared/management/certposture/certtest"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/certposture/certtest"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func TestHelperRequest_CarriesEveryChallenge(t *testing.T) {

@@ -14,12 +14,12 @@ import (
 	net "net"
 	reflect "reflect"
 
-	network_map "github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	account "github.com/netbirdio/netbird/management/server/account"
-	integrated_validator "github.com/netbirdio/netbird/management/server/integrations/integrated_validator"
-	peer "github.com/netbirdio/netbird/management/server/peer"
-	store "github.com/netbirdio/netbird/management/server/store"
-	types "github.com/netbirdio/netbird/management/server/types"
+	network_map "github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	account "github.com/bitwisexornot/netbranch/management/server/account"
+	integrated_validator "github.com/bitwisexornot/netbranch/management/server/integrations/integrated_validator"
+	peer "github.com/bitwisexornot/netbranch/management/server/peer"
+	store "github.com/bitwisexornot/netbranch/management/server/store"
+	types "github.com/bitwisexornot/netbranch/management/server/types"
 	gomock "go.uber.org/mock/gomock"
 )
 

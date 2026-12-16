@@ -1,3 +1,5 @@
+> Historical result only. Reproduction tools for retired conversions are excluded. Use the [current fresh-site procedure](../../../docs/COMMISSIONING.md).
+
 <!-- revision.md|tests/integration/guest/revision.md|rev 1.0.0 -->
 
 # Identity cutover and installer tests in a Debian 13 guest
@@ -31,7 +33,7 @@ Transfer the following into the guest test account's home, using the same checko
 | `payload/fixture.json` | [Guest input manifest](revision.fixture.json) |
 | `payload/native/` | Installer Python files, `sources.lock.json`, `runtime.example.json` and the `systemd` template directory from `infrastructure_files/native/` |
 | `payload/geo/` | `GeoLite2-City_20240305.mmdb` and `geonames_20240305.db` from `management/server/testdata/` |
-| `payload/bin/` | The rebuilt `netbird-server` and `redis-server` 8.12.2 from the pinned release |
+| `payload/bin/` | The rebuilt `netbranch-server` and `redis-server` 8.12.2 from the pinned release |
 | `payload/go-redis-9.24.1.zip` | GitHub source archive as pinned in the installer lock |
 
 ## Guest-only sequence
@@ -43,18 +45,18 @@ set -eu
 systemd-detect-virt --vm
 cat /etc/os-release
 date --utc --iso-8601=seconds
-sudo -n install -o root -g root -m 0600 /dev/null /run/netbird-ha-qemu-stage01
+sudo -n install -o root -g root -m 0600 /dev/null /run/netbranch-qemu-stage01
 sudo -n python3 guest/revision_postgresql.py --packages pkg
 tests/jwt.test -test.v -test.timeout 15m -test.run '^Test'
 sudo -n tests/authority.test -test.v -test.timeout 15m -test.run '^TestAuthority' \
-  -authority-test-dsn-file /var/lib/netbird-ha-lab/management.dsn
+  -authority-test-dsn-file /var/lib/netbranch-lab/management.dsn
 sudo -n python3 guest/revision_migration.py --tool tests/principal-migrate
 sudo -n python3 guest/revision_upgrade.py --tool tests/principal-migrate
 sudo -n python3 guest/revision_acceptance.py --config payload/fixture.json \
   --peer-probe tests/revisionpeer --transition-tool tests/identity-cutover
 ```
 
-The guest creates a test-only CA, two TLS identities and distinct random SCRAM credentials under `/var/lib/netbird-ha-lab`. Secrets are private to their guest principals. The database listener requires TLS 1.3 and limits each application login to its own database. The disposable upgrade copy temporarily grants the same Management role access to its clone and removes that access on cleanup. The conversion exercises one seeded owner with the stock schema. Its approvals belong only to the synthetic inventory.
+The guest creates a test-only CA, two TLS identities and distinct random SCRAM credentials under `/var/lib/netbranch-lab`. Secrets are private to their guest principals. The database listener requires TLS 1.3 and limits each application login to its own database. The disposable upgrade copy temporarily grants the same Management role access to its clone and removes that access on cleanup. The conversion exercises one seeded owner with the stock schema. Its approvals belong only to the synthetic inventory.
 
 The cutover check stops Management and uses a second, independent database copy. It assigns a synthetic previous fingerprint, compares two local plan digests, refuses mismatched or stale approvals and replays the same applied transition while checking the deployment marker. These test approvals are generated on one host. Site rollout still requires independent approval and comparison on the actual hosts.
 

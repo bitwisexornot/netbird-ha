@@ -1,4 +1,4 @@
-// snapshot.go|management/server/issuerstate/snapshot.go|rev 2.1.0
+// snapshot.go|management/server/issuerstate/snapshot.go|rev 4.1.0
 
 package issuerstate
 
@@ -11,8 +11,8 @@ import (
 	"hash"
 	"io"
 
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 	"github.com/google/uuid"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
 )
 
 type assembly struct {
@@ -147,7 +147,11 @@ func (w *worker) restore(ctx context.Context, old cursor) (cursor, error) {
 			if sha256.Sum256(raw) != digest || transport.Decode(raw, &page) != nil {
 				return ErrGap
 			}
-			for _, ev := range page.Items {
+			first, err := appliedPrefix(ctx, t, id, page.Items)
+			if err != nil {
+				return err
+			}
+			for _, ev := range page.Items[first:] {
 				if err := apply(ctx, t, w.scope, ev); err != nil {
 					return err
 				}
@@ -179,4 +183,37 @@ func (w *worker) restore(ctx context.Context, old cursor) (cursor, error) {
 		return old, err
 	}
 	return a.mark, nil
+}
+
+// appliedPrefix verifies a page already committed before a crash without
+// issuing three round trips per event. The stream row lock serializes writers.
+// The page was fully hash-checked before entry. Require the same immutable
+// identity and observation checks as apply, including an exact cursor order.
+// Missing suffixes still pass through apply for every transactional effect.
+func appliedPrefix(ctx context.Context, t *sql.Tx, id string, items []Event) (int, error) {
+	if len(items) == 0 {
+		return 0, nil
+	}
+	rows, err := t.QueryContext(ctx, `SELECT e.cursor,e.event_id,e.digest,o.digest IS NULL OR e.digest=o.digest
+ FROM issuer_events e LEFT JOIN issuer_observed o USING(stream_id,cursor)
+ WHERE e.stream_id=$1 AND e.cursor BETWEEN $2 AND $3 ORDER BY e.cursor`,
+		id, items[0].Cursor, items[len(items)-1].Cursor)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	var n int
+	for rows.Next() {
+		var pos int64
+		var event, digest string
+		var agrees bool
+		if err := rows.Scan(&pos, &event, &digest, &agrees); err != nil {
+			return 0, err
+		}
+		if !agrees || n >= len(items) || items[n].Cursor != pos || items[n].ID != event || items[n].Digest != digest {
+			return 0, ErrGap
+		}
+		n++
+	}
+	return n, rows.Err()
 }

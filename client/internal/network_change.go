@@ -12,16 +12,16 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	nbnetstack "github.com/netbirdio/netbird/client/iface/netstack"
-	"github.com/netbirdio/netbird/client/internal/dns"
-	"github.com/netbirdio/netbird/client/internal/networkmonitor"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	nbnet "github.com/netbirdio/netbird/client/net"
-	"github.com/netbirdio/netbird/client/netevents"
-	"github.com/netbirdio/netbird/client/netevents/sweep"
-	relayClient "github.com/netbirdio/netbird/shared/relay/client"
-	signal "github.com/netbirdio/netbird/shared/signal/client"
+	nbnetstack "github.com/bitwisexornot/netbranch/client/iface/netstack"
+	"github.com/bitwisexornot/netbranch/client/internal/dns"
+	"github.com/bitwisexornot/netbranch/client/internal/networkmonitor"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
+	"github.com/bitwisexornot/netbranch/client/netevents"
+	"github.com/bitwisexornot/netbranch/client/netevents/sweep"
+	relayClient "github.com/bitwisexornot/netbranch/shared/relay/client"
+	signal "github.com/bitwisexornot/netbranch/shared/signal/client"
 )
 
 // EnvDisableNetworkChangeRedial restores the full client restart on every
@@ -60,7 +60,7 @@ const (
 	// actionWait does nothing yet: the network is gone, and the change is
 	// handled when it comes back.
 	actionWait
-	// actionNone does nothing: nothing NetBird depends on moved. What the
+	// actionNone does nothing: nothing NetBranch depends on moved. What the
 	// snapshot cannot see is left to the control connections' own retries and
 	// to the safety net of the next redial.
 	actionNone
@@ -182,7 +182,7 @@ func (e *Engine) redialOnUnderlayChange(change networkmonitor.Change, hostDNS dn
 	log.Debugf("Network monitor: underlay next hops v4 %s -> %s, v6 %s -> %s",
 		change.Before.V4, change.After.V4, change.Before.V6, change.After.V6)
 
-	// Point NetBird's own traffic at the new physical default first, so the
+	// Point NetBranch's own traffic at the new physical default first, so the
 	// reopened WireGuard socket and the redialed connections bind to it.
 	if change.Kind == networkmonitor.ChangeInterface || change.Kind == networkmonitor.ChangeGateway {
 		if err := e.routeManager.RefreshUnderlay(); err != nil {

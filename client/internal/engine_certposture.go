@@ -14,11 +14,11 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/certproof"
-	cProto "github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/client/system"
-	"github.com/netbirdio/netbird/shared/management/certposture"
-	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/certproof"
+	cProto "github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/client/system"
+	"github.com/bitwisexornot/netbranch/shared/management/certposture"
+	mgmProto "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 const (
@@ -238,7 +238,7 @@ func (e *Engine) publishCertificatePostureEvent(proven bool) {
 	}
 	e.statusRecorder.PublishEvent(cProto.SystemEvent_WARNING, cProto.SystemEvent_SYSTEM,
 		"certificate posture: no certificate could be proven",
-		"NetBird could not use a certificate required by your organization's device policy. "+
+		"NetBranch could not use a certificate required by your organization's device policy. "+
 			"Access to some resources may be blocked until one is available.", nil)
 }
 
@@ -251,8 +251,8 @@ func (e *Engine) publishCertificateStoreStuckEvent() {
 	}
 	e.statusRecorder.PublishEvent(cProto.SystemEvent_WARNING, cProto.SystemEvent_SYSTEM,
 		"certificate posture: the certificate store stopped responding",
-		"NetBird cannot read the certificates required by your organization's device policy because "+
-			"the certificate store stopped responding. If this persists, restart the NetBird service.", nil)
+		"NetBranch cannot read the certificates required by your organization's device policy because "+
+			"the certificate store stopped responding. If this persists, restart the NetBranch service.", nil)
 }
 
 // watchCertificatePosture owns certificate proof collection until ctx is done. It

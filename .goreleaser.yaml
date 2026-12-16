@@ -1,21 +1,21 @@
 version: 2
-project_name: netbird
+project_name: netbranch
 builds:
-  - id: netbird-wasm
+  - id: netbranch-wasm
     dir: client/wasm/cmd
-    binary: netbird
+    binary: netbranch
     env: [GOOS=js, GOARCH=wasm, CGO_ENABLED=0]
     goos:
       - js
     goarch:
       - wasm
     ldflags:
-      - -s -w -X github.com/netbirdio/netbird/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
+      - -s -w -X github.com/bitwisexornot/netbranch/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
     mod_timestamp: "{{ .CommitTimestamp }}"
 
-  - id: netbird
+  - id: netbranch
     dir: client
-    binary: netbird
+    binary: netbranch
     env: [CGO_ENABLED=0]
     goos:
       - linux
@@ -32,7 +32,7 @@ builds:
       - goos: windows
         goarch: 386
     ldflags:
-      - -s -w -X github.com/netbirdio/netbird/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
+      - -s -w -X github.com/bitwisexornot/netbranch/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
     mod_timestamp: "{{ .CommitTimestamp }}"
     tags:
       - load_wgnt_from_rsrc
@@ -40,9 +40,9 @@ builds:
   # deb and rpm packages target glibc distributions, so on amd64 and arm64, the only
   # architectures with a PKCS#11 driver, they carry the PKCS#11 store, which links libc.
   # Tarballs and the other architectures keep the static build.
-  - id: netbird-pkcs11
+  - id: netbranch-pkcs11
     dir: client
-    binary: netbird
+    binary: netbranch
     env: [CGO_ENABLED=0]
     goos:
       - linux
@@ -50,16 +50,16 @@ builds:
       - amd64
       - arm64
     ldflags:
-      - -s -w -X github.com/netbirdio/netbird/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
+      - -s -w -X github.com/bitwisexornot/netbranch/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
     mod_timestamp: "{{ .CommitTimestamp }}"
     tags:
       - load_wgnt_from_rsrc
       - pkcs11
 
   # The 32-bit deb architectures, which have no PKCS#11 driver.
-  - id: netbird-deb-32bit
+  - id: netbranch-deb-32bit
     dir: client
-    binary: netbird
+    binary: netbranch
     env: [CGO_ENABLED=0]
     goos:
       - linux
@@ -67,46 +67,46 @@ builds:
       - arm
       - 386
     ldflags:
-      - -s -w -X github.com/netbirdio/netbird/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
+      - -s -w -X github.com/bitwisexornot/netbranch/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
     mod_timestamp: "{{ .CommitTimestamp }}"
     tags:
       - load_wgnt_from_rsrc
 
   # Single-arch builds: nfpm provides is not templated, so the RPM splits per arch. The
   # ones with a PKCS#11 driver carry the store like the deb build above.
-  - &netbird_rpm_build
-    id: netbird-rpm-amd64
+  - &netbranch_rpm_build
+    id: netbranch-rpm-amd64
     dir: client
-    binary: netbird
+    binary: netbranch
     env: [CGO_ENABLED=0]
     goos: [linux]
     goarch: [amd64]
     ldflags:
-      - -s -w -X github.com/netbirdio/netbird/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
+      - -s -w -X github.com/bitwisexornot/netbranch/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
     mod_timestamp: "{{ .CommitTimestamp }}"
     tags:
       - load_wgnt_from_rsrc
       - pkcs11
 
-  - <<: *netbird_rpm_build
-    id: netbird-rpm-arm64
+  - <<: *netbranch_rpm_build
+    id: netbranch-rpm-arm64
     goarch: [arm64]
 
-  - <<: *netbird_rpm_build
-    id: netbird-rpm-arm
+  - <<: *netbranch_rpm_build
+    id: netbranch-rpm-arm
     goarch: [arm]
     tags:
       - load_wgnt_from_rsrc
 
-  - <<: *netbird_rpm_build
-    id: netbird-rpm-386
+  - <<: *netbranch_rpm_build
+    id: netbranch-rpm-386
     goarch: [386]
     tags:
       - load_wgnt_from_rsrc
 
-  - id: netbird-static
+  - id: netbranch-static
     dir: client
-    binary: netbird
+    binary: netbranch
     env: [CGO_ENABLED=0]
     goos:
       - linux
@@ -119,12 +119,12 @@ builds:
       - hardfloat
       - softfloat
     ldflags:
-      - -s -w -X github.com/netbirdio/netbird/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
+      - -s -w -X github.com/bitwisexornot/netbranch/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
     mod_timestamp: "{{ .CommitTimestamp }}"
     tags:
       - load_wgnt_from_rsrc
 
-  - id: netbird-mgmt
+  - id: netbranch-mgmt
     dir: management
     env:
       - CGO_ENABLED=1
@@ -133,7 +133,7 @@ builds:
           {{- if eq .Arch "arm64"}}CC=aarch64-linux-gnu-gcc{{- end }}
           {{- if eq .Arch "arm"}}CC=arm-linux-gnueabihf-gcc{{- end }}
         {{- end }}
-    binary: netbird-mgmt
+    binary: netbranch-mgmt
     goos:
       - linux
     goarch:
@@ -143,13 +143,13 @@ builds:
     goarm:
       - 7
     ldflags:
-      - -s -w -X github.com/netbirdio/netbird/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
+      - -s -w -X github.com/bitwisexornot/netbranch/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
     mod_timestamp: "{{ .CommitTimestamp }}"
 
-  - id: netbird-signal
+  - id: netbranch-signal
     dir: signal
     env: [CGO_ENABLED=0]
-    binary: netbird-signal
+    binary: netbranch-signal
     goos:
       - linux
     goarch:
@@ -159,13 +159,13 @@ builds:
     goarm:
       - 7
     ldflags:
-      - -s -w -X github.com/netbirdio/netbird/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
+      - -s -w -X github.com/bitwisexornot/netbranch/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
     mod_timestamp: "{{ .CommitTimestamp }}"
 
-  - id: netbird-relay
+  - id: netbranch-relay
     dir: relay
     env: [CGO_ENABLED=0]
-    binary: netbird-relay
+    binary: netbranch-relay
     goos:
       - linux
     goarch:
@@ -175,10 +175,10 @@ builds:
     goarm:
       - 7
     ldflags:
-      - -s -w -X github.com/netbirdio/netbird/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
+      - -s -w -X github.com/bitwisexornot/netbranch/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
     mod_timestamp: "{{ .CommitTimestamp }}"
 
-  - id: netbird-server
+  - id: netbranch-server
     dir: combined
     env:
       - CGO_ENABLED=1
@@ -187,7 +187,7 @@ builds:
           {{- if eq .Arch "arm64"}}CC=aarch64-linux-gnu-gcc{{- end }}
           {{- if eq .Arch "arm"}}CC=arm-linux-gnueabihf-gcc{{- end }}
         {{- end }}
-    binary: netbird-server
+    binary: netbranch-server
     goos:
       - linux
     goarch:
@@ -197,13 +197,13 @@ builds:
     goarm:
       - 7
     ldflags:
-      - -s -w -X github.com/netbirdio/netbird/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
+      - -s -w -X github.com/bitwisexornot/netbranch/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
     mod_timestamp: "{{ .CommitTimestamp }}"
 
-  - id: netbird-upload
+  - id: netbranch-upload
     dir: upload-server
     env: [CGO_ENABLED=0]
-    binary: netbird-upload
+    binary: netbranch-upload
     goos:
       - linux
     goarch:
@@ -213,13 +213,13 @@ builds:
     goarm:
       - 7
     ldflags:
-      - -s -w -X github.com/netbirdio/netbird/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
+      - -s -w -X github.com/bitwisexornot/netbranch/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
     mod_timestamp: "{{ .CommitTimestamp }}"
 
-  - id: netbird-proxy
+  - id: netbranch-proxy
     dir: proxy/cmd/proxy
     env: [CGO_ENABLED=0]
-    binary: netbird-proxy
+    binary: netbranch-proxy
     goos:
       - linux
     goarch:
@@ -252,10 +252,10 @@ builds:
       - goos: darwin
         goarch: arm
     ldflags:
-      - -s -w -X github.com/netbirdio/netbird/version.version={{.Version}}
+      - -s -w -X github.com/bitwisexornot/netbranch/version.version={{.Version}}
     mod_timestamp: "{{ .CommitTimestamp }}"
 
-  - id: netbird-idp-migrate
+  - id: netbranch-idp-migrate
     dir: tools/idp-migrate
     env:
       - CGO_ENABLED=1
@@ -264,7 +264,7 @@ builds:
           {{- if eq .Arch "arm64"}}CC=aarch64-linux-gnu-gcc{{- end }}
           {{- if eq .Arch "arm"}}CC=arm-linux-gnueabihf-gcc{{- end }}
         {{- end }}
-    binary: netbird-idp-migrate
+    binary: netbranch-idp-migrate
     goos:
       - linux
     goarch:
@@ -274,25 +274,25 @@ builds:
     goarm:
       - 7
     ldflags:
-      - -s -w -X github.com/netbirdio/netbird/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
+      - -s -w -X github.com/bitwisexornot/netbranch/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
     mod_timestamp: "{{ .CommitTimestamp }}"
 
 universal_binaries:
-  - id: netbird
+  - id: netbranch
 
 archives:
   - builds:
-      - netbird
-      - netbird-static
-  - id: netbird-wasm
+      - netbranch
+      - netbranch-static
+  - id: netbranch-wasm
     builds:
-      - netbird-wasm
+      - netbranch-wasm
     name_template: "{{ .ProjectName }}_{{ .Version }}"
     format: binary
-  - id: netbird-idp-migrate
+  - id: netbranch-idp-migrate
     builds:
-      - netbird-idp-migrate
-    name_template: "netbird-idp-migrate_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+      - netbranch-idp-migrate
+    name_template: "netbranch-idp-migrate_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
   - id: nblink
     builds:
       - nblink
@@ -304,38 +304,38 @@ archives:
         format: zip
 
 nfpms:
-  - maintainer: Netbird <dev@netbird.io>
-    description: Netbird client.
-    homepage: https://netbird.io/
+  - maintainer: Netbranch <dev@netbranch.io>
+    description: Netbranch client.
+    homepage: https://netbranch.io/
     license: BSD-3-Clause
-    vendor: NetBird
-    id: netbird_deb
+    vendor: NetBranch
+    id: netbranch_deb
     bindir: /usr/bin
     builds:
-      - netbird-pkcs11
-      - netbird-deb-32bit
+      - netbranch-pkcs11
+      - netbranch-deb-32bit
     formats:
       - deb
     scripts:
       postinstall: "release_files/post_install.sh"
       preremove: "release_files/pre_remove.sh"
 
-  - &netbird_rpm
-    maintainer: Netbird <dev@netbird.io>
-    description: Netbird client.
-    homepage: https://netbird.io/
+  - &netbranch_rpm
+    maintainer: Netbranch <dev@netbranch.io>
+    description: Netbranch client.
+    homepage: https://netbranch.io/
     license: BSD-3-Clause
-    vendor: NetBird
-    id: netbird_rpm_amd64
+    vendor: NetBranch
+    id: netbranch_rpm_amd64
     bindir: /usr/bin
     ids:
-      - netbird-rpm-amd64
+      - netbranch-rpm-amd64
     formats:
       - rpm
     # Red Hat certification (RPM Version Handling) requires rpmbuild's ISA
     # provide, which nfpm does not emit. The version is filled in by the release job.
     provides:
-      - "netbird(x86-64) = @RPM_EVR@"
+      - "netbranch(x86-64) = @RPM_EVR@"
     # The client verifies TLS to management and signal against the system trust
     # store. Red Hat software certification (RPM Dependency Tracking) also
     # rejects packages that declare no dependencies at all.
@@ -348,13 +348,13 @@ nfpms:
     # %license, %doc and %config entries instead of a bare binary.
     contents:
       - src: LICENSE
-        dst: /usr/share/licenses/netbird/LICENSE
+        dst: /usr/share/licenses/netbranch/LICENSE
         type: license
       - src: README.md
-        dst: /usr/share/doc/netbird/README.md
+        dst: /usr/share/doc/netbranch/README.md
         type: doc
-      - src: release_files/netbird.sysconfig
-        dst: /etc/sysconfig/netbird
+      - src: release_files/netbranch.sysconfig
+        dst: /etc/sysconfig/netbranch
         type: config|noreplace
         # May hold the PKCS#11 token PIN (NB_TPM_PIN), so readable by root alone.
         file_info:
@@ -363,32 +363,32 @@ nfpms:
       postinstall: "release_files/post_install.sh"
       preremove: "release_files/pre_remove.sh"
     rpm:
-      summary: NetBird client
+      summary: NetBranch client
       group: Applications/Internet
-      packager: NetBird <dev@netbird.io>
+      packager: NetBranch <dev@netbranch.io>
       signature:
         key_file: '{{ if index .Env "GPG_RPM_KEY_FILE" }}{{ .Env.GPG_RPM_KEY_FILE }}{{ end }}'
 
-  - <<: *netbird_rpm
-    id: netbird_rpm_arm64
+  - <<: *netbranch_rpm
+    id: netbranch_rpm_arm64
     ids:
-      - netbird-rpm-arm64
+      - netbranch-rpm-arm64
     provides:
-      - "netbird(aarch-64) = @RPM_EVR@"
+      - "netbranch(aarch-64) = @RPM_EVR@"
 
-  - <<: *netbird_rpm
-    id: netbird_rpm_arm
+  - <<: *netbranch_rpm
+    id: netbranch_rpm_arm
     ids:
-      - netbird-rpm-arm
+      - netbranch-rpm-arm
     provides:
-      - "netbird(armv6hl-32) = @RPM_EVR@"
+      - "netbranch(armv6hl-32) = @RPM_EVR@"
 
-  - <<: *netbird_rpm
-    id: netbird_rpm_386
+  - <<: *netbranch_rpm
+    id: netbranch_rpm_386
     ids:
-      - netbird-rpm-386
+      - netbranch-rpm-386
     provides:
-      - "netbird(x86-32) = @RPM_EVR@"
+      - "netbranch(x86-32) = @RPM_EVR@"
 checksum:
   extra_files:
     - glob: ./release_files/install.sh

@@ -16,8 +16,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/relay/server/listener/quic"
-	"github.com/netbirdio/netbird/shared/relay/auth/allow"
+	"github.com/bitwisexornot/netbranch/relay/server/listener/quic"
+	"github.com/bitwisexornot/netbranch/shared/relay/auth/allow"
 )
 
 func TestServer_ShutdownBeforeListen(t *testing.T) {

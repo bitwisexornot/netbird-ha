@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/netbirdio/netbird/proxy/internal/responsewriter"
+	"github.com/bitwisexornot/netbranch/proxy/internal/responsewriter"
 )
 
 // CapturingResponseWriter wraps an http.ResponseWriter, forwards bytes

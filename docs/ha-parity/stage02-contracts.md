@@ -1,7 +1,7 @@
 <!-- docs/ha-parity/stage02-contracts.md | rev 1.0.0 -->
 # Stage 02 compatibility contract audit
 
-The parity control uses NetBird `v0.85.1` at commit `27ae3fa4dd0a6de7e9ace81dffa3b87d6de74c31` and tree `881592761860d8b9dbfbd3fbdb453a104b720ec4`. The legacy comparison is fork `f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442`. The source checks below establish what the stage imports. Track runtime acceptance against the specific staged build and guest commands. [Donor source](https://github.com/netbirdio/netbird/tree/v0.85.1) · [Legacy fork source](https://github.com/bitwisexornot/netbird-ha/tree/f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442)
+The parity control uses NetBranch `v0.85.1` at commit `27ae3fa4dd0a6de7e9ace81dffa3b87d6de74c31` and tree `881592761860d8b9dbfbd3fbdb453a104b720ec4`. The legacy comparison is fork `f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442`. The source checks below establish what the stage imports. Track runtime acceptance against the specific staged build and guest commands. [Donor source](https://github.com/bitwisexornot/netbranch/tree/v0.85.1) · [Legacy fork source](https://github.com/bitwisexornot/netbranch/tree/f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442)
 
 ## Protocol and OpenAPI sources
 
@@ -41,4 +41,4 @@ An ephemeral peer can enroll and never open Sync. The donor `management/server/p
 
 The Stage 02 donor baseline refuses legacy HA activation early. Combined startup rejects `NB_HA_ENABLED` and explicit YAML HA enablement at root, Server, Signal and Management selections. Standalone Management checks the same environment request and the legacy `HA.Enabled` object in the JSON it already loads. Standalone Signal checks that environment request and the old `--ha-enabled` Boolean. Disabled or absent selection keeps the donor single-node behavior. A malformed inherited Boolean fails with a diagnostic that omits its value. Donor `NB_CACHE_REDIS_ADDRESS` remains a distinct single-node cache input.
 
-Keep required refusal checks at actual launch commands in the guest. Exercise combined YAML and the Management JSON selectors with synthetic configuration files, and use both `signal run --ha-enabled` and the legacy environment request. Check the failure status and `legacy NetBird HA was requested` message. The shared parser tests cover placement, disabled inputs, and diagnostic redaction. Stages 04 and 05 replace the gate when the relevant Signal and Management overlays are qualified.
+Keep required refusal checks at actual launch commands in the guest. Exercise combined YAML and the Management JSON selectors with synthetic configuration files, and use both `signal run --ha-enabled` and the legacy environment request. Check the failure status and `legacy NetBranch was requested` message. The shared parser tests cover placement, disabled inputs, and diagnostic redaction. Stages 04 and 05 replace the gate when the relevant Signal and Management overlays are qualified.

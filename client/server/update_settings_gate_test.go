@@ -1,3 +1,4 @@
+// update_settings_gate_test.go|client/server/update_settings_gate_test.go|rev 4.1.0
 package server
 
 import (
@@ -10,18 +11,18 @@ import (
 	"google.golang.org/grpc/codes"
 	gstatus "google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/internal"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/mdm"
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/internal"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 // The seeded profile of setupServerWithProfile is created with this management
 // URL, so a request carrying it restates what the profile already holds.
-const storedManagementURL = "https://api.netbird.io:443"
+const storedManagementURL = "https://api.netbranch.invalid:443"
 
 // A client configured by environment re-sends its whole configuration on every
-// `netbird up`: the CLI fills the request from its flags and env regardless of
+// `netbranch up`: the CLI fills the request from its flags and env regardless of
 // what changed. With the update-settings kill switch on, such a request must
 // pass — nothing about the configuration moves.
 func TestSetConfig_RestatingTheStoredConfigPassesTheGate(t *testing.T) {
@@ -46,7 +47,7 @@ func TestSetConfig_EquivalentManagementURLPassesTheGate(t *testing.T) {
 	_, err := s.SetConfig(ctx, &proto.SetConfigRequest{
 		ProfileName:   profName,
 		Username:      username,
-		ManagementUrl: "https://api.netbird.io",
+		ManagementUrl: "https://api.netbranch.invalid",
 	})
 	require.NoError(t, err, "an implicit :443 is the same management URL")
 }
@@ -179,7 +180,7 @@ func TestLoginGateDecision(t *testing.T) {
 		},
 		{
 			name:        "stored management URL without its default port",
-			msg:         &proto.LoginRequest{ManagementUrl: "https://api.netbird.io"},
+			msg:         &proto.LoginRequest{ManagementUrl: "https://api.netbranch.invalid"},
 			wantChanged: false,
 		},
 		{
@@ -265,10 +266,10 @@ func TestSetConfig_RefusedRequestLeavesTheConfigFileUntouched(t *testing.T) {
 // slash.
 func TestSetConfig_ManagementURLSpellingsPassTheGate(t *testing.T) {
 	for _, spelling := range []string{
-		"https://api.netbird.io",
-		"https://api.netbird.io/",
-		"https://api.netbird.io:443/",
-		"https://API.netbird.io:443",
+		"https://api.netbranch.invalid",
+		"https://api.netbranch.invalid/",
+		"https://api.netbranch.invalid:443/",
+		"https://API.netbranch.io:443",
 	} {
 		t.Run(spelling, func(t *testing.T) {
 			s, ctx, profName, username, _ := setupServerWithProfile(t)
@@ -363,29 +364,25 @@ func TestLogin_ChangeThatAppearsMidRequestIsRefused(t *testing.T) {
 		"the refused login wrote the management URL it was asked for")
 }
 
-// Logging out a profile that was already logged out must not fail: the logout
-// clears the keys in place, so the second attempt finds a profile with no
-// identity, which was never registered and has nothing to deregister.
+// An unprovisioned profile can have no identity. A provisioned one
+// retains its binding on logout and cannot be rewritten with empty keys.
 func TestLogout_ProfileWithoutAnIdentityIsANoOp(t *testing.T) {
 	s, _, _, _, cfgPath := setupServerWithProfile(t)
-
-	loggedOut, err := profilemanager.GetExistingConfig(cfgPath)
+	existing, err := profilemanager.GetExistingConfig(cfgPath)
 	require.NoError(t, err)
-	loggedOut.PrivateKey = ""
-	loggedOut.SSHKey = ""
-	require.NoError(t, profilemanager.WriteOutConfig(cfgPath, loggedOut))
+	existing.PrivateKey = ""
+	existing.SSHKey = ""
+	require.ErrorIs(t, profilemanager.WriteOutConfig(cfgPath, existing), profilemanager.ErrIdentityQuarantined)
 
-	stored, err := profilemanager.GetExistingConfig(cfgPath)
+	stored, err := profilemanager.ReadConfigOrDefault(filepath.Join(t.TempDir(), "unprovisioned.json"))
 	require.NoError(t, err)
+	require.Empty(t, stored.PrivateKey)
 	require.NoError(t, s.sendLogoutRequestWithConfig(privilegedTestCtx(), stored),
 		"logging out an identity-less profile must not fail")
 
-	// And for an unprivileged caller too: the deregistration privilege gate
-	// guards the handover of a registered key, so with no key there is nothing
-	// to guard. An unset SSH setting is what arms that gate — sshServerEnabled
-	// reads an absent value as enabled — so this stands in for every legacy
-	// profile, where behind the gate the caller would be refused.
-	stored.ServerSSHAllowed = nil
+	// No withdrawal is possible without an identity, even if remote access
+	// would otherwise require elevated authorization.
+	stored.ServerSSHAllowed = boolPtr(true)
 	require.NoError(t, s.sendLogoutRequestWithConfig(userCtx(), stored),
 		"an unprivileged caller could not log out a profile with nothing to deregister")
 }

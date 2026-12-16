@@ -11,9 +11,9 @@ import (
 	"github.com/quic-go/quic-go"
 	log "github.com/sirupsen/logrus"
 
-	nbnet "github.com/netbirdio/netbird/client/net"
-	nbRelay "github.com/netbirdio/netbird/shared/relay"
-	quictls "github.com/netbirdio/netbird/shared/relay/tls"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
+	nbRelay "github.com/bitwisexornot/netbranch/shared/relay"
+	quictls "github.com/bitwisexornot/netbranch/shared/relay/tls"
 )
 
 type Dialer struct {

@@ -1,3 +1,4 @@
+// ssh.go|client/cmd/ssh.go|rev 4.1.0
 package cmd
 
 import (
@@ -18,12 +19,12 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/netbirdio/netbird/client/internal"
-	sshclient "github.com/netbirdio/netbird/client/ssh/client"
-	"github.com/netbirdio/netbird/client/ssh/detection"
-	sshproxy "github.com/netbirdio/netbird/client/ssh/proxy"
-	sshserver "github.com/netbirdio/netbird/client/ssh/server"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/internal"
+	sshclient "github.com/bitwisexornot/netbranch/client/ssh/client"
+	"github.com/bitwisexornot/netbranch/client/ssh/detection"
+	sshproxy "github.com/bitwisexornot/netbranch/client/ssh/proxy"
+	sshserver "github.com/bitwisexornot/netbranch/client/ssh/server"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 const (
@@ -72,8 +73,8 @@ func init() {
 	upCmd.PersistentFlags().BoolVar(&enableSSHSFTP, enableSSHSFTPFlag, false, "Enable SFTP subsystem for SSH server")
 	upCmd.PersistentFlags().BoolVar(&enableSSHLocalPortForward, enableSSHLocalPortForwardFlag, false, "Enable local port forwarding for SSH server")
 	upCmd.PersistentFlags().BoolVar(&enableSSHRemotePortForward, enableSSHRemotePortForwardFlag, false, "Enable remote port forwarding for SSH server")
-	upCmd.PersistentFlags().BoolVar(&disableSSHAuth, disableSSHAuthFlag, false, "Disable SSH authentication")
-	upCmd.PersistentFlags().IntVar(&sshJWTCacheTTL, sshJWTCacheTTLFlag, 0, "SSH JWT token cache TTL in seconds (0=disabled)")
+	upCmd.PersistentFlags().BoolVar(&disableSSHAuth, disableSSHAuthFlag, false, "Forbidden, SSH requires signed Dashboard authentication")
+	upCmd.PersistentFlags().IntVar(&sshJWTCacheTTL, sshJWTCacheTTLFlag, 0, "Reserved, SSH requires a fresh sign-in")
 
 	sshCmd.PersistentFlags().IntVarP(&port, "port", "p", sshserver.DefaultSSHPort, "Remote SSH port")
 	sshCmd.PersistentFlags().StringVarP(&username, "user", "u", "", sshUsernameDesc)
@@ -84,21 +85,22 @@ func init() {
 	sshCmd.PersistentFlags().StringVarP(&knownHostsFile, "known-hosts", "o", "", "Path to known_hosts file (default: ~/.ssh/known_hosts)")
 	sshCmd.PersistentFlags().StringVarP(&identityFile, "identity", "i", "", "Path to SSH private key file (deprecated)")
 	_ = sshCmd.PersistentFlags().MarkDeprecated("identity", "this flag is no longer used")
-	sshCmd.PersistentFlags().BoolVar(&skipCachedToken, "no-cache", false, "Skip cached JWT token and force fresh authentication")
+	sshCmd.PersistentFlags().BoolVar(&skipCachedToken, "no-cache", false, "Prompt for a fresh Dashboard sign-in (always required)")
 	sshCmd.PersistentFlags().BoolVar(&sshNoBrowser, noBrowserFlag, false, noBrowserDesc)
 
 	sshCmd.PersistentFlags().StringArrayP("L", "L", []string{}, "Local port forwarding [bind_address:]port:host:hostport")
 	sshCmd.PersistentFlags().StringArrayP("R", "R", []string{}, "Remote port forwarding [bind_address:]port:host:hostport")
 
 	sshCmd.AddCommand(sshSftpCmd)
+	sshProxyCmd.Flags().BoolVar(&displaySSHReceipt, "session-receipt", false, "Show the verified session UUID on the controlling terminal for reconciliation")
 	sshCmd.AddCommand(sshProxyCmd)
 	sshCmd.AddCommand(sshDetectCmd)
 }
 
 var sshCmd = &cobra.Command{
 	Use:   "ssh [flags] [user@]host [command]",
-	Short: "Connect to a NetBird peer via SSH",
-	Long: `Connect to a NetBird peer using SSH with support for port forwarding.
+	Short: "Connect to a NetBranch peer via SSH",
+	Long: `Connect to a NetBranch peer using SSH with support for port forwarding.
 
 Port Forwarding:
   -L [bind_address:]port:host:hostport   Local port forwarding
@@ -114,17 +116,17 @@ SSH Options:
   -o, --known-hosts string             Path to known_hosts file
 
 Examples:
-  netbird ssh peer-hostname
-  netbird ssh root@peer-hostname
-  netbird ssh --user root peer-hostname
-  netbird ssh peer-hostname ls -la
-  netbird ssh peer-hostname whoami
-  netbird ssh -t peer-hostname tmux                  # Force PTY for tmux/screen
-  netbird ssh -t peer-hostname sudo -i               # Force PTY for interactive sudo
-  netbird ssh -L 8080:localhost:80 peer-hostname     # Local port forwarding
-  netbird ssh -R 9090:localhost:3000 peer-hostname   # Remote port forwarding
-  netbird ssh -L "*:8080:localhost:80" peer-hostname # Bind to all interfaces
-  netbird ssh -L 8080:/tmp/socket peer-hostname      # Unix socket forwarding`,
+  netbranch ssh peer-hostname
+  netbranch ssh root@peer-hostname
+  netbranch ssh --user root peer-hostname
+  netbranch ssh peer-hostname ls -la
+  netbranch ssh peer-hostname whoami
+  netbranch ssh -t peer-hostname tmux                  # Force PTY for tmux/screen
+  netbranch ssh -t peer-hostname sudo -i               # Force PTY for interactive sudo
+  netbranch ssh -L 8080:localhost:80 peer-hostname     # Local port forwarding
+  netbranch ssh -R 9090:localhost:3000 peer-hostname   # Remote port forwarding
+  netbranch ssh -L "*:8080:localhost:80" peer-hostname # Bind to all interfaces
+  netbranch ssh -L 8080:/tmp/socket peer-hostname      # Unix socket forwarding`,
 	DisableFlagParsing: true,
 	Args:               validateSSHArgsWithoutFlagParsing,
 	RunE:               sshFn,
@@ -414,11 +416,11 @@ func createSSHFlagSet() (*flag.FlagSet, *sshFlags) {
 	fs.StringVar(&flags.KnownHostsFile, "known-hosts", "", "Path to known_hosts file")
 	fs.StringVar(&flags.IdentityFile, "i", "", "Path to SSH private key file")
 	fs.StringVar(&flags.IdentityFile, "identity", "", "Path to SSH private key file")
-	fs.BoolVar(&flags.SkipCachedToken, "no-cache", false, "Skip cached JWT token and force fresh authentication")
+	fs.BoolVar(&flags.SkipCachedToken, "no-cache", false, "Prompt for a fresh Dashboard sign-in (always required)")
 	fs.BoolVar(&flags.NoBrowser, "no-browser", defaultNoBrowser, noBrowserDesc)
 
-	fs.StringVar(&flags.LogLevel, "l", defaultLogLevel, "sets Netbird log level")
-	fs.StringVar(&flags.LogLevel, "log-level", defaultLogLevel, "sets Netbird log level")
+	fs.StringVar(&flags.LogLevel, "l", defaultLogLevel, "sets Netbranch log level")
+	fs.StringVar(&flags.LogLevel, "log-level", defaultLogLevel, "sets Netbranch log level")
 
 	return fs, flags
 }
@@ -543,7 +545,7 @@ func runSSH(ctx context.Context, addr string, cmd *cobra.Command) error {
 	if err != nil {
 		cmd.Printf("Failed to connect to %s@%s\n", username, target)
 		cmd.Printf("\nTroubleshooting steps:\n")
-		cmd.Printf("  1. Check peer connectivity: netbird status -d\n")
+		cmd.Printf("  1. Check peer connectivity: netbranch status -d\n")
 		cmd.Printf("  2. Verify SSH server is enabled on the peer\n")
 		cmd.Printf("  3. Ensure correct hostname/IP is used\n")
 		return fmt.Errorf("dial %s: %w", target, err)
@@ -802,6 +804,8 @@ func normalizeLocalHost(host string) string {
 	return host
 }
 
+var displaySSHReceipt bool
+
 var sshProxyCmd = &cobra.Command{
 	Use:    "proxy <host> <port>",
 	Short:  "Internal SSH proxy for native SSH client integration",
@@ -830,15 +834,7 @@ func sshProxyFn(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("invalid port: %s", portStr)
 	}
 
-	// Check env var for browser setting since this command is invoked via SSH ProxyCommand
-	// where command-line flags cannot be passed. Default is to open browser.
-	noBrowser := getBoolEnvOrDefault("NO_BROWSER", false)
-	var browserOpener func(string) error
-	if !noBrowser {
-		browserOpener = util.OpenBrowser
-	}
-
-	proxy, err := sshproxy.New(daemonAddr, host, port, cmd.ErrOrStderr(), browserOpener)
+	proxy, err := sshproxy.New(daemonAddr, host, port, cmd.ErrOrStderr())
 	if err != nil {
 		return fmt.Errorf("create SSH proxy: %w", err)
 	}
@@ -848,7 +844,12 @@ func sshProxyFn(cmd *cobra.Command, args []string) error {
 		}
 	}()
 
-	if err := proxy.Connect(cmd.Context()); err != nil {
+	// OpenSSH sends its ProxyCommand SIGHUP as soon as the local channel
+	// closes. Keep the process alive for bounded issuer logout, including
+	// when the final write races closure of the SSH transport.
+	ctx, stop := signal.NotifyContext(cmd.Context(), syscall.SIGHUP, syscall.SIGPIPE, syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	if err := proxy.Connect(ctx, displaySSHReceipt); err != nil {
 		return fmt.Errorf("SSH proxy: %w", err)
 	}
 
@@ -857,8 +858,8 @@ func sshProxyFn(cmd *cobra.Command, args []string) error {
 
 var sshDetectCmd = &cobra.Command{
 	Use:    "detect <host> <port>",
-	Short:  "Detect if a host is running NetBird SSH",
-	Long:   "Internal command used by SSH Match exec to detect NetBird SSH servers. Exit codes: 0=JWT, 1=no-JWT, 2=regular SSH",
+	Short:  "Detect if a host is running NetBranch SSH",
+	Long:   "Internal command used by SSH Match exec to detect NetBranch SSH servers. Exit codes: 0=Dashboard authentication, 2=other or unavailable",
 	Hidden: true,
 	Args:   cobra.ExactArgs(2),
 	RunE:   sshDetectFn,
@@ -879,17 +880,12 @@ func sshDetectFn(cmd *cobra.Command, args []string) error {
 		os.Exit(detection.ServerTypeRegular.ExitCode())
 	}
 
-	ctx, cancel := context.WithTimeout(cmd.Context(), detection.DefaultTimeout)
-
-	dialer := &net.Dialer{}
-	serverType, err := detection.DetectSSHServerType(ctx, dialer, host, port)
+	serverType, err := sshclient.DetectDestination(cmd.Context(), host, port, daemonAddr)
 	if err != nil {
 		log.Debugf("SSH server detection failed: %v", err)
-		cancel()
 		os.Exit(detection.ServerTypeRegular.ExitCode())
 	}
 
-	cancel()
 	os.Exit(serverType.ExitCode())
 	return nil
 }

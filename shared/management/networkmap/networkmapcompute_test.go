@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/shared/management/networkmap"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	nbtypes "github.com/netbirdio/netbird/shared/management/types"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	nbtypes "github.com/bitwisexornot/netbranch/shared/management/types"
 )
 
 const (
@@ -229,14 +229,14 @@ func TestGetPeerNetworkMapComponents_CoreFieldsPassThrough(t *testing.T) {
 	nmd.NetworkXIDToPublicID = map[string]string{"net-xid": "net-pub"}
 	nmd.PostureCheckXIDToPublicID = map[string]string{"pc-xid": "pc-pub"}
 
-	c := nmd.GetPeerNetworkMapComponents(targetID, nmdata.CustomZone{Domain: "acme.netbird.cloud."})
+	c := nmd.GetPeerNetworkMapComponents(targetID, nmdata.CustomZone{Domain: "acme.netbranch.cloud."})
 
 	require.False(t, c.IsEmpty())
 	assert.Equal(t, targetID, c.PeerID)
 	assert.Same(t, nmd.Network, c.Network)
 	assert.Same(t, nmd.AccountSettings, c.AccountSettings)
 	assert.Same(t, nmd.DNSSettings, c.DNSSettings)
-	assert.Equal(t, "acme.netbird.cloud.", c.CustomZoneDomain)
+	assert.Equal(t, "acme.netbranch.cloud.", c.CustomZoneDomain)
 	assert.Equal(t, nmd.NetworkXIDToPublicID, c.NetworkXIDToPublicID)
 	assert.Equal(t, nmd.PostureCheckXIDToPublicID, c.PostureCheckXIDToPublicID)
 
@@ -904,32 +904,32 @@ func TestGetPeerNetworkMapComponents_SSHRequirements(t *testing.T) {
 		wantGroupsMap map[string][]string
 	}{
 		{
-			name: "netbird-ssh with authorized groups",
+			name: "netbranch-ssh with authorized groups",
 			mutateRule: func(r *nmdata.PolicyRule) {
-				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbirdSSH)
+				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbranchSSH)
 				r.AuthorizedGroups = map[string][]string{"g-auth": nil}
 			},
 			wantGroupsMap: map[string][]string{"g-auth": {"user-a"}},
 		},
 		{
-			name: "netbird-ssh with authorized user",
+			name: "netbranch-ssh with authorized user",
 			mutateRule: func(r *nmdata.PolicyRule) {
-				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbirdSSH)
+				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbranchSSH)
 				r.AuthorizedUser = "root"
 			},
 			wantAllowed: true,
 		},
 		{
-			name: "drop netbird-ssh needs nothing",
+			name: "drop netbranch-ssh needs nothing",
 			mutateRule: func(r *nmdata.PolicyRule) {
-				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbirdSSH)
+				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbranchSSH)
 				r.Action = string(nbtypes.PolicyTrafficActionDrop)
 			},
 		},
 		{
-			name: "netbird-ssh default needs allowed users",
+			name: "netbranch-ssh default needs allowed users",
 			mutateRule: func(r *nmdata.PolicyRule) {
-				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbirdSSH)
+				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbranchSSH)
 			},
 			wantAllowed: true,
 		},
@@ -975,25 +975,25 @@ func TestGetPeerNetworkMapComponents_SSHRequirements(t *testing.T) {
 		// SSH authorization follows the destination side, so a source-side peer
 		// needs no lookup inputs either way round.
 		{
-			name: "netbird-ssh only counts on the destination side",
+			name: "netbranch-ssh only counts on the destination side",
 			mutateRule: func(r *nmdata.PolicyRule) {
-				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbirdSSH)
+				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbranchSSH)
 			},
 			targetInSrc: true,
 		},
 		{
-			name: "netbird-ssh on the source side of a one-way rule",
+			name: "netbranch-ssh on the source side of a one-way rule",
 			mutateRule: func(r *nmdata.PolicyRule) {
-				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbirdSSH)
+				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbranchSSH)
 				r.Bidirectional = false
 			},
 			targetInSrc: true,
 		},
 		// A drop rule authorizes nobody, so it needs no lookup inputs.
 		{
-			name: "netbird-ssh drop rule needs no inputs",
+			name: "netbranch-ssh drop rule needs no inputs",
 			mutateRule: func(r *nmdata.PolicyRule) {
-				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbirdSSH)
+				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbranchSSH)
 				r.Action = string(nbtypes.PolicyTrafficActionDrop)
 			},
 		},
@@ -1002,39 +1002,39 @@ func TestGetPeerNetworkMapComponents_SSHRequirements(t *testing.T) {
 		// the same inputs carried into the components. Leaving it out strips
 		// them and the rule reaches the resolver with nobody authorized.
 		{
-			name: "netbird-vnc with authorized groups",
+			name: "netbranch-vnc with authorized groups",
 			mutateRule: func(r *nmdata.PolicyRule) {
-				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbirdVNC)
+				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbranchVNC)
 				r.AuthorizedGroups = map[string][]string{"g-auth": nil}
 			},
 			wantGroupsMap: map[string][]string{"g-auth": {"user-a"}},
 		},
 		{
-			name: "netbird-vnc default needs allowed users",
+			name: "netbranch-vnc default needs allowed users",
 			mutateRule: func(r *nmdata.PolicyRule) {
-				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbirdVNC)
+				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbranchVNC)
 			},
 			wantAllowed: true,
 		},
 		{
-			name: "netbird-vnc with authorized user carries its own",
+			name: "netbranch-vnc with authorized user carries its own",
 			mutateRule: func(r *nmdata.PolicyRule) {
-				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbirdVNC)
+				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbranchVNC)
 				r.AuthorizedUser = "user-1"
 			},
 		},
 		{
-			name: "netbird-vnc on the source side of a bidirectional rule",
+			name: "netbranch-vnc on the source side of a bidirectional rule",
 			mutateRule: func(r *nmdata.PolicyRule) {
-				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbirdVNC)
+				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbranchVNC)
 			},
 			targetInSrc: true,
 			wantAllowed: true,
 		},
 		{
-			name: "netbird-vnc on the source side of a one-way rule",
+			name: "netbranch-vnc on the source side of a one-way rule",
 			mutateRule: func(r *nmdata.PolicyRule) {
-				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbirdVNC)
+				r.Protocol = string(nbtypes.PolicyRuleProtocolNetbranchVNC)
 				r.Bidirectional = false
 			},
 			targetInSrc: true,
@@ -1089,7 +1089,7 @@ func TestGetPeerNetworkMapComponents_DNSRecordFiltering(t *testing.T) {
 		addGroup(nmd, "g-dst", buddy.ID)
 		nmd.Policies = []*nmdata.Policy{newPolicy("p-1", newRule([]string{"g-src"}, []string{"g-dst"}))}
 		zone := nmdata.CustomZone{
-			Domain: "acme.netbird.cloud.",
+			Domain: "acme.netbranch.cloud.",
 			Records: []nmdata.SimpleRecord{
 				record(targetID, "100.64.0.1"),
 				record("peer-buddy", "100.64.0.2"),
@@ -1106,7 +1106,7 @@ func TestGetPeerNetworkMapComponents_DNSRecordFiltering(t *testing.T) {
 
 		c := nmd.GetPeerNetworkMapComponents(targetID, zone)
 
-		assert.Equal(t, "acme.netbird.cloud.", c.CustomZoneDomain)
+		assert.Equal(t, "acme.netbranch.cloud.", c.CustomZoneDomain)
 		assert.Equal(t, []nmdata.SimpleRecord{
 			record(targetID, "100.64.0.1"),
 			record("peer-buddy", "100.64.0.2"),
@@ -1128,7 +1128,7 @@ func TestGetPeerNetworkMapComponents_DNSRecordFiltering(t *testing.T) {
 	t.Run("no records yields nil", func(t *testing.T) {
 		nmd, _ := build(false)
 
-		c := nmd.GetPeerNetworkMapComponents(targetID, nmdata.CustomZone{Domain: "acme.netbird.cloud."})
+		c := nmd.GetPeerNetworkMapComponents(targetID, nmdata.CustomZone{Domain: "acme.netbranch.cloud."})
 
 		assert.Nil(t, c.AllDNSRecords)
 	})
@@ -1513,7 +1513,7 @@ func TestGetPeerNetworkMapComponents_NetworkResources_LaterPoliciesDoNotContribu
 
 func TestGetPeerNetworkMapComponents_StoreImmutableAndDeterministic(t *testing.T) {
 	zone := nmdata.CustomZone{
-		Domain:  "acme.netbird.cloud.",
+		Domain:  "acme.netbranch.cloud.",
 		Records: []nmdata.SimpleRecord{{Name: "peer-src", Type: 1, Class: "IN", TTL: 300, RData: "100.64.0.2"}},
 	}
 	build := func() *networkmap.NetworkMapData {
@@ -1537,10 +1537,10 @@ func TestGetPeerNetworkMapComponents_StoreImmutableAndDeterministic(t *testing.T
 		checked.SourcePostureChecks = []string{"pc-1"}
 		open := newPolicy("p-open", newRule([]string{"g-src"}, []string{"g-dst"}))
 		sshAuth := newRule([]string{"g-src"}, []string{"g-dst"})
-		sshAuth.Protocol = string(nbtypes.PolicyRuleProtocolNetbirdSSH)
+		sshAuth.Protocol = string(nbtypes.PolicyRuleProtocolNetbranchSSH)
 		sshAuth.AuthorizedGroups = map[string][]string{"g-auth": nil}
 		sshPlain := newRule([]string{"g-src"}, []string{"g-dst"})
-		sshPlain.Protocol = string(nbtypes.PolicyRuleProtocolNetbirdSSH)
+		sshPlain.Protocol = string(nbtypes.PolicyRuleProtocolNetbranchSSH)
 		rp := newPolicy("rp-1", newRule([]string{"g-clients"}, []string{"g-resource"}))
 		nmd.Policies = []*nmdata.Policy{checked, open, newPolicy("p-ssh", sshAuth, sshPlain), rp}
 		nmd.Routes = []*nmdata.Route{{ID: "r-1", Peer: router.ID, Enabled: true, Groups: []string{"g-dist"}}}
@@ -1988,8 +1988,8 @@ func TestFilterDNSRecordsByPeers(t *testing.T) {
 		{
 			name: "empty peers to connect",
 			records: []nmdata.SimpleRecord{
-				{Name: "peer1.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"},
-				{Name: "router.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.100"},
+				{Name: "peer1.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"},
+				{Name: "router.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.100"},
 			},
 			peersToConnect: []*nmdata.Peer{},
 			expiredPeers:   []*nmdata.Peer{},
@@ -1999,7 +1999,7 @@ func TestFilterDNSRecordsByPeers(t *testing.T) {
 				IPv6: netip.MustParseAddr("fd00::a00:64"),
 			},
 			expectedRecords: []nmdata.SimpleRecord{
-				{Name: "router.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.100"},
+				{Name: "router.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.100"},
 			},
 		},
 		{
@@ -2008,7 +2008,7 @@ func TestFilterDNSRecordsByPeers(t *testing.T) {
 				var records []nmdata.SimpleRecord
 				for i := 1; i <= 100; i++ {
 					records = append(records, nmdata.SimpleRecord{
-						Name:  fmt.Sprintf("peer%d.netbird.cloud", i),
+						Name:  fmt.Sprintf("peer%d.netbranch.cloud", i),
 						Type:  int(dns.TypeA),
 						Class: nbdns.DefaultClass,
 						TTL:   300,
@@ -2038,7 +2038,7 @@ func TestFilterDNSRecordsByPeers(t *testing.T) {
 				var records []nmdata.SimpleRecord
 				for _, i := range []int{1, 5, 10, 25, 50, 75, 100} {
 					records = append(records, nmdata.SimpleRecord{
-						Name:  fmt.Sprintf("peer%d.netbird.cloud", i),
+						Name:  fmt.Sprintf("peer%d.netbranch.cloud", i),
 						Type:  int(dns.TypeA),
 						Class: nbdns.DefaultClass,
 						TTL:   300,
@@ -2051,14 +2051,14 @@ func TestFilterDNSRecordsByPeers(t *testing.T) {
 		{
 			name: "peers with multiple DNS labels",
 			records: []nmdata.SimpleRecord{
-				{Name: "peer1.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"},
-				{Name: "peer1-alt.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"},
-				{Name: "peer1-backup.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"},
-				{Name: "peer2.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.2"},
-				{Name: "peer2-service.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.2"},
-				{Name: "peer3.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.3"},
-				{Name: "peer3-alt.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.3"},
-				{Name: "router.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.100"},
+				{Name: "peer1.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"},
+				{Name: "peer1-alt.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"},
+				{Name: "peer1-backup.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"},
+				{Name: "peer2.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.2"},
+				{Name: "peer2-service.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.2"},
+				{Name: "peer3.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.3"},
+				{Name: "peer3-alt.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.3"},
+				{Name: "router.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.100"},
 			},
 			peersToConnect: []*nmdata.Peer{
 				{
@@ -2083,21 +2083,21 @@ func TestFilterDNSRecordsByPeers(t *testing.T) {
 				IPv6: netip.MustParseAddr("fd00::a00:64"),
 			},
 			expectedRecords: []nmdata.SimpleRecord{
-				{Name: "peer1.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"},
-				{Name: "peer1-alt.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"},
-				{Name: "peer1-backup.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"},
-				{Name: "peer2.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.2"},
-				{Name: "peer2-service.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.2"},
-				{Name: "router.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.100"},
+				{Name: "peer1.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"},
+				{Name: "peer1-alt.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"},
+				{Name: "peer1-backup.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"},
+				{Name: "peer2.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.2"},
+				{Name: "peer2-service.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.2"},
+				{Name: "router.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.100"},
 			},
 		},
 		{
 			name: "expired peers are included in DNS entries",
 			records: []nmdata.SimpleRecord{
-				{Name: "peer1.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"},
-				{Name: "peer2.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.2"},
-				{Name: "expired-peer.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.99"},
-				{Name: "router.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.100"},
+				{Name: "peer1.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"},
+				{Name: "peer2.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.2"},
+				{Name: "expired-peer.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.99"},
+				{Name: "router.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.100"},
 			},
 			peersToConnect: []*nmdata.Peer{
 				{
@@ -2119,9 +2119,9 @@ func TestFilterDNSRecordsByPeers(t *testing.T) {
 				IPv6: netip.MustParseAddr("fd00::a00:64"),
 			},
 			expectedRecords: []nmdata.SimpleRecord{
-				{Name: "peer1.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"},
-				{Name: "expired-peer.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.99"},
-				{Name: "router.netbird.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.100"},
+				{Name: "peer1.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.1"},
+				{Name: "expired-peer.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.99"},
+				{Name: "router.netbranch.cloud", Type: int(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "10.0.0.100"},
 			},
 		},
 	}

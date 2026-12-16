@@ -15,10 +15,10 @@ import (
 	"google.golang.org/grpc/peer"
 	gstatus "google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/mdm"
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 // ctxWithIdentity builds a request context carrying the identity the transport
@@ -129,6 +129,12 @@ func TestRequirePrivilegeForConfigChange_SSHFlags(t *testing.T) {
 		privileged bool
 		wantDeny   bool
 	}{
+		{
+			name:     "missing SSH opt-in cannot be enabled by an unprivileged caller",
+			stored:   &profilemanager.Config{},
+			change:   privilegedConfigChange{serverSSHAllowed: boolPtr(true)},
+			wantDeny: true,
+		},
 		{
 			name:     "enabling the ssh server unprivileged is refused",
 			stored:   &profilemanager.Config{ServerSSHAllowed: boolPtr(false)},
@@ -348,25 +354,25 @@ func TestRequirePrivilegeForConfigChange_ManagementURL(t *testing.T) {
 	}{
 		{
 			name:      "moving the binding while ssh is enabled is refused",
-			stored:    sshOn("https://api.netbird.io:443"),
+			stored:    sshOn("https://api.netbranch.invalid:443"),
 			requested: "https://attacker.example.com:443",
 			wantDeny:  true,
 		},
 		{
 			name:       "moving the binding as root is allowed",
-			stored:     sshOn("https://api.netbird.io:443"),
+			stored:     sshOn("https://api.netbranch.invalid:443"),
 			requested:  "https://selfhosted.example.com:443",
 			privileged: true,
 		},
 		{
 			name:      "the same url restated is not a change",
-			stored:    sshOn("https://api.netbird.io:443"),
-			requested: "https://api.netbird.io:443",
+			stored:    sshOn("https://api.netbranch.invalid:443"),
+			requested: "https://api.netbranch.invalid:443",
 		},
 		{
 			name:      "an equivalent spelling of the same url is not a change",
-			stored:    sshOn("https://api.netbird.io:443"),
-			requested: "https://api.netbird.io",
+			stored:    sshOn("https://api.netbranch.invalid:443"),
+			requested: "https://api.netbranch.invalid",
 		},
 		{
 			name:      "an equivalent spelling with an explicit http port is not a change",
@@ -375,8 +381,8 @@ func TestRequirePrivilegeForConfigChange_ManagementURL(t *testing.T) {
 		},
 		{
 			name:      "a different port on the same host is a change",
-			stored:    sshOn("https://api.netbird.io:443"),
-			requested: "https://api.netbird.io:8443",
+			stored:    sshOn("https://api.netbranch.invalid:443"),
+			requested: "https://api.netbranch.invalid:8443",
 			wantDeny:  true,
 		},
 		{
@@ -387,18 +393,18 @@ func TestRequirePrivilegeForConfigChange_ManagementURL(t *testing.T) {
 		},
 		{
 			name:      "with ssh disabled the binding is not guarded at all",
-			stored:    sshOff("https://api.netbird.io:443"),
+			stored:    sshOff("https://api.netbranch.invalid:443"),
 			requested: "https://attacker.example.com:443",
 		},
 		{
 			name:      "an unparseable url fails closed",
-			stored:    sshOn("https://api.netbird.io:443"),
+			stored:    sshOn("https://api.netbranch.invalid:443"),
 			requested: "ht tp://%zz",
 			wantDeny:  true,
 		},
 		{
 			name:      "an empty url leaves the binding alone",
-			stored:    sshOn("https://api.netbird.io:443"),
+			stored:    sshOn("https://api.netbranch.invalid:443"),
 			requested: "",
 		},
 	}

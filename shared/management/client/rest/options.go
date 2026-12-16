@@ -22,7 +22,7 @@ func WithBearerToken(token string) option {
 	return withAuthHeader("Bearer " + token)
 }
 
-// WithManagementURL overrides target NetBird Management server
+// WithManagementURL overrides target NetBranch Management server
 func WithManagementURL(url string) option {
 	return func(c *Client) {
 		c.managementURL = url

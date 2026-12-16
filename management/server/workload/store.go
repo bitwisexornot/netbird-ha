@@ -11,7 +11,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 )
 
 type Gateway struct {
@@ -236,13 +236,18 @@ func (s *Gateway) use(ctx context.Context, p Proof, secret []byte) (Result, erro
 		s.unconfirmed(op)
 		return Result{}, errDenied
 	}
+	freshUntil, e := s.fresh(ctx, op.ID, intent, d.Request, d.ID)
+	if e != nil {
+		s.unconfirmed(op)
+		return Result{}, errDenied
+	}
 	result := Result{Operation: op.ID, Action: op.Action, Target: g.Target, Outcome: "committed"}
 	e = s.tx(ctx, func(t *sql.Tx) error {
 		head, up, e := s.guard(ctx, t, op.Action)
 		if e != nil || issued.Cursor != head.Cursor || issued.Digest != head.Digest || !p.verify(b, g, s.challengeKey, time.Now().UnixMilli()) {
 			return errDenied
 		}
-		result.Until = min(issued.Expires, head.Expires, d.Expires, op.Expires)
+		result.Until = min(issued.Expires, head.Expires, d.Expires, op.Expires, freshUntil)
 		if g.Family == "machine" {
 			result.Until = min(result.Until, time.Now().UnixMilli()+g.LeaseCap)
 		}

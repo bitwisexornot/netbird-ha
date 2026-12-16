@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	fw "github.com/netbirdio/netbird/client/firewall/manager"
+	fw "github.com/bitwisexornot/netbranch/client/firewall/manager"
 )
 
 // peerACLCheck decodes the packet and runs it through the peer ACLs,

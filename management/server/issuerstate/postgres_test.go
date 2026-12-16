@@ -1,4 +1,4 @@
-// postgres_test.go|management/server/issuerstate/postgres_test.go|rev 4.0.0
+// postgres_test.go|management/server/issuerstate/postgres_test.go|rev 4.1.0
 
 package issuerstate
 
@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/shared/auth"
 	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
-	"github.com/netbirdio/netbird/shared/auth"
 )
 
 var guestFixture = flag.Bool("issuer-guest-fixture", false, "use disposable guest database issuer_reader_fixture")
@@ -40,14 +40,17 @@ const baseSchema = `
 `
 
 type synthetic struct {
-	scope    Scope
-	revision Entitlement
-	rows     []Event
-	lost     bool
-	short    bool
-	ack      string
-	failPage int64
-	resumeID string
+	scope         Scope
+	revision      Entitlement
+	rows          []Event
+	lost          bool
+	short         bool
+	ack           string
+	ackRecorded   int64
+	ackMismatched bool
+	failPage      int64
+	resumeID      string
+	replay        *recoverySeries
 }
 
 func (f *synthetic) push(e Event) {
@@ -91,10 +94,11 @@ func (f *synthetic) post(_ context.Context, path string, req []byte) ([]byte, er
 		return nil, ErrInvalid
 	}
 	t := nowMS()
-	cp := Checkpoint{int64(len(f.rows)), f.rows[len(f.rows)-1].Digest, t, t + 14000}
+	last := f.head()
+	cp := Checkpoint{last.Cursor, last.Digest, t, t + 14000}
 	resp := reply{Scope: f.scope, Checkpoint: cp}
 	switch path {
-	case "/private/v1/poll":
+	case "/private/poll":
 		var p struct {
 			cursor
 			Limit int `json:"limit"`
@@ -102,13 +106,20 @@ func (f *synthetic) post(_ context.Context, path string, req []byte) ([]byte, er
 		if transport.Decode(query.Params, &p) != nil || p.Limit != 64 {
 			return nil, ErrInvalid
 		}
+		if f.replay != nil {
+			if p.cursor != last {
+				return nil, ErrGap
+			}
+			resp.Events = json.RawMessage("[]")
+			break
+		}
 		end := len(f.rows)
 		if f.short && int64(end) > p.Cursor {
 			end--
 			f.short = false
 		}
 		resp.Events, _ = json.Marshal(f.rows[p.Cursor:end])
-	case "/private/v1/ack":
+	case "/private/ack":
 		var a acknowledgment
 		if transport.Decode(query.Params, &a) != nil || !validUUID(a.OperationID) {
 			return nil, ErrInvalid
@@ -121,16 +132,25 @@ func (f *synthetic) post(_ context.Context, path string, req []byte) ([]byte, er
 		if f.ack != "" && f.ack != a.OperationID {
 			return nil, ErrGap
 		}
-		f.ack = ""
-		resp.Receipt, _ = json.Marshal(receipt{a, t})
-	case "/private/v1/entitlements":
+		instant := t
+		if f.ackRecorded != 0 {
+			instant = f.ackRecorded
+			f.ack = a.OperationID
+		} else {
+			f.ack = ""
+		}
+		if f.ackMismatched {
+			a.OperationID = uuid.NewString()
+		}
+		resp.Receipt, _ = json.Marshal(receipt{a, instant})
+	case "/private/entitlements":
 		resp.Entitlements, _ = json.Marshal(f.revision)
-	case "/private/v1/snapshot":
+	case "/private/snapshot":
 		var p struct {
 			ID   string `json:"snapshot_id"`
 			Page int64  `json:"page"`
 		}
-		pages := int64((len(f.rows) + 31) / 32)
+		pages := (cp.Cursor + 31) / 32
 		if transport.Decode(query.Params, &p) != nil || p.Page < 0 || p.Page >= pages || f.resumeID != "" && p.ID != f.resumeID {
 			return nil, ErrInvalid
 		}
@@ -138,6 +158,10 @@ func (f *synthetic) post(_ context.Context, path string, req []byte) ([]byte, er
 			f.failPage = 0
 			f.resumeID = p.ID
 			return nil, ErrUnavailable
+		}
+		if f.replay != nil {
+			resp.Snapshot, _ = json.Marshal(f.replay.page(p.ID, p.Page))
+			break
 		}
 		var final, chunk string
 		var items []Event
@@ -221,7 +245,7 @@ func TestIssuerWriter(t *testing.T) {
 	}
 	save()
 	u := auth.UserAuth{AuthorityVersion: 2, Issuer: s.Issuer, Subject: who, Audience: s.Audience, TokenID: uuid.NewString(), ExpiresAt: time.Now().Add(5 * time.Minute), SigningKeyID: "issuer-key"}
-	corr := transport.Hash("netbird-ha/v1", "token", s.Issuer, s.Audience, u.TokenID)
+	corr := transport.Hash("netbranch", "token", s.Issuer, s.Audience, u.TokenID)
 	digest := transport.Hash(domain, "entitlement", s.OrgID, who, "0", "0", "true", "")
 	f := synthetic{scope: s, lost: true, revision: Entitlement{who, 1, digest, 0, true, 0, []Member{}}}
 	f.push(Event{Scope: "generation", Reason: "issued", Subject: &who, Target: corr, Group: &digest, Complete: true, Horizon: u.ExpiresAt.UnixMilli()})
@@ -242,9 +266,40 @@ func TestIssuerWriter(t *testing.T) {
 	if _, e = Current(ctx, c, s.Audience); e == nil {
 		t.Fatal("admitted unacknowledged prefix")
 	}
+	// An untrusted time sample cannot convert a conflicting operation or
+	// an impossible timestamp into a retry. A plausible future receipt only
+	// pins the signed checkpoint. No lease or outbox receipt is available.
+	f.ackRecorded = nowMS() + 3000
+	f.ackMismatched = true
+	if err := w.ack(ctx); !errors.Is(err, ErrGap) {
+		t.Fatal("late wrong operation", err)
+	}
+	w.reader = &reader{scope: s, client: &f, margin: 1000, start: time.Now()}
+	f.ackMismatched = false
+	f.ackRecorded = nowMS() + 60000
+	if err := w.ack(ctx); !errors.Is(err, ErrGap) {
+		t.Fatal("impossible future receipt", err)
+	}
+	w.reader = &reader{scope: s, client: &f, margin: 1000, start: time.Now()}
+	f.ackRecorded = nowMS() + 3000
+	if err := w.cycle(ctx, false); !errors.Is(err, ErrUnavailable) {
+		t.Fatal("future signed receipt", err)
+	}
+	var pending int
+	if err := c.QueryRowContext(ctx, `SELECT count(*) FROM issuer_scope s JOIN issuer_outbox b USING(stream_id)
+	 WHERE b.operation_id=$1 AND b.recorded_ms IS NULL AND b.receipt IS NULL AND s.acknowledged=0
+	 AND s.blocked AND NOT s.fault AND s.issued_ms=$2`, f.ack, w.previous.Issued).Scan(&pending); err != nil || pending != 1 {
+		t.Fatal("missing pending receipt", pending, err)
+	}
+	if _, err := Current(ctx, c, s.Audience); err == nil {
+		t.Fatal("future receipt admitted")
+	}
+	time.Sleep(time.Duration(f.ackRecorded-nowMS()+1) * time.Millisecond)
 	if e = w.cycle(ctx, false); e != nil {
 		t.Fatal("retry", e)
 	}
+	f.ackRecorded = 0
+	f.ack = ""
 	if rev, err := CheckBearer(ctx, c, u); err != nil || rev != 1 {
 		t.Fatal("correlated bearer", err)
 	}
@@ -254,7 +309,7 @@ func TestIssuerWriter(t *testing.T) {
 	for i, peerID := range []string{"a", "b", "c", "d"} {
 		h := sha256.Sum256([]byte(peerID))
 		keys = append(keys, base64.StdEncoding.EncodeToString(h[:]))
-		peers = append(peers, transport.SHA256(append([]byte("netbird-ha/v1/resource-peer\x00"), h[:]...)))
+		peers = append(peers, transport.SHA256(append([]byte("netbranch/resource-peer\x00"), h[:]...)))
 		kid := transport.SHA256([]byte("issuer-key"))
 		if i == 3 {
 			kid = oldKid
@@ -335,12 +390,12 @@ func TestIssuerWriter(t *testing.T) {
 		t.Fatal("target, serial, or retirement scope", e)
 	}
 	raw, _ := base64.StdEncoding.DecodeString(keys[0])
-	target := transport.SHA256(append([]byte("netbird-ha/v1/resource-peer\x00"), raw...))
+	target := transport.SHA256(append([]byte("netbranch/resource-peer\x00"), raw...))
 	// A service withdrawal is confined to the service, even when its target
 	// is the same enrolled CLI peer. A forged subject cannot select that peer.
 	service := s
 	service.StreamID = uuid.NewString()
-	service.Audience = "netbird-proxy-orders"
+	service.Audience = "netbranch-proxy-orders"
 	exec(`INSERT INTO issuer_scope(stream_id,deployment_id,org_id,issuer,audience,epoch,cursor,digest,head_cursor,head_digest,issued_ms,expires_ms,deadline,acknowledged,blocked)
  VALUES($1,$2,$3,$4,$5,1,1,repeat('a',64),1,repeat('a',64),$6,$7,clock_timestamp()+interval '12 seconds',1,false)`, service.StreamID, service.DeploymentID, service.OrgID, service.Issuer, service.Audience, nowMS()-100, nowMS()+14000)
 	exec("INSERT INTO issuer_subject(stream_id,subject,revision,digest,complete,mapped) VALUES($1,$2,1,$3,true,true)", service.StreamID, who, digest)
@@ -395,7 +450,7 @@ func TestIssuerWriter(t *testing.T) {
 	count(1)
 	u.TokenID = uuid.NewString()
 	u.IssuerGroups = []string{"Operations", "Engineering"}
-	corr = transport.Hash("netbird-ha/v1", "token", s.Issuer, s.Audience, u.TokenID)
+	corr = transport.Hash("netbranch", "token", s.Issuer, s.Audience, u.TokenID)
 	digest = transport.Hash(domain, "entitlement", s.OrgID, who, "7", "2", "true", joined)
 	f.short = true // truncated signed poll forces a full prefix proof before publication
 	f.revision = Entitlement{who, 2, digest, 7, true, 2, members}
@@ -468,6 +523,6 @@ func TestScopedPeerDiscriminator(t *testing.T) {
 	ev.Horizon = nowMS()
 	valid(false)
 	ev.Group = &corr
-	s.Audience = "netbird-dashboard"
+	s.Audience = "netbranch-dashboard"
 	valid(false)
 }

@@ -16,8 +16,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
-	"github.com/netbirdio/netbird/client/ui/i18n"
-	"github.com/netbirdio/netbird/client/ui/preferences"
+	"github.com/bitwisexornot/netbranch/client/ui/i18n"
+	"github.com/bitwisexornot/netbranch/client/ui/preferences"
 )
 
 // LanguageSubscriber delivers UI preference changes so window titles follow the language.
@@ -46,12 +46,12 @@ const EventTriggerLogin = "trigger-login"
 const EventBrowserLoginCancel = "browser-login:cancel"
 
 // EventSettingsOpen tells the mounted settings window which tab to show.
-const EventSettingsOpen = "netbird:settings:open"
+const EventSettingsOpen = "netbranch:settings:open"
 
 // EventSettingsSaved fires after the daemon accepted a config save from the settings window.
-const EventSettingsSaved = "netbird:settings:saved"
+const EventSettingsSaved = "netbranch:settings:saved"
 
-const EventWindowPainted = "netbird:window-painted"
+const EventWindowPainted = "netbranch:window-painted"
 
 // generationParam carries the painted-report token in each dialog's start URL.
 const generationParam = "gen"

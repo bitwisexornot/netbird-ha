@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/netbirdio/netbird/management/server/workload"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/management/server/workload"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 func main() {
@@ -18,7 +18,7 @@ func main() {
 	showVersion := flag.Bool("version", false, "print release version")
 	flag.Parse()
 	if *showVersion && flag.NArg() == 0 && flag.NFlag() == 1 {
-		fmt.Fprintln(os.Stdout, version.NetbirdVersion())
+		fmt.Fprintln(os.Stdout, version.NetbranchVersion())
 		return
 	}
 	if flag.NArg() == 0 {

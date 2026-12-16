@@ -27,7 +27,7 @@ def guard(name, argv, legacy_environment=False):
 
     output = result.stdout + result.stderr
     classifications = (
-        (b"legacy NetBird HA was requested", "legacy_ha_refused"),
+        (b"legacy NetBranch was requested", "legacy_ha_refused"),
         (b"unknown flag", "invalid_cli_flag"),
         (b"unknown command", "invalid_cli_command"),
         (b"failed initializing log", "log_initialization_failed"),
@@ -49,11 +49,11 @@ def main():
             config = root / "management.json"
             config.write_text('{"HA":{"Enabled":true}}\n', encoding="utf-8")
             checks = [
-                guard("combined_yaml_ha_guard", ["bin/netbird-server", "--config", str(yaml)]),
-                guard("management_json_ha_guard", ["bin/netbird-management", "management", "--log-file", "console",
+                guard("combined_yaml_ha_guard", ["bin/netbranch-server", "--config", str(yaml)]),
+                guard("management_json_ha_guard", ["bin/netbranch-management", "management", "--log-file", "console",
                                                    "--config", str(config)]),
-                guard("signal_cli_ha_guard", ["bin/netbird-signal", "run", "--log-file", "console", "--ha-enabled"]),
-                guard("signal_environment_ha_guard", ["bin/netbird-signal", "run", "--log-file", "console"],
+                guard("signal_cli_ha_guard", ["bin/netbranch-signal", "run", "--log-file", "console", "--ha-enabled"]),
+                guard("signal_environment_ha_guard", ["bin/netbranch-signal", "run", "--log-file", "console"],
                       legacy_environment=True),
             ]
         return int(not all(checks))

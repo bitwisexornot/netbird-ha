@@ -26,29 +26,29 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"google.golang.org/grpc"
 
-	"github.com/netbirdio/netbird/encryption"
-	agentnetworkpricing "github.com/netbirdio/netbird/management/internals/modules/agentnetwork/pricing"
-	accesslogsmanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/accesslogs/manager"
-	mgmtServer "github.com/netbirdio/netbird/management/internals/server"
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/management/server/telemetry"
-	"github.com/netbirdio/netbird/relay/healthcheck"
-	relayServer "github.com/netbirdio/netbird/relay/server"
-	"github.com/netbirdio/netbird/relay/server/listener"
-	"github.com/netbirdio/netbird/relay/server/listener/ws"
-	"github.com/netbirdio/netbird/shared/distributed"
-	"github.com/netbirdio/netbird/shared/legacyha"
-	syncgrpc "github.com/netbirdio/netbird/shared/management/grpc"
-	sharedMetrics "github.com/netbirdio/netbird/shared/metrics"
-	"github.com/netbirdio/netbird/shared/peerauth"
-	"github.com/netbirdio/netbird/shared/relay/auth"
-	"github.com/netbirdio/netbird/shared/signal/proto"
-	signalServer "github.com/netbirdio/netbird/signal/server"
-	"github.com/netbirdio/netbird/stun"
-	"github.com/netbirdio/netbird/trustedproxy"
-	"github.com/netbirdio/netbird/util"
-	"github.com/netbirdio/netbird/util/wsproxy"
-	wsproxyserver "github.com/netbirdio/netbird/util/wsproxy/server"
+	"github.com/bitwisexornot/netbranch/encryption"
+	agentnetworkpricing "github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/pricing"
+	accesslogsmanager "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/accesslogs/manager"
+	mgmtServer "github.com/bitwisexornot/netbranch/management/internals/server"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/relay/healthcheck"
+	relayServer "github.com/bitwisexornot/netbranch/relay/server"
+	"github.com/bitwisexornot/netbranch/relay/server/listener"
+	"github.com/bitwisexornot/netbranch/relay/server/listener/ws"
+	"github.com/bitwisexornot/netbranch/shared/distributed"
+	"github.com/bitwisexornot/netbranch/shared/legacyha"
+	syncgrpc "github.com/bitwisexornot/netbranch/shared/management/grpc"
+	sharedMetrics "github.com/bitwisexornot/netbranch/shared/metrics"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
+	"github.com/bitwisexornot/netbranch/shared/relay/auth"
+	"github.com/bitwisexornot/netbranch/shared/signal/proto"
+	signalServer "github.com/bitwisexornot/netbranch/signal/server"
+	"github.com/bitwisexornot/netbranch/stun"
+	"github.com/bitwisexornot/netbranch/trustedproxy"
+	"github.com/bitwisexornot/netbranch/util"
+	"github.com/bitwisexornot/netbranch/util/wsproxy"
+	wsproxyserver "github.com/bitwisexornot/netbranch/util/wsproxy/server"
 )
 
 var (
@@ -57,8 +57,8 @@ var (
 
 	rootCmd = &cobra.Command{
 		Use:   "combined",
-		Short: "Combined Netbird server (Management + Signal + Relay + STUN)",
-		Long: `Combined Netbird server for self-hosted deployments.
+		Short: "Combined Netbranch server (Management + Signal + Relay + STUN)",
+		Long: `Combined Netbranch server for self-hosted deployments.
 
 All services (Management, Signal, Relay) are multiplexed on a single port.
 Optional STUN server runs on separate UDP ports.
@@ -202,7 +202,7 @@ func initializeConfig() error {
 		applyAccessLogStoreEnv(config.Server.AccessLogStore)
 	}
 
-	log.Infof("Starting combined NetBird server")
+	log.Infof("Starting combined NetBranch server")
 	logConfig(config)
 	return nil
 }

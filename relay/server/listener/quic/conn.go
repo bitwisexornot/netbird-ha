@@ -12,7 +12,7 @@ import (
 	"github.com/quic-go/quic-go"
 	log "github.com/sirupsen/logrus"
 
-	nbRelay "github.com/netbirdio/netbird/shared/relay"
+	nbRelay "github.com/bitwisexornot/netbranch/shared/relay"
 )
 
 const writeTimeout = 10 * time.Second

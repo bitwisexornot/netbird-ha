@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/netbirdio/netbird/client/firewall/manager"
+	"github.com/bitwisexornot/netbranch/client/firewall/manager"
 )
 
 func TestGenerateSetName(t *testing.T) {

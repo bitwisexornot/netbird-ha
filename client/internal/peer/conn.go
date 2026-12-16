@@ -15,22 +15,22 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/client/iface/configurer"
-	"github.com/netbirdio/netbird/client/iface/wgproxy"
-	"github.com/netbirdio/netbird/client/internal/metrics"
-	"github.com/netbirdio/netbird/client/internal/peer/conntype"
-	"github.com/netbirdio/netbird/client/internal/peer/dispatcher"
-	"github.com/netbirdio/netbird/client/internal/peer/guard"
-	icemaker "github.com/netbirdio/netbird/client/internal/peer/ice"
-	"github.com/netbirdio/netbird/client/internal/peer/id"
-	"github.com/netbirdio/netbird/client/internal/peer/worker"
-	"github.com/netbirdio/netbird/client/internal/portforward"
-	"github.com/netbirdio/netbird/client/internal/rosenpass"
-	"github.com/netbirdio/netbird/client/internal/stdnet"
-	"github.com/netbirdio/netbird/client/netevents"
-	"github.com/netbirdio/netbird/monotime"
-	"github.com/netbirdio/netbird/route"
-	relayClient "github.com/netbirdio/netbird/shared/relay/client"
+	"github.com/bitwisexornot/netbranch/client/iface/configurer"
+	"github.com/bitwisexornot/netbranch/client/iface/wgproxy"
+	"github.com/bitwisexornot/netbranch/client/internal/metrics"
+	"github.com/bitwisexornot/netbranch/client/internal/peer/conntype"
+	"github.com/bitwisexornot/netbranch/client/internal/peer/dispatcher"
+	"github.com/bitwisexornot/netbranch/client/internal/peer/guard"
+	icemaker "github.com/bitwisexornot/netbranch/client/internal/peer/ice"
+	"github.com/bitwisexornot/netbranch/client/internal/peer/id"
+	"github.com/bitwisexornot/netbranch/client/internal/peer/worker"
+	"github.com/bitwisexornot/netbranch/client/internal/portforward"
+	"github.com/bitwisexornot/netbranch/client/internal/rosenpass"
+	"github.com/bitwisexornot/netbranch/client/internal/stdnet"
+	"github.com/bitwisexornot/netbranch/client/netevents"
+	"github.com/bitwisexornot/netbranch/monotime"
+	"github.com/bitwisexornot/netbranch/route"
+	relayClient "github.com/bitwisexornot/netbranch/shared/relay/client"
 )
 
 // wgTimeoutEscalationThreshold is the number of consecutive WireGuard
@@ -1372,14 +1372,14 @@ func (conn *Conn) presharedKey(remoteRosenpassKey []byte, pqPSK *wgtypes.Key) *w
 		return nil
 	}
 
-	// Use NetBird PSK as the seed for Rosenpass. This same PSK is passed to
+	// Use NetBranch PSK as the seed for Rosenpass. This same PSK is passed to
 	// Rosenpass as PeerConfig.PresharedKey, ensuring the derived post-quantum
 	// key is cryptographically bound to the original secret.
 	if conn.config.WgConfig.PreSharedKey != nil {
 		return conn.config.WgConfig.PreSharedKey
 	}
 
-	// Fallback to deterministic key if no NetBird PSK is configured
+	// Fallback to deterministic key if no NetBranch PSK is configured
 	determKey, err := rosenpass.DeterministicSeedKey(conn.config.LocalKey, conn.config.Key)
 	if err != nil {
 		conn.Log.Errorf("failed to generate Rosenpass initial key: %v", err)

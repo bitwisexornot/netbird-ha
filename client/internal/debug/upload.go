@@ -11,7 +11,7 @@ import (
 	neturl "net/url"
 	"os"
 
-	"github.com/netbirdio/netbird/upload-server/types"
+	"github.com/bitwisexornot/netbranch/upload-server/types"
 )
 
 const maxBundleUploadSize = 50 * 1024 * 1024

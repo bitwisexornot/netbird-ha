@@ -3,11 +3,11 @@
 
 > **Historical test record.** These scenarios describe the pre-cutover branch. Local sign-in, enrollment and browser flows have been retired. For current checks, use the [revision fixtures](README.md#current-identity-and-installer-coverage).
 
-Run the [native harness](../README.md) with the [Management pair topology](../qemu/stage05.example.json) and the locked Debian 13 amd64 image. The guests run independent Combined Management processes. They share the logical OIDC issuer, PostgreSQL authority, separate identity and activity databases, and private Redis with append-only persistence. The right guest uses the left guest's Signal endpoint. The guest driver runs two NetBird daemons in separate network namespaces and points them at different Management replicas.
+Run the [native harness](../README.md) with the [Management pair topology](../qemu/stage05.example.json) and the locked Debian 13 amd64 image. The guests run independent Combined Management processes. They share the logical OIDC issuer, PostgreSQL authority, separate identity and activity databases, and private Redis with append-only persistence. The right guest uses the left guest's Signal endpoint. The guest driver runs two NetBranch daemons in separate network namespaces and points them at different Management replicas.
 
 | Artifact path in the guest input tree | Content |
 | --- | --- |
-| `bin/netbird-server`, `bin/netbird` | The current Combined server and the qualified Linux client |
+| `bin/netbranch-server`, `bin/netbranch` | The current Combined server and the qualified Linux client |
 | `bin/stage05-management.test` | The integration probe compiled with `go test -c -tags stage05_management` |
 | `bin/redis-server` | Redis 8.12.2 built from its [pinned source](../../../infrastructure_files/native/sources.lock.json) |
 | `packages/` | PostgreSQL 17.11 and ICU fixture inputs identified by the [guest plan](stage05_management.example.json) |
@@ -24,7 +24,7 @@ go126=/absolute/path/to/go1.26.10/bin/go
 gcc=/usr/bin/gcc
 mkdir -p "$artifacts/bin" "$artifacts/guest"
 env GOTOOLCHAIN=local CGO_ENABLED=1 CC="$gcc" CGO_CFLAGS=-O1 \
-  "$go126" build -mod=readonly -p 8 -o "$artifacts/bin/netbird-server" ./combined
+  "$go126" build -mod=readonly -p 8 -o "$artifacts/bin/netbranch-server" ./combined
 env GOTOOLCHAIN=local CGO_ENABLED=1 CC="$gcc" CGO_CFLAGS=-O1 \
   "$go126" test -c -mod=readonly -p 8 -tags stage05_management \
   -o "$artifacts/bin/stage05-management.test" ./tests/integration/guest/managementha
@@ -57,7 +57,7 @@ Retain the binary and image digests from the run manifest and sanitized case res
 
 ## Standalone Management and focused regressions
 
-Run the same QEMU command with the [standalone topology](../qemu/stage05-standalone.example.json). In its guest input tree, put the standalone host build of `./management` at `bin/netbird-management`. Copy `stage05-stores.example.json` to `stores.json` and place the pinned Redis executable and both Debian packages under `packages/`. Include both geo fixtures and `stage05_standalone.py`, `stage03_transport.py`, `native_stores.py`, `version_probe.py`, `run_go_suite.py`, and `stage01.py` under `guest/`. The guest starts standalone Management with protected configuration, registers a real owner through embedded Dex, shuts Management down cleanly, and verifies the same owner after a fresh login on restart.
+Run the same QEMU command with the [standalone topology](../qemu/stage05-standalone.example.json). In its guest input tree, put the standalone host build of `./management` at `bin/netbranch-management`. Copy `stage05-stores.example.json` to `stores.json` and place the pinned Redis executable and both Debian packages under `packages/`. Include both geo fixtures and `stage05_standalone.py`, `stage03_transport.py`, `native_stores.py`, `version_probe.py`, `run_go_suite.py`, and `stage01.py` under `guest/`. The guest starts standalone Management with protected configuration, registers a real owner through embedded Dex, shuts Management down cleanly, and verifies the same owner after a fresh login on restart.
 
 For the [focused topology](../qemu/stage05-support.example.json), put `stores.json`, the same files under `packages/`, and `native_stores.py`, `version_probe.py`, `run_go_suite.py`, and `stage01.py` under `guest/`. Copy `stage05-support.example.json` to `suite.json`. Build the following host test executables with the same compiler and `go test -c -p 8 -mod=readonly`. The topology passes the endpoint file to the tests inside QEMU. Check named subtests and skips in the guest output.
 

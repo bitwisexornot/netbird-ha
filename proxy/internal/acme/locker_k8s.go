@@ -9,7 +9,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/proxy/internal/k8s"
+	"github.com/bitwisexornot/netbranch/proxy/internal/k8s"
 )
 
 const (
@@ -97,7 +97,7 @@ func (l *k8sLeaseLocker) tryAcquire(ctx context.Context, name, domain string) (b
 			Metadata: k8s.LeaseMetadata{
 				Name: name,
 				Annotations: map[string]string{
-					"netbird.io/domain": domain,
+					"netbranch.io/domain": domain,
 				},
 			},
 			Spec: k8s.LeaseSpec{

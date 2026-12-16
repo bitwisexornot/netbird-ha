@@ -11,7 +11,7 @@ import (
 	"go.opentelemetry.io/otel/exporters/prometheus"
 	"go.opentelemetry.io/otel/sdk/metric"
 
-	"github.com/netbirdio/netbird/proxy/internal/metrics"
+	"github.com/bitwisexornot/netbranch/proxy/internal/metrics"
 )
 
 type testRoundTripper struct {

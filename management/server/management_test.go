@@ -20,28 +20,28 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/keepalive"
 
-	"github.com/netbirdio/netbird/encryption"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/controller"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/update_channel"
-	"github.com/netbirdio/netbird/management/internals/controllers/peerliveness/peerlivenesstest"
-	"github.com/netbirdio/netbird/management/internals/modules/peers"
-	ephemeral_manager "github.com/netbirdio/netbird/management/internals/modules/peers/ephemeral/manager"
-	networkmapdb "github.com/netbirdio/netbird/management/internals/network_map_db"
-	networkmapdbfactory "github.com/netbirdio/netbird/management/internals/network_map_db/factory"
-	"github.com/netbirdio/netbird/management/internals/server/config"
-	nbgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
-	"github.com/netbirdio/netbird/management/server"
-	"github.com/netbirdio/netbird/management/server/activity"
-	nbcache "github.com/netbirdio/netbird/management/server/cache"
-	"github.com/netbirdio/netbird/management/server/groups"
-	"github.com/netbirdio/netbird/management/server/job"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/settings"
-	nbstore "github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/telemetry"
-	"github.com/netbirdio/netbird/management/server/types"
-	mgmtProto "github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/encryption"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/controller"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/update_channel"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/peerliveness/peerlivenesstest"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/peers"
+	ephemeral_manager "github.com/bitwisexornot/netbranch/management/internals/modules/peers/ephemeral/manager"
+	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
+	networkmapdbfactory "github.com/bitwisexornot/netbranch/management/internals/network_map_db/factory"
+	"github.com/bitwisexornot/netbranch/management/internals/server/config"
+	nbgrpc "github.com/bitwisexornot/netbranch/management/internals/shared/grpc"
+	"github.com/bitwisexornot/netbranch/management/server"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	nbcache "github.com/bitwisexornot/netbranch/management/server/cache"
+	"github.com/bitwisexornot/netbranch/management/server/groups"
+	"github.com/bitwisexornot/netbranch/management/server/job"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/settings"
+	nbstore "github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	mgmtProto "github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 const (
@@ -66,7 +66,7 @@ func setupTest(t *testing.T) *testSuite {
 	ts := &testSuite{t: t}
 
 	var err error
-	ts.dataDir, err = os.MkdirTemp("", "netbird_mgmt_test_tmp_*")
+	ts.dataDir, err = os.MkdirTemp("", "netbranch_mgmt_test_tmp_*")
 	if err != nil {
 		t.Fatalf("failed to create temp directory: %v", err)
 	}
@@ -124,7 +124,7 @@ func loginPeerWithValidSetupKey(
 		Core:           "core",
 		Platform:       "platform",
 		Kernel:         "kernel",
-		NetbirdVersion: "",
+		NetbranchVersion: "",
 	}
 	msgToEncrypt := &mgmtProto.LoginRequest{SetupKey: ValidSetupKey, Meta: meta}
 	message, err := encryption.EncryptMessage(serverPubKey, key, msgToEncrypt)
@@ -241,7 +241,7 @@ func startServer(
 	}
 	t.Cleanup(func() { _ = nmapDbStore.Store.Close() })
 
-	networkMapController := controller.NewController(ctx, str, metrics, updateManager, requestBuffer, server.MockIntegratedValidator{}, settingsMockManager, "netbird.selfhosted", ephemeral_manager.NewEphemeralManager(str, peers.NewManager(str, permissionsManager, peerLiveness)), config, nmapDbStore)
+	networkMapController := controller.NewController(ctx, str, metrics, updateManager, requestBuffer, server.MockIntegratedValidator{}, settingsMockManager, "netbranch.selfhosted", ephemeral_manager.NewEphemeralManager(str, peers.NewManager(str, permissionsManager, peerLiveness)), config, nmapDbStore)
 
 	accountManager, err := server.BuildManager(
 		context.Background(),
@@ -344,15 +344,15 @@ func TestSyncNewPeerConfiguration(t *testing.T) {
 	}
 
 	expectedSignalConfig := &mgmtProto.HostConfig{
-		Uri:      "signal.netbird.io:10000",
+		Uri:      "signal.netbranch.invalid:10000",
 		Protocol: mgmtProto.HostConfig_HTTP,
 	}
 	expectedStunsConfig := &mgmtProto.HostConfig{
-		Uri:      "stun:stun.netbird.io:3468",
+		Uri:      "stun:stun.netbranch.invalid:3468",
 		Protocol: mgmtProto.HostConfig_UDP,
 	}
 	expectedTRUNHost := &mgmtProto.HostConfig{
-		Uri:      "turn:stun.netbird.io:3468",
+		Uri:      "turn:stun.netbranch.invalid:3468",
 		Protocol: mgmtProto.HostConfig_UDP,
 	}
 
@@ -360,15 +360,15 @@ func TestSyncNewPeerConfiguration(t *testing.T) {
 		Urls: []string{"rel://test.com:3535"},
 	}
 
-	assert.NotNil(t, resp.NetbirdConfig)
-	assert.Equal(t, resp.NetbirdConfig.Signal, expectedSignalConfig)
-	assert.Contains(t, resp.NetbirdConfig.Stuns, expectedStunsConfig)
-	assert.Equal(t, len(resp.NetbirdConfig.Turns), 1)
-	actualTURN := resp.NetbirdConfig.Turns[0]
+	assert.NotNil(t, resp.NetbranchConfig)
+	assert.Equal(t, resp.NetbranchConfig.Signal, expectedSignalConfig)
+	assert.Contains(t, resp.NetbranchConfig.Stuns, expectedStunsConfig)
+	assert.Equal(t, len(resp.NetbranchConfig.Turns), 1)
+	actualTURN := resp.NetbranchConfig.Turns[0]
 	assert.Greater(t, len(actualTURN.User), 0)
 	assert.Equal(t, actualTURN.HostConfig, expectedTRUNHost)
-	assert.Equal(t, len(resp.NetbirdConfig.Relay.Urls), 1)
-	assert.Equal(t, resp.NetbirdConfig.Relay.Urls, expectedRelayHost.Urls)
+	assert.Equal(t, len(resp.NetbranchConfig.Relay.Urls), 1)
+	assert.Equal(t, resp.NetbranchConfig.Relay.Urls, expectedRelayHost.Urls)
 	assert.Equal(t, len(resp.NetworkMap.OfflinePeers), 0)
 }
 
@@ -614,26 +614,26 @@ func TestLoginRegisteredPeer(t *testing.T) {
 	}
 
 	expectedSignalConfig := &mgmtProto.HostConfig{
-		Uri:      "signal.netbird.io:10000",
+		Uri:      "signal.netbranch.invalid:10000",
 		Protocol: mgmtProto.HostConfig_HTTP,
 	}
 	expectedStunsConfig := &mgmtProto.HostConfig{
-		Uri:      "stun:stun.netbird.io:3468",
+		Uri:      "stun:stun.netbranch.invalid:3468",
 		Protocol: mgmtProto.HostConfig_UDP,
 	}
 	expectedTurnsConfig := &mgmtProto.ProtectedHostConfig{
 		HostConfig: &mgmtProto.HostConfig{
-			Uri:      "turn:stun.netbird.io:3468",
+			Uri:      "turn:stun.netbranch.invalid:3468",
 			Protocol: mgmtProto.HostConfig_UDP,
 		},
 		User:     "some_user",
 		Password: "some_password",
 	}
 
-	assert.NotNil(t, loginResp.GetNetbirdConfig())
-	assert.Equal(t, loginResp.GetNetbirdConfig().Signal, expectedSignalConfig)
-	assert.Contains(t, loginResp.GetNetbirdConfig().Stuns, expectedStunsConfig)
-	assert.Contains(t, loginResp.GetNetbirdConfig().Turns, expectedTurnsConfig)
+	assert.NotNil(t, loginResp.GetNetbranchConfig())
+	assert.Equal(t, loginResp.GetNetbranchConfig().Signal, expectedSignalConfig)
+	assert.Contains(t, loginResp.GetNetbranchConfig().Stuns, expectedStunsConfig)
+	assert.Contains(t, loginResp.GetNetbranchConfig().Turns, expectedTurnsConfig)
 }
 
 func TestSync10PeersGetUpdates(t *testing.T) {

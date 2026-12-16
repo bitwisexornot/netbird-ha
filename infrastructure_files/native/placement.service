@@ -1,20 +1,20 @@
 # placement.service|infrastructure_files/native/placement.service|rev 2.0.0
 [Unit]
-Description=NetBird HA placement witness
+Description=NetBranch placement witness
 After=network-online.target time-sync.target
 Wants=network-online.target time-sync.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 -I -B /usr/libexec/netbird-ha/placement.py watch
+ExecStart=/usr/bin/python3 -I -B /usr/libexec/netbranch/placement.py watch
 User=root
-Group=netbird-placement
+Group=netbranch-placement
 UMask=0027
-RuntimeDirectory=netbird-placement
+RuntimeDirectory=netbranch-placement
 RuntimeDirectoryMode=0750
-StateDirectory=netbird-placement
+StateDirectory=netbranch-placement
 StateDirectoryMode=0750
-ReadOnlyPaths=/etc/netbird/placement
+ReadOnlyPaths=/etc/netbranch/placement
 ProtectSystem=strict
 ProtectHome=yes
 ProtectKernelTunables=yes

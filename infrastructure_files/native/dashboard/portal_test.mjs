@@ -11,13 +11,35 @@ if (!["qemu", "kvm"].includes(execFileSync("systemd-detect-virt", ["--vm"], {enc
     !readFileSync("/etc/os-release", "utf8").includes("VERSION_CODENAME=trixie"))
   throw new Error("Requires Debian Trixie QEMU");
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
-const {Portal} = await import(pathToFileURL(process.argv[2]));
+const {Portal, hostMessage, waitForHostRuntime} = await import(pathToFileURL(process.argv[2]));
+
+test("Go startup waits across a yield until both browser bindings exist", async () => {
+  const runtime = new Promise(() => {});
+  let checks = 0;
+  await waitForHostRuntime(runtime, () => ++checks === 3);
+  assert.equal(checks, 3);
+});
+
+test("An early exit or a missing binding cannot open a temporary peer", async () => {
+  for (const life of [() => Promise.resolve(), () => Promise.reject(new Error("internal"))]) {
+    await assert.rejects(waitForHostRuntime(life(), () => true), /runtime failed to start/);
+  }
+  await assert.rejects(waitForHostRuntime(new Promise(() => {}), () => false, 10),
+                       /runtime failed to start/);
+});
+
+test("Host diagnostics expose only reviewed messages", () => {
+  assert.equal(hostMessage(new Error("Host access denied."), true), "Host access denied.");
+  for (const ready of [false, true]) {
+    assert.doesNotMatch(hostMessage(new Error("internal session details"), ready), /internal/);
+  }
+});
 const origin = "https://console.example";
 globalThis.window = { location: { origin } };
 const response = (object, status = 200) =>
   new Response(JSON.stringify(object), {status, headers: {"Content-Type":"application/json"}});
 const issue = (serial, claims = {}) => {
-  const data = {sub:"operator", aud:"netbird-dashboard", jti:serial,
+  const data = {sub:"operator", aud:"netbranch-dashboard", jti:serial,
     exp:Math.floor(Date.now()/1000)+70, ...claims};
   return {access_token:"fixture." + Buffer.from(JSON.stringify(data)).toString("base64url") + ".fixture",
     token_type:"Bearer", expires_in:90};
@@ -55,7 +77,7 @@ test("entry rejection, UTF-8 size and leading zeroes", async t => {
 });
 
 test("expiry and wrong-audience replies fail closed", async t => {
-  for (const claims of [{aud:"netbird-cli"}, {exp:1}]) {
+  for (const claims of [{aud:"netbranch-cli"}, {exp:1}]) {
     const {owner} = setup(t, () => response(issue("one",claims)));
     await assert.rejects(owner.login("x","x",""));
     await assert.rejects(owner.api(origin+"/api/users/current"));
@@ -225,4 +247,43 @@ test("stop UUID survives response loss and cannot override unrelated operations"
   await assert.rejects(owner.api(origin+"/api/mcp-admin",request),new RegExp(id));
   await assert.rejects(owner.api(origin+"/api/mcp-admin",request),new RegExp(id));
   assert.deepEqual(calls,["/session","/api/users","/api/mcp-admin"]);
+});
+
+test("temporary host access confines one generation to a peer and one protocol", async t => {
+  const active=issue("browser", {iat:Math.floor(Date.now()/1000)-1});
+  const target=Buffer.alloc(32, 1).toString("base64");
+  const session=Buffer.alloc(32, 2).toString("base64");
+  const keys={privateKey:"private",publicKey:"public"};
+  const credentials=[];
+  const requests=[];
+  const {owner,calls}=setup(t,(path,init)=>{
+    if(path==="/session") return response(active);
+    assert.equal(path,"/api/peers/target/temporary-access");
+    assert.equal(init.method,"POST");
+    assert.ok(init.headers.Authorization==="Bearer "+active.access_token);
+    requests.push(JSON.parse(init.body));
+    return response({target_pub_key:target});
+  });
+  window.location.pathname="/peer/ssh";
+  window.NetBranchClient=async options=>{
+    credentials.push(options);
+    return {start:async()=>{},stop:async()=>{}};
+  };
+  t.after(()=>{delete window.NetBranchClient;delete window.location.pathname;});
+  await owner.login("user","pw","000001");
+  for (const rule of ["tcp/22","netbranch-ssh/22022","netbranch-vnc/5900","netbranch-rdp/3389"])
+    await assert.rejects(owner.startHost("target",rule,keys));
+  await assert.rejects(owner.startHost("target","netbranch-ssh/22",keys,session));
+  await assert.rejects(owner.startHost("../target","netbranch-ssh/22",keys));
+  await owner.startHost("target","netbranch-ssh/22",keys);
+  window.location.pathname="/peer/vnc";
+  await assert.rejects(owner.startHost("target","netbranch-vnc/5900",keys));
+  await owner.startHost("target","netbranch-vnc/5900",keys,session);
+  assert.equal(calls.length,3);
+  assert.deepEqual(requests,[
+    {name:"dashboard-browser",wg_pub_key:"public",rules:["netbranch-ssh/22"]},
+    {name:"dashboard-browser",wg_pub_key:"public",rules:["netbranch-vnc/5900"],session_pub_key:session},
+  ]);
+  assert.equal(credentials.length,2);
+  assert.ok(credentials.every(c=>c.managementURL===origin && c.jwtToken===active.access_token && c.privateKey===keys.privateKey));
 });

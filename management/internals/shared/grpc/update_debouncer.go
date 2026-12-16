@@ -3,7 +3,7 @@ package grpc
 import (
 	"time"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
 )
 
 //go:generate go tool mockgen -source=./update_debouncer.go -destination=./update_debouncer_mock.go -package=grpc

@@ -1,4 +1,4 @@
-// cycle.go|management/server/issuerstate/cycle.go|rev 2.1.0
+// cycle.go|management/server/issuerstate/cycle.go|rev 4.1.0
 
 package issuerstate
 
@@ -6,7 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 	"time"
 )
 
@@ -122,8 +122,20 @@ func (w *worker) ack(ctx context.Context) error {
 	if e != nil {
 		return e
 	}
-	if want != got.acknowledgment || got.Recorded < 1 || got.Recorded > nowMS()+w.margin || p.cp.Cursor < want.Cursor {
+	if want != got.acknowledgment || got.Recorded < 1 || got.Recorded >= p.cp.Expires || p.cp.Cursor < want.Cursor {
 		return ErrGap
+	}
+	if got.Recorded > nowMS()+w.margin {
+		// An otherwise identical signed receipt may arrive before our clock
+		// permits acceptance. Keep the verified checkpoint monotone across the
+		// retry, but do not acknowledge the outbox, renew a deadline or open
+		// the stream. The next attempt must use the same operation identity.
+		if err := w.transaction(ctx, func(t *sql.Tx) error {
+			return remember(ctx, t, w.scope, "ack", p)
+		}); err != nil {
+			return err
+		}
+		return ErrUnavailable
 	}
 	return w.transaction(ctx, func(t *sql.Tx) error {
 		if e := remember(ctx, t, w.scope, "ack", p); e != nil {

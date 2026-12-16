@@ -13,8 +13,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/upload-server/server"
-	"github.com/netbirdio/netbird/upload-server/types"
+	"github.com/bitwisexornot/netbranch/upload-server/server"
+	"github.com/bitwisexornot/netbranch/upload-server/types"
 )
 
 func TestUpload(t *testing.T) {

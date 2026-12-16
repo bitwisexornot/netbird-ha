@@ -7,10 +7,10 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/netbirdio/netbird/relay/healthcheck/peerid"
-	"github.com/netbirdio/netbird/relay/server"
-	"github.com/netbirdio/netbird/shared/relay"
-	"github.com/netbirdio/netbird/shared/relay/messages"
+	"github.com/bitwisexornot/netbranch/relay/healthcheck/peerid"
+	"github.com/bitwisexornot/netbranch/relay/server"
+	"github.com/bitwisexornot/netbranch/shared/relay"
+	"github.com/bitwisexornot/netbranch/shared/relay/messages"
 )
 
 func dialWS(ctx context.Context, address url.URL) error {

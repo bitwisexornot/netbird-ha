@@ -17,8 +17,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/internal/statemanager"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 func TestMain(m *testing.M) {
@@ -38,41 +38,41 @@ func Test_newRepairtmp(t *testing.T) {
 			resolvConfContent: `
 nameserver 10.0.0.1
 nameserver 8.8.8.8
-searchdomain netbird.cloud something`,
+searchdomain netbranch.cloud something`,
 
 			touchedConfContent: `
 nameserver 8.8.8.8
-searchdomain netbird.cloud something`,
+searchdomain netbranch.cloud something`,
 			wantChange: true,
 		},
 		{
 			resolvConfContent: `
 nameserver 10.0.0.1
 nameserver 8.8.8.8
-searchdomain netbird.cloud something`,
+searchdomain netbranch.cloud something`,
 
 			touchedConfContent: `
 nameserver 10.0.0.1
 nameserver 8.8.8.8
-searchdomain netbird.cloud something somethingelse`,
+searchdomain netbranch.cloud something somethingelse`,
 			wantChange: false,
 		},
 		{
 			resolvConfContent: `
 nameserver 10.0.0.1
 nameserver 8.8.8.8
-searchdomain netbird.cloud something`,
+searchdomain netbranch.cloud something`,
 
 			touchedConfContent: `
 nameserver 10.0.0.1
-searchdomain netbird.cloud something`,
+searchdomain netbranch.cloud something`,
 			wantChange: false,
 		},
 		{
 			resolvConfContent: `
 nameserver 10.0.0.1
 nameserver 8.8.8.8
-searchdomain netbird.cloud something`,
+searchdomain netbranch.cloud something`,
 
 			touchedConfContent: `
 searchdomain something`,
@@ -82,7 +82,7 @@ searchdomain something`,
 			resolvConfContent: `
 nameserver 10.0.0.1
 nameserver 8.8.8.8
-searchdomain netbird.cloud something`,
+searchdomain netbranch.cloud something`,
 
 			touchedConfContent: `
 nameserver 10.0.0.1`,
@@ -92,7 +92,7 @@ nameserver 10.0.0.1`,
 			resolvConfContent: `
 nameserver 10.0.0.1
 nameserver 8.8.8.8
-searchdomain netbird.cloud something`,
+searchdomain netbranch.cloud something`,
 
 			touchedConfContent: `
 nameserver 8.8.8.8`,
@@ -120,7 +120,7 @@ nameserver 8.8.8.8`,
 			}
 
 			r := newRepair(operationFile, updateFn)
-			r.watchFileChanges([]string{"netbird.cloud"}, netip.MustParseAddr("10.0.0.1"), nil, nil)
+			r.watchFileChanges([]string{"netbranch.cloud"}, netip.MustParseAddr("10.0.0.1"), nil, nil)
 
 			err = os.WriteFile(operationFile, []byte(tt.touchedConfContent), 0755)
 			if err != nil {
@@ -142,7 +142,7 @@ func Test_newRepairSymlink(t *testing.T) {
 	resolvConfContent := `
 nameserver 10.0.0.1
 nameserver 8.8.8.8
-searchdomain netbird.cloud something`
+searchdomain netbranch.cloud something`
 
 	modifyContent := `nameserver 8.8.8.8`
 
@@ -167,7 +167,7 @@ searchdomain netbird.cloud something`
 	}
 
 	r := newRepair(tmpLink, updateFn)
-	r.watchFileChanges([]string{"netbird.cloud"}, netip.MustParseAddr("10.0.0.1"), nil, nil)
+	r.watchFileChanges([]string{"netbranch.cloud"}, netip.MustParseAddr("10.0.0.1"), nil, nil)
 
 	err = os.WriteFile(tmpLink, []byte(modifyContent), 0755)
 	if err != nil {
@@ -184,10 +184,10 @@ searchdomain netbird.cloud something`
 }
 
 // systemd-resolved can rewrite resolv.conf twice in a row, e.g. on restart. When the second write
-// lands right after NetBird's repair, the watcher must still see it and repair again; otherwise the
+// lands right after NetBranch's repair, the watcher must still see it and repair again; otherwise the
 // host silently stays on the upstream resolver until the next unrelated change of the file.
 func Test_repairCatchesWriteRacingRepair(t *testing.T) {
-	good := "nameserver 10.0.0.1\nsearch netbird.cloud\n"
+	good := "nameserver 10.0.0.1\nsearch netbranch.cloud\n"
 	upstream := "nameserver 8.8.8.8\nsearch .\n"
 	operationFile := filepath.Join(t.TempDir(), "resolv.conf")
 	require.NoError(t, os.WriteFile(operationFile, []byte(good), 0644))
@@ -208,7 +208,7 @@ func Test_repairCatchesWriteRacingRepair(t *testing.T) {
 	}
 
 	r := newRepair(operationFile, updateFn)
-	r.watchFileChanges([]string{"netbird.cloud"}, netip.MustParseAddr("10.0.0.1"), []byte(good), nil)
+	r.watchFileChanges([]string{"netbranch.cloud"}, netip.MustParseAddr("10.0.0.1"), []byte(good), nil)
 	t.Cleanup(r.stopWatchFileChanges)
 
 	require.NoError(t, writeFileAtomic(operationFile, upstream))
@@ -225,10 +225,10 @@ func Test_repairCatchesWriteRacingRepair(t *testing.T) {
 	}, 2*time.Second, 10*time.Millisecond, "the racing write should trigger a second repair that restores resolv.conf")
 }
 
-// A change made between NetBird's write and the arming of the watch produces no event, so the
+// A change made between NetBranch's write and the arming of the watch produces no event, so the
 // watcher must check the file as soon as it starts.
 func Test_repairChecksFileWhenArmed(t *testing.T) {
-	good := "nameserver 10.0.0.1\nsearch netbird.cloud\n"
+	good := "nameserver 10.0.0.1\nsearch netbranch.cloud\n"
 	operationFile := filepath.Join(t.TempDir(), "resolv.conf")
 	require.NoError(t, os.WriteFile(operationFile, []byte("nameserver 8.8.8.8\n"), 0644))
 
@@ -242,7 +242,7 @@ func Test_repairChecksFileWhenArmed(t *testing.T) {
 	}
 
 	r := newRepair(operationFile, updateFn)
-	r.watchFileChanges([]string{"netbird.cloud"}, netip.MustParseAddr("10.0.0.1"), []byte(good), nil)
+	r.watchFileChanges([]string{"netbranch.cloud"}, netip.MustParseAddr("10.0.0.1"), []byte(good), nil)
 	t.Cleanup(r.stopWatchFileChanges)
 
 	select {
@@ -252,13 +252,13 @@ func Test_repairChecksFileWhenArmed(t *testing.T) {
 	}
 }
 
-// When NetBird has more search domains than resolv.conf can hold, its own write lacks some of them
+// When NetBranch has more search domains than resolv.conf can hold, its own write lacks some of them
 // and fails the parameter check. The watcher must recognize that write as its own and not repair
 // it again in a loop.
 func Test_repairNoLoopOnTruncatedSearchDomains(t *testing.T) {
 	nbDomains := make([]string, 0, fileMaxNumberOfSearchDomains+2)
 	for i := range fileMaxNumberOfSearchDomains + 2 {
-		nbDomains = append(nbDomains, fmt.Sprintf("d%d.netbird.cloud", i))
+		nbDomains = append(nbDomains, fmt.Sprintf("d%d.netbranch.cloud", i))
 	}
 	truncated := fmt.Sprintf("nameserver 10.0.0.1\nsearch %s\n", strings.Join(nbDomains[:fileMaxNumberOfSearchDomains], " "))
 
@@ -280,14 +280,14 @@ func Test_repairNoLoopOnTruncatedSearchDomains(t *testing.T) {
 	require.Eventually(t, func() bool { return calls.Load() >= 1 }, 2*time.Second, 10*time.Millisecond,
 		"the third-party write should be repaired")
 	time.Sleep(500 * time.Millisecond)
-	assert.Equal(t, int32(1), calls.Load(), "NetBird's own truncated write should not trigger another repair")
+	assert.Equal(t, int32(1), calls.Load(), "NetBranch's own truncated write should not trigger another repair")
 }
 
 // fsnotify blocks its reader until an error is received, and an error such as a queue overflow
 // means events were dropped. The watcher must consume errors and check the file, so it keeps working
 // and catches a change whose event was lost.
 func Test_repairChecksFileOnWatcherError(t *testing.T) {
-	good := "nameserver 10.0.0.1\nsearch netbird.cloud\n"
+	good := "nameserver 10.0.0.1\nsearch netbranch.cloud\n"
 	operationFile := filepath.Join(t.TempDir(), "resolv.conf")
 	require.NoError(t, os.WriteFile(operationFile, []byte(good), 0644))
 
@@ -306,7 +306,7 @@ func Test_repairChecksFileOnWatcherError(t *testing.T) {
 	}
 
 	r := newRepair(operationFile, updateFn)
-	r.watchFileChanges([]string{"netbird.cloud"}, netip.MustParseAddr("10.0.0.1"), []byte(good), nil)
+	r.watchFileChanges([]string{"netbranch.cloud"}, netip.MustParseAddr("10.0.0.1"), []byte(good), nil)
 	t.Cleanup(r.stopWatchFileChanges)
 
 	require.NoError(t, os.WriteFile(alias, []byte("nameserver 8.8.8.8\n"), 0644))

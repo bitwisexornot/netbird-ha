@@ -9,11 +9,11 @@ import (
 	"go.opentelemetry.io/otel/metric/noop"
 	"go.uber.org/mock/gomock"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
-	proxymanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy/manager"
-	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
+	proxymanager "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy/manager"
+	rpservice "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 // setupPrivateClusterTest wires the real proxy manager as the capability
@@ -85,7 +85,7 @@ func TestCreateService_PrivateClusterTargets(t *testing.T) {
 			ctx := context.Background()
 			mgr, testStore := setupPrivateClusterTest(t, tc.private)
 
-			svc := newTestService("app.test.netbird.io")
+			svc := newTestService("app.test.netbranch.io")
 			svc.Targets = []*rpservice.Target{tc.target}
 
 			_, err := mgr.CreateService(ctx, testAccountID, testUserID, svc)
@@ -128,7 +128,7 @@ func TestCreateService_MixedClusterRejectsPrivateTargets(t *testing.T) {
 				mgr, testStore := setupPrivateClusterTest(t, boolPtr(true))
 				connectTestProxy(t, mgr.capabilities.(*proxymanager.Manager), "proxy-2", tc.secondCaps)
 
-				svc := newTestService("app.test.netbird.io")
+				svc := newTestService("app.test.netbranch.io")
 				svc.Targets = []*rpservice.Target{target}
 
 				_, err := mgr.CreateService(ctx, testAccountID, testUserID, svc)
@@ -147,7 +147,7 @@ func TestCreateService_RegularTargetIgnoresPrivateCapability(t *testing.T) {
 	ctx := context.Background()
 	mgr, _ := setupPrivateClusterTest(t, boolPtr(false))
 
-	_, err := mgr.CreateService(ctx, testAccountID, testUserID, newTestService("app.test.netbird.io"))
+	_, err := mgr.CreateService(ctx, testAccountID, testUserID, newTestService("app.test.netbranch.io"))
 	require.NoError(t, err, "a peer target without direct upstream must not need a private cluster")
 }
 
@@ -166,10 +166,10 @@ func TestUpdateService_PrivateClusterTargets(t *testing.T) {
 			ctx := context.Background()
 			mgr, testStore := setupPrivateClusterTest(t, boolPtr(false))
 
-			created, err := mgr.CreateService(ctx, testAccountID, testUserID, newTestService("app.test.netbird.io"))
+			created, err := mgr.CreateService(ctx, testAccountID, testUserID, newTestService("app.test.netbranch.io"))
 			require.NoError(t, err)
 
-			updated := newTestService("app.test.netbird.io")
+			updated := newTestService("app.test.netbranch.io")
 			updated.ID = created.ID
 			updated.AccountID = testAccountID
 			updated.Targets = []*rpservice.Target{tc.target}
@@ -191,10 +191,10 @@ func TestUpdateService_PrivateClusterAllowsClusterTarget(t *testing.T) {
 	ctx := context.Background()
 	mgr, testStore := setupPrivateClusterTest(t, boolPtr(true))
 
-	created, err := mgr.CreateService(ctx, testAccountID, testUserID, newTestService("app.test.netbird.io"))
+	created, err := mgr.CreateService(ctx, testAccountID, testUserID, newTestService("app.test.netbranch.io"))
 	require.NoError(t, err)
 
-	updated := newTestService("app.test.netbird.io")
+	updated := newTestService("app.test.netbranch.io")
 	updated.ID = created.ID
 	updated.AccountID = testAccountID
 	updated.Targets = []*rpservice.Target{clusterTarget()}

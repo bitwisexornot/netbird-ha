@@ -7,9 +7,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/mdm"
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 const otherManagementURL = "https://other-management.example.com:443"
@@ -30,7 +30,7 @@ func TestSetConfig_ManagementURLChangeWhileMDMRunsSSHNeedsPrivilege(t *testing.T
 	})
 	require.Error(t, err, "repointing management while the SSH server runs needs privilege")
 
-	assert.Equal(t, "https://api.netbird.io:443", managementURLOnDisk(t, cfgPath), "a refused URL must not be persisted")
+	assert.Equal(t, "https://api.netbranch.invalid:443", managementURLOnDisk(t, cfgPath), "a refused URL must not be persisted")
 }
 
 func TestLoginGate_ManagementURLChangeWhileMDMRunsSSHNeedsPrivilege(t *testing.T) {

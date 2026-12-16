@@ -10,8 +10,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/netbirdio/netbird/shared/auth"
-	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
+	"github.com/bitwisexornot/netbranch/shared/auth"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
 )
 
 // Claim is a durable reservation, never a session. A pending receipt is not
@@ -48,7 +48,7 @@ func Reconnect(ctx context.Context) *Store {
 }
 
 func (s *Store) Begin(ctx context.Context, user auth.UserAuth, operationID, peerKey, kind string, intent []byte) (*Claim, error) {
-	if !s.profile.Placed() || user.Issuer != s.issuer || user.Audience != "netbird-cli" || !validID(operationID) || !validID(user.TokenID) ||
+	if !s.profile.Placed() || user.Issuer != s.issuer || user.Audience != "netbranch-cli" || !validID(operationID) || !validID(user.TokenID) ||
 		peerKey == "" || (kind != "register" && kind != "extend") || len(intent) == 0 {
 		return nil, ErrDenied
 	}

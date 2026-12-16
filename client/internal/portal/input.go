@@ -1,12 +1,12 @@
-// input.go | client/internal/portal/input.go | rev 4.0.0
+// input.go | client/internal/portal/input.go | rev 4.1.0
 package portal
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/bitwisexornot/netbranch/shared/auth/jwt"
 	"github.com/google/uuid"
-	"github.com/netbirdio/netbird/shared/auth/jwt"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	"strconv"
 	"strings"
@@ -39,6 +39,17 @@ func Interactive(ctx context.Context, management, private string, prompt Prompt,
 }
 
 func interactive(ctx context.Context, management, digest string, prompt Prompt, submit func(context.Context, string) error) error {
+	return foreground(ctx, management, prompt, false, func(ctx context.Context, site *Site, c Credentials, probe func() bool) error {
+		return site.Enroll(ctx, c, digest, func(ctx context.Context, proof string) error {
+			if ctx.Err() != nil || !site.current(ctx) || !probe() {
+				return ErrStale
+			}
+			return submit(ctx, proof)
+		})
+	})
+}
+
+func foreground(ctx context.Context, management string, prompt Prompt, dashboard bool, action func(context.Context, *Site, Credentials, func() bool) error) error {
 	if !active.CompareAndSwap(false, true) {
 		return ErrBusy
 	}
@@ -58,7 +69,11 @@ func interactive(ctx context.Context, management, digest string, prompt Prompt, 
 	if err != nil {
 		return err
 	}
-	c, err := prompt(ctx, site.Origin(), site.Subject())
+	origin := site.Origin()
+	if dashboard {
+		origin = site.config.Identity.DashboardOrigin
+	}
+	c, err := prompt(ctx, origin, site.Subject())
 	if err != nil {
 		return fmt.Errorf("foreground enrollment: %w", err)
 	}
@@ -68,12 +83,7 @@ func interactive(ctx context.Context, management, digest string, prompt Prompt, 
 	if !site.current(ctx) || !probe() {
 		return ErrStale
 	}
-	return site.Enroll(ctx, c, digest, func(ctx context.Context, proof string) error {
-		if ctx.Err() != nil || !site.current(ctx) || !probe() {
-			return ErrStale
-		}
-		return submit(ctx, proof)
-	})
+	return action(ctx, site, c, probe)
 }
 
 // NewHandoff marks the paired daemon generation before the foreground

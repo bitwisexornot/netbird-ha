@@ -18,7 +18,7 @@ working directory or copy the test's relative fixtures with it.
 
 ```sh
 CGO_CFLAGS=-O1 CGO_CXXFLAGS=-O1 go test -c -p 8 -mod=readonly \
-  -tags 'devcert privileged' -o /lab/artifacts/bin/netbird-nftables.test \
+  -tags 'devcert privileged' -o /lab/artifacts/bin/netbranch-nftables.test \
   ./client/firewall/nftables
 ```
 
@@ -26,7 +26,7 @@ Place `run_go_suite.py` and `stage01.py` under `guest/` in the artifacts tree.
 A suite manifest relative to that tree can contain the following case:
 
 ```json
-[{"name":"nftables","binary":"bin/netbird-nftables.test","timeout":120}]
+[{"name":"nftables","binary":"bin/netbranch-nftables.test","timeout":120}]
 ```
 
 With the example saved as `suite.json`, add this action to the topology,

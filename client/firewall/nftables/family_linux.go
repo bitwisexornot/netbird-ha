@@ -11,11 +11,11 @@ import (
 	"github.com/hashicorp/go-multierror"
 	log "github.com/sirupsen/logrus"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	"github.com/netbirdio/netbird/client/firewall/firewalld"
-	firewall "github.com/netbirdio/netbird/client/firewall/manager"
-	"github.com/netbirdio/netbird/client/internal/routemanager/ipfwdstate"
-	"github.com/netbirdio/netbird/client/internal/routemanager/refcounter"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	"github.com/bitwisexornot/netbranch/client/firewall/firewalld"
+	firewall "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/ipfwdstate"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/refcounter"
 )
 
 const (
@@ -24,19 +24,19 @@ const (
 	tableRaw      = "raw"
 	tableSecurity = "security"
 
-	chainNameRoutingFw     = "netbird-rt-fwd"
-	chainNameRoutingNat    = "netbird-rt-postrouting"
-	chainNameRoutingRdr    = "netbird-rt-redirect"
-	chainNameNATOutput     = "netbird-nat-output"
+	chainNameRoutingFw     = "netbranch-rt-fwd"
+	chainNameRoutingNat    = "netbranch-rt-postrouting"
+	chainNameRoutingRdr    = "netbranch-rt-redirect"
+	chainNameNATOutput     = "netbranch-nat-output"
 	chainNameForward       = "FORWARD"
-	chainNameMangleForward = "netbird-mangle-forward"
+	chainNameMangleForward = "netbranch-mangle-forward"
 
 	// Peer ACL chain names.
-	chainNameInputRules        = "netbird-acl-input-rules"
-	chainNameInputFilter       = "netbird-acl-input-filter"
-	chainNameForwardFilter     = "netbird-acl-forward-filter"
-	chainNameManglePrerouting  = "netbird-mangle-prerouting"
-	chainNameManglePostrouting = "netbird-mangle-postrouting"
+	chainNameInputRules        = "netbranch-acl-input-rules"
+	chainNameInputFilter       = "netbranch-acl-input-filter"
+	chainNameForwardFilter     = "netbranch-acl-forward-filter"
+	chainNameManglePrerouting  = "netbranch-mangle-prerouting"
+	chainNameManglePostrouting = "netbranch-mangle-postrouting"
 
 	flushError = "flush: %w"
 

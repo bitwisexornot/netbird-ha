@@ -11,9 +11,9 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/netbirdio/netbird/proxy/internal/llm"
-	"github.com/netbirdio/netbird/proxy/internal/llm/pricing"
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
+	"github.com/bitwisexornot/netbranch/proxy/internal/llm"
+	"github.com/bitwisexornot/netbranch/proxy/internal/llm/pricing"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
 )
 
 // ID is the registry identifier for this middleware.

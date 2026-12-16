@@ -15,13 +15,13 @@ import (
 	"golang.org/x/net/route"
 	"golang.org/x/sys/unix"
 
-	nbnet "github.com/netbirdio/netbird/client/net"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
-// A refresh runs with the NetBird routes in place. A socket NetBird dials
+// A refresh runs with the NetBranch routes in place. A socket NetBranch dials
 // while it runs must stay bound to the physical interface: unbound, it
-// follows the NetBird split default into the tunnel. A utun stands in for
-// the NetBird interface and a TEST-NET-1 route for the split default, so the
+// follows the NetBranch split default into the tunnel. A utun stands in for
+// the NetBranch interface and a TEST-NET-1 route for the split default, so the
 // host keeps its own connectivity; a socket that escaped the binding shows
 // the tunnel's source address.
 func TestRefreshUnderlayKeepsSocketsBound(t *testing.T) {
@@ -127,7 +127,7 @@ func createUtun(t *testing.T) string {
 
 // macOS keeps its own scoped default on secondary interfaces. A refresh that
 // finds one on the physical default reuses it: it must neither repoint it nor
-// claim it, or the cleanup would delete a route NetBird did not install.
+// claim it, or the cleanup would delete a route NetBranch did not install.
 func TestRefreshUnderlayLeavesForeignScopedDefault(t *testing.T) {
 	nbnet.Init()
 	require.True(t, nbnet.AdvancedRouting(), "advanced routing must be on")

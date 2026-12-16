@@ -15,8 +15,8 @@ import (
 	"github.com/pion/stun/v3"
 	"gopkg.in/yaml.v3"
 
-	"github.com/netbirdio/netbird/shared/distributed"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/shared/distributed"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 var turnSharedSecret = regexp.MustCompile(`^[A-Za-z0-9+/=_-]{32,}$`)

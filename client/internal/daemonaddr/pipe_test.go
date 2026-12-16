@@ -9,10 +9,10 @@ import (
 // one an unprivileged process cannot create, so preferring it is what keeps a
 // squatter from owning the name the service daemon would otherwise use.
 func TestPipePaths_PrefersTheProtectedName(t *testing.T) {
-	got := PipePaths("netbird")
+	got := PipePaths("netbranch")
 	want := []string{
-		`\\.\pipe\ProtectedPrefix\Administrators\netbird`,
-		`\\.\pipe\netbird`,
+		`\\.\pipe\ProtectedPrefix\Administrators\netbranch`,
+		`\\.\pipe\netbranch`,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("PipePaths = %q, want %q", got, want)
@@ -22,7 +22,7 @@ func TestPipePaths_PrefersTheProtectedName(t *testing.T) {
 // An operator who passes a full path chose exactly one pipe, so neither side may
 // look anywhere else.
 func TestPipePaths_QualifiedPathIsUsedAsIs(t *testing.T) {
-	path := `\\.\pipe\custom-netbird`
+	path := `\\.\pipe\custom-netbranch`
 	got := PipePaths(path)
 	if !slices.Equal(got, []string{path}) {
 		t.Errorf("PipePaths = %q, want just %q", got, path)

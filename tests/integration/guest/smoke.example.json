@@ -1,6 +1,6 @@
 {
-  "client": "bin/netbird",
-  "server": "bin/netbird-server",
+  "client": "bin/netbranch",
+  "server": "bin/netbranch-server",
   "management_port": 18080,
   "health_port": 19000,
   "metrics_port": 19090,

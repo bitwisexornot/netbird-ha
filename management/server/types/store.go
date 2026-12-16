@@ -1,6 +1,6 @@
 package types
 
-import "github.com/netbirdio/netbird/management/internals/shared/db"
+import "github.com/bitwisexornot/netbranch/management/internals/shared/db"
 
 type Engine = db.Engine
 

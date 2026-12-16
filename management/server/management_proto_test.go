@@ -24,30 +24,30 @@ import (
 	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/encryption"
-	"github.com/netbirdio/netbird/formatter/hook"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/controller"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/update_channel"
-	"github.com/netbirdio/netbird/management/internals/controllers/peerliveness"
-	"github.com/netbirdio/netbird/management/internals/controllers/peerliveness/peerlivenesstest"
-	"github.com/netbirdio/netbird/management/internals/modules/peers"
-	"github.com/netbirdio/netbird/management/internals/modules/peers/ephemeral/manager"
-	networkmapdb "github.com/netbirdio/netbird/management/internals/network_map_db"
-	networkmapdbfactory "github.com/netbirdio/netbird/management/internals/network_map_db/factory"
-	"github.com/netbirdio/netbird/management/internals/server/config"
-	nbgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
-	"github.com/netbirdio/netbird/management/server/activity"
-	"github.com/netbirdio/netbird/management/server/cache"
-	"github.com/netbirdio/netbird/management/server/groups"
-	"github.com/netbirdio/netbird/management/server/job"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/settings"
-	nbstore "github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/telemetry"
-	"github.com/netbirdio/netbird/management/server/types"
-	mgmtProto "github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/encryption"
+	"github.com/bitwisexornot/netbranch/formatter/hook"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/controller"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/update_channel"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/peerliveness"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/peerliveness/peerlivenesstest"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/peers"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/peers/ephemeral/manager"
+	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
+	networkmapdbfactory "github.com/bitwisexornot/netbranch/management/internals/network_map_db/factory"
+	"github.com/bitwisexornot/netbranch/management/internals/server/config"
+	nbgrpc "github.com/bitwisexornot/netbranch/management/internals/shared/grpc"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	"github.com/bitwisexornot/netbranch/management/server/cache"
+	"github.com/bitwisexornot/netbranch/management/server/groups"
+	"github.com/bitwisexornot/netbranch/management/server/job"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/settings"
+	nbstore "github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	mgmtProto "github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 type TestingT interface {
@@ -114,7 +114,7 @@ func Test_SyncProtocol(t *testing.T) {
 	mgmtServer, _, mgmtAddr, cleanup, err := startManagementForTest(t, "testdata/store_with_expired_peers.sql", &config.Config{
 		Stuns: []*config.Host{{
 			Proto: "udp",
-			URI:   "stun:stun.netbird.io:3468",
+			URI:   "stun:stun.netbranch.invalid:3468",
 		}},
 		TURNConfig: &config.TURNConfig{
 			TimeBasedCredentials: false,
@@ -122,12 +122,12 @@ func Test_SyncProtocol(t *testing.T) {
 			Secret:               "whatever",
 			Turns: []*config.Host{{
 				Proto: "udp",
-				URI:   "turn:stun.netbird.io:3468",
+				URI:   "turn:stun.netbranch.invalid:3468",
 			}},
 		},
 		Signal: &config.Host{
 			Proto: "http",
-			URI:   "signal.netbird.io:10000",
+			URI:   "signal.netbranch.invalid:10000",
 		},
 		Datadir:    dir,
 		HttpConfig: nil,
@@ -193,64 +193,64 @@ func Test_SyncProtocol(t *testing.T) {
 		return
 	}
 
-	netbirdConfig := syncResp.GetNetbirdConfig()
-	if netbirdConfig == nil {
-		t.Fatal("expecting SyncResponse to have non-nil NetbirdConfig")
+	netbranchConfig := syncResp.GetNetbranchConfig()
+	if netbranchConfig == nil {
+		t.Fatal("expecting SyncResponse to have non-nil NetbranchConfig")
 	}
 
-	if netbirdConfig.GetSignal() == nil {
-		t.Fatal("expecting SyncResponse to have NetbirdConfig with non-nil Signal config")
+	if netbranchConfig.GetSignal() == nil {
+		t.Fatal("expecting SyncResponse to have NetbranchConfig with non-nil Signal config")
 	}
 
 	expectedSignalConfig := &mgmtProto.HostConfig{
-		Uri:      "signal.netbird.io:10000",
+		Uri:      "signal.netbranch.invalid:10000",
 		Protocol: mgmtProto.HostConfig_HTTP,
 	}
 
-	if netbirdConfig.GetSignal().GetUri() != expectedSignalConfig.GetUri() {
-		t.Fatalf("expecting SyncResponse to have NetbirdConfig with expected Signal URI: %v, actual: %v",
+	if netbranchConfig.GetSignal().GetUri() != expectedSignalConfig.GetUri() {
+		t.Fatalf("expecting SyncResponse to have NetbranchConfig with expected Signal URI: %v, actual: %v",
 			expectedSignalConfig.GetUri(),
-			netbirdConfig.GetSignal().GetUri())
+			netbranchConfig.GetSignal().GetUri())
 	}
 
-	if netbirdConfig.GetSignal().GetProtocol() != expectedSignalConfig.GetProtocol() {
-		t.Fatalf("expecting SyncResponse to have NetbirdConfig with expected Signal Protocol: %v, actual: %v",
+	if netbranchConfig.GetSignal().GetProtocol() != expectedSignalConfig.GetProtocol() {
+		t.Fatalf("expecting SyncResponse to have NetbranchConfig with expected Signal Protocol: %v, actual: %v",
 			expectedSignalConfig.GetProtocol().String(),
-			netbirdConfig.GetSignal().GetProtocol())
+			netbranchConfig.GetSignal().GetProtocol())
 	}
 
 	expectedStunsConfig := &mgmtProto.HostConfig{
-		Uri:      "stun:stun.netbird.io:3468",
+		Uri:      "stun:stun.netbranch.invalid:3468",
 		Protocol: mgmtProto.HostConfig_UDP,
 	}
 
-	if netbirdConfig.GetStuns()[0].GetUri() != expectedStunsConfig.GetUri() {
-		t.Fatalf("expecting SyncResponse to have NetbirdConfig with expected STUN URI: %v, actual: %v",
+	if netbranchConfig.GetStuns()[0].GetUri() != expectedStunsConfig.GetUri() {
+		t.Fatalf("expecting SyncResponse to have NetbranchConfig with expected STUN URI: %v, actual: %v",
 			expectedStunsConfig.GetUri(),
-			netbirdConfig.GetStuns()[0].GetUri())
+			netbranchConfig.GetStuns()[0].GetUri())
 	}
 
-	if netbirdConfig.GetStuns()[0].GetProtocol() != expectedStunsConfig.GetProtocol() {
-		t.Fatalf("expecting SyncResponse to have NetbirdConfig with expected STUN Protocol: %v, actual: %v",
+	if netbranchConfig.GetStuns()[0].GetProtocol() != expectedStunsConfig.GetProtocol() {
+		t.Fatalf("expecting SyncResponse to have NetbranchConfig with expected STUN Protocol: %v, actual: %v",
 			expectedStunsConfig.GetProtocol(),
-			netbirdConfig.GetStuns()[0].GetProtocol())
+			netbranchConfig.GetStuns()[0].GetProtocol())
 	}
 
 	expectedTRUNHost := &mgmtProto.HostConfig{
-		Uri:      "turn:stun.netbird.io:3468",
+		Uri:      "turn:stun.netbranch.invalid:3468",
 		Protocol: mgmtProto.HostConfig_UDP,
 	}
 
-	if netbirdConfig.GetTurns()[0].GetHostConfig().GetUri() != expectedTRUNHost.GetUri() {
-		t.Fatalf("expecting SyncResponse to have NetbirdConfig with expected TURN URI: %v, actual: %v",
+	if netbranchConfig.GetTurns()[0].GetHostConfig().GetUri() != expectedTRUNHost.GetUri() {
+		t.Fatalf("expecting SyncResponse to have NetbranchConfig with expected TURN URI: %v, actual: %v",
 			expectedTRUNHost.GetUri(),
-			netbirdConfig.GetTurns()[0].GetHostConfig().GetUri())
+			netbranchConfig.GetTurns()[0].GetHostConfig().GetUri())
 	}
 
-	if netbirdConfig.GetTurns()[0].GetHostConfig().GetProtocol() != expectedTRUNHost.GetProtocol() {
-		t.Fatalf("expecting SyncResponse to have NetbirdConfig with expected TURN Protocol: %v, actual: %v",
+	if netbranchConfig.GetTurns()[0].GetHostConfig().GetProtocol() != expectedTRUNHost.GetProtocol() {
+		t.Fatalf("expecting SyncResponse to have NetbranchConfig with expected TURN Protocol: %v, actual: %v",
 			expectedTRUNHost.GetProtocol().String(),
-			netbirdConfig.GetTurns()[0].GetHostConfig().GetProtocol())
+			netbranchConfig.GetTurns()[0].GetHostConfig().GetProtocol())
 	}
 
 	// ensure backward compatibility
@@ -311,7 +311,7 @@ func loginPeerWithValidSetupKey(key wgtypes.Key, client mgmtProto.ManagementServ
 		Core:           "core",
 		Platform:       "platform",
 		Kernel:         "kernel",
-		NetbirdVersion: "",
+		NetbranchVersion: "",
 	}
 	message, err := encryption.EncryptMessage(*serverKey, key, &mgmtProto.LoginRequest{SetupKey: TestValidSetupKey, Meta: meta})
 	if err != nil {
@@ -405,7 +405,7 @@ func startManagementForTest(t *testing.T, testFile string, config *config.Config
 	}
 	t.Cleanup(func() { _ = nmapDbStore.Store.Close() })
 
-	networkMapController := controller.NewController(ctx, store, metrics, updateManager, requestBuffer, MockIntegratedValidator{}, settingsMockManager, "netbird.selfhosted", ephemeralMgr, config, nmapDbStore)
+	networkMapController := controller.NewController(ctx, store, metrics, updateManager, requestBuffer, MockIntegratedValidator{}, settingsMockManager, "netbranch.selfhosted", ephemeralMgr, config, nmapDbStore)
 	accountManager, err := BuildManager(ctx, nil, store, networkMapController, jobManager, nil, "",
 		eventStore, nil, false, MockIntegratedValidator{}, metrics, settingsMockManager, permissionsManager, false, cacheStore, peerLiveness)
 
@@ -461,7 +461,7 @@ func createRawClient(addr string) (mgmtProto.ManagementServiceClient, *grpc.Clie
 func Test_SyncStatusRace(t *testing.T) {
 	t.Skip()
 	if os.Getenv("CI") == "true" {
-		if os.Getenv("NETBIRD_STORE_ENGINE") == "postgres" {
+		if os.Getenv("NETBRANCH_STORE_ENGINE") == "postgres" {
 			t.Skip("Skipping on CI and Postgres store")
 		}
 	}
@@ -479,7 +479,7 @@ func testSyncStatusRace(t *testing.T) {
 	mgmtServer, am, mgmtAddr, cleanup, err := startManagementForTest(t, "testdata/store_with_expired_peers.sql", &config.Config{
 		Stuns: []*config.Host{{
 			Proto: "udp",
-			URI:   "stun:stun.netbird.io:3468",
+			URI:   "stun:stun.netbranch.invalid:3468",
 		}},
 		TURNConfig: &config.TURNConfig{
 			TimeBasedCredentials: false,
@@ -487,12 +487,12 @@ func testSyncStatusRace(t *testing.T) {
 			Secret:               "whatever",
 			Turns: []*config.Host{{
 				Proto: "udp",
-				URI:   "turn:stun.netbird.io:3468",
+				URI:   "turn:stun.netbranch.invalid:3468",
 			}},
 		},
 		Signal: &config.Host{
 			Proto: "http",
-			URI:   "signal.netbird.io:10000",
+			URI:   "signal.netbranch.invalid:10000",
 		},
 		Datadir:    dir,
 		HttpConfig: nil,
@@ -624,7 +624,7 @@ func Test_LoginPerformance(t *testing.T) {
 		t.Skip("Skipping test on CI or Windows")
 	}
 
-	t.Setenv("NETBIRD_STORE_ENGINE", "sqlite")
+	t.Setenv("NETBRANCH_STORE_ENGINE", "sqlite")
 
 	benchCases := []struct {
 		name     string
@@ -651,7 +651,7 @@ func Test_LoginPerformance(t *testing.T) {
 			mgmtServer, am, _, cleanup, err := startManagementForTest(t, "testdata/store_with_expired_peers.sql", &config.Config{
 				Stuns: []*config.Host{{
 					Proto: "udp",
-					URI:   "stun:stun.netbird.io:3468",
+					URI:   "stun:stun.netbranch.invalid:3468",
 				}},
 				TURNConfig: &config.TURNConfig{
 					TimeBasedCredentials: false,
@@ -659,12 +659,12 @@ func Test_LoginPerformance(t *testing.T) {
 					Secret:               "whatever",
 					Turns: []*config.Host{{
 						Proto: "udp",
-						URI:   "turn:stun.netbird.io:3468",
+						URI:   "turn:stun.netbranch.invalid:3468",
 					}},
 				},
 				Signal: &config.Host{
 					Proto: "http",
-					URI:   "signal.netbird.io:10000",
+					URI:   "signal.netbranch.invalid:10000",
 				},
 				Datadir:    dir,
 				HttpConfig: nil,
@@ -717,7 +717,7 @@ func Test_LoginPerformance(t *testing.T) {
 							Core:           "core",
 							Platform:       "platform",
 							Kernel:         "kernel",
-							NetbirdVersion: "",
+							NetbranchVersion: "",
 						}
 
 						peerLogin := types.PeerLogin{
@@ -730,7 +730,7 @@ func Test_LoginPerformance(t *testing.T) {
 								Platform:           meta.GetPlatform(),
 								OS:                 meta.GetOS(),
 								OSVersion:          meta.GetOSVersion(),
-								WtVersion:          meta.GetNetbirdVersion(),
+								WtVersion:          meta.GetNetbranchVersion(),
 								UIVersion:          meta.GetUiVersion(),
 								KernelVersion:      meta.GetKernelVersion(),
 								SystemSerialNumber: meta.GetSysSerialNumber(),

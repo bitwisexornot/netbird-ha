@@ -5,7 +5,7 @@ package internal
 import (
 	log "github.com/sirupsen/logrus"
 
-	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
+	mgmProto "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 type vncServer interface{}

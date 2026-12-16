@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
 	"github.com/google/uuid"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
-	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
 )
 
 const Zero = "0000000000000000000000000000000000000000000000000000000000000000"
@@ -107,6 +107,8 @@ func (e Event) valid(s Scope, cp Checkpoint) bool {
 			return false
 		}
 		switch e.Reason {
+		case "host_granted":
+			return s.Audience == nbjwt.DashboardAudience && e.Group != nil && e.Horizon > e.Effective && e.Complete
 		case "issued":
 			return e.Group != nil && e.Horizon > 0
 		case "rotated", "bearer_retired", "expired", "signer_retired", "grant_retired":
@@ -263,7 +265,7 @@ func (r *reader) call(ctx context.Context, action string, params any, dst any) (
 		return proof{}, ErrInvalid
 	}
 	req = append(req, '\n')
-	raw, evidence, e := r.client.PostEvidence(ctx, "/private/v1/"+action, req)
+	raw, evidence, e := r.client.PostEvidence(ctx, "/private/"+action, req)
 	if e != nil {
 		return proof{}, e
 	}

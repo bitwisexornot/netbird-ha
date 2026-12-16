@@ -18,7 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// PeerNamespace is a veth pair whose host end is named like the NetBird interface and whose
+// PeerNamespace is a veth pair whose host end is named like the NetBranch interface and whose
 // other end sits in a network namespace of its own, so traffic from the namespace arrives on
 // an interface the firewall treats as the overlay.
 //

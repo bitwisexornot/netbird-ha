@@ -23,28 +23,28 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/domain"
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
-	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	"github.com/netbirdio/netbird/management/internals/modules/zones"
-	"github.com/netbirdio/netbird/management/internals/modules/zones/records"
-	"github.com/netbirdio/netbird/management/internals/shared/db"
-	"github.com/netbirdio/netbird/management/server/telemetry"
-	"github.com/netbirdio/netbird/management/server/testutil"
-	"github.com/netbirdio/netbird/management/server/types"
-	nbdomain "github.com/netbirdio/netbird/shared/management/domain"
-	"github.com/netbirdio/netbird/util"
-	"github.com/netbirdio/netbird/util/crypt"
+	"github.com/bitwisexornot/netbranch/dns"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/domain"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
+	rpservice "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/zones"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/zones/records"
+	"github.com/bitwisexornot/netbranch/management/internals/shared/db"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/management/server/testutil"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	nbdomain "github.com/bitwisexornot/netbranch/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/util"
+	"github.com/bitwisexornot/netbranch/util/crypt"
 
-	agentNetworkTypes "github.com/netbirdio/netbird/management/internals/modules/agentnetwork/types"
-	"github.com/netbirdio/netbird/management/server/migration"
-	resourceTypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
-	routerTypes "github.com/netbirdio/netbird/management/server/networks/routers/types"
-	networkTypes "github.com/netbirdio/netbird/management/server/networks/types"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/posture"
-	"github.com/netbirdio/netbird/route"
+	agentNetworkTypes "github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/types"
+	"github.com/bitwisexornot/netbranch/management/server/migration"
+	resourceTypes "github.com/bitwisexornot/netbranch/management/server/networks/resources/types"
+	routerTypes "github.com/bitwisexornot/netbranch/management/server/networks/routers/types"
+	networkTypes "github.com/bitwisexornot/netbranch/management/server/networks/types"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/posture"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 type LockingStrength = db.LockingStrength
@@ -438,11 +438,11 @@ type ProxyMetrics struct {
 	Clusters int64
 	// ClustersBYOP counts distinct cluster_address values that are owned
 	// by an account (account_id IS NOT NULL). These are bring-your-own-proxy
-	// installations as opposed to NetBird-operated shared clusters.
+	// installations as opposed to NetBranch-operated shared clusters.
 	ClustersBYOP int64
 	// ClustersPrivate counts distinct cluster_address values where at
 	// least one proxy reported the private capability (embedded
-	// `netbird proxy` running inside a client).
+	// `netbranch proxy` running inside a client).
 	ClustersPrivate int64
 	// Proxies is the total number of proxy rows currently persisted.
 	Proxies int64
@@ -481,10 +481,10 @@ type AgentNetworkMetrics struct {
 
 const (
 	PostgresDsnEnv       = "NB_STORE_ENGINE_POSTGRES_DSN"
-	PostgresDsnEnvLegacy = "NETBIRD_STORE_ENGINE_POSTGRES_DSN"
+	PostgresDsnEnvLegacy = "NETBRANCH_STORE_ENGINE_POSTGRES_DSN"
 )
 
-// lookupDSNEnv checks the NB_ env var first, then falls back to the legacy NETBIRD_ env var.
+// lookupDSNEnv checks the NB_ env var first, then falls back to the legacy NETBRANCH_ env var.
 func lookupDSNEnv(nbKey, legacyKey string) (string, bool) {
 	if v, ok := os.LookupEnv(nbKey); ok {
 		return v, true
@@ -500,8 +500,8 @@ func LookupPostgresDSN() (string, bool) {
 var supportedEngines = []types.Engine{types.SqliteStoreEngine, types.PostgresStoreEngine}
 
 func GetStoreEngineFromEnv() types.Engine {
-	// NETBIRD_STORE_ENGINE supposed to be used in tests. Otherwise, rely on the config file.
-	kind, ok := os.LookupEnv("NETBIRD_STORE_ENGINE")
+	// NETBRANCH_STORE_ENGINE supposed to be used in tests. Otherwise, rely on the config file.
+	kind, ok := os.LookupEnv("NETBRANCH_STORE_ENGINE")
 	if !ok {
 		return types.SqliteStoreEngine
 	}
@@ -572,7 +572,7 @@ func OpenConn(ctx context.Context, kind types.Engine, dataDir string) (*db.Conn,
 		return db.OpenPostgres(ctx, dsn, db.DefaultPoolConfig)
 	case types.MysqlStoreEngine:
 		return nil, fmt.Errorf("the MySQL store engine is no longer supported. Please refer to the documentation for " +
-			"migrating to PostgreSQL: https://docs.netbird.io/selfhosted/migration/mysql-to-postgresql")
+			"migrating to PostgreSQL: https://docs.netbranch.io/selfhosted/migration/mysql-to-postgresql")
 	default:
 		return nil, fmt.Errorf("unsupported kind of store: %s", kind)
 	}
@@ -583,7 +583,7 @@ func checkFileStoreEngine(kind types.Engine, dataDir string) error {
 		storeFile := filepath.Join(dataDir, storeFileName)
 		if util.FileExists(storeFile) {
 			return fmt.Errorf("%s is not supported. Please refer to the documentation for migrating to SQLite: "+
-				"https://docs.netbird.io/selfhosted/sqlite-store#migrating-from-json-store-to-sq-lite-store", types.FileStoreEngine)
+				"https://docs.netbranch.io/selfhosted/sqlite-store#migrating-from-json-store-to-sq-lite-store", types.FileStoreEngine)
 		}
 	}
 	return nil

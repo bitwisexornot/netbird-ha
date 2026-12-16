@@ -7,11 +7,11 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 // AgentNetworkAPI APIs for the Agent Network (AI/LLM gateway), do not use directly
-// see more: https://docs.netbird.io/api/resources/agent-network
+// see more: https://docs.netbranch.io/api/resources/agent-network
 type AgentNetworkAPI struct {
 	c *Client
 }

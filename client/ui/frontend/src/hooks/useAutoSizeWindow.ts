@@ -4,7 +4,7 @@ import { Events, Window } from "@wailsio/runtime";
 import i18next from "@/lib/i18n";
 import { isLinux } from "@/lib/platform";
 
-const EVENT_WINDOW_PAINTED = "netbird:window-painted";
+const EVENT_WINDOW_PAINTED = "netbranch:window-painted";
 
 // Sizes the current Wails window to the measured content height (keeping `width`),
 // then reports it as painted so Go shows it. Re-applies on content resize and language change.

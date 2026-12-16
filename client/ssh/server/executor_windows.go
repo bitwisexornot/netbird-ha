@@ -237,7 +237,7 @@ func buildUserCpn(username, domain string) string {
 // initializeLsaConnection establishes connection to LSA
 func initializeLsaConnection() (windows.Handle, error) {
 
-	processName := newLsaString("NetBird")
+	processName := newLsaString("NetBranch")
 	var mode uint32
 	var lsaHandle windows.Handle
 	ret, _, _ := procLsaRegisterLogonProcess.Call(
@@ -429,12 +429,12 @@ func prepareLocalS4ULogon(logger *log.Entry, username string) (unsafe.Pointer, u
 // performS4ULogon executes the S4U logon operation
 func performS4ULogon(logger *log.Entry, lsaHandle windows.Handle, authPackageId uint32, logonInfo unsafe.Pointer, logonInfoSize uintptr, userCpn string, isDomainUser bool) (windows.Handle, error) {
 	var tokenSource tokenSource
-	copy(tokenSource.SourceName[:], "netbird")
+	copy(tokenSource.SourceName[:], "netbranch")
 	if ret, _, _ := procAllocateLocallyUniqueId.Call(uintptr(unsafe.Pointer(&tokenSource.SourceIdentifier))); ret == 0 {
 		logger.Debugf("AllocateLocallyUniqueId failed")
 	}
 
-	originName := newLsaString("netbird")
+	originName := newLsaString("netbranch")
 
 	var profile uintptr
 	var profileSize uint32
@@ -475,7 +475,7 @@ func performS4ULogon(logger *log.Entry, lsaHandle windows.Handle, authPackageId 
 	return token, nil
 }
 
-// createToken implements NetBird trust-based authentication using S4U
+// createToken implements NetBranch trust-based authentication using S4U
 func (pd *PrivilegeDropper) createToken(username, domain string) (windows.Handle, error) {
 	fullUsername := buildUserCpn(username, domain)
 

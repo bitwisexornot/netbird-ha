@@ -114,7 +114,7 @@ export const Navigation = () => {
                             isFirst && "rounded-ss-xl",
                             isLast && "rounded-se-xl",
                             "focus-visible:ring-2 focus-visible:ring-nb-gray-50/60 focus-visible:ring-inset",
-                            isActive ? "text-netbird" : "text-nb-gray-400 hover:text-nb-gray-300",
+                            isActive ? "text-netbranch" : "text-nb-gray-400 hover:text-nb-gray-300",
                             isDisabled ? "cursor-not-allowed opacity-50" : "cursor-default",
                         )}
                     >
@@ -125,7 +125,7 @@ export const Navigation = () => {
                             className={cn(
                                 "absolute inset-x-0 bottom-0 h-px transition-all",
                                 isActive
-                                    ? "bg-netbird"
+                                    ? "bg-netbranch"
                                     : "bg-nb-gray-910 group-hover:bg-nb-gray-700",
                             )}
                         />

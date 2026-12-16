@@ -7,8 +7,8 @@ import (
 	log "github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
-	nbversion "github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
+	nbversion "github.com/bitwisexornot/netbranch/version"
 )
 
 // store defines the interface for proxy persistence operations

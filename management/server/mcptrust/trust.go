@@ -23,10 +23,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
 )
 
-const audience = "netbird-ha-mcp"
+const audience = "netbranch-mcp"
 
 var (
 	errDenied = errors.New("MCP authorization unavailable")
@@ -143,7 +143,7 @@ func check(data []byte, kind, key string, dst any) bool {
 	b64 := base64.RawURLEncoding.Strict()
 	b, e := b64.DecodeString(encoded)
 	s, f := b64.DecodeString(sig)
-	if e != nil || f != nil || b64.EncodeToString(b) != encoded || b64.EncodeToString(s) != sig || !ed25519.Verify(pub, append([]byte("netbird-ha/mcp/v1/"+kind+"\x00"), b...), s) {
+	if e != nil || f != nil || b64.EncodeToString(b) != encoded || b64.EncodeToString(s) != sig || !ed25519.Verify(pub, append([]byte("netbranch/mcp/"+kind+"\x00"), b...), s) {
 		return false
 	}
 	if json.Unmarshal(b, dst) != nil {

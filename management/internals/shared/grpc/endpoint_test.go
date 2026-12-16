@@ -6,9 +6,9 @@ import (
 	"encoding/base64"
 	"testing"
 
-	"github.com/netbirdio/netbird/shared/management/endpoint"
-	sharedgrpc "github.com/netbirdio/netbird/shared/management/grpc"
-	rpc "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/endpoint"
+	sharedgrpc "github.com/bitwisexornot/netbranch/shared/management/grpc"
+	rpc "github.com/bitwisexornot/netbranch/shared/management/proto"
 	pb "google.golang.org/protobuf/proto"
 )
 

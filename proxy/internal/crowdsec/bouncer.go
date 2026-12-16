@@ -15,7 +15,7 @@ import (
 	csbouncer "github.com/crowdsecurity/go-cs-bouncer"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/proxy/internal/restrict"
+	"github.com/bitwisexornot/netbranch/proxy/internal/restrict"
 )
 
 // Bouncer wraps a CrowdSec StreamBouncer, maintaining a local cache of
@@ -62,7 +62,7 @@ func (b *Bouncer) Start(ctx context.Context) error {
 		APIKey:              b.apiKey,
 		APIUrl:              b.apiURL,
 		TickerInterval:      interval.String(),
-		UserAgent:           "netbird-proxy/1.0",
+		UserAgent:           "netbranch-proxy/1.0",
 		Scopes:              []string{"ip", "range"},
 		RetryInitialConnect: true,
 	}

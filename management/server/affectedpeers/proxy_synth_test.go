@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	"github.com/netbirdio/netbird/management/server/store"
+	rpservice "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	"github.com/bitwisexornot/netbranch/management/server/store"
 )
 
 // fakeProxyStore implements only the two store methods loadProxyServices calls;
@@ -45,13 +45,13 @@ func TestLoadProxyServices_MergesSynthesizedAgentNetworkServices(t *testing.T) {
 	t.Cleanup(func() { agentNetworkSynthesizer = prev })
 	SetAgentNetworkSynthesizer(func(_ context.Context, _ store.Store, _ string) ([]*rpservice.Service, error) {
 		return []*rpservice.Service{
-			{ID: "agent-net-svc-acc", ProxyCluster: "proxy.netbird.local", Private: true, AccessGroups: []string{"gB"}},
+			{ID: "agent-net-svc-acc", ProxyCluster: "proxy.netbranch.local", Private: true, AccessGroups: []string{"gB"}},
 		}, nil
 	})
 
 	s := &fakeProxyStore{
-		proxyByCluster: map[string][]string{"proxy.netbird.local": {"proxy-peer-1"}},
-		persisted:      []*rpservice.Service{{ID: "persisted-rp-svc", ProxyCluster: "proxy.netbird.local"}},
+		proxyByCluster: map[string][]string{"proxy.netbranch.local": {"proxy-peer-1"}},
+		persisted:      []*rpservice.Service{{ID: "persisted-rp-svc", ProxyCluster: "proxy.netbranch.local"}},
 	}
 	snap := &Snapshot{}
 	require.NoError(t, snap.loadProxyServices(context.Background(), s, "acc"))

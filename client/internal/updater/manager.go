@@ -10,11 +10,11 @@ import (
 	v "github.com/hashicorp/go-version"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/statemanager"
-	"github.com/netbirdio/netbird/client/internal/updater/installer"
-	cProto "github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/updater/installer"
+	cProto "github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 const (
@@ -86,7 +86,7 @@ func NewManager(ctx context.Context, statusRecorder *peer.Status, stateManager *
 		stateManager:        stateManager,
 		mgmUpdateChan:       make(chan struct{}, 1),
 		updateChannel:       make(chan struct{}, 1),
-		currentVersion:      version.NetbirdVersion(),
+		currentVersion:      version.NetbranchVersion(),
 		update:              version.NewUpdate("nb/client"),
 		autoUpdateSupported: isAutoUpdateSupported,
 	}
@@ -126,7 +126,7 @@ func (m *Manager) CheckUpdateSuccess(ctx context.Context) {
 			cProto.SystemEvent_INFO,
 			cProto.SystemEvent_SYSTEM,
 			"Auto-update completed",
-			fmt.Sprintf("Your NetBird Client was auto-updated to version %s", m.currentVersion),
+			fmt.Sprintf("Your NetBranch Client was auto-updated to version %s", m.currentVersion),
 			nil,
 		)
 		return

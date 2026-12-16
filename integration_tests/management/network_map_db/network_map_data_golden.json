@@ -32,7 +32,7 @@
         ],
         "Files": [
           {
-            "Path": "/usr/bin/netbird",
+            "Path": "/usr/bin/netbranch",
             "ProcessIsRunning": false
           }
         ],
@@ -51,7 +51,7 @@
       },
       "ProxyMeta": {
         "Embedded": true,
-        "Cluster": "cluster-1.netbird.services"
+        "Cluster": "cluster-1.netbranch.services"
       },
       "Location": {
         "CountryCode": "DE",
@@ -92,7 +92,7 @@
         ],
         "Files": [
           {
-            "Path": "/usr/bin/netbird",
+            "Path": "/usr/bin/netbranch",
             "ProcessIsRunning": false
           }
         ],
@@ -111,7 +111,7 @@
       },
       "ProxyMeta": {
         "Embedded": true,
-        "Cluster": "cluster-2.netbird.services"
+        "Cluster": "cluster-2.netbranch.services"
       },
       "Location": {
         "CountryCode": "DE",
@@ -152,7 +152,7 @@
         ],
         "Files": [
           {
-            "Path": "/usr/bin/netbird",
+            "Path": "/usr/bin/netbranch",
             "ProcessIsRunning": false
           }
         ],
@@ -171,7 +171,7 @@
       },
       "ProxyMeta": {
         "Embedded": true,
-        "Cluster": "cluster-3.netbird.services"
+        "Cluster": "cluster-3.netbranch.services"
       },
       "Location": {
         "CountryCode": "DE",

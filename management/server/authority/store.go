@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/netbirdio/netbird/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
 	"gorm.io/gorm"
 )
 
@@ -116,7 +116,7 @@ func validID(id string) bool {
 // Length framing distinguishes, for example, ("ab","c") from ("a","bc").
 func fingerprint(domain string, fields ...string) string {
 	h := sha256.New()
-	for _, f := range append([]string{"netbird-ha/v1", domain}, fields...) {
+	for _, f := range append([]string{"netbranch", domain}, fields...) {
 		var n [8]byte
 		binary.BigEndian.PutUint64(n[:], uint64(len(f)))
 		h.Write(n[:])

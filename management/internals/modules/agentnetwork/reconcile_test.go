@@ -10,11 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/types"
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/types"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 func newReconcileMgr(t *testing.T, ctrl *gomock.Controller) (*managerImpl, *store.MockStore, *proxy.MockController) {
@@ -56,8 +56,8 @@ func newReconcileTestPolicy(providerID, sourceGroupID string) *types.Policy {
 func newReconcileTestSettings() *types.Settings {
 	return &types.Settings{
 		AccountID:    "acct-1",
-		Domain:       "violet.eu.proxy.netbird.io",
-		ProxyAddress: "eu.proxy.netbird.io",
+		Domain:       "violet.eu.proxy.netbranch.io",
+		ProxyAddress: "eu.proxy.netbranch.io",
 	}
 }
 
@@ -90,7 +90,7 @@ func TestReconcile_FirstSynth_EmitsCreate(t *testing.T) {
 
 	var sentMappings []*proto.ProxyMapping
 	mockProxy.EXPECT().
-		SendServiceUpdateToCluster(ctx, "acct-1", gomock.Any(), "eu.proxy.netbird.io").
+		SendServiceUpdateToCluster(ctx, "acct-1", gomock.Any(), "eu.proxy.netbranch.io").
 		Do(func(_ context.Context, _ string, m *proto.ProxyMapping, _ string) {
 			sentMappings = append(sentMappings, m)
 		})
@@ -100,7 +100,7 @@ func TestReconcile_FirstSynth_EmitsCreate(t *testing.T) {
 	require.Len(t, sentMappings, 1, "first synth must emit one mapping")
 	assert.Equal(t, proto.ProxyMappingUpdateType_UPDATE_TYPE_CREATED, sentMappings[0].Type, "first synth is a Create")
 	assert.Equal(t, "agent-net-svc-acct-1", sentMappings[0].Id, "stable account-scoped virtual service id")
-	assert.Equal(t, "violet.eu.proxy.netbird.io", sentMappings[0].Domain, "domain comes from settings (subdomain.cluster)")
+	assert.Equal(t, "violet.eu.proxy.netbranch.io", sentMappings[0].Domain, "domain comes from settings (subdomain.cluster)")
 
 	mgr.reconcileMu.Lock()
 	cached := mgr.reconcileCache["acct-1"]
@@ -177,7 +177,7 @@ func TestReconcile_PolicyRemoved_EmitsDelete(t *testing.T) {
 
 	var seenTypes []proto.ProxyMappingUpdateType
 	mockProxy.EXPECT().
-		SendServiceUpdateToCluster(ctx, "acct-1", gomock.Any(), "eu.proxy.netbird.io").
+		SendServiceUpdateToCluster(ctx, "acct-1", gomock.Any(), "eu.proxy.netbranch.io").
 		Do(func(_ context.Context, _ string, m *proto.ProxyMapping, _ string) {
 			seenTypes = append(seenTypes, m.Type)
 		}).
@@ -309,7 +309,7 @@ func TestRemoveAccountGateway_EmitsRemovedFromStore(t *testing.T) {
 
 	var sent []*proto.ProxyMapping
 	mockProxy.EXPECT().
-		SendServiceUpdateToCluster(ctx, "acct-1", gomock.Any(), "eu.proxy.netbird.io").
+		SendServiceUpdateToCluster(ctx, "acct-1", gomock.Any(), "eu.proxy.netbranch.io").
 		Do(func(_ context.Context, _ string, m *proto.ProxyMapping, _ string) {
 			sent = append(sent, m)
 		})
@@ -331,7 +331,7 @@ func TestRemoveAccountGateway_AlsoRemovesCachedMappings(t *testing.T) {
 
 	mgr, mockStore, mockProxy := newReconcileMgr(t, ctrl)
 	mgr.reconcileCache["acct-1"] = map[string]syntheticMapping{
-		"stale-svc": {mapping: &proto.ProxyMapping{Id: "stale-svc"}, cluster: "us.proxy.netbird.io"},
+		"stale-svc": {mapping: &proto.ProxyMapping{Id: "stale-svc"}, cluster: "us.proxy.netbranch.io"},
 	}
 
 	// Settings but no providers: the store synthesises nothing.
@@ -345,7 +345,7 @@ func TestRemoveAccountGateway_AlsoRemovesCachedMappings(t *testing.T) {
 
 	var sent []*proto.ProxyMapping
 	mockProxy.EXPECT().
-		SendServiceUpdateToCluster(ctx, "acct-1", gomock.Any(), "us.proxy.netbird.io").
+		SendServiceUpdateToCluster(ctx, "acct-1", gomock.Any(), "us.proxy.netbranch.io").
 		Do(func(_ context.Context, _ string, m *proto.ProxyMapping, _ string) {
 			sent = append(sent, m)
 		})

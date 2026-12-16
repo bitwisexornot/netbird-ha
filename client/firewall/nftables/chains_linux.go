@@ -18,10 +18,10 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/sys/unix"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	"github.com/netbirdio/netbird/client/firewall/firewalld"
-	firewall "github.com/netbirdio/netbird/client/firewall/manager"
-	nbnet "github.com/netbirdio/netbird/client/net"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	"github.com/bitwisexornot/netbranch/client/firewall/firewalld"
+	firewall "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
 // containerChains lists the chains the family creates up front. A deny-only family routes and
@@ -193,7 +193,7 @@ func (r *family) setupDataPlaneMark() error {
 	return nil
 }
 
-// openInterface adds passthrough accept rules for the NetBird interface to the
+// openInterface adds passthrough accept rules for the NetBranch interface to the
 // kernel's filter table and external chains so they don't drop our traffic.
 // includeForward also opens the FORWARD chains (kernel routing); when false only
 // INPUT is opened, which is all the userspace router needs since it never
@@ -304,7 +304,7 @@ func (r *family) acceptFilterRulesNftables(table *nftables.Table, includeForward
 	return r.conn.Flush()
 }
 
-// acceptExternalChainsRules adds accept rules to external chains (non-netbird, non-iptables tables).
+// acceptExternalChainsRules adds accept rules to external chains (non-netbranch, non-iptables tables).
 // It dynamically finds chains at call time to handle chains that may have been created after startup.
 func (r *family) acceptExternalChainsRules(includeForward bool) error {
 	chains := r.findExternalChains()
@@ -343,7 +343,7 @@ func (r *family) applyExternalChainAccept(chain *nftables.Chain, intf []byte, in
 }
 
 func (r *family) insertForwardAcceptRules(chain *nftables.Chain, intf []byte) {
-	existing, err := r.existingNetbirdRulesInChain(chain)
+	existing, err := r.existingNetbranchRulesInChain(chain)
 	if err != nil {
 		log.Warnf("skip forward accept rules in %s/%s: %v", chain.Table.Name, chain.Name, err)
 		return
@@ -386,7 +386,7 @@ func (r *family) insertForwardOifEstablishedRule(chain *nftables.Chain, intf []b
 }
 
 func (r *family) insertInputAcceptRule(chain *nftables.Chain, intf []byte) {
-	existing, err := r.existingNetbirdRulesInChain(chain)
+	existing, err := r.existingNetbranchRulesInChain(chain)
 	if err != nil {
 		log.Warnf("skip input accept rule in %s/%s: %v", chain.Table.Name, chain.Name, err)
 		return
@@ -407,15 +407,15 @@ func (r *family) insertInputAcceptRule(chain *nftables.Chain, intf []byte) {
 	})
 }
 
-// existingNetbirdRulesInChain returns the set of netbird-owned UserData tags present in a chain; callers must bail on error since InsertRule is additive.
-func (r *family) existingNetbirdRulesInChain(chain *nftables.Chain) (map[string]bool, error) {
+// existingNetbranchRulesInChain returns the set of netbranch-owned UserData tags present in a chain; callers must bail on error since InsertRule is additive.
+func (r *family) existingNetbranchRulesInChain(chain *nftables.Chain) (map[string]bool, error) {
 	rules, err := r.conn.GetRules(chain.Table, chain)
 	if err != nil {
 		return nil, fmt.Errorf("list rules: %w", err)
 	}
 	present := map[string]bool{}
 	for _, rule := range rules {
-		if !isNetbirdAcceptRuleTag(rule.UserData) {
+		if !isNetbranchAcceptRuleTag(rule.UserData) {
 			continue
 		}
 		present[string(rule.UserData)] = true
@@ -423,7 +423,7 @@ func (r *family) existingNetbirdRulesInChain(chain *nftables.Chain) (map[string]
 	return present, nil
 }
 
-func isNetbirdAcceptRuleTag(userData []byte) bool {
+func isNetbranchAcceptRuleTag(userData []byte) bool {
 	switch string(userData) {
 	case userDataAcceptForwardRuleIif,
 		userDataAcceptForwardRuleOif,
@@ -529,7 +529,7 @@ func (r *family) removeExternalChainsRules() error {
 	return nberrors.FormatErrorOrNil(merr)
 }
 
-// findExternalChains scans for chains from non-netbird tables that have FORWARD or INPUT hooks.
+// findExternalChains scans for chains from non-netbranch tables that have FORWARD or INPUT hooks.
 // This is used both at startup (to know where to add rules) and at cleanup (to ensure deterministic removal).
 func (r *family) findExternalChains() []*nftables.Chain {
 	var chains []*nftables.Chain
@@ -708,10 +708,10 @@ func (r *family) createDefaultChains() (err error) {
 	}
 	r.chainInputRules = chain
 
-	// netbird-acl-input-filter
+	// netbranch-acl-input-filter
 	// type filter hook input priority filter; policy accept;
 	chain = r.createFilterChainWithHook(chainNameInputFilter, nftables.ChainHookInput)
-	r.addJumpRule(chain, r.chainInputRules.Name, expr.MetaKeyIIFNAME) // to netbird-acl-input-rules
+	r.addJumpRule(chain, r.chainInputRules.Name, expr.MetaKeyIIFNAME) // to netbranch-acl-input-rules
 	r.addDropExpressions(chain, expr.MetaKeyIIFNAME)
 	err = r.conn.Flush()
 	if err != nil {
@@ -719,9 +719,9 @@ func (r *family) createDefaultChains() (err error) {
 		return err
 	}
 
-	// netbird-acl-forward-filter
+	// netbranch-acl-forward-filter
 	chainFwFilter := r.createFilterChainWithHook(chainNameForwardFilter, nftables.ChainHookForward)
-	r.addJumpRulesToRtForward(chainFwFilter) // to netbird-rt-fwd
+	r.addJumpRulesToRtForward(chainFwFilter) // to netbranch-rt-fwd
 	r.addDropExpressions(chainFwFilter, expr.MetaKeyIIFNAME)
 
 	err = r.conn.Flush()
@@ -739,7 +739,7 @@ func (r *family) createDefaultChains() (err error) {
 
 // Makes redirected traffic originally destined for the host itself (now subject to the forward filter)
 // go through the input filter as well. This will enable e.g. Docker services to keep working by accessing the
-// netbird peer IP.
+// netbranch peer IP.
 func (r *family) allowRedirectedTraffic(chainFwFilter *nftables.Chain) error {
 	r.chainPrerouting = r.chains[chainNameManglePrerouting]
 

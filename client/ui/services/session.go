@@ -5,7 +5,7 @@ package services
 import (
 	"context"
 
-	"github.com/netbirdio/netbird/client/ui/authsession"
+	"github.com/bitwisexornot/netbranch/client/ui/authsession"
 )
 
 // Re-exports so generated bindings reference services.* without importing authsession.

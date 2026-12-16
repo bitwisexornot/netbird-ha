@@ -62,6 +62,23 @@ func displayPath(ctx context.Context, bus *dbus.Conn, manager dbus.BusObject, ui
 }
 
 func foregroundProbe(ctx context.Context) (func() bool, func(), error) {
+	return sessionProbe(ctx, uint32(os.Geteuid()), uint32(os.Getpid()))
+}
+
+// ApprovalForeground verifies the daemon's kernel-authenticated caller
+// directly with logind, without trusting a UI-provided session marker.
+func ApprovalForeground(ctx context.Context, uid uint32, pid int32) bool {
+	if pid <= 0 {
+		return false
+	}
+	probe, stop, err := sessionProbe(ctx, uid, uint32(pid))
+	if err != nil {
+		return false
+	}
+	defer stop()
+	return probe()
+}
+func sessionProbe(ctx context.Context, uid, pid uint32) (func() bool, func(), error) {
 	bus, err := dbus.Connect("unix:path=/run/dbus/system_bus_socket", dbus.WithContext(ctx))
 	if err != nil {
 		return nil, nil, ErrStale
@@ -69,10 +86,10 @@ func foregroundProbe(ctx context.Context) (func() bool, func(), error) {
 	manager := bus.Object(logind, "/org/freedesktop/login1")
 	initial, stop := context.WithTimeout(ctx, time.Second)
 	defer stop()
-	uid := uint32(os.Geteuid())
+
 	var path dbus.ObjectPath
 	displayOnly := false
-	if err := manager.CallWithContext(initial, logind+".Manager.GetSessionByPID", 0, uint32(os.Getpid())).Store(&path); err != nil {
+	if err := manager.CallWithContext(initial, logind+".Manager.GetSessionByPID", 0, pid).Store(&path); err != nil {
 		reason, ok := err.(dbus.Error)
 		if !ok || reason.Name != logind+".NoSessionForPID" {
 			_ = bus.Close()

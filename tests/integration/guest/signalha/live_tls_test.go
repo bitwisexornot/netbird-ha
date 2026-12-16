@@ -18,9 +18,9 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/shared/distributed"
-	"github.com/netbirdio/netbird/shared/peerauth"
-	signal "github.com/netbirdio/netbird/shared/signal/proto"
+	"github.com/bitwisexornot/netbranch/shared/distributed"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
+	signal "github.com/bitwisexornot/netbranch/shared/signal/proto"
 )
 
 var tlsPair = flag.String("tls-pair", "", "protected QEMU lab fixture for two installed TLS Signal servers")

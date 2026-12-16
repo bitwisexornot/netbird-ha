@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/anonymize"
+	"github.com/bitwisexornot/netbranch/client/anonymize"
 )
 
 func TestAnonymizeIP(t *testing.T) {
@@ -275,21 +275,21 @@ func TestAnonymizeDomain_StrictLevel(t *testing.T) {
 	anonymizer := anonymize.NewAnonymizer(anonymize.DefaultAddresses())
 	anonymizer.SetLevel(anonymize.LevelStrict)
 
-	t.Run("netbird peer name", func(t *testing.T) {
-		result := anonymizer.AnonymizeDomain("my-laptop.netbird.cloud")
-		assert.Regexp(t, `^peer-\d+\.netbird\.cloud$`, result, "peer name should be anonymized, suffix kept")
+	t.Run("netbranch peer name", func(t *testing.T) {
+		result := anonymizer.AnonymizeDomain("my-laptop.netbranch.cloud")
+		assert.Regexp(t, `^peer-\d+\.netbranch\.cloud$`, result, "peer name should be anonymized, suffix kept")
 		assert.NotContains(t, result, "my-laptop", "the peer name should not survive")
-		assert.Equal(t, result, anonymizer.AnonymizeDomain("my-laptop.netbird.cloud"), "repeated domain should map consistently")
+		assert.Equal(t, result, anonymizer.AnonymizeDomain("my-laptop.netbranch.cloud"), "repeated domain should map consistently")
 		assert.Equal(t, result, anonymizer.AnonymizeDomain(result), "an anonymized domain should pass through unchanged")
 	})
 
-	t.Run("bare netbird domain", func(t *testing.T) {
-		assert.Equal(t, "netbird.cloud", anonymizer.AnonymizeDomain("netbird.cloud"), "the bare protected suffix should be preserved")
+	t.Run("bare netbranch domain", func(t *testing.T) {
+		assert.Equal(t, "netbranch.cloud", anonymizer.AnonymizeDomain("netbranch.cloud"), "the bare protected suffix should be preserved")
 	})
 
-	t.Run("netbird infrastructure preserved", func(t *testing.T) {
-		assert.Equal(t, "api.netbird.io", anonymizer.AnonymizeDomain("api.netbird.io"),
-			"netbird.io hosts infrastructure, not peer names, and should stay readable")
+	t.Run("netbranch infrastructure preserved", func(t *testing.T) {
+		assert.Equal(t, "api.netbranch.invalid", anonymizer.AnonymizeDomain("api.netbranch.invalid"),
+			"netbranch.io hosts infrastructure, not peer names, and should stay readable")
 	})
 
 	t.Run("leading labels of other domains", func(t *testing.T) {
@@ -316,8 +316,8 @@ func TestAnonymizeDomain_StrictLevel(t *testing.T) {
 func TestAnonymizeDomain_DefaultLevelKeepsPeerNames(t *testing.T) {
 	anonymizer := anonymize.NewAnonymizer(anonymize.DefaultAddresses())
 
-	assert.Equal(t, "my-laptop.netbird.cloud", anonymizer.AnonymizeDomain("my-laptop.netbird.cloud"),
-		"default level should preserve netbird FQDNs including the peer name")
+	assert.Equal(t, "my-laptop.netbranch.cloud", anonymizer.AnonymizeDomain("my-laptop.netbranch.cloud"),
+		"default level should preserve netbranch FQDNs including the peer name")
 	assert.Regexp(t, `^sub\.anon-[a-zA-Z0-9]+\.domain$`, anonymizer.AnonymizeDomain("sub.example.com"),
 		"default level should keep subdomain labels")
 }
@@ -329,10 +329,10 @@ func TestAnonymizeString_StrictPeerNames(t *testing.T) {
 	// Seed like the bundle generator does from the status: base first, then
 	// the full FQDN, so replacement must prefer the longer mapping.
 	anonBase := anonymizer.AnonymizeDomain("example.com")
-	anonPeer := anonymizer.AnonymizeDomain("peer1.netbird.cloud")
+	anonPeer := anonymizer.AnonymizeDomain("peer1.netbranch.cloud")
 	anonHost := anonymizer.AnonymizeDomain("host1.example.com")
 
-	logLine := "connected to peer1.netbird.cloud via host1.example.com endpoint"
+	logLine := "connected to peer1.netbranch.cloud via host1.example.com endpoint"
 	firstPass := anonymizer.AnonymizeString(logLine)
 	assert.NotContains(t, firstPass, "peer1", "the peer name should not survive in logs")
 	assert.NotContains(t, firstPass, "host1", "the host label should not survive in logs")
@@ -433,14 +433,14 @@ func TestAnonymizeDomain(t *testing.T) {
 		},
 		{
 			"Protected Domain",
-			"netbird.io",
-			`^netbird\.io$`,
+			"netbranch.io",
+			`^netbranch\.io$`,
 			false,
 		},
 		{
 			"Protected Domain with Trailing Dot",
-			"netbird.io.",
-			`^netbird\.io.$`,
+			"netbranch.io.",
+			`^netbranch\.io.$`,
 			false,
 		},
 	}

@@ -4,7 +4,7 @@ package main
 import (
 	"runtime"
 
-	"github.com/netbirdio/netbird/proxy/cmd/proxy/cmd"
+	"github.com/bitwisexornot/netbranch/proxy/cmd/proxy/cmd"
 )
 
 var (

@@ -9,7 +9,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/shared/context"
+	"github.com/bitwisexornot/netbranch/shared/context"
 )
 
 type ExecutionContext string
@@ -71,19 +71,19 @@ func (hook ContextHook) moduleName() string {
 		return info.Main.Path
 	}
 
-	return "netbird"
+	return "netbranch"
 }
 
 func (hook ContextHook) parseSrc(filePath string) string {
-	netbirdPath := strings.SplitAfter(filePath, hook.goModuleName)
-	if len(netbirdPath) > 1 {
-		return netbirdPath[len(netbirdPath)-1]
+	netbranchPath := strings.SplitAfter(filePath, hook.goModuleName)
+	if len(netbranchPath) > 1 {
+		return netbranchPath[len(netbranchPath)-1]
 	}
 
 	// in case of forked repo
-	netbirdPath = strings.SplitAfter(filePath, "netbird/")
-	if len(netbirdPath) > 1 {
-		return netbirdPath[len(netbirdPath)-1]
+	netbranchPath = strings.SplitAfter(filePath, "netbranch/")
+	if len(netbranchPath) > 1 {
+		return netbranchPath[len(netbranchPath)-1]
 	}
 
 	// in case if log entry is come from external pkg

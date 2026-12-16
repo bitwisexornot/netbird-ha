@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/internal/routeselector"
-	"github.com/netbirdio/netbird/route"
+	"github.com/bitwisexornot/netbranch/client/internal/routeselector"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 func TestRouteSelector_SelectRoutes(t *testing.T) {
@@ -382,7 +382,7 @@ func TestRouteSelector_V6ExitPairSync(t *testing.T) {
 			"v6 explicit state is cleared so it follows management like its base")
 	})
 
-	// Regression for the observed bug (see netbird-engine.log): persisted state has
+	// Regression for the observed bug (see netbranch-engine.log): persisted state has
 	// the v4 base deselected but the v6 sibling explicitly selected (orphaned). The
 	// sync must reset the orphan so the ::/0 route does not leak onto the tunnel.
 	t.Run("sync clears orphaned explicit v6 selection on deselected base", func(t *testing.T) {

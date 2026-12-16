@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/netbirdio/netbird/proxy/auth"
-	"github.com/netbirdio/netbird/shared/hash/argon2id"
+	"github.com/bitwisexornot/netbranch/proxy/auth"
+	"github.com/bitwisexornot/netbranch/shared/hash/argon2id"
 )
 
 // Header implements header-based authentication. The service mapping carries

@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"math"
 
-	sharedllm "github.com/netbirdio/netbird/shared/llm"
+	sharedllm "github.com/bitwisexornot/netbranch/shared/llm"
 )
 
 // Entry is a single model's input and output pricing, expressed in USD per

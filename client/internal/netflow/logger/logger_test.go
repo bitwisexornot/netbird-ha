@@ -7,8 +7,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/netbirdio/netbird/client/internal/netflow/logger"
-	"github.com/netbirdio/netbird/client/internal/netflow/types"
+	"github.com/bitwisexornot/netbranch/client/internal/netflow/logger"
+	"github.com/bitwisexornot/netbranch/client/internal/netflow/types"
 )
 
 func TestStore(t *testing.T) {

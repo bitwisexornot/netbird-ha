@@ -8,7 +8,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 	"log"
 	"math/rand/v2"
 	"time"
@@ -107,7 +107,7 @@ func (w *worker) enroll(ctx context.Context, enable bool) error {
 	e = t.QueryRowContext(ctx, `INSERT INTO issuer_scope(stream_id,deployment_id,org_id,issuer,audience,epoch,anchor_digest,reader_leaf)
  SELECT $1,$2,$3,$4,$5,$6,$7,$8 FROM authority_deployment d JOIN authority_site site ON site.singleton
  WHERE d.id AND d.deployment_id=$2 AND d.organization_id=$3 AND d.config_digest=$9 AND site.issuer=$4 AND site.version=2
- AND CASE $5::text WHEN 'netbird-cli' THEN d.cli_stream=$1 WHEN 'netbird-dashboard' THEN d.dashboard_stream=$1 ELSE true END
+ AND CASE $5::text WHEN 'netbranch-cli' THEN d.cli_stream=$1 WHEN 'netbranch-dashboard' THEN d.dashboard_stream=$1 ELSE true END
  ON CONFLICT(stream_id) DO UPDATE SET anchor_digest=excluded.anchor_digest WHERE issuer_scope.anchor_digest=excluded.anchor_digest
  RETURNING stream_id`, s.StreamID, s.DeploymentID, s.OrgID, s.Issuer, s.Audience, s.Epoch, w.cfg.hash(), w.cfg.Transport.ClientSHA256, f.DeploymentSHA256).Scan(&id)
 	if e != nil {
@@ -218,7 +218,7 @@ func Run(ctx context.Context, db *sql.DB, c Config, action string) error {
 			return redact(e)
 		}
 		if e != nil {
-			log.Print("reader paused, local authorization closed")
+			log.Printf("reader paused, local authorization closed (%v)", redact(e))
 		}
 		select {
 		case <-ctx.Done():

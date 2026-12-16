@@ -28,7 +28,7 @@ from stage01 import (
 )
 
 
-CLIENT = "netbird-cli"
+CLIENT = "netbranch-cli"
 
 
 def smoke(work, configuration):
@@ -82,7 +82,7 @@ def upgrade(work, configuration):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Verify upstream NetBird in the native QEMU lab")
+    parser = argparse.ArgumentParser(description="Verify upstream NetBranch in the native QEMU lab")
     cases = {"smoke": smoke, "traffic": traffic, "upgrade": upgrade}
     parser.add_argument("case", choices=cases)
     parser.add_argument("--config", required=True, type=Path)

@@ -15,15 +15,15 @@ from remote_postgresql import (
 )
 from stage01 import LabError, checked_command, emit, require_guest, store_private
 
-WORK = Path("/var/lib/netbird-ha-lab")
-STORES = {"management": "netbird_management", "events": "netbird_activity"}
-HOST = "postgres.netbird.test"
+WORK = Path("/var/lib/netbranch-lab")
+STORES = {"management": "netbranch_management", "events": "netbranch_activity"}
+HOST = "postgres.netbranch.test"
 CA = WORK / "ca.crt"
 
 
 def make_certificates():
     checked_command(["openssl", "req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
-                     "-nodes", "-x509", "-sha256", "-days", "2", "-subj", "/CN=Disposable NetBird QA",
+                     "-nodes", "-x509", "-sha256", "-days", "2", "-subj", "/CN=Disposable NetBranch QA",
                      "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign",
                      "-keyout", str(WORK / "ca.key"), "-out", str(CA)], "create local test CA", timeout=20)
     CA.chmod(0o644)
@@ -45,7 +45,7 @@ def make_certificates():
     postgres = pwd.getpwnam("postgres")
     os.chown(SERVER_KEY, postgres.pw_uid, postgres.pw_gid)
     with Path("/etc/hosts").open("a") as hosts:
-        hosts.write(f"\n127.0.0.1 {HOST} console.example postgres-wrong.netbird.test\n")
+        hosts.write(f"\n127.0.0.1 {HOST} console.example postgres-wrong.netbranch.test\n")
 
 
 def provision():

@@ -6,9 +6,9 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/embed"
-	"github.com/netbirdio/netbird/proxy/internal/acme"
-	"github.com/netbirdio/netbird/trustedproxy"
+	"github.com/bitwisexornot/netbranch/client/embed"
+	"github.com/bitwisexornot/netbranch/proxy/internal/acme"
+	"github.com/bitwisexornot/netbranch/trustedproxy"
 )
 
 // Config bundles every knob the proxy reads at construction time. It mirrors
@@ -86,7 +86,7 @@ type Config struct {
 	// TrustedProxies is the set of trusted upstream proxies that may set
 	// forwarding headers.
 	TrustedProxies *trustedproxy.List
-	// WireguardPort is the UDP port for the embedded NetBird tunnel.
+	// WireguardPort is the UDP port for the embedded NetBranch tunnel.
 	// Zero asks the OS for a random port.
 	WireguardPort uint16
 	// NATExternalIPs are external IPs advertised as ICE candidates by the
@@ -108,7 +108,7 @@ type Config struct {
 	// RequireSubdomain forces accounts to use a subdomain in front of
 	// the proxy's cluster domain.
 	RequireSubdomain bool
-	// Private flags this proxy as embedded in a netbird client and
+	// Private flags this proxy as embedded in a netbranch client and
 	// serving exclusively over the WireGuard tunnel. Also enables
 	// per-account inbound listeners on each embedded client's netstack.
 	Private           bool

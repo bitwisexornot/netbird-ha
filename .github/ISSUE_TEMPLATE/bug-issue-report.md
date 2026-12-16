@@ -23,13 +23,13 @@ Steps to reproduce the behavior:
 
 A clear and concise description of what you expected to happen.
 
-**Are you using NetBird Cloud?**
+**Are you using NetBranch Cloud?**
 
-Please specify whether you use NetBird Cloud or self-host NetBird's control plane.
+Please specify whether you use NetBranch Cloud or self-host NetBranch's control plane.
 
-**NetBird version**
+**NetBranch version**
 
-`netbird version`
+`netbranch version`
 
 **Is any other VPN software installed?**
 
@@ -39,18 +39,18 @@ If yes, which one?
 
 To help us resolve the problem, please attach the following anonymized status output
 
-  netbird status -dA
+  netbranch status -dA
 
 Create and upload a debug bundle, and share the returned file key:
 
-  netbird debug for 1m -AS -U
+  netbranch debug for 1m -AS -U
 
 *Uploaded files are automatically deleted after 30 days.*
 
 
 Alternatively, create the file only and attach it here manually:
 
-  netbird debug for 1m -AS
+  netbranch debug for 1m -AS
 
 
 **Screenshots**
@@ -62,10 +62,10 @@ If applicable, add screenshots to help explain your problem.
 Add any other context about the problem here.
 
 **Have you tried these troubleshooting steps?**
-- [ ] Reviewed [client troubleshooting](https://docs.netbird.io/how-to/troubleshooting-client) (if applicable)
-- [ ] Checked for newer NetBird versions
+- [ ] Reviewed [client troubleshooting](https://docs.netbranch.io/how-to/troubleshooting-client) (if applicable)
+- [ ] Checked for newer NetBranch versions
 - [ ] Searched for similar issues on GitHub (including closed ones)
-- [ ] Restarted the NetBird client
+- [ ] Restarted the NetBranch client
 - [ ] Disabled other VPN software
 - [ ] Checked firewall settings
 

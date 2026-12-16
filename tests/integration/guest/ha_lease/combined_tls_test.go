@@ -27,7 +27,7 @@ func TestCombinedRedisCleanupOnPartialStartup(t *testing.T) {
 	backend := newNativeRedis(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 18*time.Second)
 	defer cancel()
-	binary := stagedBinary(t, "netbird-server")
+	binary := stagedBinary(t, "netbranch-server")
 	occupied, err := net.ListenUDP("udp", &net.UDPAddr{})
 	if err != nil {
 		t.Fatal(err)

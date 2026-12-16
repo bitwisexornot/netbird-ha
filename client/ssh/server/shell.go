@@ -14,7 +14,7 @@ import (
 	"github.com/gliderlabs/ssh"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/getent"
+	"github.com/bitwisexornot/netbranch/client/internal/getent"
 )
 
 const (

@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/catalog"
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/pricing"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/catalog"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/pricing"
 )
 
 // stubTransport answers every request with one canned response and records the
@@ -120,9 +120,9 @@ func TestFetchAgentgatewayListing(t *testing.T) {
 	assert.Equal(t, "Bearer virtual-key", tr.got.Header.Get("Authorization"),
 		"agentgateway model discovery must use the configured virtual key")
 	assert.Equal(t, []string{"gpt-4o-mini", "claude-haiku-4-5"}, ids(models),
-		"model patterns must not be offered as exact NetBird authorization rows")
+		"model patterns must not be offered as exact NetBranch authorization rows")
 	for _, m := range models {
-		assert.True(t, m.PricingKnown, "known upstream model must use NetBird catalog pricing: %s", m.ID)
+		assert.True(t, m.PricingKnown, "known upstream model must use NetBranch catalog pricing: %s", m.ID)
 	}
 }
 
@@ -301,7 +301,7 @@ func TestHostGuardRejectsNonPublicAddresses(t *testing.T) {
 		{"link-local", "169.254.169.254", false}, // cloud metadata
 		{"unspecified", "0.0.0.0", false},
 		{"multicast", "224.0.0.1", false},
-		{"netbird overlay 100.64/10", "100.90.1.2", false},
+		{"netbranch overlay 100.64/10", "100.90.1.2", false},
 		{"v4-mapped loopback", "::ffff:127.0.0.1", false},
 		{"public v4", "1.1.1.1", true},
 		{"public v6", "2606:4700:4700::1111", true},
@@ -394,7 +394,7 @@ func TestDialGuardRejectsRebindingToANonPublicAddress(t *testing.T) {
 		{"loopback", "127.0.0.1:443", "non-public"},
 		{"cloud metadata", "169.254.169.254:80", "non-public"},
 		{"rfc1918", "10.1.2.3:443", "non-public"},
-		{"netbird overlay", "100.90.1.2:443", "non-public"},
+		{"netbranch overlay", "100.90.1.2:443", "non-public"},
 		{"loopback v6", "[::1]:443", "non-public"},
 		{"unresolved name", "evil.example.com:443", "not an IP"},
 		{"no port", "1.1.1.1", "unreadable"},

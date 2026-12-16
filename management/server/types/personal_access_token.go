@@ -8,10 +8,10 @@ import (
 	"time"
 
 	b "github.com/hashicorp/go-secure-stdlib/base62"
-	"github.com/netbirdio/netbird/management/server/util"
+	"github.com/bitwisexornot/netbranch/management/server/util"
 	"github.com/rs/xid"
 
-	"github.com/netbirdio/netbird/base62"
+	"github.com/bitwisexornot/netbranch/base62"
 )
 
 const (

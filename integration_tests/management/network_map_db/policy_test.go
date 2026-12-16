@@ -6,7 +6,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -63,7 +63,7 @@ func TestGetPolicies(t *testing.T) {
 		`insert into policy_rules (id, policy_id, enabled, action, protocol, bidirectional, sources, destinations,
 		                           source_resource, destination_resource, ports, port_ranges,
 								   authorized_groups, authorized_user, session_pub_key, session_display_name)
-		 values('policy-5-rule-1','policy-5',true,'accept','netbird-vnc',true,'["group-one-resource-id"]','["group-two-resources-id"]',
+		 values('policy-5-rule-1','policy-5',true,'accept','netbranch-vnc',true,'["group-one-resource-id"]','["group-two-resources-id"]',
 		        null,null,null,null,null,'user-9','c2Vzc2lvbi1wdWJrZXktMzItYnl0ZXMtZXhhY3RseSE=','Alice Example')`)
 
 	policies, policyToDestinationResourceIdx, policyToDestinationGroupIdx, err := conn(t, ctx).GetPolicies(ctx, "account-1")
@@ -159,7 +159,7 @@ func TestGetPolicies(t *testing.T) {
 				PolicyID:           "policy-5",
 				Enabled:            true,
 				Action:             "accept",
-				Protocol:           "netbird-vnc",
+				Protocol:           "netbranch-vnc",
 				Bidirectional:      true,
 				Sources:            []string{"group-one-resource-id"},
 				Destinations:       []string{"group-two-resources-id"},

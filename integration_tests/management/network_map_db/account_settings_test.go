@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 	"github.com/stretchr/testify/assert"
 )
 

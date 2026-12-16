@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 // TestMain clears the ambient NB_ environment before any test runs.
@@ -76,5 +76,5 @@ func TestRequiresAForward(t *testing.T) {
 func TestPrintsVersion(t *testing.T) {
 	out, err := execute(t, "--version")
 	require.NoError(t, err)
-	assert.Contains(t, out, version.NetbirdVersion(), "--version must print the build version")
+	assert.Contains(t, out, version.NetbranchVersion(), "--version must print the build version")
 }

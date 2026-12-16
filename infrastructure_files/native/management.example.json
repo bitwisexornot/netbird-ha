@@ -1,14 +1,14 @@
 {
-  "DeploymentFile": "/etc/netbird-ha/deployment.json",
-  "Datadir": "/var/lib/netbird-management",
+  "DeploymentFile": "/etc/netbranch/deployment.json",
+  "Datadir": "/var/lib/netbranch-management",
   "ListenAddress": "127.0.0.1:18080",
   "DataStoreEncryptionKey": "REPLACE_WITH_BASE64_OF_32_RANDOM_BYTES",
   "HttpConfig": {},
   "Identity": {
     "version": 1,
     "issuer": "https://auth.example",
-    "jwksURL": "https://console.example/.well-known/jwks.json",
-    "caFile": "/etc/netbird-ha/trust/issuer.pem",
+    "jwksURL": "https://auth.example/.well-known/jwks.json",
+    "caFile": "/etc/netbranch/trust/issuer.pem",
     "dashboardOrigin": "https://console.example",
     "clientOrigin": "https://login.example",
     "tenant": "site-one",
@@ -19,9 +19,9 @@
   "StoreConfig": {
     "Engine": "postgres"
   },
-  "ManagementHAConfigFile": "/etc/netbird-ha/secrets/management-ha.yaml",
+  "ManagementHAConfigFile": "/etc/netbranch/secrets/management-ha.yaml",
   "PeerAuth": {
-    "SigningKeyFile": "/etc/netbird-ha/secrets/management-signing.pem"
+    "SigningKeyFile": "/etc/netbranch/secrets/management-signing.pem"
   },
   "Signal": {
     "Proto": "https",

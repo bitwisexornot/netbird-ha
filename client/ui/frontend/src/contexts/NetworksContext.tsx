@@ -32,9 +32,9 @@ const withPendingOverrides = (routes: Network[], pending: Map<string, boolean>):
     });
 };
 
-const EVENT_SYSTEM = "netbird:event";
-const EVENT_SETTINGS_SAVED = "netbird:settings:saved";
-const EVENT_PROFILE_CHANGED = "netbird:profile:changed";
+const EVENT_SYSTEM = "netbranch:event";
+const EVENT_SETTINGS_SAVED = "netbranch:settings:saved";
+const EVENT_PROFILE_CHANGED = "netbranch:profile:changed";
 
 type NetworksContextValue = {
     routes: Network[];

@@ -7,8 +7,8 @@ import (
 
 	"github.com/rs/xid"
 
-	"github.com/netbirdio/netbird/shared/management/http/api"
-	"github.com/netbirdio/netbird/util/crypt"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/util/crypt"
 )
 
 // ProviderModel is one row in the provider's models list. The operator
@@ -16,7 +16,7 @@ import (
 // model identifier the upstream provider expects on the wire.
 //
 // The three cache rates are pointers because absence is meaningful: nil
-// means "inherit NetBird's default rate for this model" (folded in at
+// means "inherit NetBranch's default rate for this model" (folded in at
 // synthesis time), while an explicit 0 means "no discount — bill this
 // cache bucket at the input rate".
 type ProviderModel struct {

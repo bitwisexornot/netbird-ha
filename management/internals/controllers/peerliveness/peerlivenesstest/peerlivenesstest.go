@@ -4,8 +4,8 @@ package peerlivenesstest
 import (
 	"context"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/peerliveness"
-	"github.com/netbirdio/netbird/management/internals/controllers/peerliveness/controller"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/peerliveness"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/peerliveness/controller"
 )
 
 // TB is the part of testing.TB the helpers need, so harnesses with their own test

@@ -1,0 +1,42 @@
+[Unit]
+Description=Netbranch Client (%i)
+Documentation=https://netbranch.io/docs
+After=network-online.target syslog.target NetworkManager.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/default/netbranch
+ExecStart=/usr/bin/netbranch service run --log-file /var/log/netbranch/client-%i.log --daemon-addr unix:///var/run/netbranch/%i.sock $FLAGS
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=10
+CacheDirectory=netbranch
+ConfigurationDirectory=netbranch
+LogsDirectory=netbranch
+RuntimeDirectory=netbranch
+StateDirectory=netbranch
+
+# sandboxing
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+PrivateMounts=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+# needed to load wg module for kernel-mode WireGuard
+ProtectKernelModules=no
+ProtectKernelTunables=no
+ProtectSystem=yes
+RemoveIPC=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target
+

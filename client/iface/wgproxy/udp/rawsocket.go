@@ -10,7 +10,7 @@ import (
 	"github.com/google/gopacket/layers"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/iface/wgproxy/rawsocket"
+	"github.com/bitwisexornot/netbranch/client/iface/wgproxy/rawsocket"
 )
 
 var (

@@ -21,7 +21,7 @@ const (
 	SigAlgRSAPSSSHA256 = "rsa-pss-sha256"
 	SigAlgEd25519      = "ed25519"
 
-	proofDomain = "netbird-posture-cert-v1"
+	proofDomain = "netbranch-posture-cert-v1"
 	minRSABits  = 2048
 )
 

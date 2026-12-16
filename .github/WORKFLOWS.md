@@ -4,7 +4,7 @@
 
 | Check | Trigger and scope |
 | --- | --- |
-| Title and protobuf version checks | Ready pull requests in `bitwisexornot/netbird-ha`. Read pull request metadata and generator headers. |
+| Title and protobuf version checks | Ready pull requests in `bitwisexornot/netbranch`. Read pull request metadata and generator headers. |
 | Lint and spelling | Ready pull requests in this fork. Native analyzers run with read-only access on GitHub-hosted runners. |
 | Dependency license checks | Ready pull requests changing the module inputs or license workflow, and matching pushes to fork `main`. |
 | Mobile and WASM build checks | Manual dispatch on fork `main`. Build-only checks with no release or package upload. |

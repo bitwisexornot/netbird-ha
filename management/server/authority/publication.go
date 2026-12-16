@@ -6,8 +6,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/netbirdio/netbird/shared/auth"
-	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
+	"github.com/bitwisexornot/netbranch/shared/auth"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
 )
 
 // AwaitPublication observes only the keyed generation and its published

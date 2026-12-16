@@ -5,7 +5,7 @@ import (
 
 	"github.com/google/nftables"
 
-	"github.com/netbirdio/netbird/client/firewall/manager"
+	"github.com/bitwisexornot/netbranch/client/firewall/manager"
 )
 
 // Rule wraps an installed filter rule (peer or route). Source set

@@ -6,21 +6,21 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	accesslogsmanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/accesslogs/manager"
+	accesslogsmanager "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/accesslogs/manager"
 )
 
 func TestApplyAdminDefaultsCopiesServerStoreWithoutExposedAddress(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Server.ExposedAddress = ""
-	cfg.Server.DataDir = "/srv/netbird"
+	cfg.Server.DataDir = "/srv/netbranch"
 	cfg.Server.Store = StoreConfig{
 		Engine: "postgres",
-		DSN:    "postgres://user:pass@example.com/netbird",
+		DSN:    "postgres://user:pass@example.com/netbranch",
 	}
 
 	cfg.ApplyAdminDefaults()
 
-	require.Equal(t, "/srv/netbird", cfg.Management.DataDir)
+	require.Equal(t, "/srv/netbranch", cfg.Management.DataDir)
 	require.Equal(t, "postgres", cfg.Management.Store.Engine)
 	require.Equal(t, cfg.Server.Store.DSN, cfg.Management.Store.DSN)
 }

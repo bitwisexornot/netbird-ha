@@ -1,6 +1,6 @@
 {
     "tray.tooltip": {
-        "message": "NetBird"
+        "message": "NetBranch"
     },
     "tray.status.disconnected": {
         "message": "연결 끊김"
@@ -54,7 +54,7 @@
         "message": "{count}일"
     },
     "tray.menu.open": {
-        "message": "NetBird 열기"
+        "message": "NetBranch 열기"
     },
     "tray.menu.connect": {
         "message": "연결"
@@ -108,19 +108,19 @@
         "message": "—"
     },
     "tray.menu.quit": {
-        "message": "NetBird 종료"
+        "message": "NetBranch 종료"
     },
     "notify.daemonOutdated.title": {
-        "message": "NetBird 서비스가 오래됨"
+        "message": "NetBranch 서비스가 오래됨"
     },
     "notify.daemonOutdated.body": {
-        "message": "이 앱을 사용하려면 NetBird 서비스를 업데이트하세요."
+        "message": "이 앱을 사용하려면 NetBranch 서비스를 업데이트하세요."
     },
     "notify.update.title": {
-        "message": "NetBird 업데이트 사용 가능"
+        "message": "NetBranch 업데이트 사용 가능"
     },
     "notify.update.body": {
-        "message": "NetBird {version}을(를) 사용할 수 있습니다."
+        "message": "NetBranch {version}을(를) 사용할 수 있습니다."
     },
     "notify.update.enforcedSuffix": {
         "message": " 관리자가 이 업데이트를 요구합니다."
@@ -141,19 +141,19 @@
         "message": "Exit Node {name} 업데이트 실패"
     },
     "notify.sessionExpired.title": {
-        "message": "NetBird 세션 만료"
+        "message": "NetBranch 세션 만료"
     },
     "notify.sessionExpired.body": {
-        "message": "NetBird 세션이 만료되었습니다. 다시 로그인해 주세요."
+        "message": "NetBranch 세션이 만료되었습니다. 다시 로그인해 주세요."
     },
     "notify.sessionWarning.title": {
         "message": "세션이 곧 만료됩니다"
     },
     "notify.sessionWarning.body": {
-        "message": "NetBird 세션이 {remaining} 후에 만료됩니다. 지금 연장을 클릭하여 갱신하세요."
+        "message": "NetBranch 세션이 {remaining} 후에 만료됩니다. 지금 연장을 클릭하여 갱신하세요."
     },
     "notify.sessionWarning.bodyGeneric": {
-        "message": "NetBird 세션이 곧 만료됩니다. 지금 연장을 클릭하여 갱신하세요."
+        "message": "NetBranch 세션이 곧 만료됩니다. 지금 연장을 클릭하여 갱신하세요."
     },
     "notify.sessionWarning.extend": {
         "message": "지금 연장"
@@ -162,10 +162,10 @@
         "message": "닫기"
     },
     "notify.sessionWarning.failed": {
-        "message": "NetBird 세션 연장 실패"
+        "message": "NetBranch 세션 연장 실패"
     },
     "notify.sessionWarning.successTitle": {
-        "message": "NetBird 세션 연장됨"
+        "message": "NetBranch 세션 연장됨"
     },
     "notify.sessionWarning.successBody": {
         "message": "세션이 갱신되었습니다."
@@ -177,10 +177,10 @@
         "message": "서버가 잘못된 세션 기한을 보냈습니다. 다시 로그인해 주세요."
     },
     "notify.mdm.policyApplied.title": {
-        "message": "NetBird 설정 업데이트됨"
+        "message": "NetBranch 설정 업데이트됨"
     },
     "notify.mdm.policyApplied.body": {
-        "message": "IT 정책에 의해 NetBird 구성이 업데이트되었습니다."
+        "message": "IT 정책에 의해 NetBranch 구성이 업데이트되었습니다."
     },
     "common.cancel": {
         "message": "취소"
@@ -227,8 +227,8 @@
     "common.loading": {
         "message": "로드 중…"
     },
-    "common.netbird": {
-        "message": "NetBird"
+    "common.netbranch": {
+        "message": "NetBranch"
     },
     "common.noResults.title": {
         "message": "결과를 찾을 수 없음"
@@ -240,7 +240,7 @@
         "message": "연결 끊김"
     },
     "notConnected.description": {
-        "message": "피어, 네트워크 리소스 및 Exit Node에 대한 자세한 정보를 보려면 먼저 NetBird에 연결하세요."
+        "message": "피어, 네트워크 리소스 및 Exit Node에 대한 자세한 정보를 보려면 먼저 NetBranch에 연결하세요."
     },
     "connect.status.disconnected": {
         "message": "연결 끊김"
@@ -354,7 +354,7 @@
         "message": "프로필 이름을 입력하세요(예: 회사, 집)"
     },
     "profile.dialog.managementHelp": {
-        "message": "NetBird Cloud 또는 자체 서버를 사용하세요."
+        "message": "NetBranch Cloud 또는 자체 서버를 사용하세요."
     },
     "profile.dialog.urlUnreachable": {
         "message": "서버에 연결할 수 없습니다. URL을 확인하거나, 올바른 것이 확실하면 프로필을 추가하세요."
@@ -378,7 +378,7 @@
         "message": "프로필 전환"
     },
     "connect.toggle.label": {
-        "message": "NetBird 연결 전환"
+        "message": "NetBranch 연결 전환"
     },
     "connect.localIp.label": {
         "message": "로컬 IP 주소"
@@ -474,7 +474,7 @@
         "message": "프로필"
     },
     "settings.profiles.intro": {
-        "message": "예를 들어 회사 및 개인 계정 또는 다양한 관리 서버를 위해 별도의 NetBird ID를 함께 유지하세요. 아래에서 프로필을 추가, 등록 해제 또는 삭제할 수 있습니다."
+        "message": "예를 들어 회사 및 개인 계정 또는 다양한 관리 서버를 위해 별도의 NetBranch ID를 함께 유지하세요. 아래에서 프로필을 추가, 등록 해제 또는 삭제할 수 있습니다."
     },
     "settings.profiles.addProfile": {
         "message": "프로필 추가"
@@ -486,7 +486,7 @@
         "message": "프로필 없음"
     },
     "settings.profiles.emptyDescription": {
-        "message": "NetBird 관리 서버에 연결하려면 프로필을 만드세요."
+        "message": "NetBranch 관리 서버에 연결하려면 프로필을 만드세요."
     },
     "settings.error.loadTitle": {
         "message": "설정 로드 실패"
@@ -546,10 +546,10 @@
         "message": "새 업데이트 및 연결 이벤트에 대한 데스크톱 알림을 표시합니다."
     },
     "settings.general.autostart.label": {
-        "message": "로그인 시 NetBird UI 실행"
+        "message": "로그인 시 NetBranch UI 실행"
     },
     "settings.general.autostart.help": {
-        "message": "로그인할 때 NetBird 인터페이스를 자동으로 시작합니다. 이는 그래픽 인터페이스에만 영향을 미치며 백그라운드 서비스에는 영향을 미치지 않습니다."
+        "message": "로그인할 때 NetBranch 인터페이스를 자동으로 시작합니다. 이는 그래픽 인터페이스에만 영향을 미치며 백그라운드 서비스에는 영향을 미치지 않습니다."
     },
     "settings.general.autostart.errorTitle": {
         "message": "자동 시작 변경 실패"
@@ -558,13 +558,13 @@
         "message": "종료 후에도 연결 유지"
     },
     "settings.general.keepConnectedOnQuit.help": {
-        "message": "NetBird를 종료한 후에도 백그라운드에서 연결을 유지합니다. 직접 연결을 끊은 경우에만 연결이 중단됩니다."
+        "message": "NetBranch를 종료한 후에도 백그라운드에서 연결을 유지합니다. 직접 연결을 끊은 경우에만 연결이 중단됩니다."
     },
     "settings.general.language.label": {
         "message": "표시 언어"
     },
     "settings.general.language.help": {
-        "message": "NetBird 인터페이스의 언어를 선택하세요."
+        "message": "NetBranch 인터페이스의 언어를 선택하세요."
     },
     "settings.general.language.search": {
         "message": "언어 검색…"
@@ -591,7 +591,7 @@
         "message": "관리 서버"
     },
     "settings.general.management.help": {
-        "message": "NetBird Cloud 또는 자체 호스팅 관리 서버에 연결하세요. 변경 시 클라이언트가 다시 연결됩니다."
+        "message": "NetBranch Cloud 또는 자체 호스팅 관리 서버에 연결하세요. 변경 시 클라이언트가 다시 연결됩니다."
     },
     "settings.general.management.cloud": {
         "message": "클라우드"
@@ -600,16 +600,16 @@
         "message": "자체 호스팅"
     },
     "settings.general.management.urlPlaceholder": {
-        "message": "https://netbird.selfhosted.com:443"
+        "message": "https://netbranch.selfhosted.com:443"
     },
     "settings.general.management.urlError": {
-        "message": "올바른 URL을 입력하세요(예: https://netbird.selfhosted.com:443)"
+        "message": "올바른 URL을 입력하세요(예: https://netbranch.selfhosted.com:443)"
     },
     "settings.general.management.urlUnreachable": {
         "message": "서버에 연결할 수 없습니다. URL을 확인하거나, 올바른 것이 확실하면 저장하세요."
     },
     "settings.general.management.switchCloudTitle": {
-        "message": "NetBird Cloud로 전환하시겠습니까?"
+        "message": "NetBranch Cloud로 전환하시겠습니까?"
     },
     "settings.general.management.switchCloudMessage": {
         "message": "자체 호스팅 서버의 연결이 끊어집니다.\n다시 로그인해야 할 수 있습니다."
@@ -633,7 +633,7 @@
         "message": "DNS 활성화"
     },
     "settings.network.dns.help": {
-        "message": "NetBird 관리 DNS 설정을 호스트 확인자에 적용합니다."
+        "message": "NetBranch 관리 DNS 설정을 호스트 확인자에 적용합니다."
     },
     "settings.network.clientRoutes.label": {
         "message": "클라이언트 라우트 활성화"
@@ -651,7 +651,7 @@
         "message": "IPv6 활성화"
     },
     "settings.network.ipv6.help": {
-        "message": "NetBird 오버레이 네트워크에 IPv6 주소 지정을 사용합니다."
+        "message": "NetBranch 오버레이 네트워크에 IPv6 주소 지정을 사용합니다."
     },
     "settings.security.section.firewall": {
         "message": "방화벽"
@@ -699,7 +699,7 @@
         "message": "SSH 서버 활성화"
     },
     "settings.ssh.server.help": {
-        "message": "이 호스트에서 NetBird SSH 서버를 실행하여 다른 피어가 연결할 수 있도록 합니다."
+        "message": "이 호스트에서 NetBranch SSH 서버를 실행하여 다른 피어가 연결할 수 있도록 합니다."
     },
     "settings.ssh.root.label": {
         "message": "Root 로그인 허용"
@@ -774,7 +774,7 @@
         "message": "사전 공유 키"
     },
     "settings.advanced.psk.help": {
-        "message": "추가 대칭 암호화를 위한 선택적 WireGuard PSK입니다. NetBird Setup Key와 동일하지 않습니다. 동일한 사전 공유 키를 사용하는 피어와만 통신할 수 있습니다."
+        "message": "추가 대칭 암호화를 위한 선택적 WireGuard PSK입니다. NetBranch Setup Key와 동일하지 않습니다. 동일한 사전 공유 키를 사용하는 피어와만 통신할 수 있습니다."
     },
     "settings.troubleshooting.section.title": {
         "message": "디버그 번들"
@@ -783,7 +783,7 @@
         "message": "민감한 정보 익명화"
     },
     "settings.troubleshooting.anonymize.help": {
-        "message": "로그에서 공개 IP 주소와 NetBird가 아닌 도메인을 숨깁니다."
+        "message": "로그에서 공개 IP 주소와 NetBranch가 아닌 도메인을 숨깁니다."
     },
     "settings.troubleshooting.anonymize.info": {
         "message": "기본은 지원을 위해 내부 IPv4 주소와 피어 이름을 읽을 수 있도록 유지합니다. 엄격은 사설 (RFC 1918), CGNAT, 링크-로컬 IP 주소, 피어 이름, 그리고 WireGuared 공개 키를 추가로 익명화합니다. 반복 값은 같은 자리표시자에 맵핑되므로 여전히 피어를 구별할 수 있습니다. 소속 기관 밖으로 번들을 공유할 때 엄격을 사용하세요."
@@ -804,10 +804,10 @@
         "message": "OS, 커널, 네트워크 인터페이스 및 라우팅 테이블을 포함합니다."
     },
     "settings.troubleshooting.upload.label": {
-        "message": "번들을 NetBird 서버에 업로드"
+        "message": "번들을 NetBranch 서버에 업로드"
     },
     "settings.troubleshooting.upload.help": {
-        "message": "NetBird 지원 팀과 공유할 업로드 키를 반환합니다."
+        "message": "NetBranch 지원 팀과 공유할 업로드 키를 반환합니다."
     },
     "settings.troubleshooting.trace.label": {
         "message": "추적 로그 활성화"
@@ -840,7 +840,7 @@
         "message": "번들 만들기"
     },
     "settings.troubleshooting.progress.description": {
-        "message": "로그, 시스템 세부 정보 및 연결 상태를 수집하는 중입니다. 잠시 시간이 소요됩니다. 완료되는 동안 NetBird를 계속 사용하거나 설정을 닫을 수 있습니다."
+        "message": "로그, 시스템 세부 정보 및 연결 상태를 수집하는 중입니다. 잠시 시간이 소요됩니다. 완료되는 동안 NetBranch를 계속 사용하거나 설정을 닫을 수 있습니다."
     },
     "settings.troubleshooting.cancelling": {
         "message": "취소 중…"
@@ -852,7 +852,7 @@
         "message": "번들 저장됨"
     },
     "settings.troubleshooting.done.uploadedDescription": {
-        "message": "아래의 업로드 키를 <docs>NetBird 지원</docs>과 공유하세요. 로컬 사본도 장치에 저장되었습니다."
+        "message": "아래의 업로드 키를 <docs>NetBranch 지원</docs>과 공유하세요. 로컬 사본도 장치에 저장되었습니다."
     },
     "settings.troubleshooting.done.savedDescription": {
         "message": "디버그 번들이 로컬에 저장되었습니다."
@@ -873,7 +873,7 @@
         "message": "업로드 실패. 번들은 여전히 로컬에 저장되어 있습니다."
     },
     "settings.troubleshooting.stage.reconnecting": {
-        "message": "NetBird 다시 연결 중…"
+        "message": "NetBranch 다시 연결 중…"
     },
     "settings.troubleshooting.stage.capturing": {
         "message": "디버그 로그 캡처 중"
@@ -882,16 +882,16 @@
         "message": "디버그 번들 생성 중…"
     },
     "settings.troubleshooting.stage.uploading": {
-        "message": "NetBird에 업로드 중…"
+        "message": "NetBranch에 업로드 중…"
     },
     "settings.troubleshooting.stage.cancelling": {
         "message": "취소 중…"
     },
     "settings.about.client": {
-        "message": "NetBird Client v{version}"
+        "message": "NetBranch Client v{version}"
     },
     "settings.about.clientName": {
-        "message": "NetBird Client"
+        "message": "NetBranch Client"
     },
     "settings.about.development": {
         "message": "[Development]"
@@ -903,7 +903,7 @@
         "message": "GUI"
     },
     "settings.about.copyright": {
-        "message": "© {year} NetBird. 모든 권리 보유."
+        "message": "© {year} NetBranch. 모든 권리 보유."
     },
     "settings.about.links.imprint": {
         "message": "법적 고지"
@@ -933,7 +933,7 @@
         "message": "피드백"
     },
     "update.banner.message": {
-        "message": "NetBird {version} 설치할 준비가 되었습니다."
+        "message": "NetBranch {version} 설치할 준비가 되었습니다."
     },
     "update.banner.later": {
         "message": "나중에"
@@ -957,7 +957,7 @@
         "message": "다운로드"
     },
     "update.card.autoCheckInterval": {
-        "message": "NetBird가 백그라운드에서 업데이트를 확인합니다."
+        "message": "NetBranch가 백그라운드에서 업데이트를 확인합니다."
     },
     "update.card.changelog": {
         "message": "변경 사항"
@@ -969,13 +969,13 @@
         "message": "업데이트 사용 가능"
     },
     "update.overlay.updatingVersion": {
-        "message": "NetBird를 v{version}(으)로 업데이트 중"
+        "message": "NetBranch를 v{version}(으)로 업데이트 중"
     },
     "update.overlay.updating": {
-        "message": "NetBird 업데이트 중"
+        "message": "NetBranch 업데이트 중"
     },
     "update.overlay.description": {
-        "message": "새 버전이 사용 가능하며 설치되고 있습니다. 업데이트가 완료되면 NetBird가 자동으로 다시 시작됩니다."
+        "message": "새 버전이 사용 가능하며 설치되고 있습니다. 업데이트가 완료되면 NetBranch가 자동으로 다시 시작됩니다."
     },
     "update.overlay.error.timeoutTitle": {
         "message": "업데이트가 너무 오래 걸립니다"
@@ -1065,22 +1065,22 @@
         "message": "업데이트 중"
     },
     "window.title.welcome": {
-        "message": "NetBird에 오신 것을 환영합니다"
+        "message": "NetBranch에 오신 것을 환영합니다"
     },
     "window.title.error": {
         "message": "오류"
     },
     "welcome.title": {
-        "message": "트레이에서 NetBird를 찾으세요"
+        "message": "트레이에서 NetBranch를 찾으세요"
     },
     "welcome.titleMac": {
-        "message": "메뉴 막대에서 NetBird를 찾으세요"
+        "message": "메뉴 막대에서 NetBranch를 찾으세요"
     },
     "welcome.description": {
-        "message": "NetBird는 트레이에 있습니다. 아이콘을 클릭하여 연결하거나 프로필을 전환하거나 설정을 여세요."
+        "message": "NetBranch는 트레이에 있습니다. 아이콘을 클릭하여 연결하거나 프로필을 전환하거나 설정을 여세요."
     },
     "welcome.descriptionMac": {
-        "message": "NetBird는 메뉴 막대에 있습니다. 아이콘을 클릭하여 연결하거나 프로필을 전환하거나 설정을 여세요."
+        "message": "NetBranch는 메뉴 막대에 있습니다. 아이콘을 클릭하여 연결하거나 프로필을 전환하거나 설정을 여세요."
     },
     "welcome.continue": {
         "message": "계속"
@@ -1089,13 +1089,13 @@
         "message": "뒤로"
     },
     "welcome.management.title": {
-        "message": "NetBird 설정"
+        "message": "NetBranch 설정"
     },
     "welcome.management.description": {
-        "message": "시작하려면 계속을 클릭하거나, 자체 NetBird 서버가 있는 경우 자체 호스팅을 선택하세요."
+        "message": "시작하려면 계속을 클릭하거나, 자체 NetBranch 서버가 있는 경우 자체 호스팅을 선택하세요."
     },
     "welcome.management.cloud.title": {
-        "message": "NetBird Cloud"
+        "message": "NetBranch Cloud"
     },
     "welcome.management.cloud.description": {
         "message": "호스팅 서비스를 사용하세요. 설정이 필요하지 않습니다."
@@ -1110,10 +1110,10 @@
         "message": "관리 서버 URL"
     },
     "welcome.management.urlPlaceholder": {
-        "message": "https://netbird.selfhosted.com:443"
+        "message": "https://netbranch.selfhosted.com:443"
     },
     "welcome.management.urlInvalid": {
-        "message": "올바른 URL을 입력하세요(예: https://netbird.selfhosted.com:443)"
+        "message": "올바른 URL을 입력하세요(예: https://netbranch.selfhosted.com:443)"
     },
     "welcome.management.urlUnreachable": {
         "message": "서버에 연결할 수 없습니다. URL 또는 네트워크를 확인하고 올바른 것이 확실하면 계속하세요."
@@ -1190,11 +1190,11 @@
     "peers.details.domain": {
         "message": "도메인"
     },
-    "peers.details.netbirdIp": {
-        "message": "NetBird IP"
+    "peers.details.netbranchIp": {
+        "message": "NetBranch IP"
     },
-    "peers.details.netbirdIpv6": {
-        "message": "NetBird IPv6"
+    "peers.details.netbranchIpv6": {
+        "message": "NetBranch IPv6"
     },
     "peers.details.publicKey": {
         "message": "공개 키"
@@ -1329,7 +1329,7 @@
         "message": "연결 해제"
     },
     "daemon.unavailable.title": {
-        "message": "NetBird 서비스가 실행되고 있지 않음"
+        "message": "NetBranch 서비스가 실행되고 있지 않음"
     },
     "daemon.unavailable.description": {
         "message": "서비스가 실행되면 앱이 자동으로 다시 연결됩니다."
@@ -1338,16 +1338,16 @@
         "message": "문서"
     },
     "daemon.accessDenied.title": {
-        "message": "NetBird 서비스에 접근할 수 없음"
+        "message": "NetBranch 서비스에 접근할 수 없음"
     },
     "daemon.accessDenied.description": {
-        "message": "관리자가 이 기기의 NetBird 서비스를 특정 사용자 또는 그룹으로 제한했으며, 현재 계정은 여기에 포함되지 않습니다. 접근 권한이 필요하면 관리자에게 문의하세요."
+        "message": "관리자가 이 기기의 NetBranch 서비스를 특정 사용자 또는 그룹으로 제한했으며, 현재 계정은 여기에 포함되지 않습니다. 접근 권한이 필요하면 관리자에게 문의하세요."
     },
     "daemon.outdated.title": {
-        "message": "NetBird Client가 오래됨"
+        "message": "NetBranch Client가 오래됨"
     },
     "daemon.outdated.description": {
-        "message": "새 GUI는 이전 NetBird Client와 호환되지 않습니다. 새 애플리케이션을 사용하려면 클라이언트를 업데이트하세요."
+        "message": "새 GUI는 이전 NetBranch Client와 호환되지 않습니다. 새 애플리케이션을 사용하려면 클라이언트를 업데이트하세요."
     },
     "daemon.outdated.download": {
         "message": "최신 다운로드"
@@ -1371,10 +1371,10 @@
         "message": "서버에서 로그인이 거부되었습니다."
     },
     "error.daemon_unreachable": {
-        "message": "NetBird 데몬이 응답하지 않습니다. 서비스가 실행 중인지 확인하세요."
+        "message": "NetBranch 데몬이 응답하지 않습니다. 서비스가 실행 중인지 확인하세요."
     },
     "error.daemon_access_denied": {
-        "message": "현재 계정은 이 기기에서 NetBird 서비스를 사용할 수 없습니다. 접근 권한이 필요하면 관리자에게 문의하세요."
+        "message": "현재 계정은 이 기기에서 NetBranch 서비스를 사용할 수 없습니다. 접근 권한이 필요하면 관리자에게 문의하세요."
     },
     "error.settings_locked": {
         "message": "이 장치에서 설정을 바꿀 수 없습니다: 관리자에 의해 잠겨 있습니다."
@@ -1386,7 +1386,7 @@
         "message": "작업이 실패했습니다."
     },
     "error.elevation_unavailable": {
-        "message": "NetBird가 이 변경 사항에 필요한 권한을 요청할 수 없었습니다. 대신 다음을 실행하세요:"
+        "message": "NetBranch가 이 변경 사항에 필요한 권한을 요청할 수 없었습니다. 대신 다음을 실행하세요:"
     },
     "error.elevation_failed": {
         "message": "이 변경 사항은 상승된 권한으로 적용될 수 없습니다. 대신 다음을 실행하세요:"

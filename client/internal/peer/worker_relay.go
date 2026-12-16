@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"runtime"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
 	log "github.com/sirupsen/logrus"
 
-	relayClient "github.com/netbirdio/netbird/shared/relay/client"
+	relayClient "github.com/bitwisexornot/netbranch/shared/relay/client"
 )
 
 type RelayConnInfo struct {
@@ -59,10 +62,11 @@ func (w *WorkerRelay) OnNewOffer(remoteOfferAnswer *OfferAnswer) {
 		return
 	}
 
-	srv := w.preferredRelayServer(currentRelayAddress, remoteOfferAnswer.RelaySrvAddress)
-	var serverIP netip.Addr
-	if srv == remoteOfferAnswer.RelaySrvAddress {
-		serverIP = remoteOfferAnswer.RelaySrvIP
+	srv, serverIP := relayForOffer(currentRelayAddress, remoteOfferAnswer,
+		w.relayManager.ServerURLs(), w.isController, runtime.GOOS == "js")
+	if srv == "" {
+		w.log.Warn("browser relay is not a commissioned TLS destination")
+		return
 	}
 
 	relayedConn, err := w.relayManager.OpenConn(w.peerCtx, srv, w.config.Key, serverIP)
@@ -127,11 +131,25 @@ func (w *WorkerRelay) isRelaySupported(answer *OfferAnswer) bool {
 	return answer.RelaySrvAddress != ""
 }
 
-func (w *WorkerRelay) preferredRelayServer(myRelayAddress, remoteRelayAddress string) string {
-	if w.isController {
-		return myRelayAddress
+// relayForOffer keeps a browser on the state machine behind its own origin,
+// regardless of controller election. The relay handshake supplies that instance
+// address. A native counterpart may join it only via a configured TLS address
+// or its existing home connection, never via a peer-supplied fallback IP.
+func relayForOffer(home string, remote *OfferAnswer, configured []string, controller, browser bool) (string, netip.Addr) {
+	if browser {
+		return home, netip.Addr{}
 	}
-	return remoteRelayAddress
+	if remote.BrowserRelay {
+		addr := remote.RelaySrvAddress
+		if !strings.HasPrefix(addr, "rels://") || (addr != home && !slices.Contains(configured, addr)) {
+			return "", netip.Addr{}
+		}
+		return addr, netip.Addr{}
+	}
+	if controller {
+		return home, netip.Addr{}
+	}
+	return remote.RelaySrvAddress, remote.RelaySrvIP
 }
 
 func (w *WorkerRelay) watchRelayedConn(relayedConn *relayClient.Conn) {

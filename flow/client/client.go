@@ -17,10 +17,10 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/keepalive"
 
-	nbgrpc "github.com/netbirdio/netbird/client/grpc"
-	"github.com/netbirdio/netbird/flow/proto"
-	"github.com/netbirdio/netbird/util/embeddedroots"
-	"github.com/netbirdio/netbird/util/wsproxy"
+	nbgrpc "github.com/bitwisexornot/netbranch/client/grpc"
+	"github.com/bitwisexornot/netbranch/flow/proto"
+	"github.com/bitwisexornot/netbranch/util/embeddedroots"
+	"github.com/bitwisexornot/netbranch/util/wsproxy"
 )
 
 var ErrClientClosed = errors.New("client is closed")

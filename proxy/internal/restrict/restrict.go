@@ -9,7 +9,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/proxy/internal/geolocation"
+	"github.com/bitwisexornot/netbranch/proxy/internal/geolocation"
 )
 
 // defaultLogger is used when no logger is provided to ParseFilter.

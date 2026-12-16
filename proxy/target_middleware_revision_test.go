@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 	protobuf "google.golang.org/protobuf/proto"
 
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
-	guardrail "github.com/netbirdio/netbird/proxy/internal/middleware/builtin/llm_guardrail"
-	internalproxy "github.com/netbirdio/netbird/proxy/internal/proxy"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
+	guardrail "github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin/llm_guardrail"
+	internalproxy "github.com/bitwisexornot/netbranch/proxy/internal/proxy"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func TestUpdateMappingBindsMiddlewareRevisionAcrossPolicyUpdates(t *testing.T) {

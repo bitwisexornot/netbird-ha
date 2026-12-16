@@ -17,25 +17,23 @@ import (
 	"golang.org/x/term"
 	"google.golang.org/grpc"
 
-	"github.com/netbirdio/netbird/client/internal/daemonaddr"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/proto"
-	nbssh "github.com/netbirdio/netbird/client/ssh"
-	"github.com/netbirdio/netbird/client/ssh/detection"
-	"github.com/netbirdio/netbird/util"
-	"github.com/netbirdio/netbird/util/netrelay"
+	"github.com/bitwisexornot/netbranch/client/internal/daemonaddr"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	nbssh "github.com/bitwisexornot/netbranch/client/ssh"
+	"github.com/bitwisexornot/netbranch/util/netrelay"
 )
 
 const (
-	// DefaultDaemonAddr is the default address for the NetBird daemon
-	DefaultDaemonAddr = "unix:///var/run/netbird.sock"
-	// DefaultDaemonAddrWindows is the default address for the NetBird daemon on Windows
+	// DefaultDaemonAddr is the default address for the NetBranch daemon
+	DefaultDaemonAddr = "unix:///var/run/netbranch.sock"
+	// DefaultDaemonAddrWindows is the default address for the NetBranch daemon on Windows
 	DefaultDaemonAddrWindows = daemonaddr.WindowsPipeAddr
 )
 
 // Client wraps crypto/ssh Client for simplified SSH operations
 type Client struct {
 	client        *ssh.Client
+	logout        func()
 	terminalState *term.State
 	terminalFd    int
 
@@ -43,7 +41,14 @@ type Client struct {
 	windowsStdinMode  uint32 // nolint:unused
 }
 
+// New wraps an authenticated SSH connection. The caller transfers
+// ownership and closes it through Client.Close.
+func New(client *ssh.Client) *Client { return &Client{client: client} }
+
 func (c *Client) Close() error {
+	if c.logout != nil {
+		defer c.logout()
+	}
 	return c.client.Close()
 }
 
@@ -264,9 +269,6 @@ func (c *Client) createSession(ctx context.Context) (*ssh.Session, func(), error
 
 // getDefaultDaemonAddr returns the daemon address from environment or default for the OS
 func getDefaultDaemonAddr() string {
-	if addr := os.Getenv("NB_DAEMON_ADDR"); addr != "" {
-		return addr
-	}
 	if runtime.GOOS == "windows" {
 		return daemonaddr.ResolveDaemonAddr(DefaultDaemonAddrWindows)
 	}
@@ -310,7 +312,7 @@ func Dial(ctx context.Context, addr, user string, opts DialOptions) (*Client, er
 		config.Auth = append(config.Auth, authMethod)
 	}
 
-	return dialWithJWT(ctx, "tcp", addr, config, daemonAddr, opts.SkipCachedToken, opts.NoBrowser)
+	return dialWithJWT(ctx, "tcp", addr, config, daemonAddr)
 }
 
 // dialSSH establishes an SSH connection without JWT authentication
@@ -332,13 +334,11 @@ func dialSSH(ctx context.Context, network, addr string, config *ssh.ClientConfig
 		return nil, err
 	}
 
-	return &Client{
-		client: client,
-	}, nil
+	return New(client), nil
 }
 
 // dialWithJWT establishes an SSH connection with optional JWT authentication based on server detection
-func dialWithJWT(ctx context.Context, network, addr string, config *ssh.ClientConfig, daemonAddr string, skipCache, noBrowser bool) (*Client, error) {
+func dialWithJWT(ctx context.Context, network, addr string, config *ssh.ClientConfig, daemonAddr string) (*Client, error) {
 	host, portStr, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, fmt.Errorf("parse address %s: %w", addr, err)
@@ -348,11 +348,7 @@ func dialWithJWT(ctx context.Context, network, addr string, config *ssh.ClientCo
 		return nil, fmt.Errorf("parse port %s: %w", portStr, err)
 	}
 
-	detectionCtx, cancel := context.WithTimeout(ctx, config.Timeout)
-	defer cancel()
-
-	dialer := &net.Dialer{}
-	serverType, err := detection.DetectSSHServerType(detectionCtx, dialer, host, port)
+	serverType, err := DetectDestination(ctx, host, port, daemonAddr)
 	if err != nil {
 		return nil, fmt.Errorf("SSH server detection: %w", err)
 	}
@@ -361,39 +357,49 @@ func dialWithJWT(ctx context.Context, network, addr string, config *ssh.ClientCo
 		return dialSSH(ctx, network, addr, config)
 	}
 
-	jwtCtx, cancel := context.WithTimeout(ctx, config.Timeout)
+	if !daemonaddr.CarriesIdentity(daemonAddr) {
+		return nil, errors.New("SSH requires local daemon IPC")
+	}
+	// Require the mapped host key and password-only authentication even if
+	// a caller supplied alternative credentials for a conventional SSH host.
+	config.Auth = nil
+	config.HostKeyCallback = func(hostname string, remote net.Addr, key ssh.PublicKey) error {
+		return verifyHostKeyViaDaemon(host, remote, key, daemonAddr)
+	}
+	jwtCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+
 	defer cancel()
 
-	jwtToken, err := requestJWTToken(jwtCtx, daemonAddr, skipCache, noBrowser)
+	jwtToken, logout, err := requestJWTToken(jwtCtx, daemonAddr)
 	if err != nil {
 		return nil, fmt.Errorf("request JWT token: %w", err)
 	}
 
 	configWithJWT := nbssh.AddJWTAuth(config, jwtToken)
-	return dialSSH(ctx, network, addr, configWithJWT)
+	c, err := dialSSH(ctx, network, addr, configWithJWT)
+	if err != nil {
+		logout()
+		return nil, err
+	}
+	c.logout = logout
+	return c, nil
 }
 
-// requestJWTToken requests a JWT token from the NetBird daemon
-func requestJWTToken(ctx context.Context, daemonAddr string, skipCache, noBrowser bool) (string, error) {
-	hint := profilemanager.GetLoginHint()
+// requestJWTToken requests a JWT token from the NetBranch daemon
+func requestJWTToken(ctx context.Context, daemonAddr string) (string, func(), error) {
 
 	conn, err := connectToDaemon(daemonAddr)
 	if err != nil {
-		return "", fmt.Errorf("connect to daemon: %w", err)
+		return "", nil, fmt.Errorf("connect to daemon: %w", err)
 	}
 	defer conn.Close()
 
 	client := proto.NewDaemonServiceClient(conn)
 
-	var browserOpener func(string) error
-	if !noBrowser {
-		browserOpener = util.OpenBrowser
-	}
-
-	return nbssh.RequestJWTToken(ctx, client, os.Stdout, os.Stderr, !skipCache, hint, browserOpener)
+	return nbssh.RequestJWTToken(ctx, client, false)
 }
 
-// verifyHostKeyViaDaemon verifies SSH host key by querying the NetBird daemon
+// verifyHostKeyViaDaemon verifies SSH host key by querying the NetBranch daemon
 func verifyHostKeyViaDaemon(hostname string, remote net.Addr, key ssh.PublicKey, daemonAddr string) error {
 	conn, err := connectToDaemon(daemonAddr)
 	if err != nil {
@@ -416,8 +422,8 @@ func connectToDaemon(daemonAddr string) (*grpc.ClientConn, error) {
 
 	conn, err := grpc.NewClient(target, opts...)
 	if err != nil {
-		log.Debugf("failed to create gRPC client for NetBird daemon at %s: %v", daemonAddr, err)
-		return nil, fmt.Errorf("failed to connect to NetBird daemon: %w", err)
+		log.Debugf("failed to create gRPC client for NetBranch daemon at %s: %v", daemonAddr, err)
+		return nil, fmt.Errorf("failed to connect to NetBranch daemon: %w", err)
 	}
 
 	return conn, nil
@@ -433,16 +439,16 @@ func getKnownHostsFiles() []string {
 		files = append(files, userKnownHosts)
 	}
 
-	// NetBird managed known_hosts files
+	// NetBranch managed known_hosts files
 	if runtime.GOOS == "windows" {
 		programData := os.Getenv("PROGRAMDATA")
 		if programData == "" {
 			programData = `C:\ProgramData`
 		}
-		netbirdKnownHosts := filepath.Join(programData, "ssh", "ssh_known_hosts.d", "99-netbird")
-		files = append(files, netbirdKnownHosts)
+		netbranchKnownHosts := filepath.Join(programData, "ssh", "ssh_known_hosts.d", "99-netbranch")
+		files = append(files, netbranchKnownHosts)
 	} else {
-		files = append(files, "/etc/ssh/ssh_known_hosts.d/99-netbird")
+		files = append(files, "/etc/ssh/ssh_known_hosts.d/99-netbranch")
 		files = append(files, "/etc/ssh/ssh_known_hosts")
 	}
 

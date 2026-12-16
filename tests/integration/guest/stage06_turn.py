@@ -24,9 +24,9 @@ from stage03_transport import prepare_geo
 from version_probe import local_file
 
 
-TURN_UNIT = "netbird-ha-coturn.service"
-COMBINED_UNIT = "netbird-ha-server.service"
-STANDALONE_UNIT = "netbird-ha-turn-probe-standalone.service"
+TURN_UNIT = "netbranch-coturn.service"
+COMBINED_UNIT = "netbranch-server.service"
+STANDALONE_UNIT = "netbranch-turn-probe-standalone.service"
 UNITS = Path("/etc/systemd/system")
 TURN_IP = "192.0.2.10"
 TURN_PORT = 13479
@@ -146,7 +146,7 @@ def owned_turn_settings(work, config, mode, secret, identity):
 def assert_private_install(root):
     installed = root / "service-config/coturn.conf"
     info = installed.lstat()
-    owner = pwd.getpwnam("nbha-coturn")
+    owner = pwd.getpwnam("nb-coturn")
     if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o640 \
             or (info.st_uid, info.st_gid) != (0, owner.pw_gid):
         raise LabError("native coturn configuration has unsafe permissions")
@@ -158,7 +158,7 @@ def wait_management(unit, port):
 
 def run_probe(work, source, unit, port, mode):
     http, discovery = wait_management(unit, port)
-    assert_unit_user(unit, "nbha-server")
+    assert_unit_user(unit, "nb-server")
     _, _, _, token = bootstrap_owner(http, discovery, None, f"stage06-turn-{mode}")
     setup = work / f"{mode}-setup-key"
     store_private(setup, create_setup_key(http, token, f"stage06-turn-{mode}"))
@@ -207,7 +207,7 @@ def run(source):
             root, identity = prepare_units(work, source, secrets_pair, relay_secret)
             checked_command(["systemctl", "start", TURN_UNIT, COMBINED_UNIT], "start installed TURN and Combined units", timeout=22)
             wait_service(TURN_UNIT, "native coturn", lambda: socket_ready(TURN_IP, TURN_PORT))
-            assert_unit_user(TURN_UNIT, "nbha-coturn")
+            assert_unit_user(TURN_UNIT, "nb-coturn")
             emit("turn_native_systemd_readiness_and_permissions", "PASS", coturn_version="4.19.2")
             run_probe(work, source, COMBINED_UNIT, MANAGEMENT_PORT, "combined")
             with standalone_management(work, root, source, secrets_pair[1], identity):

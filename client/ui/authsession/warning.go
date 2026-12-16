@@ -8,7 +8,7 @@ package authsession
 import (
 	"time"
 
-	"github.com/netbirdio/netbird/client/internal/auth/sessionwatch"
+	"github.com/bitwisexornot/netbranch/client/internal/auth/sessionwatch"
 )
 
 // Re-exported from sessionwatch so UI-side consumers don't import the
