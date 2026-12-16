@@ -187,7 +187,7 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 	if s.listenAddress != "" {
 		host, port, err := nbconfig.ParseListenAddress(s.listenAddress)
 		if err != nil {
-			return fmt.Errorf("Management listener: %w", err)
+			return fmt.Errorf("management listener: %w", err)
 		}
 		listenHost, s.mgmtPort, listenAddress = host, port, s.listenAddress
 	}
@@ -221,7 +221,7 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 		readStore, err := s.newNetworkMapStore(mapCtx)
 		cancelMap()
 		if err != nil {
-			return errors.New("Management HA could not initialize the network-map read store")
+			return errors.New("management HA could not initialize the network-map read store")
 		}
 		Inject(s, readStore)
 		updates, ok := s.NetworkMapController().(interface {
@@ -229,7 +229,7 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 			StopHAUpdates()
 		})
 		if !ok {
-			return errors.New("Management HA requires a network-map controller with durable updates")
+			return errors.New("management HA requires a network-map controller with durable updates")
 		}
 		topic := distributed.NamespaceKey(s.managementHA.cluster, "management", "map-wake")
 		if err := updates.StartHAUpdates(srvCtx, s.Store(), s.managementHA.redis, topic); err != nil {

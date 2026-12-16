@@ -289,13 +289,13 @@ func remote(t *testing.T, cfg setting, operation string) {
 		"-o", "GlobalKnownHostsFile=/dev/null", "netbirdlab@"+cfg.Right, operation)
 }
 
-func checkCompat(t *testing.T, n node) {
+func checkNoSecondary(t *testing.T, n node) {
 	t.Helper()
-	compat := openNode(t, n.host, 10000)
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancel()
-	_, err := compat.client.Send(ctx, &signal.EncryptedMessage{RemoteKey: "dummy"})
-	require.NoError(t, err, "standalone legacy health sentinel on compatibility listener")
+	conn, err := net.DialTimeout("tcp", endpoint(n.host, 10000), 3*time.Second)
+	if conn != nil {
+		_ = conn.Close()
+	}
+	require.ErrorIs(t, err, syscall.ECONNREFUSED)
 }
 
 func pass(name string) { fmt.Printf("CASE_PASS %s\n", name) }
@@ -314,9 +314,9 @@ func TestSignalQEMUPair(t *testing.T) {
 	left, right := openNode(t, cfg.Left, cfg.SignalPort), openNode(t, cfg.Right, cfg.SignalPort)
 	for _, n := range []node{left, right} {
 		requireReady(t, n.host, cfg.SignalPort, http.StatusNoContent)
-		checkCompat(t, n)
+		checkNoSecondary(t, n)
 	}
-	pass("signal_native_independent_compatibility_listeners")
+	pass("signal_native_primary_only")
 
 	a, b := newPeer(t, issuer), newPeer(t, issuer)
 	leftStream, rightStream := left.open(t, a, codes.OK), right.open(t, b, codes.OK)

@@ -18,6 +18,7 @@ import (
 	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
 	"github.com/netbirdio/netbird/management/server/types"
 	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
+	"github.com/netbirdio/netbird/shared/distributed"
 	"github.com/netbirdio/netbird/shared/legacyha"
 	"github.com/netbirdio/netbird/shared/peerauth"
 	"github.com/netbirdio/netbird/util"
@@ -478,6 +479,12 @@ func (c *CombinedConfig) Validate() error {
 		if !filePath.IsAbs(c.Server.SignalHAConfigFile) {
 			return fmt.Errorf("server.signalHAConfigFile must be an absolute path")
 		}
+		if !c.Server.PeerAuth.Required {
+			return errors.New("server.signalHAConfigFile requires server.peerAuth.required")
+		}
+		if !filePath.IsAbs(c.Server.PeerAuth.SigningKeyFile) {
+			return errors.New("signal HA requires an absolute server.peerAuth.signingKeyFile")
+		}
 	}
 
 	// Validate STUN ports
@@ -711,12 +718,24 @@ func EnsureEncryptionKey(ctx context.Context, cfg *nbconfig.Config) error {
 	return nil
 }
 
-// EnsurePeerAuthSigningKey creates the configured peer auth signing key when the file does not
-// exist yet. Unlike a standalone Management, which may run several instances that must share
-// one key, a combined server is the only signer and its local Relay and Signal derive the public
-// key from the same file. No configured file leaves peer auth off.
+// EnsurePeerAuthSigningKey requires a preprovisioned issuer key for Signal HA.
+// Generating a key independently on each replica would split the trust domain.
+// Single-instance deployments may generate a local key on first use.
 func EnsurePeerAuthSigningKey(ctx context.Context, cfg *CombinedConfig) error {
 	path := cfg.Server.PeerAuth.SigningKeyFile
+	if cfg.Server.SignalHAConfigFile != "" {
+		data, err := distributed.ReadPrivateFile(path, 16384)
+		if err != nil {
+			return fmt.Errorf("preprovisioned signal HA peer signing key: %w", err)
+		}
+		defer clear(data)
+		key, err := peerauth.ParseSigningKeyPEM(data)
+		clear(key)
+		if err != nil {
+			return errors.New("signal HA peer signing key must be an Ed25519 PKCS#8 PEM")
+		}
+		return nil
+	}
 	if path == "" {
 		return nil
 	}

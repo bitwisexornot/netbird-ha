@@ -42,7 +42,6 @@ import (
 )
 
 const (
-	legacyGRPCPort = 10000
 	// defaultLetsencryptListenAddress is where Let's Encrypt connects for
 	// TLS-ALPN-01 challenges unless public port 443 is forwarded elsewhere.
 	defaultLetsencryptListenAddress = ":443"
@@ -153,15 +152,11 @@ func runSignal(cmd *cobra.Command, _ []string) error {
 	grpcServer := grpc.NewServer(opts...)
 
 	var listeners []signalHTTPListener
-	var compatListener net.Listener
 	var srv *server.Server
 	defer func() {
 		stop()
 		for _, endpoint := range listeners {
 			_ = endpoint.listener.Close()
-		}
-		if compatListener != nil {
-			_ = compatListener.Close()
 		}
 		grpcServer.Stop()
 		if srv != nil {
@@ -210,13 +205,6 @@ func runSignal(cmd *cobra.Command, _ []string) error {
 			server: newSignalHTTPServer(ctx, certManager.HTTPHandler(nil)), listener: challengeListener, name: "Let's Encrypt challenge",
 		})
 	}
-	if signalPort != legacyGRPCPort {
-		// Keep the old port available for clients already using it.
-		compatListener, err = net.Listen("tcp", fmt.Sprintf(":%d", legacyGRPCPort))
-		if err != nil {
-			return fmt.Errorf("bind legacy Signal gRPC listener: %w", err)
-		}
-	}
 	metricsListener, err := net.Listen("tcp", metricsServer.Addr)
 	if err != nil {
 		return fmt.Errorf("bind Signal metrics listener: %w", err)
@@ -240,12 +228,6 @@ func runSignal(cmd *cobra.Command, _ []string) error {
 		log.Infof("running %s: %s", endpoint.name, endpoint.listener.Addr())
 		go func() {
 			reportServeError(errCh, endpoint.name, endpoint.server.Serve(endpoint.listener))
-		}()
-	}
-	if compatListener != nil {
-		log.Infof("running legacy Signal gRPC: %s", compatListener.Addr())
-		go func() {
-			reportServeError(errCh, "legacy Signal gRPC", grpcServer.Serve(compatListener))
 		}()
 	}
 	log.Infof("started Signal Service version %s", version.NetbirdVersion())

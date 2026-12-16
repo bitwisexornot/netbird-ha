@@ -25,8 +25,15 @@ func wrapKeys(b []byte, seal bool) ([]byte, error) {
 	if err != nil {
 		return nil, ErrIdentityQuarantined
 	}
-	defer windows.LocalFree(windows.Handle(uintptr(unsafe.Pointer(out.Data))))
+	if out.Data == nil {
+		return nil, ErrIdentityQuarantined
+	}
 	buf := unsafe.Slice(out.Data, out.Size)
-	defer clear(buf)
-	return append([]byte(nil), buf...), nil
+	result := append([]byte(nil), buf...)
+	clear(buf)
+	if _, err = windows.LocalFree(windows.Handle(uintptr(unsafe.Pointer(out.Data)))); err != nil {
+		clear(result)
+		return nil, ErrIdentityQuarantined
+	}
+	return result, nil
 }

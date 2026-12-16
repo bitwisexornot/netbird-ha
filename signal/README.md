@@ -5,7 +5,7 @@ connection information between netbird peers
 
 ## Command Options
 
-The CLI accepts the the following options:
+The CLI accepts the following options.
 
 ```shell
 start Netbird Signal Server daemon
@@ -17,7 +17,7 @@ Flags:
   -h, --help                        help for run
       --letsencrypt-domain string   a domain to issue Let's Encrypt certificate for. Enables TLS using Let's Encrypt. Will fetch and renew certificate, and run the server with TLS
       --letsencrypt-listen-address string   address of the separate Let's Encrypt challenge listener, used when --port is not 443. Set it empty when public port 443 is forwarded to --port, which answers the challenges itself (default ":443")
-      --port int                    Server port to listen on (e.g. 10000) (default 10000)
+      --port int                    Primary port (443 with TLS, otherwise 80)
       --ssl-dir string              server ssl directory location. *Required only for Let's Encrypt certificates. (default "/var/lib/netbird/")
       --cert-file string            Location of your SSL certificate. Can be used when you have an existing certificate and don't want a new certificate be generated automatically. If letsencrypt-domain is specified this property has no effect
       --cert-key string             Location of your SSL certificate private key. Can be used when you have an existing certificate and don't want a new certificate be generated automatically. If letsencrypt-domain is specified this property has no effect
@@ -34,11 +34,11 @@ stage it into the selected guest. For a split deployment, set the Management
 advertisement to the TLS endpoint served by Signal.
 
 ```sh
-netbird-signal run --port 10000 --log-file console \
+netbird-signal run --port 8443 --log-file console \
   --cert-file /etc/netbird/tls/fullchain.pem --cert-key /etc/netbird/tls/key.pem
 ```
 
-Use `--help` for the available peer-auth and certificate settings. The
+For [Signal HA](../docs/ha-parity/stage04-signal-configuration.md), add the protected HA profile, trusted Management public keys and `--peer-auth-required`. Use `--help` for the available peer-auth and certificate settings. The
 [combined parity fixture](../infrastructure_files/README.md) starts its own
 Signal service through the native combined binary.
 

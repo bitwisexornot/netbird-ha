@@ -25,6 +25,12 @@ Native compilation and Go test compilation ran outside the guests. A single phys
 | Existing controls | Seven issuer-state, six resource checks including separate root-only rotation, nine workload controls including review custody and eight authority checks passed. Isolated Linux packet tests exercised bidirectional deadlines, renewal, withdrawal and an independent peer. | The packet tests used disposable network namespaces. They exclude relayed traffic and complete human sign-in. |
 | Dashboard and installer | The protected owner API, session handling, gateway path, named readers, activation, conversion and service definitions received component checks. The host built and exported 42 Dashboard HTML pages. Chromium and Firefox exercised the owner controls with a synthetic session and API. | The complete interactive production chain, approval recovery in the browser and native desktop runtimes require separate qualification. |
 
+### Additional isolated checks
+
+The signed credential exchange passed ten independent vectors. One guest ran the two separate databases and exercised setup redemption, enrollment, machine connection and a scoped token operation. Repeated proofs were rejected. A deliberately lost response left one issuer decision and no local grant. This was a reduced consumer fixture. Token-bearing production traffic remains closed pending commissioning. The original profile commitment in a stop receipt is independent of the live profile. Both owner browser fixtures verified the stale-feed and conflicting stop paths after rotation.
+
+Standalone Signal answered its configured health endpoint before and after refusal on the removed secondary listener. The separate HA configuration requires peer-bound authentication. Verify each client has enrolled its public key, refresh its bound credentials before cutover and keep any old listeners fenced. Do not use a secret-only relay configuration to bypass mandatory peer verification.
+
 ## Upgrade and rollback runbook
 
 1. Inventory each binary, role login, issuer and placement root, resource reader, active key, certificate, scope and mode. Verify the original release files, signatures and application dependencies. Retain the complete predecessor installation, current database backup, Redis identity, receipt history, reader floors, configuration and deployment approvals in independently protected custody.

@@ -21,7 +21,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | .github | 5 | 8 | 31 | 0 | 44 |
 | Project root | 2 | 12 | 2 | 0 | 16 |
 | client | 41 | 73 | 33 | 0 | 147 |
-| combined | 1 | 7 | 3 | 0 | 11 |
+| combined | 2 | 7 | 3 | 0 | 12 |
 | docs | 44 | 1 | 0 | 0 | 45 |
 | e2e | 4 | 44 | 8 | 0 | 56 |
 | formatter | 0 | 1 | 0 | 0 | 1 |
@@ -38,7 +38,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | tools | 0 | 0 | 4 | 0 | 4 |
 | trustedproxy | 0 | 1 | 0 | 0 | 1 |
 | upload-server | 0 | 1 | 2 | 0 | 3 |
-| **All paths** | 470 | 365 | 206 | 0 | 1041 |
+| **All paths** | 471 | 365 | 206 | 0 | 1042 |
 
 ## .devcontainer
 
@@ -283,6 +283,7 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | `M` | `combined/cmd/config_test.go` |
 | `A` | `combined/cmd/edge_test.go` |
 | `M` | `combined/cmd/root.go` |
+| `A` | `combined/cmd/signal_key_unix_test.go` |
 | `M` | `combined/config.yaml.example` |
 
 ## docs

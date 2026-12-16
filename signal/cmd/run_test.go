@@ -1,13 +1,17 @@
 package cmd
 
 import (
+	"context"
 	"crypto/tls"
 	"errors"
 	"net"
 	"net/http"
+	"strconv"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/acme"
 	"golang.org/x/crypto/acme/autocert"
@@ -92,4 +96,46 @@ func TestReportServeError_KeepsEarlyFailure(t *testing.T) {
 	default:
 		t.Fatal("a failure reported before the run loop waits was dropped")
 	}
+}
+
+// TestSignalPrimaryOnly uses an isolated guest network with TCP 10000 unused.
+func TestSignalPrimaryOnly(t *testing.T) {
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	require.NoError(t, err)
+	port := l.Addr().(*net.TCPAddr).Port
+	require.NoError(t, l.Close())
+	require.NotEqual(t, 10000, port)
+	oldPort, oldMetrics := signalPort, metricsPort
+	signalPort, metricsPort = port, 0
+	ctx, cancel := context.WithCancel(t.Context())
+	command := &cobra.Command{}
+	command.SetContext(ctx)
+	finished := make(chan error, 1)
+	go func() { finished <- runSignal(command, nil) }()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case err := <-finished:
+			require.NoError(t, err)
+		case <-time.After(10 * time.Second):
+			t.Fatal("Signal did not stop")
+		}
+		signalPort, metricsPort = oldPort, oldMetrics
+	})
+	client := http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+	live := func() bool {
+		response, err := client.Get("http://127.0.0.1:" + strconv.Itoa(port) + "/health/signal")
+		if err != nil {
+			return false
+		}
+		_ = response.Body.Close()
+		return response.StatusCode == http.StatusNoContent
+	}
+	require.Eventually(t, live, 20*time.Second, 150*time.Millisecond)
+	conn, err := net.DialTimeout("tcp4", "127.0.0.1:10000", 3*time.Second)
+	if conn != nil {
+		_ = conn.Close()
+	}
+	require.ErrorIs(t, err, syscall.ECONNREFUSED)
+	require.True(t, live(), "configured primary must remain available")
 }

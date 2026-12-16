@@ -12,6 +12,10 @@
 
 ## What changed in 3.0.0
 
+Signal HA now requires peer-bound authentication. Provision the signing key and verify every client's enrollment before the cutover. A Combined HA node refuses to create a missing signing key on its own. Standalone Signal no longer opens a second listener on TCP 10000 when another primary port is configured.
+
+The [offline checkpoint handoff](docs/MCP.md#fenced-profile-handoff) preserves the last signed retirement record when a commissioned profile changes. It requires two independent signatures and a separately confirmed fence. An emergency stop retains the original operation and profile even if a new profile is installed.
+
 An optional [private MCP service](docs/MCP.md) exposes six bounded network queries and twelve individually authorized operational inspections. Both standalone and Combined Management require an explicitly enrolled deployment, a separate client certificate, a short-lived signed assertion and a fresh signed checkpoint. A shared rate limit and local account checks apply even when a client already has a valid assertion. The dedicated TLS endpoint is closed by default. No ordinary Dashboard or CLI credential grants tool access.
 
 A separate human administrator surface reports current scope and supports emergency suspension. The application keeps grant issuance, profile review and two-person decisions with the external authority. Only a disposable review label can be changed with the offline demonstration executable. It has no effect on routes, identities or permissions. The [reviewed catalog](management/internals/modules/mcpapi/README.md) explains omitted operations and unavailable measurements.

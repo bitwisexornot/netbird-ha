@@ -1,4 +1,4 @@
-<!-- stage04-signal-configuration.md | docs/ha-parity/stage04-signal-configuration.md | rev 0.85.1 -->
+<!-- stage04-signal-configuration.md | docs/ha-parity/stage04-signal-configuration.md | rev 3.0.0 -->
 
 # Configure Signal HA
 
@@ -52,7 +52,7 @@ signingKeyFile: "/etc/netbird/private/signal-envelope-key"
 Signal HA requires trusted Management Ed25519 verification keys. Provide the
 base64 public keys through the existing standalone flags. The key in
 `--peer-auth-public-keys` must correspond to the Management instance issuing
-the peers' tokens. For an authenticated-only cluster, select
+the peers' tokens. Every HA replica must enable
 `--peer-auth-required` on every standalone replica.
 
 ```sh
@@ -62,10 +62,9 @@ netbird-signal run --port 8443 \
   --cert-file /etc/netbird/signal-cert.pem --cert-key /etc/netbird/private/signal-key.pem
 ```
 
-The primary Signal port still has the normal HTTP/2, gRPC and WebSocket proxy
-behavior. A standalone instance also binds TCP 10000 for older gRPC clients
-when its primary port differs. Run standalone replicas in separate guests or
-network namespaces to avoid collisions on that fixed port.
+The configured Signal port serves HTTP/2, gRPC and the WebSocket proxy.
+No secondary TCP listener is opened for older clients. Advertise the actual
+TLS endpoint and allow that port through the service firewall.
 
 For Combined, add these settings to the existing `server` configuration. The
 `signingKeyFile` is Management's protected Ed25519 PKCS#8 PEM file. Combined
@@ -85,15 +84,21 @@ external `server.signalUri`. With local Relay and `server.peerAuth.required:
 true`, omit the legacy `server.authSecret` as required by Combined's existing
 Relay configuration.
 
-For a planned compatibility window, retain configured verification keys and
-leave `--peer-auth-required` or `server.peerAuth.required` off. This accepts
-valid proof-bearing peers as authenticated and permits peers with no credentials
-to register under the legacy policy. Credentials that fail verification are
-refused. A legacy registration cannot replace an active authenticated claim.
-Use authenticated-only mode when every peer in the cluster can send a bound
-proof. Use equivalent issuer trust, credential requirements, proof-time
-policy and intended advertised hostnames across the namespace. Change those
-settings as a group.
+HA startup rejects missing verification keys and optional peer credentials.
+Provision one Management signing key on every Combined replica before
+starting any of them. Use an absolute path to a regular file owned by the
+service user or root with mode 0400 or 0600. A missing, symlinked, malformed
+or readable-by-others signer prevents startup. HA never generates a
+replica-local substitute. Keep it distinct from the Signal envelope key.
+
+Verify every client has a usable Ed25519 profile key and receives a
+Management token bound to both its peer and signing keys. Issue a fresh
+profile through the approved identity flow when either key is unusable.
+Check signed registration and delivery through each replica, and require
+missing or invalid proofs to be refused. Use consistent hostname restrictions,
+proof time policy and issuer trust across the namespace. Drain replicas for
+a coordinated signer change, then reconnect and verify clients. Do not
+relax proof enforcement as a recovery action.
 
 ## Check readiness and recover
 

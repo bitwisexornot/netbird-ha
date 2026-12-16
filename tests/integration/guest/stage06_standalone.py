@@ -76,7 +76,7 @@ def test_protocols(source, credentials):
     result = subprocess.run([
         str(probe), "-test.v", "-test.timeout=45s", "-edge", TLS_TARGET, "-ca", str(credentials / "pki/ca.crt"),
     ], capture_output=True, text=True, timeout=50, check=False)
-    for label in ("management_h2_and_legacy_port", "signal_stream_and_legacy_port", "relay_websocket_upgrade"):
+    for label in ("management_h2_and_legacy_port", "signal_stream_without_secondary_port", "relay_websocket_upgrade"):
         if f"--- PASS: TestStage06StandaloneEdge/{label} " not in result.stdout:
             raise LabError(f"standalone protocol assertion failed ({label})")
         emit("standalone_" + label, "PASS")
