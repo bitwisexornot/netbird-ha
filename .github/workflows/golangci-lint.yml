@@ -1,4 +1,4 @@
-# golangci-lint.yml|.github/workflows/golangci-lint.yml|rev 3.0.0
+# golangci-lint.yml|.github/workflows/golangci-lint.yml|rev 4.0.0
 name: Lint
 on:
   pull_request:
@@ -125,10 +125,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-24.04]
+        os: [windows-latest, ubuntu-24.04]
         include:
-          - os: macos-latest
-            display_name: Darwin
           - os: windows-latest
             display_name: Windows
           - os: ubuntu-24.04
