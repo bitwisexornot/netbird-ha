@@ -3,8 +3,8 @@ package proxy
 import (
 	"fmt"
 
-	"github.com/netbirdio/netbird/proxy/internal/proxy"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/proxy/internal/proxy"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func parseTargetAccessActions(pathMappings []*proto.PathMapping) ([]proxy.AccessAction, bool, error) {

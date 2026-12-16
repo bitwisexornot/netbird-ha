@@ -17,12 +17,12 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	agentNetworkTypes "github.com/netbirdio/netbird/management/internals/modules/agentnetwork/types"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/route"
-	"github.com/netbirdio/netbird/shared/management/status"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	agentNetworkTypes "github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/types"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/route"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 // Deprecated: Full
@@ -288,7 +288,7 @@ func (s *SqlStore) WithPrivateDomainProvisioning(ctx context.Context, domain str
 	}
 
 	return s.ExecuteInTransaction(ctx, func(tx Store) error {
-		key := "netbird.management.private-domain:" + strings.ToLower(domain)
+		key := "netbranch.management.private-domain:" + strings.ToLower(domain)
 		err := tx.(*SqlStore).db.WithContext(ctx).Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", key).Error
 		if err != nil {
 			return fmt.Errorf("lock private domain provisioning: %w", err)

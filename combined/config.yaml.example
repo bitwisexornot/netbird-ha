@@ -3,7 +3,7 @@
 # Forward the advertised UDP port to this local STUN socket.
 # Install the same peer signing key and distinct Signal owner IDs on both arms.
 server:
-  deploymentFile: /opt/netbird-ha/service-config/deployment.json
+  deploymentFile: /opt/netbranch/service-config/deployment.json
   listenAddress: "127.0.0.1:18080"
   exposedAddress: "https://console.example:443"
   healthcheckAddress: "127.0.0.1:19000"
@@ -11,24 +11,24 @@ server:
   stunPorts: [13478]
   logFile: console
   logLevel: info
-  dataDir: /opt/netbird-ha/service-state/netbird
+  dataDir: /opt/netbranch/service-state/netbranch
   disableAnonymousMetrics: true
   disableGeoliteUpdate: true
   store:
     engine: postgres
     encryptionKey: REPLACE_WITH_BASE64_OF_32_RANDOM_BYTES
-  managementHAConfigFile: /etc/netbird-ha/secrets/management-ha.yaml
-  signalHAConfigFile: /etc/netbird-ha/secrets/signal-ha.yaml
+  managementHAConfigFile: /etc/netbranch/secrets/management-ha.yaml
+  signalHAConfigFile: /etc/netbranch/secrets/signal-ha.yaml
   peerAuth:
-    signingKeyFile: /etc/netbird-ha/secrets/management-signing.pem
+    signingKeyFile: /etc/netbranch/secrets/management-signing.pem
     hostnames: [console.example]
     required: true
     checkTime: true
   identity:
     version: 1
     issuer: "https://auth.example"
-    jwksURL: "https://console.example/.well-known/jwks.json"
-    caFile: "/etc/netbird-ha/trust/issuer.pem"
+    jwksURL: "https://auth.example/.well-known/jwks.json"
+    caFile: "/etc/netbranch/trust/issuer.pem"
     dashboardOrigin: "https://console.example"
     clientOrigin: "https://login.example"
     tenant: "site-one"

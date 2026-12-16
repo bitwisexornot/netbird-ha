@@ -23,8 +23,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/ssh"
 
-	nbssh "github.com/netbirdio/netbird/client/ssh"
-	"github.com/netbirdio/netbird/client/ssh/testutil"
+	nbssh "github.com/bitwisexornot/netbranch/client/ssh"
+	"github.com/bitwisexornot/netbranch/client/ssh/testutil"
 )
 
 func TestMain(m *testing.M) {
@@ -48,14 +48,14 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// runTestExecutor emulates the netbird executor for tests.
+// runTestExecutor emulates the netbranch executor for tests.
 // Parses --shell and --cmd args, runs the command, and exits with the correct code.
 func runTestExecutor() {
-	if os.Getenv("_NETBIRD_TEST_EXECUTOR") != "" {
+	if os.Getenv("_NETBRANCH_TEST_EXECUTOR") != "" {
 		fmt.Fprintf(os.Stderr, "executor recursion detected\n")
 		os.Exit(1)
 	}
-	os.Setenv("_NETBIRD_TEST_EXECUTOR", "1")
+	os.Setenv("_NETBRANCH_TEST_EXECUTOR", "1")
 
 	shell := "/bin/sh"
 	var command string
@@ -94,7 +94,7 @@ func runTestExecutor() {
 	os.Exit(0)
 }
 
-// runTestSftpServer emulates the netbird SFTP subprocess for tests: it serves SFTP on stdin/stdout.
+// runTestSftpServer emulates the netbranch SFTP subprocess for tests: it serves SFTP on stdin/stdout.
 func runTestSftpServer() {
 	wrote := make(chan struct{}, 1)
 	out := &writeSignalingCloser{WriteCloser: os.Stdout, wrote: wrote}
@@ -173,6 +173,11 @@ func TestSSHServerCompatibility(t *testing.T) {
 	server.SetAllowRootLogin(true)
 
 	serverAddr := StartTestServer(t, server)
+	// OpenSSH reads only the local test publisher's disposable proof.
+	ask := filepath.Join(t.TempDir(), "ask")
+	require.NoError(t, os.WriteFile(ask, []byte("#!/bin/sh\nprintf '%s\\n' '"+fixtureFor(serverAddr).raw+"'\n"), 0700))
+	t.Setenv("SSH_ASKPASS", ask)
+	t.Setenv("SSH_ASKPASS_REQUIRE", "force")
 	defer func() {
 		err := server.Stop()
 		require.NoError(t, err)
@@ -542,6 +547,11 @@ func TestSSHPtyModes(t *testing.T) {
 	server.SetAllowRootLogin(true)
 
 	serverAddr := StartTestServer(t, server)
+	// OpenSSH reads only the local test publisher's disposable proof.
+	ask := filepath.Join(t.TempDir(), "ask")
+	require.NoError(t, os.WriteFile(ask, []byte("#!/bin/sh\nprintf '%s\\n' '"+fixtureFor(serverAddr).raw+"'\n"), 0700))
+	t.Setenv("SSH_ASKPASS", ask)
+	t.Setenv("SSH_ASKPASS_REQUIRE", "force")
 	defer func() {
 		err := server.Stop()
 		require.NoError(t, err)
@@ -561,7 +571,7 @@ func TestSSHPtyModes(t *testing.T) {
 		"-o", "StrictHostKeyChecking=no",
 		"-o", "UserKnownHostsFile=/dev/null",
 		"-o", "ConnectTimeout=5",
-		"-o", "BatchMode=yes",
+		"-o", "PreferredAuthentications=password",
 	}
 
 	t.Run("command_default_no_pty", func(t *testing.T) {
@@ -592,33 +602,15 @@ func TestSSHPtyModes(t *testing.T) {
 	})
 
 	t.Run("shell_explicit_no_pty", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		// The command runs through PAM and the target shell. Allow for
+		// cold service startup on emulated Linux without changing the SSH
+		// handshake or authorization deadlines.
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()
-
 		args := append(slices.Clone(baseArgs), "-T", fmt.Sprintf("%s@%s", username, host))
 		cmd := exec.CommandContext(ctx, "ssh", args...)
-
-		stdin, err := cmd.StdinPipe()
-		require.NoError(t, err)
-
-		stdout, err := cmd.StdoutPipe()
-		require.NoError(t, err)
-
-		require.NoError(t, cmd.Start(), "Shell (-T no PTY) start failed")
-
-		go func() {
-			defer stdin.Close()
-			time.Sleep(100 * time.Millisecond)
-			_, err := stdin.Write([]byte("echo shell_no_pty_test\n"))
-			assert.NoError(t, err, "write echo command")
-			time.Sleep(100 * time.Millisecond)
-			_, err = stdin.Write([]byte("exit 0\n"))
-			assert.NoError(t, err, "write exit command")
-		}()
-
-		output, _ := io.ReadAll(stdout)
-		err = cmd.Wait()
-
+		cmd.Stdin = strings.NewReader("echo shell_no_pty_test\nexit 0\n")
+		output, err := cmd.Output()
 		require.NoError(t, err, "Shell (-T no PTY) failed: %s", output)
 		assert.Contains(t, string(output), "shell_no_pty_test")
 	})
@@ -726,6 +718,11 @@ func TestSSHServerFeatureCompatibility(t *testing.T) {
 	server.SetAllowRootLogin(true)
 
 	serverAddr := StartTestServer(t, server)
+	// OpenSSH reads only the local test publisher's disposable proof.
+	ask := filepath.Join(t.TempDir(), "ask")
+	require.NoError(t, os.WriteFile(ask, []byte("#!/bin/sh\nprintf '%s\\n' '"+fixtureFor(serverAddr).raw+"'\n"), 0700))
+	t.Setenv("SSH_ASKPASS", ask)
+	t.Setenv("SSH_ASKPASS_REQUIRE", "force")
 	defer func() {
 		err := server.Stop()
 		require.NoError(t, err)
@@ -863,6 +860,11 @@ func TestSSHServerSecurityFeatures(t *testing.T) {
 	server.SetAllowRootLogin(true)
 
 	serverAddr := StartTestServer(t, server)
+	// OpenSSH reads only the local test publisher's disposable proof.
+	ask := filepath.Join(t.TempDir(), "ask")
+	require.NoError(t, os.WriteFile(ask, []byte("#!/bin/sh\nprintf '%s\\n' '"+fixtureFor(serverAddr).raw+"'\n"), 0700))
+	t.Setenv("SSH_ASKPASS", ask)
+	t.Setenv("SSH_ASKPASS_REQUIRE", "force")
 	defer func() {
 		err := server.Stop()
 		require.NoError(t, err)
@@ -874,8 +876,7 @@ func TestSSHServerSecurityFeatures(t *testing.T) {
 	host, portStr, err := net.SplitHostPort(serverAddr)
 	require.NoError(t, err)
 
-	t.Run("key_authentication", func(t *testing.T) {
-		// Test that key authentication works
+	t.Run("key_authentication_refused", func(t *testing.T) {
 		cmd := exec.Command("ssh",
 			"-i", clientKeyFile,
 			"-p", portStr,
@@ -886,17 +887,10 @@ func TestSSHServerSecurityFeatures(t *testing.T) {
 			fmt.Sprintf("%s@%s", username, host),
 			"echo", "auth_success")
 
-		output, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Logf("Key authentication failed: %v", err)
-			t.Logf("Output: %s", string(output))
-			return
-		}
-
-		assert.Contains(t, string(output), "auth_success", "Key authentication should work")
+		require.Error(t, cmd.Run())
 	})
 
-	t.Run("any_key_accepted_in_no_auth_mode", func(t *testing.T) {
+	t.Run("unregistered_key_refused", func(t *testing.T) {
 		// Create a different key that shouldn't be accepted
 		wrongKey, err := nbssh.GeneratePrivateKey(nbssh.ED25519)
 		require.NoError(t, err)
@@ -916,7 +910,7 @@ func TestSSHServerSecurityFeatures(t *testing.T) {
 			"echo", "should_not_work")
 
 		err = cmd.Run()
-		assert.NoError(t, err, "Any key should work in no-auth mode")
+		assert.Error(t, err, "public key authentication must fail")
 	})
 }
 
@@ -948,6 +942,11 @@ func TestCrossPlatformCompatibility(t *testing.T) {
 	server.SetAllowRootLogin(true)
 
 	serverAddr := StartTestServer(t, server)
+	// OpenSSH reads only the local test publisher's disposable proof.
+	ask := filepath.Join(t.TempDir(), "ask")
+	require.NoError(t, os.WriteFile(ask, []byte("#!/bin/sh\nprintf '%s\\n' '"+fixtureFor(serverAddr).raw+"'\n"), 0700))
+	t.Setenv("SSH_ASKPASS", ask)
+	t.Setenv("SSH_ASKPASS_REQUIRE", "force")
 	defer func() {
 		err := server.Stop()
 		require.NoError(t, err)

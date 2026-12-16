@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	nbembed "github.com/netbirdio/netbird/client/embed"
-	"github.com/netbirdio/netbird/proxy/internal/health"
-	"github.com/netbirdio/netbird/proxy/internal/roundtrip"
-	"github.com/netbirdio/netbird/proxy/internal/types"
+	nbembed "github.com/bitwisexornot/netbranch/client/embed"
+	"github.com/bitwisexornot/netbranch/proxy/internal/health"
+	"github.com/bitwisexornot/netbranch/proxy/internal/roundtrip"
+	"github.com/bitwisexornot/netbranch/proxy/internal/types"
 )
 
 // perfProvider serves a fixed set of accounts. The clients are nil: the tests

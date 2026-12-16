@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/client/internal/lazyconn"
+	"github.com/bitwisexornot/netbranch/client/internal/lazyconn"
 )
 
 // pskRecordingIface records the preshared key each idle peer is installed with.

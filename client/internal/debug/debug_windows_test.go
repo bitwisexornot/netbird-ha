@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/anonymize"
+	"github.com/bitwisexornot/netbranch/client/anonymize"
 )
 
 func newDNSValueGenerator(level anonymize.Level) *BundleGenerator {

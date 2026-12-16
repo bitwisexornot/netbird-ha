@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/util/capture"
+	"github.com/bitwisexornot/netbranch/util/capture"
 )
 
 // signalOnWrite delegates to w and closes signal as the first write starts, so

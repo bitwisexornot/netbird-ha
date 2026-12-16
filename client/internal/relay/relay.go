@@ -14,9 +14,9 @@ import (
 	"github.com/pion/turn/v4"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/stdnet"
-	"github.com/netbirdio/netbird/client/internal/stunutil"
-	nbnet "github.com/netbirdio/netbird/client/net"
+	"github.com/bitwisexornot/netbranch/client/internal/stdnet"
+	"github.com/bitwisexornot/netbranch/client/internal/stunutil"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
 const (

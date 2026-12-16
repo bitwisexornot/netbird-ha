@@ -8,15 +8,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	"github.com/netbirdio/netbird/management/server/affectedpeers"
-	resourceTypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
-	routerTypes "github.com/netbirdio/netbird/management/server/networks/routers/types"
-	networkTypes "github.com/netbirdio/netbird/management/server/networks/types"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/route"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	rpservice "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	"github.com/bitwisexornot/netbranch/management/server/affectedpeers"
+	resourceTypes "github.com/bitwisexornot/netbranch/management/server/networks/resources/types"
+	routerTypes "github.com/bitwisexornot/netbranch/management/server/networks/routers/types"
+	networkTypes "github.com/bitwisexornot/netbranch/management/server/networks/types"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 // countingStore wraps a real store and counts the per-account collection loads

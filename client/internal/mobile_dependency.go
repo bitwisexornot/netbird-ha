@@ -3,10 +3,10 @@ package internal
 import (
 	"net/netip"
 
-	"github.com/netbirdio/netbird/client/iface/device"
-	"github.com/netbirdio/netbird/client/internal/dns"
-	"github.com/netbirdio/netbird/client/internal/listener"
-	"github.com/netbirdio/netbird/client/internal/stdnet"
+	"github.com/bitwisexornot/netbranch/client/iface/device"
+	"github.com/bitwisexornot/netbranch/client/internal/dns"
+	"github.com/bitwisexornot/netbranch/client/internal/listener"
+	"github.com/bitwisexornot/netbranch/client/internal/stdnet"
 )
 
 // MobileDependency collect all dependencies for mobile platform

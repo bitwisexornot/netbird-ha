@@ -10,7 +10,7 @@ info:
 security:
   - device: []
 paths:
-  /private/v2/challenge:
+  /private/challenge:
     post:
       operationId: challenge
       requestBody:
@@ -24,7 +24,7 @@ paths:
                 $ref: '#/components/schemas/Operation'
         '403':
           $ref: '#/components/responses/Denied'
-  /private/v2/status:
+  /private/status:
     post:
       operationId: operationStatus
       requestBody:
@@ -38,7 +38,7 @@ paths:
                 $ref: '#/components/schemas/Result'
         '403':
           $ref: '#/components/responses/Denied'
-  /private/v2/machine:
+  /private/machine:
     post:
       operationId: bindMachine
       description: Only machine_enroll or machine_connect. No Authorization header.
@@ -49,7 +49,7 @@ paths:
           $ref: '#/components/responses/Committed'
         '403':
           $ref: '#/components/responses/Denied'
-  /private/v2/setup:
+  /private/setup:
     post:
       operationId: redeemSetup
       description: One setup_redeem for the enrolled recipient.
@@ -63,7 +63,7 @@ paths:
           $ref: '#/components/responses/Committed'
         '403':
           $ref: '#/components/responses/Denied'
-  /private/v2/peer-status/{target}:
+  /private/peer-status/{target}:
     get:
       operationId: ownPeerStatus
       description: Only pat_access for the enrolled target. No request body.
@@ -93,12 +93,12 @@ components:
       type: apiKey
       in: header
       name: Authorization
-      description: NBHA-PAT2, one space, 32 bytes in unpadded base64url.
+      description: NetBranch-PAT, one space, 32 bytes in unpadded base64url.
     setup:
       type: apiKey
       in: header
       name: Authorization
-      description: NBHA-Setup2, one space, 32 bytes in unpadded base64url.
+      description: NetBranch-Setup, one space, 32 bytes in unpadded base64url.
   requestBodies:
     Initiation:
       required: true

@@ -1,7 +1,7 @@
 package ipcauth
 
 import (
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 const servicePath = "/daemon.DaemonService/"

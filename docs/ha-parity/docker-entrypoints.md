@@ -1,7 +1,7 @@
 <!-- docs/ha-parity/docker-entrypoints.md | rev 1.0.0 -->
 # Container execution inventory and native replacements
 
-The inventory was taken from the pinned fork and donor source trees and reviewed against the Stage 01 worktree. It covers entry points and the resources they invoke, including indirect calls from test helpers, release generators, and documentation-driven setup. The legacy paths and donor inputs remain available by Git object ID. Native runtime evidence lives with each stage's guest results. [Fork source](https://github.com/bitwisexornot/netbird-ha/tree/f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442) · [Donor source](https://github.com/netbirdio/netbird/tree/v0.85.1)
+The inventory was taken from the pinned fork and donor source trees and reviewed against the Stage 01 worktree. It covers entry points and the resources they invoke, including indirect calls from test helpers, release generators, and documentation-driven setup. The legacy paths and donor inputs remain available by Git object ID. Native runtime evidence lives with each stage's guest results. [Fork source](https://github.com/bitwisexornot/netbranch/tree/f1cf7f6b9d91ffd17aeb83f81ee61c351cd88442) · [Donor source](https://github.com/bitwisexornot/netbranch/tree/v0.85.1)
 
 ## Legacy fork and Stage 01 replacement surface
 

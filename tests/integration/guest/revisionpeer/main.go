@@ -32,8 +32,8 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/protoadapt"
 
-	"github.com/netbirdio/netbird/encryption"
-	mgmt "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/encryption"
+	mgmt "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 const timeout = 25 * time.Second
@@ -199,7 +199,7 @@ func main() {
 	sshKey, err := ssh.NewPublicKey(pub)
 	check("ssh_public", err == nil, err)
 	meta := &mgmt.PeerSystemMeta{Hostname: "revision-peer", GoOS: "linux", OS: "Debian", Platform: "amd64",
-		Kernel: "linux", OSVersion: "13", NetbirdVersion: "0.85.1"}
+		Kernel: "linux", OSVersion: "13", NetbranchVersion: "0.85.1"}
 	req := &mgmt.LoginRequest{IdentityProtocol: 1, Meta: meta, PeerKeys: &mgmt.PeerKeys{
 		WgPubKey: []byte(p.key.PublicKey().String()), AuthPubKey: auth, SshPubKey: ssh.MarshalAuthorizedKey(sshKey)}}
 	_, err = p.login(ctx, req)

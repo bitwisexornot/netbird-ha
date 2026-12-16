@@ -5,7 +5,7 @@ import Button from "@/components/Button";
 import { Input } from "@/components/Input";
 import PinCodeInput, { type PinCodeInputRef } from "@/components/PinCodeInput";
 import { SegmentedTabs } from "@/components/SegmentedTabs";
-import { PoweredByNetBird } from "@/components/PoweredByNetBird";
+import { PoweredByNetBranch } from "@/components/PoweredByNetBranch";
 import { Card } from "@/components/Card";
 import { Title } from "@/components/Title";
 import { Description } from "@/components/Description";
@@ -22,7 +22,7 @@ const methods: NonNullable<Data["methods"]> =
 
 function App() {
   useEffect(() => {
-    document.title = "Authentication Required - NetBird Service";
+    document.title = "Authentication Required - NetBranch Service";
   }, []);
 
   const [error, setError] = useState<string | null>(null);
@@ -109,7 +109,7 @@ function App() {
             <Loader2 className="animate-spin" size={24} />
           </div>
         </Card>
-        <PoweredByNetBird />
+        <PoweredByNetBranch />
       </main>
     );
   }
@@ -209,7 +209,7 @@ function App() {
           </div>
         </Card>
 
-      <PoweredByNetBird />
+      <PoweredByNetBranch />
     </main>
   );
 }

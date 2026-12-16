@@ -5,10 +5,10 @@
 	"info": {
 		"0000": {
 			"ProductVersion": "0.0.1",
-			"CompanyName": "NetBird",
-			"FileDescription": "NetBird desktop client",
+			"CompanyName": "NetBranch",
+			"FileDescription": "NetBranch desktop client",
 			"LegalCopyright": "NetBird GmbH",
-			"ProductName": "NetBird",
+			"ProductName": "NetBranch",
 			"Comments": "This is a comment"
 		}
 	}

@@ -17,9 +17,9 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/client/iface/device"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	"github.com/netbirdio/netbird/client/internal/stdnet"
+	"github.com/bitwisexornot/netbranch/client/iface/device"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/internal/stdnet"
 )
 
 // keep darwin compatibility

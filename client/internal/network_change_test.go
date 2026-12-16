@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/client/internal/networkmonitor"
-	nbnet "github.com/netbirdio/netbird/client/net"
+	"github.com/bitwisexornot/netbranch/client/internal/networkmonitor"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
 func TestCanHandleWithoutRestart(t *testing.T) {

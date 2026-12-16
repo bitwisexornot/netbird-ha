@@ -19,10 +19,10 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/netbirdio/netbird/client/system"
-	"github.com/netbirdio/netbird/encryption"
-	mgm "github.com/netbirdio/netbird/shared/management/client"
-	rpc "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/client/system"
+	"github.com/bitwisexornot/netbranch/encryption"
+	mgm "github.com/bitwisexornot/netbranch/shared/management/client"
+	rpc "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 type receiptFixture struct {

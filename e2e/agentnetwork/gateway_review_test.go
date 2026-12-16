@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/e2e/harness"
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/e2e/harness"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 // The cases in this file cover behaviour that arrived from code review, after
@@ -125,7 +125,7 @@ func TestDatedModelIdRouting(t *testing.T) {
 // TestBedrockInferenceProfilesReachTheUpstream covers the startup lookup a
 // Bedrock client makes. The proxy forwards it to the configured upstream rather
 // than denying it, so what comes back is the upstream's answer — never a
-// NetBird policy rejection.
+// NetBranch policy rejection.
 func TestBedrockInferenceProfilesReachTheUpstream(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()

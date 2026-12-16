@@ -8,7 +8,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/net/http2"
 
-	"github.com/netbirdio/netbird/util/wsproxy"
+	"github.com/bitwisexornot/netbranch/util/wsproxy"
 )
 
 // Config contains the configuration for the WebSocket proxy.

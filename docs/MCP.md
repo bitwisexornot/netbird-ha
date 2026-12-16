@@ -1,7 +1,7 @@
-<!-- MCP.md|docs/MCP.md|rev 4.0.0 -->
+<!-- MCP.md|docs/MCP.md|rev 4.1.0 -->
 # Commissioning a private read-only Management client
 
-This release provides a restricted Model Context Protocol (MCP) interface for an independently authorized service. Use an isolated evaluation network. Keep the feature disabled at uncommissioned sites. A normal MCP client needs an adapter implementing the private authentication contract. Human credentials, service passwords, setup keys and ordinary API tokens cannot be substituted. No discovery, OAuth, device flow, browser callback or PKCE endpoint is provided.
+This release provides a restricted Model Context Protocol (MCP) interface for an independently authorized service. Use an isolated evaluation network. Keep the feature disabled at uncommissioned sites. A normal MCP client needs an adapter implementing the private authentication contract. Human credentials, service passwords, setup keys and ordinary API tokens cannot be substituted. No identity discovery, OAuth, device flow, browser callback or PKCE endpoint is provided.
 
 ## Trust and ownership
 
@@ -18,21 +18,65 @@ This release provides a restricted Model Context Protocol (MCP) interface for an
 
 | Endpoint | Wire and result | Operational limit |
 | --- | --- | --- |
-| Dedicated Management `POST /api/mcp` | TLS 1.3 client authentication, exact approved Host including port, `Authorization: MCP <assertion>`, JSON-RPC 2.0 for protocol revision `2025-11-25`. Send `Content-Type: application/json` and accept both JSON and event stream. Use the negotiated protocol header on subsequent requests. | Stateless response, one authenticated request per connection, 32 KiB request, 128 KiB output, five-second dispatch budget and eight catalog entries per page. No cookie, browser Origin or forwarded credentials. |
-| Dedicated receiver `POST /mcp/v1/state/A` or `/B` | Direct mTLS with separate pinned sender, matching SNI and Host. Send `application/octet-stream` with a fixed length. Receive JSON members `arm`, `seq`, `profile` and `digest`. | 65,536 bytes. Repeating identical current state is safe. A conflict, denied sender, malformed length or stale snapshot earns no acknowledgment. |
+| Dedicated Management `POST /api/mcp` | TLS 1.3 client authentication, exact approved Host including port, `Authorization: MCP <assertion>`, JSON-RPC 2.0 for protocol revision `2026-07-28`. Send `Content-Type: application/json` and accept both JSON and event stream. Mirror method, revision and applicable parameters on every request. | Stateless response, one authenticated request per connection, 32 KiB request, 128 KiB output, five-second dispatch budget and eight catalog entries per page. No cookie, browser Origin or forwarded credentials. |
+| Dedicated receiver `POST /mcp/state/A` or `/B` | Direct mTLS with separate pinned sender, matching SNI and Host. Send `application/octet-stream` with a fixed length. Receive JSON members `arm`, `seq`, `profile` and `digest`. | 65,536 bytes. Repeating identical current state is safe. A conflict, denied sender, malformed length or stale snapshot earns no acknowledgment. |
 | Human Management `GET /api/mcp-admin` and `POST /api/mcp-admin` | Authenticated account administration, status or one-way emergency stop. Preserve the exact operation ID across uncertainty. | For stop reconciliation only, include a single `X-MCP-Stop-Only: 1` on the authenticated GET. The restricted result identifies the account, current profile, recorded profile, stop time, original operation and whether the viewer recorded it. It conveys no feed readiness. A stop returns 204 only for the exact owner, account, submitted profile and operation. A conflicting submission returns 409 and preserves the original receipt. See [receipt reconciliation](../infrastructure_files/native/dashboard/README.md#receipt-reconciliation). Human permissions and the PostgreSQL suspension record apply on both arms. No grant issuance or remote approval by the browser. |
 
 Keep the tool listener behind network ACLs and direct client TLS. A proxy may pass the TLS stream untouched. Never convert a client identity into proxy headers. The application router dispatches six reviewed reads under the current account. Model input cannot supply arbitrary HTTP destinations. Response fields are projected before disclosure. Names returned from the API are data. Do not use them as instructions or approvals. The [catalog disposition ledger](../management/internals/modules/mcpapi/catalog-review.json) records the reviewed historical surface. The [current catalog](../management/internals/modules/mcpapi/catalog.go) defines the permission and output vocabulary. Client and deployment counters share a Redis authority with limits of 60 and 240 admissions per 60-second window respectively. Refuse new calls on missing coordination or authority.
+
+## Find and use approved tools
+
+**Account owner** — Sign in on the enrolled Dashboard origin and open **Settings → MCP access**. Check the account, mode, approved names, catalog and profile digests, epoch, accepted checkpoint, expiry and stop record. The owner view lists the enrolled policy. Actual access can be narrower for a particular caller. A missing tab calls for a check of account ownership and settings permissions. The handler exists only when Management has an approved MCP configuration. A 404 on the exact owner path calls for a deployment and route check. Never substitute the private client endpoint. A stale feed can leave only the independently authorized stop record visible. The browser has no private tool credential and cannot run a tool.
+
+**Private client operator** — Use the dedicated mTLS listener and the [client contract](../management/internals/modules/mcpapi/README.md#client-contract). Use `server/discover` to check the pinned protocol and catalog at the authenticated endpoint. Validate the peer certificate independently. Obtain scoped resources and a per-peer template with `resources/list` and `resources/templates/list`. Use `resources/read` for the same bounded, typed data available through the matching tool. Select a fixed network, service or withdrawal checklist with `prompts/list` and `prompts/get`. A successful transport check alone cannot establish operational health.
+
+Request `tools/list` with the required request metadata. Follow each returned `nextCursor` as the next request's `cursor` until it is absent. The server returns at most eight descriptors per page. Use the descriptor's `description` and `inputSchema` for help. Restart listing after a scope or identity change. Never infer permission to call a missing tool from this guide. Do not send a Dashboard bearer, cookie, generic API token or proxy identity header to the tool service.
+
+| Operator question | Tool | Scope and interpretation |
+| --- | --- | --- |
+| Which peers are visible? | `list_peers` | Peer identity, name and connection status |
+| Is a particular peer connected? | `get_peer` | Requires `peer_id` and returns a single visible peer |
+| What can this peer reach? | `list_accessible_peers` | Requires `peer_id` and lists visible destinations |
+| How large is a group? | `list_groups` | Peer and resource counts without membership details |
+| Which policies are enabled? | `list_policies` | Policy identifiers, names and enablement |
+| Which routes are enabled? | `list_routes` | Route identifiers, enablement and metrics |
+| Is the observed cluster ready? | `get_cluster_health` | Readiness and observed arm count |
+| Which Management arms are ready? | `list_management_replicas` | Both readiness values and the observation generation |
+| Has CLI identity state caught up? | `get_issuer_sync_status` | CLI stream lag and acknowledgment |
+| Are CLI withdrawals pending? | `get_withdrawal_status` | CLI backlog and acknowledgment, independent of private tool suspension |
+| Is the synchronous replica current? | `get_database_replication_status` | Ready state and lag of the observed replica |
+| Is this gateway draining? | `get_gateway_health` | Eligibility and drain state |
+| Is local placement valid? | `get_placement_status` | This arm's eligibility and signed expiry |
+| Is resource authorization current? | `get_resource_authorization_status` | Readiness and policy epoch |
+| When is the first certificate expiry? | `list_expiring_certificates` | Earliest expiry and count due, without certificate identities |
+| When do my peers expire? | `get_peer_lease_status` | Principal-scoped active count and earliest horizon |
+| Do my operations need reconciliation? | `get_pending_operations` | Principal-scoped unresolved count |
+| Is audit delivery continuous? | `get_audit_status` | Continuity and age of the last receipt |
+
+The first six tools are available for individual approval in either mode. Their list results use `items` and optional `nextAfter`. Supply that value as `after` on the next call. The optional `limit` ranges from 1 to 50 and defaults to 20. The remaining tools require mode 2 and take no arguments, including the two inspection names beginning with `list_`. Each returns a single observation. Inspect `scope`, `source`, `partial`, `observedAt` and `expiresAt` before interpreting `values`. An unavailable or expired observation must never be displayed as a healthy zero. A current observation can show an unhealthy service.
+
+For `tools/call`, verify the JSON-RPC ID and result, then check `isError` before parsing the text item as projected JSON. Render labels as untrusted text. Do not run commands, open URLs or issue further requests based on returned text.
+
+### Cancel a read or withdraw authority
+
+| Intent | Action | Result |
+| --- | --- | --- |
+| Stop waiting for one read | Cancel the local request and close its dedicated connection. Discard incomplete output. | The stateless listener bounds work by the request context and live grant deadline. There is no remote cancellation receipt. Delivered bytes remain delivered. |
+| Abandon a pending owner stop | Leave the confirmation form before submitting. If a submission might have crossed the boundary, check its original receipt. | Closing a tab after submission cannot undo a committed stop. |
+| Revoke one client grant | Use the independent issuer's revocation procedure and verify the signed checkpoint on both receiver and Management arms. | A client disconnect alone does not revoke a grant. |
+| Stop this account permanently | Use **Emergency suspension** with a fresh action-specific approval. Verify the original receipt after acknowledgment or reply loss. | There is no Dashboard resume action. A new profile does not clear the account stop. |
+
+The private interface does not expose generic execution or a mutation tool. Keep the separately approved [local review procedure](#isolated-change-trial) isolated from interactive accounts.
 
 ## Signed records
 
 Use the exact [paired issuer](IDENTITY_TRUST.md) from Management and the protected deployment, for example `https://auth.example`. Both the tool origin and the receiver's HTTPS endpoint require a lowercase DNS name with at least two labels, an alphabetic final label of 2–63 characters and an explicit port of 1–65535 without leading zeros. The complete HTTPS origin is at most 256 ASCII bytes. Neither endpoint accepts a path in the origin. The receiver configuration stores only the host and port. Use separate service credentials.
 
-Transmit two unpadded canonical base64url segments separated by a single period. The first segment carries the raw compact JSON document. The second carries the 64-byte Ed25519 signature over ASCII `netbird-ha/mcp/v1/` followed by the record kind, a NUL byte and the raw JSON. Use lexical field order, restricted ASCII, integer UTC seconds unless a field ends in `MS`, lower-case hexadecimal SHA-256 and no whitespace. Hash the entire transmitted representation including the period for a record commitment. Sorted arrays must be unique. Reject unknown, duplicate or differently cased members, trailing data, noncanonical integers and alternate encodings.
+Transmit two unpadded canonical base64url segments separated by a single period. The first segment carries the raw compact JSON document. The second carries the 64-byte Ed25519 signature over ASCII `netbranch/mcp/` followed by the record kind, a NUL byte and the raw JSON. Use lexical field order, restricted ASCII, integer UTC seconds unless a field ends in `MS`, lower-case hexadecimal SHA-256 and no whitespace. Hash the entire transmitted representation including the period for a record commitment. Sorted arrays must be unique. Reject unknown, duplicate or differently cased members, trailing data, noncanonical integers and alternate encodings.
 
 | Kind | Required payload keys | Lifetime and checks |
 | --- | --- | --- |
-| `profile` | `aud catalog client deployment epoch exp iat issuer key leaf mode origin path policy previous stream tenant tools v` | Up to 30 days. Pin exact profile bytes, offline root, compiled catalog and local mapping. Online public key differs from root. Use a unique stream UUID, `netbird-ha-mcp` audience and `/api/mcp` path. A successor commits its predecessor. Never infer a destination from downloaded metadata. |
+| `profile` | `aud catalog client deployment epoch exp iat issuer key leaf mode origin path policy previous stream tenant tools v` | Up to 30 days. Pin exact profile bytes, offline root, compiled catalog and local mapping. Online public key differs from root. Use a unique stream UUID, `netbranch-mcp` audience and `/api/mcp` path. A successor commits its predecessor. Never infer a destination from downloaded metadata. |
 | `assertion` | `aud client epoch exp grant iat iss jti leaf mode profile session sub tenant tools v` | At most 120 seconds and 8,192 bytes, strictly inside profile scope. Bind the certificate DER hash, client and explicitly enrolled subject UUID. Require a live matching checkpoint on admission and before delivery. |
 | `state` | `active epoch exp iat profile revoked seq stream v` | At most 15 seconds. Use a full signed set, monotonically increasing sequence and nondecreasing issuance time. Keep terminal hashes forever within the stream. Repeat at four-second intervals. Stop before the bounded set fills. No automatic epoch reset. |
 | `claim` | `digest exp iat operation profile v` | At most 60 seconds, tied to committed canonical proposal and present in current active set. No reusable client capability. |
@@ -56,7 +100,7 @@ The PostgreSQL reader limits pending registration or extension counts to the cur
 
 Install [label.sql](../management/tools/mcp-bridge/label.sql) once in a disposable database with no access to network policy. The offline owner creates a single enrolled login and target. Use local peer authentication, grant only schema usage and the two functions, and give the executor an independent 32-byte Ed25519 seed in a private file. Preserve the database, receipts and role identity together. The database trusts this constrained executor to validate the signatures. Do not grant this role to a person or to Management.
 
-The executor configuration contains `trust catalog target seed socket database`. The proposal contains `after arguments before beforeVersion effect expiresMS operation profile proposer risk schema target tool v`. Require exact canonical bytes, one `label` per value, identical arguments and result, a changed label, a positive precondition revision, `set_review_label`, `replace_review_label` and `isolated_fixture`. The schema is SHA-256 of the ASCII label `netbird-ha/mcp/v1/set_review_label`. The change digest covers `netbird-ha/mcp/v1/change`, a NUL and proposal bytes. Two different reviewers must endorse the complete diff through the external authority before a claim is released.
+The executor configuration contains `trust catalog target seed socket database`. The proposal contains `after arguments before beforeVersion effect expiresMS operation profile proposer risk schema target tool v`. Require exact canonical bytes, one `label` per value, identical arguments and result, a changed label, a positive precondition revision, `set_review_label`, `replace_review_label` and `isolated_fixture`. The schema is SHA-256 of the ASCII label `netbranch/mcp/set_review_label`. The change digest covers `netbranch/mcp/change`, a NUL and proposal bytes. Two different reviewers must endorse the complete diff through the external authority before a claim is released.
 
 Run `mcp-bridge apply CONFIG PROPOSAL CLAIM RECEIPT` with absolute paths and an unused receipt path. A matching retry may recover the original receipt. Never generate a new operation solely because output was lost. To reverse a completed trial, obtain new independent approval for the inverse diff with the current version as the precondition. Keep the original receipt. No production network or identity mutation is qualified.
 
@@ -76,7 +120,7 @@ Use `mcp-bridge handoff PINS BUNDLE` only under independent operator control whi
 The Dashboard chooses a fresh lowercase UUID v4 before asking for credentials. The optional `mcp_stop_sha256` field on its HTTPS session request is lowercase hex SHA-256 of the byte string below. The three separators are single zero bytes. Omit a trailing separator.
 
 ```text
-netbird-ha/mcp/stop/v1\0ACCOUNT_ID\0PROFILE_SHA256\0OPERATION_ID
+netbranch/mcp/stop/v1\0ACCOUNT_ID\0PROFILE_SHA256\0OPERATION_ID
 ```
 
 An enrolled issuer verifies the ordinary interactive credentials and consumes an unused current-step factor for this exact target. Only the dedicated Dashboard token may carry the matching signed claim. Renewal, ordinary login and CLI credentials provide no confirmation. The local route checks the live owner, principal binding, commitment and token age before committing a permanent stop. The request UUID here is the same value sent as `X-Request-ID`. On an uncertain reply compare the original receipt with a fresh owner-authorized GET. Never resubmit a different operation. See the [browser procedure](../infrastructure_files/native/dashboard/README.md#receipt-reconciliation).

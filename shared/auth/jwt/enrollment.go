@@ -9,7 +9,7 @@ import (
 
 var (
 	pairedOrigin     = regexp.MustCompile(`^https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?::([1-9][0-9]{0,4}))?$`)
-	resourceAudience = regexp.MustCompile(`^netbird-proxy-[a-z][a-z0-9]{0,9}$`)
+	resourceAudience = regexp.MustCompile(`^netbranch-proxy-[a-z][a-z0-9]{0,9}$`)
 )
 
 // ValidPairedIssuer checks the identifier shared by the deployment, signed

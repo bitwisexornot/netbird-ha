@@ -16,7 +16,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	gstatus "google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
 )
 
 func printed(t *testing.T, err error) string {
@@ -34,7 +34,7 @@ func TestPrintCommandErrorStripsTheGRPCEnvelope(t *testing.T) {
 	out := printed(t, ipcauth.SessionHeldError("disconnecting"))
 
 	assert.Contains(t, out, "Disconnecting is refused while another user has this machine connected.")
-	assert.Contains(t, out, "netbird down", "the remedy is shown")
+	assert.Contains(t, out, "netbranch down", "the remedy is shown")
 	assert.NotContains(t, out, "rpc error")
 	assert.NotContains(t, out, "PermissionDenied")
 	assert.NotContains(t, out, "Error:", "guidance stands on its own")
@@ -69,7 +69,7 @@ func TestPrintCommandErrorLeavesForeignStatusAlone(t *testing.T) {
 
 func TestPrintCommandErrorRendersEveryDaemonReason(t *testing.T) {
 	for name, err := range map[string]error{
-		"privilege": ipcauth.PrivilegeError("Claiming a profile requires root.", "sudo netbird profile claim"),
+		"privilege": ipcauth.PrivilegeError("Claiming a profile requires root.", "sudo netbranch profile claim"),
 		"session":   ipcauth.SessionHeldError("connecting"),
 		"ownership": ipcauth.NotOwnerError("switching profile"),
 	} {
@@ -99,7 +99,7 @@ func TestDaemonDenialSurvivesAnyWrapping(t *testing.T) {
 			assert.NotContains(t, out, "rpc error", "the envelope must never reach the terminal")
 			assert.NotContains(t, out, "PermissionDenied")
 			assert.Contains(t, out, "Switching profile is refused")
-			assert.Contains(t, out, "netbird down")
+			assert.Contains(t, out, "netbranch down")
 		})
 	}
 }
@@ -246,6 +246,6 @@ func TestDenialGuidanceForAnUnownedProfile(t *testing.T) {
 	assert.Contains(t, guidance, "Connecting is refused because this profile has no owner.")
 	assert.Contains(t, guidance, "console", "a caller away from the console is told how profiles get claimed")
 	assert.Contains(t, guidance, "Run this command to claim the profile, then retry your original command:\n\n    ")
-	assert.Contains(t, guidance, "netbird profile claim default")
+	assert.Contains(t, guidance, "netbranch profile claim default")
 	assert.Contains(t, guidance, "Learn more: "+ipcauth.ProfileOwnershipDocsURL)
 }

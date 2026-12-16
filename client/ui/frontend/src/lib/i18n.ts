@@ -95,7 +95,7 @@ export async function initI18n(): Promise<void> {
     syncDocumentLang();
     i18next.on("languageChanged", syncDocumentLang);
 
-    Events.On("netbird:preferences:changed", (e) => {
+    Events.On("netbranch:preferences:changed", (e) => {
         const next = e.data?.language;
         if (next && next !== i18next.language) {
             i18next.changeLanguage(next).catch((err: unknown) => {

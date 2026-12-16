@@ -4,7 +4,7 @@
 
 > **Historical test record.** These scenarios describe the pre-cutover branch. Local sign-in, enrollment and browser flows have been retired. For current checks, use the [revision fixtures](README.md#current-identity-and-installer-coverage).
 
-Use the locked Debian 13 amd64 cloud image and the fork's [QEMU harness](../README.md). Verify the pinned native inputs and current host-built NetBird binaries. Build Redis, Traefik and coturn as selected by the topology from the [locked native sources](../../../infrastructure_files/native/sources.lock.json). PostgreSQL and ICU are independent fixture inputs. Host builds use the ordinary Go optimizer, native `-O1`, and at most eight concurrent compile jobs across workstreams.
+Use the locked Debian 13 amd64 cloud image and the fork's [QEMU harness](../README.md). Verify the pinned native inputs and current host-built NetBranch binaries. Build Redis, Traefik and coturn as selected by the topology from the [locked native sources](../../../infrastructure_files/native/sources.lock.json). PostgreSQL and ICU are independent fixture inputs. Host builds use the ordinary Go optimizer, native `-O1`, and at most eight concurrent compile jobs across workstreams.
 
 | QEMU topology | Runtime coverage |
 | --- | --- |
@@ -15,9 +15,9 @@ Use the locked Debian 13 amd64 cloud image and the fork's [QEMU harness](../READ
 | [TURN](../qemu/stage06-turn.example.json) | STUN and authenticated TURN with native coturn and Management-issued credentials |
 | [Forwarding trust and diagnostics](../qemu/stage06-trust.example.json) | Explicit trusted proxy hops, direct gRPC peers, malformed configuration, Relay forwarding and startup diagnostics |
 
-The [Dashboard guide](../../../infrastructure_files/native/dashboard/README.md) describes the verified export and browser inputs. The [TURN guide](../../../infrastructure_files/native/TURN.md) records native credential rotation and the separate roles of STUN, TURN and NetBird Relay.
+The [Dashboard guide](../../../infrastructure_files/native/dashboard/README.md) describes the verified export and browser inputs. The [TURN guide](../../../infrastructure_files/native/TURN.md) records native credential rotation and the separate roles of STUN, TURN and NetBranch Relay.
 
-For the standalone topology, put `netbird-management`, `netbird-signal`, `netbird-relay`, and pinned `traefik` under `bin/`. Compile `./tests/integration/guest/stage06standalone` with `go test -c -tags stage06_standalone` into `bin/stage06-standalone.test`. Place Redis and the PostgreSQL and ICU packages at the paths in a copy of `stage05-stores.example.json` named `stores.json`. Reuse the [Management geographic fixtures](STAGE05.md). Put the renderer at `native/edge.py`, the standalone script and its local imports under `guest/`, and a private `credentials/` tree produced by the paired fixture's `build-inputs` action.
+For the standalone topology, put `netbranch-management`, `netbranch-signal`, `netbranch-relay`, and pinned `traefik` under `bin/`. Compile `./tests/integration/guest/stage06standalone` with `go test -c -tags stage06_standalone` into `bin/stage06-standalone.test`. Place Redis and the PostgreSQL and ICU packages at the paths in a copy of `stage05-stores.example.json` named `stores.json`. Reuse the [Management geographic fixtures](STAGE05.md). Put the renderer at `native/edge.py`, the standalone script and its local imports under `guest/`, and a private `credentials/` tree produced by the paired fixture's `build-inputs` action.
 
 Compile `./combined/cmd` into `bin/stage06-combined.test` for the first action. It verifies that an external Relay owns its dedicated health listener before the second action exercises the standalone application stack.
 
@@ -38,7 +38,7 @@ The paired topology runs the shared PostgreSQL and Redis, first Combined Managem
 
 | Artifact path in the guest input tree | Content |
 | --- | --- |
-| `bin/netbird-server`, `bin/netbird-relay`, `bin/netbird` | Current Combined, Relay, and qualified client executables |
+| `bin/netbranch-server`, `bin/netbranch-relay`, `bin/netbranch` | Current Combined, Relay, and qualified client executables |
 | `bin/traefik`, `bin/redis-server` | Traefik 3.8.2 and Redis 8.12.2 built from their [pinned sources](../../../infrastructure_files/native/sources.lock.json) |
 | `packages/`, `geo/` | Pinned PostgreSQL, ICU, and geographic fixtures from [Management fixture](STAGE05.md) |
 | `native/edge.py` | Current file-provider renderer |
@@ -49,7 +49,7 @@ The paired topology runs the shared PostgreSQL and Redis, first Combined Managem
 
 Run `PYTHONDONTWRITEBYTECODE=1 python3 tests/integration/guest/stage06_edge.py build-inputs /absolute/guest-inputs/stage06-credentials`. Use the same harness invocation with `--topology tests/integration/qemu/stage06.example.json`. Allow transient disk space for both guest overlays and the staging transfer.
 
-The fixture starts both replicas before setup and sends a legitimate first-owner request to each. One creates the owner and the other returns HTTP 412. It checks the committed setup state on both replicas and signs in through HTTPS OAuth authorization-code/PKCE as the winning owner. It compares real Management `GetServerKey` replies from both private h2c backends and from HTTPS on the peer networks. It also checks HTTP/2 negotiation, balanced REST requests, and active Management streams on both replicas. It sends direct P2P traffic in both directions, blocks direct reachability, and forces NetBird Relay. It verifies two authenticated WebSocket peers using the dedicated Relay's active peer metric and stops a replica carrying live streams. Both clients must reconnect with stable addresses and exchange Relay traffic. The second guest sends a native UDP STUN binding request. Run browser checks in the [dedicated topology](../qemu/stage06-dashboard.example.json). The guest verifies the edge journal contains only approved routing and status fields and excludes known fixture credentials.
+The fixture starts both replicas before setup and sends a legitimate first-owner request to each. One creates the owner and the other returns HTTP 412. It checks the committed setup state on both replicas and signs in through HTTPS OAuth authorization-code/PKCE as the winning owner. It compares real Management `GetServerKey` replies from both private h2c backends and from HTTPS on the peer networks. It also checks HTTP/2 negotiation, balanced REST requests, and active Management streams on both replicas. It sends direct P2P traffic in both directions, blocks direct reachability, and forces NetBranch Relay. It verifies two authenticated WebSocket peers using the dedicated Relay's active peer metric and stops a replica carrying live streams. Both clients must reconnect with stable addresses and exchange Relay traffic. The second guest sends a native UDP STUN binding request. Run browser checks in the [dedicated topology](../qemu/stage06-dashboard.example.json). The guest verifies the edge journal contains only approved routing and status fields and excludes known fixture credentials.
 
 To replay the replica restart and fresh OAuth checks independently, copy the paired topology and replace its `qualify` action argument with `auth-restart`. The same new ID token must authorize the same owner through HTTPS and both private Management endpoints. The fixture reports numeric HTTP statuses and fixed JWT validation categories. A verifier's explicit before-issuance refusal permits one bounded retry of the same token after both guest clocks reach its issuance time.
 

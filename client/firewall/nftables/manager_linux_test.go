@@ -17,10 +17,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
 
-	fw "github.com/netbirdio/netbird/client/firewall/manager"
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	nbnet "github.com/netbirdio/netbird/client/net"
+	fw "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
 var ifaceMock = &iFaceMock{

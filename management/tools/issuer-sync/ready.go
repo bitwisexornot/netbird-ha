@@ -7,7 +7,7 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/netbirdio/netbird/management/server/issuerstate"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate"
 )
 
 // ready does not acquire the stream lock or advance any receipt. The exact

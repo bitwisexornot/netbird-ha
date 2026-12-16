@@ -5,8 +5,8 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/updater/installer"
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/updater/installer"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 func (s *Server) GetInstallerResult(ctx context.Context, _ *proto.InstallerResultRequest) (*proto.InstallerResultResponse, error) {

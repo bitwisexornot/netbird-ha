@@ -1,10 +1,10 @@
-<!-- README.md|infrastructure_files/native/dashboard/README.md|rev 4.0.0 -->
+<!-- README.md|infrastructure_files/native/dashboard/README.md|rev 4.1.0 -->
 
 # Dashboard and public TLS gateway
 
-Use this fork's browser export and clients together. The stock Dashboard, the original HA callback setup and authentication settings from older releases are incompatible. Move to a dedicated HTTPS origin under operator control. Remove old site workers and clear previous site data before cutover. Sign-in refuses to run under a controlling worker.
+Use this fork's browser export and clients together. The stock Dashboard, legacy callbacks and older authentication settings are incompatible. Move to a dedicated HTTPS origin under operator control. Remove old site workers and clear previous site data before cutover. Sign-in refuses to run under a controlling worker.
 
-The browser talks only to the Dashboard origin. A dedicated third party vendor portal must already be enrolled for the site's tenant and the `netbird-dashboard` audience. The separate native-client portal uses its own origin, service identity and grant. This repository ships neither portal nor any private authority code.
+The browser talks only to the Dashboard origin. A dedicated third party vendor portal must already be enrolled for the site's tenant and the `netbranch-dashboard` audience. The separate native-client portal uses its own origin, service identity and grant. This repository ships neither portal nor any private authority code.
 
 ```mermaid
 flowchart TD
@@ -25,18 +25,58 @@ Start from a clean checkout of this fork. Use Go 1.26.10, Python 3.11 or later w
 
 ```sh
 git clone --branch v2.101.0 --depth 1 https://github.com/netbirdio/dashboard.git /srv/input/dashboard
-mkdir -p /srv/netbird-ha-build
+mkdir -p /srv/netbranch-build
 python3 infrastructure_files/native/dashboard/build.py \
   --source /srv/input/dashboard \
   --node-bin /srv/input/node-v24.24.0/bin \
-  --session-module /srv/netbird-ha-build/portal.mjs \
-  --output /srv/netbird-ha-build/dashboard-out --jobs 2
-go build -p 2 -trimpath -o /srv/netbird-ha-build/portalguard ./infrastructure_files/native/dashboard/portalguard
+  --public-config /srv/input/dashboard.json \
+  --session-module /srv/netbranch-build/portal.mjs \
+  --output /srv/netbranch-build/dashboard-out --jobs 2
+go build -p 2 -trimpath -o /srv/netbranch-build/portalguard ./infrastructure_files/native/dashboard/portalguard
 ```
 
-The [donor commit](https://github.com/netbirdio/dashboard/tree/0c64760c60ceeea7320c824728519a5e1750dfcc) is `0c64760c60ceeea7320c824728519a5e1750dfcc`. Its tree must equal `e6c18a1fe5246014b6298c667ebe45f4e8737be6`. The build exports that object, applies [upstream.patch](upstream.patch), removes disabled modules before compilation and verifies the patched package-lock SHA-256 `ba62a48404ec1c3853d8b46f8fb983913148345a7b18335525566e877f71ddb8`. The Next.js 16.5.1 [GitHub source pin](../sources.lock.json) and the npm registry tarball have different digests. The wrapper checks the npm tarball's SHA-512 separately and uses `npm ci` with lifecycle scripts disabled. The static export runs the explicit build and post-build commands. Inline application scripts become local files. Each HTML entry carries SHA-384 script integrity. The server adds the runtime configuration integrity hash.
+Prepare `/srv/input/dashboard.json` from [public.example.json](public.example.json) before building. Set the approved public HTTPS origin and protect the file against group and other writes. The build binds the exact origin and file SHA-256 to `licenses/versions.json`. Provision that same file byte for byte on the destination before installation. Both the installer and the static service reject a mismatch, including changes that only alter formatting.
 
-Keep the exported `licenses/` directory with each release. It records the donor tree, npm and Node versions, package lock, patch digest, Dashboard license, authors, font and package notices. The former NetBird 0.85.1 browser client, Go 1.26.10 runtime and IronRDP 0.0.2 hashes remain in `excludedAssetsSHA256` for provenance. Those binaries are absent. Browser peer enrollment, SSH, RDP and VNC require an independent grant and remain disabled. The browser cannot publish applications. Operators can commission a separate [private resource proxy](../../../proxy/README.md) outside this edge. The public gateway below only serves this deployment's fixed endpoints.
+The [donor commit](https://github.com/netbirdio/dashboard/tree/0c64760c60ceeea7320c824728519a5e1750dfcc) is `0c64760c60ceeea7320c824728519a5e1750dfcc`. Its tree must equal `e6c18a1fe5246014b6298c667ebe45f4e8737be6`. The build exports that object, applies the deterministic brand mapping, [upstream.patch](upstream.patch), [mcp-admin.patch](mcp-admin.patch), [host-access.patch](host-access.patch) and [native-enrollment.patch](native-enrollment.patch), removes disabled modules before compilation and verifies the patched package-lock SHA-256 `902991f0b1e7dbd6b2fd8452dc32accbfc94a0a4d1014aa7836f06e145d81afa`. The Next.js 16.5.1 [GitHub source pin](../sources.lock.json) and the npm registry tarball have different digests. The wrapper checks the npm tarball's SHA-512 separately and uses `npm ci` with lifecycle scripts disabled. The static export runs the explicit build and post-build commands. Inline application scripts become local files. Each HTML entry carries SHA-384 script integrity. The server adds the runtime configuration integrity hash.
+
+Keep the exported `licenses/` directory with each release. It records the donor tree, npm and Node versions, package lock, patch digest, Dashboard license, authors, font and package notices. Only the locally compiled NetBranch client and the Go 1.26.10 runtime are published. The build records both SHA-256 hashes in `licenses/versions.json` and embeds SHA-384 integrity values in the host page code. Unrelated WebAssembly, RDP, identity callbacks and public reverse proxy routes remain unavailable.
+
+## Device setup
+
+The enrollment dialog directs operators to the [native client guide](../../../client/PORTAL.md). It displays the local trust paths and the attended terminal command. It cannot create setup credentials, display a copied secret, or install anything on another host. Distribution and version announcements are site responsibilities. The build replaces the upstream setup tabs and public cluster wizard with [local guidance](NativeEnrollment.tsx), suppresses remote release and announcement queries and directs static documentation links to this fork. A draft stays incomplete until an operator commissions the actual resource. Reserved `.invalid` placeholders have no authority to supply binaries, profiles or identity data.
+
+## Browser host access
+
+The administrator must sign in interactively on each host tab. The protected browser origin, Management API, Signal and relay WebSockets must share one host and port. Use a trusted TLS certificate. Keep the browser gateway on the public origin and Traefik on verified loopback. The static service listens only on loopback. A reverse proxy application cannot open a host session.
+
+1. Enroll the Linux targets in the same tenant, enable their local SSH or VNC server flag and create an explicit `netbranch-ssh` or `netbranch-vnc` rule. Make the enrolled `host-admin` group a policy source. Review the permitted OS account names and keep root disabled. Leave the legacy SSH wildcard off.
+2. Select the online peer in the Dashboard. Enter the OS account explicitly for SSH or choose VNC console or supported virtual session mode. The browser opens `/peer/ssh` or `/peer/vnc` on this origin. Page URLs contain no authentication secrets. Management checks role, tenant, credential generation and destination policy on the temporary-access POST.
+3. The temporary peer uses a fresh tunnel key and one authorized rule. SSH targets TCP 22 and verifies the mapped SSH host key before password authentication with the Dashboard generation. VNC targets TCP 5900 and uses the session X25519 key generated in WebAssembly. The private half stays in the tab. The destination must approve desktop access. The viewer refuses password prompts and arbitrary third-party servers.
+4. Use **Sign out** in the host tab. It revokes that generation and tears down its client, without ending a normal CLI tunnel. A host tab has no silent renewal. A new session requires interactive sign-in and a new temporary grant. A destination map withdrawal closes affected sessions even before token expiry. Management returns only the Dashboard origin for the browser’s Signal and relay sockets. Feature 2 in the encrypted Signal offer or answer tells the native peer to join the browser’s relay instance, independent of controller election. Configure its exact secure instance URL in the native relay list. The peer never uses a browser-supplied IP to dial that instance. The browser never accepts kernel endpoint policy. Its short map freshness timer operates separately from Linux kernel enforcement on managed peers.
+
+If the first SSH connection cannot reach the target while its route is still coming up, wait for the target and relay to connect. **Try again** in that tab repeats the SSH handshake over the same temporary peer. It does not call temporary access again. Stop if authorization is denied or the server key cannot be verified. If the original temporary-access response was lost, have the administrator reconcile the peer and policy before requesting another session.
+
+### Relay identity and draining sessions
+
+Pin one secure relay instance behind the public `/relay` path. Ensure its advertised URL is in the native Management configuration and resolves to that same relay. The browser connects only to the Dashboard origin. The client rejects an attempt to leave its home instance after a reconnect. The content security policy independently limits WebSocket destinations. Do not rotate the relay identity or switch the public origin under active sessions.
+
+Before changing a pin, stop admission of new temporary peers, sign out active host tabs and wait for Management to confirm withdrawal of temporary peers, policies and target sessions. Drain the old edge sockets. Commission the new relay, verify its TLS identity and URL, then deploy the signed site for the selected origin on a fresh edge. Sign in again and validate both host transports before opening access. The site signature covers the browser configuration and static export. Backend routing, TLS enrollment and relay identity remain separately protected infrastructure settings.
+
+## Approve the static site
+
+Package only the build output under the single root `site`. The operator's Ed25519 release key must be independent of identity, SSH and transport keys. Sign on the release host. Keep the private key off the edge. Deliver the public key to the edge by a separate trusted provisioning path as root-owned `/etc/netbranch/dashboard-release.pem`, mode `0644`. Verify its fingerprint independently. Never accept a replacement key extracted from a release.
+
+```sh
+cd /srv/netbranch-build
+tar --transform='s|^dashboard-out|site|' -czf site.tar.gz dashboard-out
+openssl pkeyutl -sign -rawin -inkey /secure/dashboard-signing.pem -in site.tar.gz -out site.sig
+```
+
+The installer verifies the detached signature over a private copy, rejects links, duplicate paths and oversize archives, verifies the browser assets and publishes the fresh site by rename. A missing or mismatched signature stops installation.
+
+The static service verifies the browser module before opening its socket. It keeps the verified bytes and one gzip representation in memory, so reserve room for both in addition to the Python process. The module limit is 128 MiB. Allow startup time for hashing and compression when checking readiness. Do not install compressed sidecar files. The service negotiates only this public module, sends `Vary: Accept-Encoding`, and refuses requests that exclude both identity and gzip. The browser verifies the same decoded digest in both cases. The portal never compresses credential responses.
+
+After instantiating the module, the page waits up to 30 seconds for both the tunnel constructor and the desktop key generator. An early exit or missing binding stops setup before temporary access. The wait does not extend any sign-in, host or network deadline. A temporary-access failure with an uncertain outcome requires checking Management for an existing browser peer before reconnecting.
 
 ## Protected settings and service identities
 
@@ -44,49 +84,48 @@ The examples use `console.example`. Substitute the reviewed public hostname cons
 
 | Path on the edge node | Owner and mode | Contents |
 | --- | --- | --- |
-| `/etc/netbird-ha/dashboard.json` | `root:root 0644` | Copy [public.example.json](public.example.json). Its sole field is the canonical HTTPS origin. |
-| `/etc/netbird-ha/portalguard.json` | `root:root 0644` | Copy [portalguard.example.json](portalguard.example.json). It pins the public listener, private readiness socket, certificate, upstream IP literals, CA files and exact TLS names. Never publish it under the document root. |
-| `/etc/netbird-ha/edge.json` | `root:root 0600` | Copy [edge.example.json](../edge.example.json). The Traefik endpoint must be loopback and match `traefik.address` in the guard profile. Adapt the combined or standalone service ports. |
-| `/etc/netbird-ha/certs/fullchain.pem` | `root:root 0644` | PEM public leaf and intermediates for the Dashboard hostname. |
-| `/etc/netbird-ha/certs/private.pem` | `root:root 0400` | Matching private key. The system manager supplies it to the gateway using `LoadCredential`. The unit stages a service-owned `0400` file in `/run/netbird-portalguard/` (mode `0700`) so a systemd ACL granting the dynamic user read access cannot relax the gateway’s strict mode checks. The service manager removes that directory on stop. The Traefik preparer writes its own protected bundle. |
-| `/etc/netbird-ha/certs/portal-ca.pem`, `edge-ca.pem` | `root:root 0644` | Trust anchors for the portal and Traefik respectively. Use only the designated CA for each hop. |
-| `/opt/netbird-ha/service-config/traefik.tls.pem` | `root:nbha-traefik 0640` | Generated key and certificate bundle. Preserve permissions on the generated route and server files. |
+| `/etc/netbranch/dashboard.json` | `root:root 0644` | Copy [public.example.json](public.example.json). Its sole field is the canonical HTTPS origin. The unit receives a read-only snapshot through systemd `LoadCredential` and checks it against the signed manifest before opening its listener. |
+| `/etc/netbranch/portalguard.json` | `root:root 0644` | Copy [portalguard.example.json](portalguard.example.json). It pins the public listener, private readiness socket, certificate, upstream IP literals, CA files and exact TLS names. Never publish it under the document root. |
+| `/etc/netbranch/edge.json` | `root:root 0600` | Copy [edge.example.json](../edge.example.json). The Traefik endpoint must be loopback and match `traefik.address` in the guard profile. Adapt the combined or standalone service ports. |
+| `/etc/netbranch/certs/fullchain.pem` | `root:root 0644` | PEM public leaf and intermediates for the Dashboard hostname. |
+| `/etc/netbranch/certs/private.pem` | `root:root 0400` | Matching private key. The system manager supplies it to the gateway using `LoadCredential`. The unit stages a service-owned `0400` file in `/run/netbranch-portalguard/` (mode `0700`) so a systemd ACL granting the dynamic user read access cannot relax the gateway’s strict mode checks. The service manager removes that directory on stop. The Traefik preparer writes its own protected bundle. |
+| `/etc/netbranch/certs/portal-ca.pem`, `edge-ca.pem` | `root:root 0644` | Trust anchors for the portal and Traefik respectively. Use only the designated CA for each hop. |
+| `/opt/netbranch/service-config/traefik.tls.pem` | `root:nb-traefik 0640` | Generated key and certificate bundle. Preserve permissions on the generated route and server files. |
 
 Keep public configuration and certificate ancestors root-owned and traversable by the isolated service accounts, typically `0755`. Place operator secrets in separate protected directories. The public key file and the private key file have different permissions. Never expose a parent directory through the static server. The gateway and Dashboard run as separate dynamic users. Their executables and the static export must be root-owned and read-only to the services.
 
 ## Deployment order
 
+The signed site installer creates a fresh `/srv/netbranch` with mode `0755` even under a restrictive operator umask. It refuses a symlink, a group-writable or world-writable directory, and any ancestor the dynamic service user cannot traverse. It leaves pre-existing permissions intact. Keep protected credentials outside that directory.
+
 1. Provision Management, Signal, Relay and the dedicated portal. The portal must accept the public Host and exact browser Origin even on its private verified TLS listener. Firewall its socket to the edge hosts. No browser route addresses the private authority. Configure separate issuer verification and key freshness limits in Management.
-2. Install the pinned Traefik executable using the [native installer](../INSTALLER.md). Prepare its checked configuration with `sudo python3 infrastructure_files/native/services.py --profile /etc/netbird-ha/edge.json prepare` or merge the edge object into the selected service profile. Include the [runtime entries](../edge.runtime.example.json) in the installation profile after the local services.
-3. Install the static export and units on the edge node. The example is for a fresh installation. On upgrades publish into a new directory, preserve the old tree and switch releases as a single change.
+2. Install the pinned Traefik executable using the [native installer](../INSTALLER.md). Prepare its checked configuration with `sudo python3 infrastructure_files/native/services.py --profile /etc/netbranch/edge.json prepare` or merge the edge object into the selected service profile. Include the [runtime entries](../edge.runtime.example.json) in the installation profile after the local services.
+3. Install the static export and units on the edge node. Use a fresh edge host. Include `portalguard` in the native binary profile so `/opt/netbranch/current/bin/portalguard` exists.
 4. Start the Dashboard, activate Traefik with the installer, then start the public gateway. Keep the public listener blocked until the gateway health probe and authenticated end-to-end tests pass.
 
 ```sh
-sudo install -d -m 0755 /usr/libexec/netbird-ha /opt/netbird-ha/dashboard
-sudo install -m 0755 /srv/netbird-ha-build/portalguard /usr/libexec/netbird-ha/portalguard
-sudo install -m 0755 infrastructure_files/native/dashboard/serve.py /usr/libexec/netbird-ha/dashboard-serve.py
-sudo cp -R /srv/netbird-ha-build/dashboard-out /opt/netbird-ha/dashboard/out
-sudo chown -R root:root /opt/netbird-ha/dashboard/out
-sudo chmod -R u=rwX,go=rX /opt/netbird-ha/dashboard/out
-sudo install -m 0644 infrastructure_files/native/dashboard/netbird-*.service /etc/systemd/system/
+sudo install -d -m 0755 /usr/libexec/netbranch
+sudo python3 -I infrastructure_files/native/dashboard/install_site.py /srv/netbranch-build/site.tar.gz /srv/netbranch-build/site.sig
+sudo install -m 0755 infrastructure_files/native/dashboard/serve.py /usr/libexec/netbranch/dashboard-serve.py
+sudo install -m 0644 infrastructure_files/native/dashboard/netbranch-*.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now netbird-dashboard.service
-sudo python3 infrastructure_files/native/install.py --config /etc/netbird-ha/install.json activate
-sudo systemctl enable --now netbird-portalguard.service
+sudo systemctl enable --now netbranch-dashboard.service
+sudo python3 infrastructure_files/native/install.py --config /etc/netbranch/install.json activate
+sudo systemctl enable --now netbranch-portalguard.service
 ```
 
 The public gateway owns TCP 443. Traefik listens on `127.0.0.1:18443` with TLS 1.3, its private ping uses `127.0.0.1:18081`, and the static server uses `127.0.0.1:19647`. For any non-loopback Management, Signal or Relay address, add an `edge.backend_tls` object as below. All three roles must then speak verified HTTPS including the readiness ports. Configure their listeners for TLS 1.3 and ALPN h2 for gRPC. Traefik verifies the CA and SNI. Enforce the minimum version on those backend services. Keep exactly one relay instance per advertised relay URL.
 
 ```json
 {
-  "ca_file": "/etc/netbird-ha/certs/backend-ca.pem",
+  "ca_file": "/etc/netbranch/certs/backend-ca.pem",
   "management": "management.example",
   "signal": "signal.example",
   "relay": "relay.example"
 }
 ```
 
-The [version 2 gateway profile](portalguard.example.json) requires an explicit `role` and `replicas`. Provision a dedicated instance, TLS identity, portal listener and network budget for each role. Replace a version 1 profile before deploying the new binary. Preflight rejects missing roles or invalid replica counts.
+The [version 2 gateway profile](portalguard.example.json) requires an explicit `role` and `replicas`. Provision a dedicated instance, TLS identity, portal listener and network budget for each role. Preflight rejects missing roles or invalid replica counts.
 
 | Role | Portal routes | Other routes |
 | --- | --- | --- |
@@ -95,9 +134,9 @@ The [version 2 gateway profile](portalguard.example.json) requires an explicit `
 
 Use separate origin, socket, key, upstream and readiness addresses when preparing a second gateway. Both roles deny the private namespace. Portal requests connect directly to the configured IP and verify the declared TLS name. Redirects, login cookies, trusted incoming forwarding headers, credentials in URLs, discovery and automatic retries are disallowed.
 
-Set `replicas` to the maximum number of active front ends sharing the portal's admission budget, including overlap during upgrades. Allowed values run from 1 through 5. Each process accepts at most `floor(5 / replicas)` login attempts per client IP and `floor(25 / replicas)` total per rolling minute. The portal enforces a separate 30-attempt limit. The gateway counters are local and reset on restart. Enforce a persistent shared admission limit at the upstream boundary when process restarts or direct access could invalidate the budget. Keep old replicas drained for a full interval when changing the count.
+Set `replicas` to the maximum number of active front ends sharing the portal's admission budget, including any simultaneous commissioning activity. Allowed values run from 1 through 5. Each process accepts at most `floor(5 / replicas)` login attempts per client IP and `floor(25 / replicas)` total per rolling minute. The portal enforces a separate 30-attempt limit. The gateway counters are local and reset on restart. Enforce a persistent shared admission limit at the upstream boundary when process restarts or direct access could invalidate the budget. Keep old replicas drained for a full interval when changing the count.
 
-Portal requests have a five-second credential read budget and a twelve-second response budget around the upstream operation. A missing deadline mechanism blocks the request. A partial write, failed flush or failed timeout reset ends the connection. Treat a lost login or rotation as uncertain. Start recovery at the owner and prevent automatic resubmission. The CLI role requires a numeric code of six to ten digits and still rejects rotation.
+The gateway allows five seconds to read credentials. Only an interactive `POST /session` has a 26-second issuer deadline and a 27-second response deadline, with a 30-second browser limit. This accommodates password verification under load. Publication, renewal and logout retain the 10-second upstream and 12-second response budgets. The gateway handles these requests directly, outside the Traefik route graph. A missing deadline mechanism blocks the request. A partial write, failed flush or failed timeout reset ends the connection. Treat a lost login or rotation as uncertain. Start recovery at the owner and prevent automatic resubmission. The CLI role requires a numeric code of six to ten digits and still rejects rotation.
 
 The private `GET /ready` on `127.0.0.1:18082` reports 204 after a successful TLS key-publication probe. It polls once per minute and never spends a login attempt. Verify the API and actual permissions separately. The static page, Management `GET /api/health/management` returning 204 and Traefik ping cannot establish a successful user login.
 
@@ -127,37 +166,47 @@ Management returns 204 only when the transaction records that exact stop or find
 
 ### Component qualification
 
-Use `--admin-fixture /srv/netbird-ha-build/admin-fixture.js` with the host build above to prepare the isolated browser exercise using the locked Linux amd64 esbuild binary. Keep this generated test module outside the deployed export. Copy it and [admin_browser.py](admin_browser.py) into a disposable Debian Trixie QEMU guest. Run the following as an unprivileged guest user.
+Use `--admin-fixture /srv/netbranch-build/admin-fixture.js` with the host build above to prepare the isolated browser exercise using the locked Linux amd64 esbuild binary. Keep this generated test module outside the deployed export. Copy it and [admin_browser.py](admin_browser.py) into a disposable Debian Trixie QEMU guest. Run the following as an unprivileged guest user.
 
 ```sh
-python3 admin_browser.py chromium /usr/bin/chromium /srv/netbird-ha-build/admin-fixture.js
-python3 admin_browser.py firefox /usr/bin/firefox-esr /srv/netbird-ha-build/admin-fixture.js
+python3 admin_browser.py chromium /usr/bin/chromium /srv/netbranch-build/admin-fixture.js
+python3 admin_browser.py firefox /usr/bin/firefox-esr /srv/netbranch-build/admin-fixture.js
 ```
 
 This exercises the real settings component against an in-memory session double. It covers form focus and clearing, concurrent submissions, changed profile pins, stale-feed suspension, lost replies, conflicting actor, operation and profile receipts, cross-context invalidation, withdrawal of read access, expired state, account mismatch and credential redaction. A successful fixture cannot establish end-to-end issuer, browser keyboard, multi-tab or production TLS behavior. Run those gates separately before opening ingress.
 
 ## QEMU checks
 
-For 3.0.0 the Trixie guest ran ten tests against the compiled session module including fresh owner confirmation, hidden-tab cancellation and subject changes. Four gateway tests covered the precise owner route, CLI isolation, quota and lifecycle. Two owner handler tests covered request boundaries and transactional checks on an isolated PostgreSQL primary. These checks used synthetic principals.
+Use separate runs for isolated fixtures and the commissioned authority. Build everything on the host before copying the binaries into the disposable guest. For the isolated gateway and browser checks, this release passed seven gateway tests, the Dashboard credential filter, four browser peer option checks, twelve compiled session checks and the Chromium owner component in a Trixie guest. The site installer rejected an invalid signature and installed the approved site. Those outcomes do not establish an interactive shell or a VNC desktop.
 
-For the 2.1.0 baseline, the Trixie QEMU guest ran the installed gateway against a synthetic HTTPS portal and routing fixture. Health, TLS 1.3, publication freshness, static policy, exact paths, header filtering, framing, login quotas, renewal and logout passed. The CLI gateway fixture also verified origin and factor refusal plus aggregate local quotas across one through five declared replicas. A real upstream portal, a running Traefik cluster, persistent shared throttling and restart behavior require independent site tests.
-
-The baseline donor patch SHA-256 is `1e29e62ebcd9565e37a95e7e1b37f1a923cd4784be8fb39d8da67cd2bfd6421f`. The baseline production export contained 42 HTML pages. In the Debian Trixie guest the production session module passed seven Node checks. Chromium 156.0.8078.79 passed the 1280 and 1440 desktop layout, keyboard, numeric factor, API header, storage, renewal and sign-out checks against the installed gateway. Firefox ESR 153.5.1 passed both desktop layouts, keyboard input, factor denial and acceptance, credential-field clearing, authenticated API access, foreground renewal, separate tabs, storage and logout using a test CA and BiDi. These use isolated fixtures. They cannot certify a site's real issuer, stream liveness or grant state.
-
-
-Run the following as an unprivileged user in a fresh Debian Trixie amd64 QEMU guest with Python 3, OpenSSL, Node 20.19 or newer, Chromium and a matching ChromeDriver. Supply a copy of this source tree, the compiled gateway, the complete export and the optional guest-only module emitted by the build command. Keep that module outside the production document root. Use an isolated test subnet with no external credentials. Keep ports 19441–19445, 19448 and 19647 free. Do not run a live Dashboard service on these ports during the fixture. For the Firefox run, also install Firefox ESR, `python3-websocket` and `libnss3-tools`. Bind the fixture name `console.example` exclusively to `127.0.0.1` in this disposable guest. Use a separate browser profile and run one browser at a time. The fixture limits speculative processes and cache memory while keeping TLS verification and browser isolation enabled.
+Run the following as an unprivileged user in a fresh Debian Trixie amd64 QEMU guest with Python 3, OpenSSL, Node 20.19 or newer, Chromium and a matching ChromeDriver. For this isolated fixture, build a separate export using a public configuration containing exactly `{"publicOrigin": "https://console.example:19443"}` without a trailing newline. Supply a copy of this source tree, the compiled gateway, that export and the optional guest-only module emitted by the build command. Keep that module outside the production document root. Use an isolated test subnet with no external credentials. Keep ports 19441–19445, 19448 and 19647 free. Do not run a live Dashboard service on these ports during the fixture. For the Firefox run, also install Firefox ESR, `python3-websocket` and `libnss3-tools`. Bind the fixture name `console.example` exclusively to `127.0.0.1` in this disposable guest. Use a separate browser profile and run one browser at a time. The fixture limits speculative processes and cache memory while keeping TLS verification and browser isolation enabled.
 
 ```sh
-node infrastructure_files/native/dashboard/portal_test.mjs /srv/netbird-ha-build/portal.mjs
+node infrastructure_files/native/dashboard/portal_test.mjs /srv/netbranch-build/portal.mjs
 python3 -I infrastructure_files/native/dashboard/portal_smoke.py \
-  --guard /srv/netbird-ha-build/portalguard --site /srv/netbird-ha-build/dashboard-out
+  --guard /srv/netbranch-build/portalguard --site /srv/netbranch-build/dashboard-out
 python3 -I infrastructure_files/native/dashboard/portal_smoke.py \
-  --guard /srv/netbird-ha-build/portalguard --site /srv/netbird-ha-build/dashboard-out --browser
+  --guard /srv/netbranch-build/portalguard --site /srv/netbranch-build/dashboard-out --browser
 python3 -I tests/integration/guest/v2_firefox.py \
   --dashboard "$PWD/infrastructure_files/native/dashboard" \
-  --guard /srv/netbird-ha-build/portalguard --site /srv/netbird-ha-build/dashboard-out
+  --guard /srv/netbranch-build/portalguard --site /srv/netbranch-build/dashboard-out
 ```
 
-The Node suite uses synthetic replies and the actual compiled session module to check deadlines, concurrent requests, generation changes and unknown outcomes. The Python fixture starts the real gateway and static server, two local TLS doubles, and optionally Chromium with a disposable profile pinned to the generated test certificate. It uses synthetic credentials and unsigned test data. It exercises HTTP routing and user interaction independently from issuer signature checks. Repeat deployment qualification through the actual Traefik release, enrolled vendor portal and Management with real policy fixtures in an isolated lab. Verify stream continuity, HA failover, key rotation, expired grants, other browser engines, stale tabs, rollback and effective traffic cutoff before production admission. Keep only sanitized counts and evidence. Do not archive browser profiles or record credentials.
+The Node suite uses synthetic replies and the actual compiled session module to check deadlines, concurrent requests, generation changes and unknown outcomes. The Python fixture starts the real gateway and static server, two local TLS doubles, and optionally Chromium with a disposable profile pinned to the generated test certificate. It uses synthetic credentials and unsigned test data. It exercises HTTP routing and user interaction independently from issuer signature checks. Repeat deployment qualification through the actual Traefik release, enrolled vendor portal and Management with real policy fixtures in an isolated lab. Verify stream continuity, HA failover, key rotation, expired grants, other browser engines, stale tabs and effective traffic cutoff before production admission. Keep only sanitized counts and evidence. Do not archive browser profiles or record credentials.
 
-Rollback requires a coordinated return to the previously qualified browser export, gateway, upstream configuration and compatible identity data. Drain active sessions, withdraw public access, stop the gateway, restore all matched files from protected backup and recheck readiness and identity policy before reopening traffic. Never enable legacy sign-in paths alongside this deployment.
+
+### Real browser qualification
+
+Use a second, fully enrolled site on an isolated QEMU network. Install the same signed export and services as above. Serve the private test hostname over TLS with the commissioned certificate. Verify the actual issuer publication and each edge service before using a sign-in factor. Provision the site owner and a different user through the authority. Commission host policies separately for the two Linux targets and leave the second tenant untrusted.
+
+[The Chromium guest test](../../../tests/integration/guest/dashboard_browser.py) uses ChromeDriver with TLS validation and an isolated NSS database. Run as root only in the disposable guest. The browser runs as an unprivileged user. Stage the versioned Chromium fixture on the same filesystem as `/var/lib` and provision the guest marker recorded by [the QEMU driver](../../../tests/integration/guest/stage01.py). Use a root-owned `0600` JSON file in `/run` with `origin`, `username`, `password`, `caFile`, `factorFile` and `mode`. The origin must be the private HTTPS test site with an explicit port. Set `caFile` to the trusted test CA and `factorFile` to an absent fresh path in a root-only directory. Deliver a new factor to that path as a root-owned `0600` file only after the sign-in form requests it. Never use the production authority or print request headers. Delete both files after each trial.
+
+* For `dashboard`, check the initial keyboard focus, sign-in and independent state in a second tab. Repeat with the other supported browser. Transfer owner rights while an old tab is idle, then check permission loss before approving a new action.
+* For `ssh`, add `peerID` and `osUser` to the settings. Use a permitted non-root account. Require the interactive terminal to confirm the account through `id -un`.
+* For `vnc`, supply `peerID` and `osUser` for the virtual session. Approve at the destination. Require a live, visible framebuffer and the connected viewer controls. Repeat without `osUser` on a host with an attached console.
+
+```sh
+python3 tests/integration/guest/dashboard_browser.py   --tools /opt/guest/browser --config /run/guest/browser.json
+```
+
+Observe each logout independently at Management and the destination. Confirm removal of that temporary peer, generated rule and live session while the unrelated native lease remains. Repeat a role withdrawal without signing out. Attempt the same operations with a nonmember and a second tenant. Require denial before allocation. Record only the issuer, publication epoch and digest, generation identifier, peer ID, user UUID and map serial in the restricted lab record. Never preserve the password, factor, bearer, private key, browser state or framebuffer.

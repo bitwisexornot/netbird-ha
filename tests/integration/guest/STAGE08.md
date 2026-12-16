@@ -4,11 +4,11 @@
 
 > **Historical test record.** These scenarios describe the pre-cutover branch. Local sign-in, enrollment and browser flows have been retired. For current checks, use the [revision fixtures](README.md#current-identity-and-installer-coverage).
 
-Use the pinned Debian 13 amd64 cloud image and freshly built Linux amd64 NetBird executables. Place the harness temporary directory on a disk-backed filesystem with room for both guest overlays and the guest input archive. The first tmpfs-backed trial lost SSH during enrollment. The disk-backed replay reached real peer traffic and the injected service failures. See the [release testing index](../../../docs/TESTING.md) for separate qualification lanes.
+Use the pinned Debian 13 amd64 cloud image and freshly built Linux amd64 NetBranch executables. Place the harness temporary directory on a disk-backed filesystem with room for both guest overlays and the guest input archive. The first tmpfs-backed trial lost SSH during enrollment. The disk-backed replay reached real peer traffic and the injected service failures. See the [release testing index](../../../docs/TESTING.md) for separate qualification lanes.
 
 | Artifact path | Input |
 | --- | --- |
-| `bin/netbird-server`, `bin/netbird-signal`, `bin/netbird-relay`, `bin/netbird` | Fresh Combined, standalone Signal, standalone Relay, and Linux client |
+| `bin/netbranch-server`, `bin/netbranch-signal`, `bin/netbranch-relay`, `bin/netbranch` | Fresh Combined, standalone Signal, standalone Relay, and Linux client |
 | `bin/redis-server`, `bin/traefik` | Redis and Traefik built from their [pinned sources](../../../infrastructure_files/native/sources.lock.json) |
 | `packages/`, `geo/` | Pinned [PostgreSQL, ICU and geographic inputs](STAGE05.md) |
 | `native/edge.py` | Native Traefik renderer |
@@ -19,8 +19,8 @@ Use the pinned Debian 13 amd64 cloud image and freshly built Linux amd64 NetBird
 ```sh
 python3 tests/integration/guest/stage06_edge.py \
   build-inputs /absolute/path/to/guest-inputs/stage06-credentials
-mkdir -p /absolute/disk-backed/netbird-qemu
-TMPDIR=/absolute/disk-backed/netbird-qemu python3 tests/integration/qemu/run.py \
+mkdir -p /absolute/disk-backed/netbranch-qemu
+TMPDIR=/absolute/disk-backed/netbranch-qemu python3 tests/integration/qemu/run.py \
   --image /absolute/path/to/debian-13-genericcloud-amd64.qcow2 \
   --image-sha256 003af4aaabaa9d85652a235b56ee2a15c8cfc2eb8f2c933d4d4223358e7e0bf0 \
   --topology tests/integration/qemu/stage08-ha.example.json \
@@ -44,9 +44,9 @@ Build the artifacts on the host with Go 1.26.10 and the system GCC at native `-O
 
 | Guest input path | Go package |
 | --- | --- |
-| `bin/netbird-server` | `./combined` |
-| `bin/netbird` | `./client` |
-| `bin/netbird-proxy` | `./proxy/cmd/proxy` |
+| `bin/netbranch-server` | `./combined` |
+| `bin/netbranch` | `./client` |
+| `bin/netbranch-proxy` | `./proxy/cmd/proxy` |
 | `bin/nblink` | `./client/link/cmd/nblink` |
 | `bin/e2e-mcp.test` | `./e2e/mcp` |
 | `bin/e2e-agentnetwork.test` | `./e2e/agentnetwork` |
@@ -56,8 +56,8 @@ Build the artifacts on the host with Go 1.26.10 and the system GCC at native `-O
 Copy [the artifact input example](../../../e2e/artifacts.example.json) to `e2e-artifacts.json` and place `json_socket.py` and `stage01.py` under `guest/`. Extract `usr/sbin/nginx` from the verified Debian package `nginx_1.26.3-3+deb13u10_amd64.deb` with `dpkg-deb -x` and copy it to `bin/nginx`. The package SHA-256 is `222f1f296cb91a67323fdca0e37c4f34a7be78d14de043f15b2f76acdd8750a9`. The guest executable SHA-256 is `3f804ae7dda33a8368993d5d6087bfbc5fbf8c8ed1760af12fc9e8a74966d8a7`.
 
 ```sh
-mkdir -p /absolute/disk-backed/netbird-donor-qemu
-TMPDIR=/absolute/disk-backed/netbird-donor-qemu python3 tests/integration/qemu/run.py \
+mkdir -p /absolute/disk-backed/netbranch-donor-qemu
+TMPDIR=/absolute/disk-backed/netbranch-donor-qemu python3 tests/integration/qemu/run.py \
   --image /absolute/path/to/debian-13-genericcloud-amd64.qcow2 \
   --image-sha256 003af4aaabaa9d85652a235b56ee2a15c8cfc2eb8f2c933d4d4223358e7e0bf0 \
   --topology tests/integration/qemu/stage08-donor-e2e.example.json \

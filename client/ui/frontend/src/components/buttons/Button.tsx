@@ -28,8 +28,8 @@ const buttonVariants = cva(
                     "dark:border-gray-700/30 dark:bg-nb-gray dark:text-gray-400 dark:hover:bg-zinc-800/50 dark:hover:text-nb-gray-50 dark:focus:ring-zinc-800/50",
                 ],
                 primary: [
-                    "dark:text-gray-100 dark:ring-offset-neutral-950/50 dark:focus:ring-netbird-600/50 dark:enabled:bg-netbird dark:enabled:hover:bg-netbird-500/80 dark:enabled:hover:text-nb-gray-50 dark:disabled:bg-nb-gray-900",
-                    "enabled:bg-netbird enabled:text-white enabled:hover:bg-netbird-500 enabled:focus:ring-netbird-400/50 disabled:bg-nb-gray-700",
+                    "dark:text-gray-100 dark:ring-offset-neutral-950/50 dark:focus:ring-netbranch-600/50 dark:enabled:bg-netbranch dark:enabled:hover:bg-netbranch-500/80 dark:enabled:hover:text-nb-gray-50 dark:disabled:bg-nb-gray-900",
+                    "enabled:bg-netbranch enabled:text-white enabled:hover:bg-netbranch-500 enabled:focus:ring-netbranch-400/50 disabled:bg-nb-gray-700",
                 ],
                 secondary: [
                     "border-neutral-200 bg-white text-neutral-900 hover:border-nb-gray-700 hover:bg-nb-gray-950 hover:text-black focus:ring-nb-gray-500/50 focus:ring-offset-0",
@@ -71,7 +71,7 @@ const buttonVariants = cva(
                 ],
                 outline: [
                     "border-neutral-200 bg-white text-neutral-900 hover:bg-neutral-100 hover:text-black focus:ring-neutral-200/50",
-                    "dark:border-netbird dark:bg-transparent dark:text-netbird dark:hover:bg-nb-gray-900/30 dark:focus:ring-zinc-800/50",
+                    "dark:border-netbranch dark:bg-transparent dark:text-netbranch dark:hover:bg-nb-gray-900/30 dark:focus:ring-zinc-800/50",
                 ],
                 "danger-outline": [
                     "bg-transparent text-red-600 enabled:hover:bg-red-50 enabled:focus:ring-red-200/50",

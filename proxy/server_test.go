@@ -18,11 +18,11 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/connectivity"
 
-	"github.com/netbirdio/netbird/proxy/internal/auth"
-	proxymetrics "github.com/netbirdio/netbird/proxy/internal/metrics"
-	"github.com/netbirdio/netbird/proxy/internal/types"
-	"github.com/netbirdio/netbird/shared/hash/argon2id"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/proxy/internal/auth"
+	proxymetrics "github.com/bitwisexornot/netbranch/proxy/internal/metrics"
+	"github.com/bitwisexornot/netbranch/proxy/internal/types"
+	"github.com/bitwisexornot/netbranch/shared/hash/argon2id"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func TestDebugEndpointDisabledByDefault(t *testing.T) {

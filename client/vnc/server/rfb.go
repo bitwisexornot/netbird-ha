@@ -40,22 +40,22 @@ const (
 	// QEMU Extended Key Event subtype carried inside clientQEMUMessage.
 	qemuSubtypeExtendedKeyEvent = 0
 
-	// clientNetbirdTypeText is a NetBird-specific message that asks the
+	// clientNetbranchTypeText is a NetBranch-specific message that asks the
 	// server to synthesize the given text as keystrokes regardless of the
 	// active desktop. Lets a client push host clipboard content into a
 	// Windows secure desktop (Winlogon, UAC), where the OS clipboard is
 	// isolated. Format mirrors clientCutText: 1-byte message type + 3-byte
 	// padding + 4-byte length + text bytes. The opcode is in the
 	// vendor-specific range (>=128).
-	clientNetbirdTypeText = 250
+	clientNetbranchTypeText = 250
 
-	// clientNetbirdShowRemoteCursor toggles "show remote cursor" mode.
+	// clientNetbranchShowRemoteCursor toggles "show remote cursor" mode.
 	// When enabled the encoder composites the server cursor sprite into
 	// the captured framebuffer and suppresses the Cursor pseudo-encoding
 	// so the client sees a single pointer at the remote position.
 	// Wire format: 1-byte msgType + 1-byte enable flag + 6 padding bytes
 	// reserved for future arguments (so the message is fixed-size).
-	clientNetbirdShowRemoteCursor = 251
+	clientNetbranchShowRemoteCursor = 251
 
 	// Server message types.
 	serverFramebufferUpdate = 0

@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	firewall "github.com/netbirdio/netbird/client/firewall/manager"
+	firewall "github.com/bitwisexornot/netbranch/client/firewall/manager"
 )
 
 const defaultDisableIPv6 = "/proc/sys/net/ipv6/conf/default/disable_ipv6"

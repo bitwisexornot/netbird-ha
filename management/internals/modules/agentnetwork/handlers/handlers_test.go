@@ -16,16 +16,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork"
-	agentNetworkTypes "github.com/netbirdio/netbird/management/internals/modules/agentnetwork/types"
-	rpproxy "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
-	"github.com/netbirdio/netbird/management/server/account"
-	nbcontext "github.com/netbirdio/netbird/management/server/context"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/store"
-	nbtypes "github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/auth"
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork"
+	agentNetworkTypes "github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/types"
+	rpproxy "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
+	"github.com/bitwisexornot/netbranch/management/server/account"
+	nbcontext "github.com/bitwisexornot/netbranch/management/server/context"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	nbtypes "github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/auth"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 const (
@@ -33,7 +33,7 @@ const (
 	testUserID    = "user-bob"
 	// testClusterAddress is the shared proxy cluster the settings tests pin
 	// their gateway to; the fixture seeds a connected private-capable proxy for it.
-	testClusterAddress = "eu.proxy.netbird.io"
+	testClusterAddress = "eu.proxy.netbranch.io"
 )
 
 // agentNetworkHandlerFixture builds a real agentnetwork.Manager with
@@ -52,7 +52,7 @@ func newAgentNetworkHandlerFixture(t *testing.T) *agentNetworkHandlerFixture {
 	if runtime.GOOS == "windows" {
 		t.Skip("sqlite store not properly supported on Windows yet")
 	}
-	t.Setenv("NETBIRD_STORE_ENGINE", string(nbtypes.SqliteStoreEngine))
+	t.Setenv("NETBRANCH_STORE_ENGINE", string(nbtypes.SqliteStoreEngine))
 
 	st, cleanUp, err := store.NewTestStoreFromSQL(context.Background(), "", t.TempDir())
 	require.NoError(t, err)
@@ -280,7 +280,7 @@ func TestConsumptionHandler_PopulatedAccountListsRows(t *testing.T) {
 		"rows recorded in the same window must share the aligned window_start_utc")
 }
 
-// seedSharedPrivateCluster registers a connected, NetBird-operated proxy
+// seedSharedPrivateCluster registers a connected, NetBranch-operated proxy
 // with private capabilities (the `private` capability) so
 // clusterAddr is a cluster any account may pin its agent-network gateway to.
 func seedSharedPrivateCluster(t *testing.T, st store.Store, clusterAddr string) {

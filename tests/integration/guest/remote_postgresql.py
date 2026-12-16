@@ -22,7 +22,7 @@ import time
 from stage01 import LabError, checked_command, emit, require_guest
 
 
-DB_HOST = "postgres.netbird.test"
+DB_HOST = "postgres.netbranch.test"
 DB_IP = "172.30.67.11"
 APP_IP = "172.30.67.10"
 DB_PORT = 5432
@@ -31,12 +31,12 @@ DEBIAN_KEY = "41587F7DB8C774BCCF131416762F67A0B2C39DE4"
 KEYRING = Path("/usr/share/keyrings/debian-archive-trixie-stable.pgp")
 INDEX_NAME = "main/binary-amd64/Packages.xz"
 CLUSTER = Path("/etc/postgresql/17/main")
-SERVER_CERT = CLUSTER / "netbird-server.crt"
-SERVER_KEY = CLUSTER / "netbird-server.key"
-PREPARED = CLUSTER / "netbird-fixture.json"
+SERVER_CERT = CLUSTER / "netbranch-server.crt"
+SERVER_KEY = CLUSTER / "netbranch-server.key"
+PREPARED = CLUSTER / "netbranch-fixture.json"
 UNIT = "postgresql@17-main.service"
 POLICY = Path("/usr/sbin/policy-rc.d")
-ROLES = {"main": "netbird_management", "auth": "netbird_auth", "events": "netbird_activity"}
+ROLES = {"main": "netbranch_management", "auth": "netbranch_auth", "events": "netbranch_activity"}
 IDENTIFIER = re.compile(r"[A-Za-z0-9_:-]{1,128}")
 
 
@@ -76,7 +76,7 @@ def digest(path):
 
 
 def check_signed_index(config):
-    with tempfile.TemporaryDirectory(prefix="netbird-debian-index-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="netbranch-debian-index-") as temporary:
         release = Path(temporary) / "Release"
         status = checked_command(["sqv", "--keyring", str(KEYRING), "--cleartext",
                                   "--output", str(release), str(config["inrelease"])],
@@ -152,7 +152,7 @@ def block_package_autostart():
 def install_packages(paths):
     if CLUSTER.exists():
         raise LabError("the disposable database image already has a PostgreSQL cluster")
-    with block_package_autostart(), tempfile.TemporaryDirectory(prefix="netbird-apt-local-") as temporary:
+    with block_package_autostart(), tempfile.TemporaryDirectory(prefix="netbranch-apt-local-") as temporary:
         source_list = Path(temporary) / "sources.list"
         source_list.touch()
         source_parts = Path(temporary) / "sources.list.d"
@@ -250,7 +250,7 @@ def install_credentials(config, identity):
 
 def configure_cluster():
     with (CLUSTER / "postgresql.conf").open("a", encoding="ascii") as conf:
-        conf.write(f"""\n# NetBird remote database QEMU fixture
+        conf.write(f"""\n# NetBranch remote database QEMU fixture
 listen_addresses = '{DB_IP}'
 port = {DB_PORT}
 ssl = on

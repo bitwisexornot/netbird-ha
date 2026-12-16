@@ -76,7 +76,7 @@ export const ViewModeProvider = ({ children }: { children: ReactNode }) => {
                 console.warn("[ViewModeContext] load preferences failed", err),
             );
         // An MDM default changes the stored view mode while the window is open.
-        const offPrefs = Events.On("netbird:preferences:changed", (e: { data?: UIPreferences }) => {
+        const offPrefs = Events.On("netbranch:preferences:changed", (e: { data?: UIPreferences }) => {
             const next = e.data?.viewMode as ViewMode | undefined;
             if (next === "default" || next === "advanced") applyMode(next, false);
         });

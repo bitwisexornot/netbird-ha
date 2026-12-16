@@ -17,7 +17,7 @@ import (
 	"github.com/pion/transport/v3"
 	"github.com/pion/transport/v3/stdnet"
 
-	"github.com/netbirdio/netbird/client/iface/netstack"
+	"github.com/bitwisexornot/netbranch/client/iface/netstack"
 )
 
 const (

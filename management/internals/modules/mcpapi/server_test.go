@@ -1,4 +1,4 @@
-// server_test.go|management/internals/modules/mcpapi/server_test.go|rev 3.0.0
+// server_test.go|management/internals/modules/mcpapi/server_test.go|rev 4.1.0
 package mcpapi
 
 import (
@@ -18,15 +18,16 @@ import (
 
 	"github.com/gorilla/mux"
 
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
-	"github.com/netbirdio/netbird/management/server/mcptrust"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/mcptrust"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 //go:embed catalog-review.json
 var review []byte
 
 func TestCatalogReview(t *testing.T) {
-	if CatalogSHA256() != "bc40a7bd97000f1f8e62f0ba6451beb42749a40a73fbbf6f665d44b5e70c208c" {
+	if CatalogSHA256() != "0c695f2ee1edf2b232b2a7eef5f3a20e20e20b38a26ebe5e2e7b3cc9977f262b" {
 		t.Fatal("catalog drift")
 	}
 	var doc struct {
@@ -93,7 +94,31 @@ func setup() (*server, *mcptrust.Proof) {
 	return New(&mockTrust{p}, mux.NewRouter(), Controls{Local: allow, Admit: allow}).(*server), p
 }
 func rpc(body string) *http.Request {
+	var req request
+	_ = json.Unmarshal([]byte(body), &req)
+	var fields struct {
+		Name      string
+		URI       string
+		Arguments map[string]string
+	}
+	_ = json.Unmarshal(req.Params, &fields)
+	const meta = `"_meta":{"io.modelcontextprotocol/protocolVersion":"` + Protocol + `","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"guest","version":"1"}}`
+	if strings.Contains(body, `"params":{`) {
+		body = strings.Replace(body, `"params":{`, `"params":{`+meta+",", 1)
+	} else {
+		body = strings.Replace(body, `"method":`, `"params":{`+meta+`},"method":`, 1)
+	}
 	r := httptest.NewRequest("POST", "/api/mcp", strings.NewReader(body))
+	r.Header.Set("Mcp-Method", req.Method)
+	if req.Method == "resources/read" {
+		r.Header.Set("Mcp-Name", fields.URI)
+	}
+	if fields.Name != "" {
+		r.Header.Set("Mcp-Name", fields.Name)
+	}
+	if fields.Arguments["peer_id"] != "" {
+		r.Header.Set("Mcp-Param-Peer-Id", fields.Arguments["peer_id"])
+	}
 	r.Header.Set("MCP-Protocol-Version", Protocol)
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Accept", "application/json, text/event-stream")
@@ -109,51 +134,84 @@ func response(t *testing.T, s *server, r *http.Request, want int) string {
 	return w.Body.String()
 }
 
-const ping = `{"jsonrpc":"2.0","method":"ping","id":1}`
+const discovery = `{"jsonrpc":"2.0","method":"server/discover","id":1}`
+
+func TestMirrors(t *testing.T) {
+	s, _ := setup()
+	for _, key := range []string{"Mcp-Method", "Mcp-Protocol-Version", "Mcp-Name", "Mcp-Param-Peer-Id"} {
+		for _, failure := range []string{"omit", "alter", "repeat"} {
+			r := rpc(toolCall("get_peer", `{"peer_id":"p1"}`))
+			switch failure {
+			case "omit":
+				r.Header.Del(key)
+			case "alter":
+				r.Header.Set(key, "wrong")
+			case "repeat":
+				r.Header.Add(key, r.Header.Get(key))
+			}
+			if !strings.Contains(response(t, s, r, 400), "-32020") {
+				t.Fatal(key, failure)
+			}
+		}
+	}
+	r := rpc(toolCall("get_peer", `{"peer_id":"p1"}`))
+	r.Header.Set("Mcp-Name", "=?base64?Z2V0X3BlZXI=?=")
+	r.Header.Set("Mcp-Param-Peer-Id", "=?base64?cDE=?=")
+	response(t, s, r, 200)
+	r = rpc(discovery)
+	r.Header.Set("Mcp-Protocol-Version", "1900-01-01")
+	r.Body = http.NoBody
+	body := strings.NewReader(`{"jsonrpc":"2.0","method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"1900-01-01","io.modelcontextprotocol/clientCapabilities":{}}},"id":2}`)
+	r.Body = httptest.NewRequest("POST", "/api/mcp", body).Body
+	if got := response(t, s, r, 400); !strings.Contains(got, "-32022") || !strings.Contains(got, Protocol) {
+		t.Fatal(got)
+	}
+}
 
 func TestProtocol(t *testing.T) {
 	s, p := setup()
 	if !KnownTools(p.Tools) {
 		t.Fatal("invalid catalog")
 	}
-	r := rpc(`{"jsonrpc":"2.0","id":"id","method":"initialize","params":{"protocolVersion":"2025-11-25","clientInfo":{"name":"test","version":"1"},"capabilities":{}}}`)
-	r.Header.Del("MCP-Protocol-Version")
-	if !strings.Contains(response(t, s, r, 200), CatalogSHA256()) {
-		t.Fatal("initialize")
+	r := rpc(discovery)
+	initial := response(t, s, r, 200)
+	for _, v := range []string{CatalogSHA256(), `"version":"` + version.NetbranchVersion() + `"`, `"resultType":"complete"`, `"cacheScope":"private"`, `"ttlMs":0`, Protocol, `"resources":{}`, `"prompts":{}`} {
+		if !strings.Contains(initial, v) {
+			t.Fatal("discovery", v)
+		}
 	}
-	response(t, s, rpc(`{"jsonrpc":"2.0","method":"notifications/initialized"}`), 202)
-	response(t, s, rpc(ping), 200)
-	for _, bad := range []string{`{}`, `{"jsonrpc":"2.0","method":"ping","id":null}`, `{"jsonrpc":"2.0","method":"ping","id":1,"id":2}`, "[" + ping + "]", ping + ping, "{", `{"jsonrpc":"2.0","method":"ping"}`} {
+	response(t, s, rpc(`{"jsonrpc":"2.0","method":"notifications/initialized"}`), 400)
+	for _, bad := range []string{`{}`, `{"jsonrpc":"2.0","method":"ping","id":null}`, `{"jsonrpc":"2.0","method":"ping","id":1,"id":2}`, "[" + discovery + "]", discovery + discovery, "{", `{"jsonrpc":"2.0","method":"ping"}`} {
 		response(t, s, rpc(bad), 400)
 	}
 	response(t, s, rpc(strings.Repeat(" ", maxRequest+1)), 413)
 	for _, k := range []string{"Origin", "X-Forwarded-Host", "Mcp-Session-Id", "Cookie", "Forwarded", "X-Real-IP", "Content-Encoding", "MCP-Protocol-Version", "Content-Type", "Accept"} {
-		r := rpc(ping)
+		r := rpc(discovery)
 		r.Header.Set(k, "bad")
 		response(t, s, r, 400)
 	}
-	r = rpc(ping)
+	r = rpc(discovery)
 	r.Method = "GET"
 	response(t, s, r, 405)
-	r = rpc(ping)
+	r = rpc(discovery)
 	r.URL.RawQuery = "tool=unsafe"
 	response(t, s, r, 404)
-	r = rpc(ping)
+	r = rpc(discovery)
 	r.URL.Path = "/api/peers"
 	response(t, s, r, 404)
-	for _, method := range []string{"prompts/list", "resources/read", "tools/write"} {
-		if !strings.Contains(response(t, s, rpc(strings.Replace(ping, "ping", method, 1)), 200), "-32601") {
+	for _, method := range []string{"ping", "initialize", "tools/write"} {
+		if !strings.Contains(response(t, s, rpc(strings.Replace(discovery, "server/discover", method, 1)), 404), "-32601") {
 			t.Fatal(method)
 		}
 	}
 	p.Mode = 3
-	response(t, s, rpc(ping), 401)
+	response(t, s, rpc(discovery), 401)
 	p.Mode = 2
 	p.Tools = []string{"nonexistent"}
-	response(t, s, rpc(ping), 403)
+	response(t, s, rpc(discovery), 403)
 	p.Tools = []string{"list_groups"}
 	s.controls.Admit = func(context.Context, *mcptrust.Proof) bool { return false }
-	response(t, s, rpc(ping), 429)
+	response(t, s, rpc(discovery), 429)
 }
 
 func TestListingAndScope(t *testing.T) {

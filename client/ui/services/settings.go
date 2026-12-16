@@ -9,10 +9,10 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/daemonaddr"
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/client/mdm"
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/daemonaddr"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 // MDMFields is the shared per-key MDM enforcement snapshot; see mdm.Fields.

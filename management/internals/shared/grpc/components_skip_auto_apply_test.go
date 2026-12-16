@@ -13,15 +13,15 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/dynamicpb"
 
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/networkmap"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 const (
 	skipTestClientID = "peer-client"
-	skipTestDNS      = "netbird.cloud"
+	skipTestDNS      = "netbranch.cloud"
 )
 
 // skipAutoApplyData is an account with one client allowed to reach two subnet resources

@@ -3,7 +3,7 @@ package device
 import (
 	"os"
 
-	"github.com/netbirdio/netbird/client/iface/wgbackend"
+	"github.com/bitwisexornot/netbranch/client/iface/wgbackend"
 )
 
 func wgLogLevel() int {

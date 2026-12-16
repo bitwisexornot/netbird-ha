@@ -8,9 +8,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	"github.com/netbirdio/netbird/client/internal/routeselector"
-	"github.com/netbirdio/netbird/route"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/internal/routeselector"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 func TestCurrentRouteRange_OverlayNetworkWithClientRoutesDisabled(t *testing.T) {

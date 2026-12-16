@@ -9,7 +9,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/netbirdio/netbird/proxy/auth"
+	"github.com/bitwisexornot/netbranch/proxy/auth"
 )
 
 type KeyPair struct {
@@ -26,7 +26,7 @@ type Claims struct {
 	// round-trip on every cookie-bearing request.
 	Email string `json:"email,omitempty"`
 	// Groups carries the user's group IDs so the proxy can stamp them
-	// onto upstream requests (X-NetBird-Groups) from the cookie path
+	// onto upstream requests (X-NetBranch-Groups) from the cookie path
 	// without an extra management round-trip.
 	Groups []string `json:"groups,omitempty"`
 	// GroupNames carries the human-readable display names for the ids

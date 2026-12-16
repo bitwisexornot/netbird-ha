@@ -13,9 +13,9 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 
-	"github.com/netbirdio/netbird/shared/signal/proto"
-	"github.com/netbirdio/netbird/signal/metrics"
-	"github.com/netbirdio/netbird/signal/metrics/metricstest"
+	"github.com/bitwisexornot/netbranch/shared/signal/proto"
+	"github.com/bitwisexornot/netbranch/signal/metrics"
+	"github.com/bitwisexornot/netbranch/signal/metrics/metricstest"
 )
 
 func TestRegistry_ShouldNotDeregisterWhenHasNewerStreamRegistered(t *testing.T) {

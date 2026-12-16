@@ -10,13 +10,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	fw "github.com/netbirdio/netbird/client/firewall/manager"
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/client/iface/device"
-	"github.com/netbirdio/netbird/client/iface/mocks"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	"github.com/netbirdio/netbird/client/iface/wgbackend"
-	"github.com/netbirdio/netbird/shared/management/domain"
+	fw "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/client/iface/device"
+	"github.com/bitwisexornot/netbranch/client/iface/mocks"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/iface/wgbackend"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
 )
 
 func TestPeerACLFiltering(t *testing.T) {

@@ -5,7 +5,7 @@ package networkmonitor
 import (
 	"net/netip"
 
-	"github.com/netbirdio/netbird/client/internal/routemanager/systemops"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/systemops"
 )
 
 // underlayNextHop falls back to the plain route lookup on the BSDs, which run

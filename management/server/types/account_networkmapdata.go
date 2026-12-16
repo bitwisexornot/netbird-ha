@@ -3,18 +3,18 @@ package types
 import (
 	"github.com/miekg/dns"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	proxydomain "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/domain"
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	"github.com/netbirdio/netbird/management/internals/modules/zones"
-	"github.com/netbirdio/netbird/management/internals/modules/zones/records"
-	resourceTypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
-	routerTypes "github.com/netbirdio/netbird/management/server/networks/routers/types"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/posture"
-	nbroute "github.com/netbirdio/netbird/route"
-	"github.com/netbirdio/netbird/shared/management/networkmap"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	proxydomain "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/domain"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/zones"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/zones/records"
+	resourceTypes "github.com/bitwisexornot/netbranch/management/server/networks/resources/types"
+	routerTypes "github.com/bitwisexornot/netbranch/management/server/networks/routers/types"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/posture"
+	nbroute "github.com/bitwisexornot/netbranch/route"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 )
 
 // toNetworkMapData builds the slim twin store from the account once per

@@ -339,7 +339,7 @@ const ProfileRow = ({ profile, isActive, onSelect }: ProfileRowProps) => {
                 <Check
                     size={16}
                     aria-hidden={"true"}
-                    className={cn("shrink-0 text-netbird", showEmail && "mt-0.5")}
+                    className={cn("shrink-0 text-netbranch", showEmail && "mt-0.5")}
                 />
             )}
         </Command.Item>

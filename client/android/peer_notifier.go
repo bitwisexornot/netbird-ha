@@ -2,7 +2,7 @@
 
 package android
 
-import "github.com/netbirdio/netbird/client/internal/peer"
+import "github.com/bitwisexornot/netbranch/client/internal/peer"
 
 // Connection status constants exported via gomobile.
 const (

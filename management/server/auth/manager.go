@@ -12,13 +12,13 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/netbirdio/netbird/shared/auth"
+	"github.com/bitwisexornot/netbranch/shared/auth"
 
-	"github.com/netbirdio/netbird/base62"
-	"github.com/netbirdio/netbird/management/server/authority"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
-	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
+	"github.com/bitwisexornot/netbranch/base62"
+	"github.com/bitwisexornot/netbranch/management/server/authority"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
 )
 
 var _ Manager = (*manager)(nil)
@@ -54,17 +54,11 @@ func NewManager(ctx context.Context, st store.Store, profile nbjwt.Profile, depl
 	if err != nil {
 		return nil, err
 	}
-	if len(deploymentFile) > 0 && deploymentFile[0] != "" {
-		if err = bindings.Enroll(deploymentFile[0], profile); err != nil {
-			return nil, err
-		}
+	if len(deploymentFile) != 1 || deploymentFile[0] == "" {
+		return nil, fmt.Errorf("a commissioned identity deployment is required")
 	}
-	// A new database may have no publication epoch. The reader needs a
-	// verified minimum before it can make either stream current.
-	if bindings.Version() == 1 {
-		if err = bindings.Ready(ctx); err != nil {
-			return nil, err
-		}
+	if err = bindings.Enroll(deploymentFile[0], profile); err != nil {
+		return nil, err
 	}
 	verifier, err := nbjwt.NewVerifier(profile, bindings)
 	if err != nil {

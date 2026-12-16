@@ -1,8 +1,8 @@
 {
   "version": 1,
   "listenAddress": "10.10.20.11:14443",
-  "certFile": "/etc/netbird-ha/mcp/listener.pem",
-  "keyFile": "/etc/netbird-ha/mcp/listener.key",
-  "clientCAFile": "/etc/netbird-ha/mcp/client-ca.pem",
-  "trustFile": "/etc/netbird-ha/mcp/trust.json"
+  "certFile": "/etc/netbranch/mcp/listener.pem",
+  "keyFile": "/etc/netbranch/mcp/listener.key",
+  "clientCAFile": "/etc/netbranch/mcp/client-ca.pem",
+  "trustFile": "/etc/netbranch/mcp/trust.json"
 }

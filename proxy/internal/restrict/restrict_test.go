@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/proxy/internal/geolocation"
+	"github.com/bitwisexornot/netbranch/proxy/internal/geolocation"
 )
 
 type mockGeo struct {

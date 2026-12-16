@@ -3,7 +3,7 @@ package cache
 import (
 	"sync"
 
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // DNSConfigCache is a thread-safe cache for DNS configuration components

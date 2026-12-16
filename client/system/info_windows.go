@@ -8,7 +8,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 func UpdateStaticInfoAsync() {
@@ -47,7 +47,7 @@ func GetInfo(ctx context.Context) *Info {
 
 	systemHostname, _ := os.Hostname()
 	gio.Hostname = extractDeviceName(ctx, systemHostname)
-	gio.NetbirdVersion = version.NetbirdVersion()
+	gio.NetbranchVersion = version.NetbranchVersion()
 	gio.UIVersion = extractUserAgent(ctx)
 	return gio
 }

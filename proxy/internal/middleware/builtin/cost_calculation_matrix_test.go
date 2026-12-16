@@ -12,12 +12,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	mgmtpricing "github.com/netbirdio/netbird/management/internals/modules/agentnetwork/pricing"
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
-	"github.com/netbirdio/netbird/proxy/internal/middleware/builtin"
-	"github.com/netbirdio/netbird/proxy/internal/middleware/builtin/cost_meter"
-	"github.com/netbirdio/netbird/proxy/internal/middleware/builtin/llm_request_parser"
-	"github.com/netbirdio/netbird/proxy/internal/middleware/builtin/llm_response_parser"
+	mgmtpricing "github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/pricing"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin/cost_meter"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin/llm_request_parser"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin/llm_response_parser"
 )
 
 // Drives the real pipeline (llm_request_parser → llm_response_parser → cost_meter) on the REAL default pricing

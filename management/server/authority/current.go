@@ -8,10 +8,10 @@ import (
 	"sort"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/issuerstate"
-	"github.com/netbirdio/netbird/shared/auth"
-	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate"
+	"github.com/bitwisexornot/netbranch/shared/auth"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
 	"gorm.io/gorm"
 )
 
@@ -72,7 +72,7 @@ func (s *Store) readyDeployment(ctx context.Context) error {
     FROM issuer_live_scope
     WHERE deployment_id=$1 AND org_id=$2 AND issuer=$3 AND epoch>0 AND digest ~ '^[a-f0-9]{64}$'
       AND digest<>repeat('0',64)
-      AND ((stream_id=$4 AND audience='netbird-dashboard') OR (stream_id=$5 AND audience='netbird-cli'))`,
+      AND ((stream_id=$4 AND audience='netbranch-dashboard') OR (stream_id=$5 AND audience='netbranch-cli'))`,
 		p.DeploymentID, p.OrganizationID, s.issuer, p.DashboardStream, p.CLIStream).Scan(&count, &end)
 	if err != nil || count != 2 || !time.Now().Before(end) || ctx.Err() != nil {
 		return ErrUnavailable
@@ -120,7 +120,7 @@ func (s *Store) waitForBearer(ctx context.Context, u *auth.UserAuth) error {
 		return ErrDenied
 	}
 	return waitForRevision(ctx, u, time.Duration(s.profile.AdmissionWaitMS)*time.Millisecond, func(check context.Context) (int64, error) {
-		return issuerstate.CheckBearer(check, s.db.Statement.ConnPool, *u)
+		return issuerstate.PublishedRevision(check, s.db.Statement.ConnPool, *u)
 	})
 }
 

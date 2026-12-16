@@ -18,7 +18,7 @@ func TestEntryExists(t *testing.T) {
 
 	content := []string{
 		"1000 reserved",
-		fmt.Sprintf("%d %s", NetbirdVPNTableID, NetbirdVPNTableName),
+		fmt.Sprintf("%d %s", NetbranchVPNTableID, NetbranchVPNTableName),
 		"9999 other_table",
 	}
 	require.NoError(t, os.WriteFile(tempFilePath, []byte(strings.Join(content, "\n")), 0644))
@@ -36,7 +36,7 @@ func TestEntryExists(t *testing.T) {
 		err         error
 	}{
 		{
-			name:        "ExistsWithNetbirdPrefix",
+			name:        "ExistsWithNetbranchPrefix",
 			id:          7120,
 			shouldExist: true,
 			err:         nil,

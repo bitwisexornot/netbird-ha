@@ -8,7 +8,7 @@ import (
 	"github.com/spf13/pflag"
 )
 
-const requiresFlagAnnotation = "netbird_requires_flag"
+const requiresFlagAnnotation = "netbranch_requires_flag"
 
 // markFlagRequires records that flag on cmd only has an effect together with
 // required. It panics if flag is not defined on cmd, like cobra's own flag groups.

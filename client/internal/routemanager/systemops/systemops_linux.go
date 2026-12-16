@@ -16,11 +16,11 @@ import (
 	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	"github.com/netbirdio/netbird/client/internal/routemanager/sysctl"
-	"github.com/netbirdio/netbird/client/internal/routemanager/vars"
-	"github.com/netbirdio/netbird/client/internal/statemanager"
-	nbnet "github.com/netbirdio/netbird/client/net"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/sysctl"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/vars"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
 // IPRule contains IP rule information for debugging
@@ -43,10 +43,10 @@ type IPRule struct {
 }
 
 const (
-	// NetbirdVPNTableID is the ID of the custom routing table used by Netbird.
-	NetbirdVPNTableID = 0x1BD0
-	// NetbirdVPNTableName is the name of the custom routing table used by Netbird.
-	NetbirdVPNTableName = "netbird"
+	// NetbranchVPNTableID is the ID of the custom routing table used by Netbranch.
+	NetbranchVPNTableID = 0x1BD0
+	// NetbranchVPNTableName is the name of the custom routing table used by Netbranch.
+	NetbranchVPNTableName = "netbranch"
 
 	// rtTablesPath is the path to the file containing the routing table names.
 	rtTablesPath = "/etc/iproute2/rt_tables"
@@ -81,8 +81,8 @@ func getSetupRules() []ruleParams {
 	return []ruleParams{
 		{105, 0, syscall.RT_TABLE_MAIN, netlink.FAMILY_V4, false, 0, "rule with suppress prefixlen v4"},
 		{105, 0, syscall.RT_TABLE_MAIN, netlink.FAMILY_V6, false, 0, "rule with suppress prefixlen v6"},
-		{110, nbnet.ControlPlaneMark, NetbirdVPNTableID, netlink.FAMILY_V4, true, -1, "rule v4 netbird"},
-		{110, nbnet.ControlPlaneMark, NetbirdVPNTableID, netlink.FAMILY_V6, true, -1, "rule v6 netbird"},
+		{110, nbnet.ControlPlaneMark, NetbranchVPNTableID, netlink.FAMILY_V4, true, -1, "rule v4 netbranch"},
+		{110, nbnet.ControlPlaneMark, NetbranchVPNTableID, netlink.FAMILY_V6, true, -1, "rule v6 netbranch"},
 	}
 }
 
@@ -93,7 +93,7 @@ func getSetupRules() []ruleParams {
 // potential routes received and configured for the VPN.  This rule is skipped for the default route and routes
 // that are not in the main table.
 //
-// Rule 2 (VPN Traffic Routing): Directs all remaining traffic to the 'NetbirdVPNTableID' custom routing table.
+// Rule 2 (VPN Traffic Routing): Directs all remaining traffic to the 'NetbranchVPNTableID' custom routing table.
 // This table is where a default route or other specific routes received from the management server are configured,
 // enabling VPN connectivity.
 func (r *SysOps) SetupRouting(initAddresses []net.IP, stateManager *statemanager.Manager, advancedRouting bool) (err error) {
@@ -141,10 +141,10 @@ func (r *SysOps) CleanupRouting(stateManager *statemanager.Manager, advancedRout
 
 	var result *multierror.Error
 
-	if err := flushRoutes(NetbirdVPNTableID, netlink.FAMILY_V4); err != nil {
+	if err := flushRoutes(NetbranchVPNTableID, netlink.FAMILY_V4); err != nil {
 		result = multierror.Append(result, fmt.Errorf("flush routes v4: %w", err))
 	}
-	if err := flushRoutes(NetbirdVPNTableID, netlink.FAMILY_V6); err != nil {
+	if err := flushRoutes(NetbranchVPNTableID, netlink.FAMILY_V6); err != nil {
 		result = multierror.Append(result, fmt.Errorf("flush routes v6: %w", err))
 	}
 
@@ -190,11 +190,11 @@ func (r *SysOps) AddVPNRoute(prefix netip.Prefix, intf *net.Interface) error {
 	// When the peer has no IPv6, blackhole v6 to prevent leaking.
 	// When IPv6 is enabled, management sends ::/0 as a separate route.
 	if prefix == vars.Defaultv4 && (r.wgInterface == nil || !r.wgInterface.Address().HasIPv6()) {
-		if err := addUnreachableRoute(vars.Defaultv6, NetbirdVPNTableID); err != nil {
+		if err := addUnreachableRoute(vars.Defaultv6, NetbranchVPNTableID); err != nil {
 			return fmt.Errorf("add v6 blackhole: %w", err)
 		}
 	}
-	if err := addRoute(prefix, Nexthop{netip.Addr{}, intf}, NetbirdVPNTableID); err != nil {
+	if err := addRoute(prefix, Nexthop{netip.Addr{}, intf}, NetbranchVPNTableID); err != nil {
 		return fmt.Errorf("add route: %w", err)
 	}
 	return nil
@@ -210,11 +210,11 @@ func (r *SysOps) RemoveVPNRoute(prefix netip.Prefix, intf *net.Interface) error 
 	}
 
 	if prefix == vars.Defaultv4 && (r.wgInterface == nil || !r.wgInterface.Address().HasIPv6()) {
-		if err := removeUnreachableRoute(vars.Defaultv6, NetbirdVPNTableID); err != nil {
+		if err := removeUnreachableRoute(vars.Defaultv6, NetbranchVPNTableID); err != nil {
 			log.Debugf("remove v6 blackhole: %v", err)
 		}
 	}
-	if err := removeRoute(prefix, Nexthop{netip.Addr{}, intf}, NetbirdVPNTableID); err != nil {
+	if err := removeRoute(prefix, Nexthop{netip.Addr{}, intf}, NetbranchVPNTableID); err != nil {
 		return fmt.Errorf("remove route: %w", err)
 	}
 	return nil
@@ -246,7 +246,7 @@ func discoverRoutingTables() []int {
 		return []int{
 			syscall.RT_TABLE_MAIN,
 			syscall.RT_TABLE_LOCAL,
-			NetbirdVPNTableID,
+			NetbranchVPNTableID,
 		}
 	}
 	return tables
@@ -311,7 +311,7 @@ func getAllRoutingTables() ([]int, error) {
 		tables = append(tables, tableID)
 	}
 
-	standardTables := []int{syscall.RT_TABLE_MAIN, syscall.RT_TABLE_LOCAL, NetbirdVPNTableID}
+	standardTables := []int{syscall.RT_TABLE_MAIN, syscall.RT_TABLE_LOCAL, NetbranchVPNTableID}
 	for _, table := range standardTables {
 		if !tablesMap[table] {
 			tables = append(tables, table)
@@ -497,8 +497,8 @@ func routeTableToString(tableID int) string {
 		return "main"
 	case syscall.RT_TABLE_LOCAL:
 		return "local"
-	case NetbirdVPNTableID:
-		return "netbird"
+	case NetbranchVPNTableID:
+		return "netbranch"
 	default:
 		return fmt.Sprintf("%d", tableID)
 	}
@@ -613,8 +613,8 @@ func ruleTableToString(table int) string {
 		return "local"
 	case syscall.RT_TABLE_DEFAULT:
 		return "default"
-	case NetbirdVPNTableID:
-		return "netbird"
+	case NetbranchVPNTableID:
+		return "netbranch"
 	default:
 		return fmt.Sprintf("%d", table)
 	}
@@ -771,7 +771,7 @@ func EnableV4IPForwarding() error {
 }
 
 // entryExists checks if the specified ID or name already exists in the rt_tables file
-// and verifies if existing names start with "netbird_".
+// and verifies if existing names start with "netbranch_".
 func entryExists(file *os.File, id int) (bool, error) {
 	if _, err := file.Seek(0, 0); err != nil {
 		return false, fmt.Errorf("seek rt_tables: %w", err)
@@ -783,7 +783,7 @@ func entryExists(file *os.File, id int) (bool, error) {
 		var existingName string
 		if _, err := fmt.Sscanf(line, "%d %s\n", &existingID, &existingName); err == nil {
 			if existingID == id {
-				if existingName != NetbirdVPNTableName {
+				if existingName != NetbranchVPNTableName {
 					return true, ErrTableIDExists
 				}
 				return true, nil
@@ -811,9 +811,9 @@ func addRoutingTableName() error {
 		}
 	}()
 
-	exists, err := entryExists(file, NetbirdVPNTableID)
+	exists, err := entryExists(file, NetbranchVPNTableID)
 	if err != nil {
-		return fmt.Errorf("verify entry %d, %s: %w", NetbirdVPNTableID, NetbirdVPNTableName, err)
+		return fmt.Errorf("verify entry %d, %s: %w", NetbranchVPNTableID, NetbranchVPNTableName, err)
 	}
 	if exists {
 		return nil
@@ -828,7 +828,7 @@ func addRoutingTableName() error {
 		return fmt.Errorf("open rt_tables for appending: %w", err)
 	}
 
-	if _, err := file.WriteString(fmt.Sprintf("\n%d\t%s\n", NetbirdVPNTableID, NetbirdVPNTableName)); err != nil {
+	if _, err := file.WriteString(fmt.Sprintf("\n%d\t%s\n", NetbranchVPNTableID, NetbranchVPNTableName)); err != nil {
 		return fmt.Errorf("append entry to rt_tables: %w", err)
 	}
 

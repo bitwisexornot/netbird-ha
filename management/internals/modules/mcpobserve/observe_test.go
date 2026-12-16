@@ -9,8 +9,8 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/mcptrust"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/mcptrust"
 )
 
 var guest = flag.Bool("local-peer-fixture", false, "Use PostgreSQL peer authentication in a disposable guest")
@@ -38,7 +38,7 @@ func TestAuthorizedProjections(t *testing.T) {
  CREATE TEMP TABLE authority_live_peers AS SELECT peer_key,account_id,now()+interval '1 minute' policy_deadline FROM authority_leases;
  CREATE TEMP TABLE issuer_scope AS SELECT floor(extract(epoch FROM now())*1000)::bigint issued_ms,
  now()+interval '12 seconds' deadline,8::bigint acknowledged,10::bigint head_cursor,'cli'::text stream_id,
- 'id'::text issuer,'org'::text org_id,'dep'::text deployment_id,'netbird-cli'::text audience,2::bigint epoch,
+ 'id'::text issuer,'org'::text org_id,'dep'::text deployment_id,'netbranch-cli'::text audience,2::bigint epoch,
  false fault,now() last_ack;`)
 	if e != nil {
 		t.Fatal(e)

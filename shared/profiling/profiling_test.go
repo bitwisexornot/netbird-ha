@@ -21,7 +21,7 @@ func TestStartSkipsSecondProfilerInProcess(t *testing.T) {
 	hook := logtest.NewGlobal()
 	t.Cleanup(hook.Reset)
 
-	stop := Start("netbird-second")
+	stop := Start("netbranch-second")
 	stop()
 
 	assert.True(t, started.Load(), "the running profiler must stay marked as started")
@@ -187,7 +187,7 @@ func TestLoadConfig(t *testing.T) {
 func TestStartWithoutConfigurationIsNoop(t *testing.T) {
 	clearEnv(t)
 
-	stop := Start("netbird-test")
+	stop := Start("netbranch-test")
 	require.NotNil(t, stop)
 	stop()
 }

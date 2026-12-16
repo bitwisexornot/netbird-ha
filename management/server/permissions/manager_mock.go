@@ -13,11 +13,11 @@ import (
 	context "context"
 	reflect "reflect"
 
-	account "github.com/netbirdio/netbird/management/server/account"
-	modules "github.com/netbirdio/netbird/management/server/permissions/modules"
-	operations "github.com/netbirdio/netbird/management/server/permissions/operations"
-	roles "github.com/netbirdio/netbird/management/server/permissions/roles"
-	types "github.com/netbirdio/netbird/management/server/types"
+	account "github.com/bitwisexornot/netbranch/management/server/account"
+	modules "github.com/bitwisexornot/netbranch/management/server/permissions/modules"
+	operations "github.com/bitwisexornot/netbranch/management/server/permissions/operations"
+	roles "github.com/bitwisexornot/netbranch/management/server/permissions/roles"
+	types "github.com/bitwisexornot/netbranch/management/server/types"
 	gomock "go.uber.org/mock/gomock"
 )
 

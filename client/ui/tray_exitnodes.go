@@ -12,7 +12,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"github.com/netbirdio/netbird/client/ui/services"
+	"github.com/bitwisexornot/netbranch/client/ui/services"
 )
 
 // exitNodeEntry is one Exit Node submenu row; ID is the network's NetID, the Select/Deselect argument.

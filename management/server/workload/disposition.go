@@ -8,10 +8,10 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 )
 
-const lookupPath = "/private/v2/credential-status"
+const lookupPath = "/private/credential-status"
 
 type lookupRequest struct {
 	Protocol   int    `json:"protocol"`

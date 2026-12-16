@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"path"
 
-	"github.com/netbirdio/netbird/client/internal/portal"
+	"github.com/bitwisexornot/netbranch/client/internal/portal"
 	"time"
 
-	"github.com/netbirdio/netbird/client/internal/auth"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/internal/auth"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/mdm"
 )
 
 // SSOListener is async listener for mobile framework

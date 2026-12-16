@@ -3,7 +3,7 @@ package systemops
 import (
 	"net/netip"
 
-	"github.com/netbirdio/netbird/client/internal/routemanager/refcounter"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/refcounter"
 )
 
 type ShutdownState ExclusionCounter

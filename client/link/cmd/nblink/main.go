@@ -1,5 +1,5 @@
 // main.go | client/link/cmd/nblink/main.go | rev 1.0.0
-// Command nblink forwards local listeners into a NetBird network from an
+// Command nblink forwards local listeners into a NetBranch network from an
 // unprivileged process.
 package main
 
@@ -12,9 +12,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/netbirdio/netbird/client/link"
-	"github.com/netbirdio/netbird/util"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/client/link"
+	"github.com/bitwisexornot/netbranch/util"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 func main() {
@@ -30,7 +30,7 @@ func rootCmd() *cobra.Command {
 		Short:   "Check a local forwarding configuration",
 		Long:    "Only --check is available. This build has no Link enrollment grant.",
 		Example: "  nblink --check --forward 'http://8080=https://grafana.internal'",
-		Version: version.NetbirdVersion(),
+		Version: version.NetbranchVersion(),
 		// A stray positional argument is a mistake, most often a forward spec
 		// that lost its --forward, and must not start the forwarder anyway.
 		Args: cobra.NoArgs,

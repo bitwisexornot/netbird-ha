@@ -8,7 +8,7 @@ import (
 	"os/user"
 	"strconv"
 
-	sshserver "github.com/netbirdio/netbird/client/ssh/server"
+	sshserver "github.com/bitwisexornot/netbranch/client/ssh/server"
 )
 
 // dropAgentPrivileges drops the vnc-agent process from root (its

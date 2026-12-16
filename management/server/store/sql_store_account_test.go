@@ -15,19 +15,19 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	agentNetworkTypes "github.com/netbirdio/netbird/management/internals/modules/agentnetwork/types"
-	proxydomain "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/domain"
-	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	resourceTypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
-	routerTypes "github.com/netbirdio/netbird/management/server/networks/routers/types"
-	networkTypes "github.com/netbirdio/netbird/management/server/networks/types"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/testutil"
-	"github.com/netbirdio/netbird/management/server/types"
-	nbroute "github.com/netbirdio/netbird/route"
-	"github.com/netbirdio/netbird/shared/management/status"
-	"github.com/netbirdio/netbird/shared/testing_helpers"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	agentNetworkTypes "github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/types"
+	proxydomain "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/domain"
+	rpservice "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	resourceTypes "github.com/bitwisexornot/netbranch/management/server/networks/resources/types"
+	routerTypes "github.com/bitwisexornot/netbranch/management/server/networks/routers/types"
+	networkTypes "github.com/bitwisexornot/netbranch/management/server/networks/types"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/testutil"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	nbroute "github.com/bitwisexornot/netbranch/route"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
+	"github.com/bitwisexornot/netbranch/shared/testing_helpers"
 )
 
 func Test_SaveAccount_Large(t *testing.T) {
@@ -309,7 +309,7 @@ func TestSqlite_DeleteAccount(t *testing.T) {
 		t.Skip("The SQLite store is not properly supported by Windows yet")
 	}
 
-	t.Setenv("NETBIRD_STORE_ENGINE", string(types.SqliteStoreEngine))
+	t.Setenv("NETBRANCH_STORE_ENGINE", string(types.SqliteStoreEngine))
 	store, cleanUp, err := NewTestStoreFromSQL(context.Background(), "", t.TempDir())
 	t.Cleanup(cleanUp)
 	assert.NoError(t, err)
@@ -569,7 +569,7 @@ func TestPostgresql_SaveAccount(t *testing.T) {
 	}
 
 	testutil.RequirePostgresFixture(t)
-	t.Setenv("NETBIRD_STORE_ENGINE", string(types.PostgresStoreEngine))
+	t.Setenv("NETBRANCH_STORE_ENGINE", string(types.PostgresStoreEngine))
 	store, cleanUp, err := NewTestStoreFromSQL(context.Background(), "", t.TempDir())
 	t.Cleanup(cleanUp)
 	assert.NoError(t, err)
@@ -645,7 +645,7 @@ func TestPostgresql_DeleteAccount(t *testing.T) {
 	}
 
 	testutil.RequirePostgresFixture(t)
-	t.Setenv("NETBIRD_STORE_ENGINE", string(types.PostgresStoreEngine))
+	t.Setenv("NETBRANCH_STORE_ENGINE", string(types.PostgresStoreEngine))
 	store, cleanUp, err := NewTestStoreFromSQL(context.Background(), "", t.TempDir())
 	t.Cleanup(cleanUp)
 	assert.NoError(t, err)
@@ -723,7 +723,7 @@ func TestPostgresql_TestGetAccountByPrivateDomain(t *testing.T) {
 	}
 
 	testutil.RequirePostgresFixture(t)
-	t.Setenv("NETBIRD_STORE_ENGINE", string(types.PostgresStoreEngine))
+	t.Setenv("NETBRANCH_STORE_ENGINE", string(types.PostgresStoreEngine))
 	store, cleanUp, err := NewTestStoreFromSQL(context.Background(), "../testdata/store.sql", t.TempDir())
 	t.Cleanup(cleanUp)
 	assert.NoError(t, err)
@@ -739,7 +739,7 @@ func TestPostgresql_TestGetAccountByPrivateDomain(t *testing.T) {
 }
 
 func TestSqlite_GetAccountNetwork(t *testing.T) {
-	t.Setenv("NETBIRD_STORE_ENGINE", string(types.SqliteStoreEngine))
+	t.Setenv("NETBRANCH_STORE_ENGINE", string(types.SqliteStoreEngine))
 	store, cleanup, err := NewTestStoreFromSQL(context.Background(), "../testdata/extended-store.sql", t.TempDir())
 	t.Cleanup(cleanup)
 	if err != nil {

@@ -6,7 +6,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/routemanager/systemops"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/systemops"
 )
 
 // IPForwardingState tracks v4 and v6 IP-forwarding sysctl enables with

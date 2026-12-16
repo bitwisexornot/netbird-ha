@@ -10,8 +10,8 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/shared/management/certposture"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/certposture"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // Collect answers the certificate challenges in checks: for each challenge it picks a

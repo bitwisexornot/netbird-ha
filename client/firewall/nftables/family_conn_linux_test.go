@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/google/nftables"
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -31,15 +31,15 @@ func (connTestIface) Address() wgaddr.Address {
 // element updates still use a dedicated connection. Named-set creation
 // itself is queued on conn with the rule that looks it up; splitting only
 // the add/delete path does not fix ENOENT on that lookup (see
-// https://github.com/netbirdio/netbird/discussions/7446).
+// https://github.com/bitwisexornot/netbranch/discussions/7446).
 func TestFamilySetConnectionSeparateFromRuleConnection(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		family nftables.TableFamily
 		table  string
 	}{
-		{name: "IPv4", family: nftables.TableFamilyIPv4, table: "netbird"},
-		{name: "IPv6", family: nftables.TableFamilyIPv6, table: "netbird"},
+		{name: "IPv4", family: nftables.TableFamilyIPv4, table: "netbranch"},
+		{name: "IPv6", family: nftables.TableFamilyIPv6, table: "netbranch"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newFamily(&nftables.Table{Name: tc.table, Family: tc.family}, connTestIface{}, iface.DefaultMTU)

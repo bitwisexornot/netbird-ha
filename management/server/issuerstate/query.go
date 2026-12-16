@@ -9,23 +9,14 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
-	"github.com/netbirdio/netbird/shared/auth"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/shared/auth"
 )
 
-// Schema is installed only by the offline authority transition, before any
-// reader, service or authorized peer can use this generation.
+// Schema is installed once by the offline commissioning owner.
 //
 //go:embed schema.sql
-var baseDDL string
-
-//go:embed reader_upgrade.sql
-var readerDDL string
-
-//go:embed scope_upgrade.sql
-var scopeDDL string
-
-var Schema = baseDDL + "\n" + readerDDL + "\n" + scopeDDL
+var Schema string
 
 type Queryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
@@ -102,19 +93,32 @@ func CheckPeer(ctx context.Context, db Queryer, audience, peerSHA256, subject st
 // CheckBearer requires independently verified claims. Authentication never
 // follows from an uncorrelated issuance or the current entitlement alone.
 func CheckBearer(ctx context.Context, db Queryer, u auth.UserAuth) (int64, error) {
-	rev, _, e := resolve(ctx, db, u)
+	rev, _, e := resolve(ctx, db, u, true)
 	return rev, e
 }
 func Groups(ctx context.Context, db Queryer, u auth.UserAuth) ([]string, error) {
-	_, groups, e := resolve(ctx, db, u)
+	_, groups, e := resolve(ctx, db, u, true)
 	return groups, e
 }
-func resolve(ctx context.Context, db Queryer, u auth.UserAuth) (int64, []string, error) {
+
+// PublishedRevision performs a read-only, single-snapshot preflight. It cannot
+// grant authority. CheckBearer repeats all predicates under a share lock in
+// the transaction that consumes the result.
+func PublishedRevision(ctx context.Context, db Queryer, u auth.UserAuth) (int64, error) {
+	rev, _, err := resolve(ctx, db, u, false)
+	return rev, err
+}
+func resolve(ctx context.Context, db Queryer, u auth.UserAuth, lock bool) (int64, []string, error) {
 	if !validUUID(u.TokenID) || !validUUID(u.Subject) || u.SigningKeyID == "" || !u.ExpiresAt.After(time.Now()) {
 		return 0, nil, ErrDenied
 	}
-	h, e := Current(ctx, db, u.Audience)
-	if e != nil || u.Issuer != h.Issuer {
+	if db == nil || !validAudience(u.Audience) {
+		return 0, nil, ErrDenied
+	}
+	// Taking the lock in a separate statement guarantees a fresh snapshot
+	// after a racing import commits. Never move it into a same-snapshot CTE.
+	var lockedID string
+	if lock && db.QueryRowContext(ctx, `SELECT stream_id FROM issuer_scope WHERE audience=$1 FOR SHARE`, u.Audience).Scan(&lockedID) != nil {
 		return 0, nil, ErrDenied
 	}
 	labels := u.Groups
@@ -124,24 +128,26 @@ func resolve(ctx context.Context, db Queryer, u auth.UserAuth) (int64, []string,
 	if len(labels) > 64 {
 		return 0, nil, ErrDenied
 	}
-	corr := transport.Hash("netbird-ha/v1", "token", u.Issuer, u.Audience, u.TokenID)
+	corr := transport.Hash("netbranch", "token", u.Issuer, u.Audience, u.TokenID)
 	var rev, horizon int64
 	var memberships []byte
-	e = db.QueryRowContext(ctx, `SELECT q.revision,g.horizon_ms,COALESCE(
+	var stream, head string
+	var deadline time.Time
+	e := db.QueryRowContext(ctx, `SELECT s.stream_id,s.digest,s.deadline,q.revision,g.horizon_ms,COALESCE(
   (SELECT jsonb_object_agg(m.label_sha256,a.group_id) FROM issuer_members m
    JOIN issuer_group_map a ON a.stream_id=m.stream_id AND a.account_id=q.account_id
     AND a.resource_id=m.resource_id AND a.connector_id=m.connector_id
     AND a.label_sha256=m.label_sha256 AND a.mapping_version=q.mapping_version
    WHERE m.stream_id=q.stream_id AND m.subject=q.subject), '{}'::jsonb)
- FROM issuer_generation g
+ FROM issuer_scope s JOIN issuer_generation g ON g.stream_id=s.stream_id
  JOIN issuer_live_subject q ON q.stream_id=g.stream_id AND q.subject=g.subject
  AND q.revision=g.revision AND q.digest=g.entitlement
- WHERE g.stream_id=$1 AND g.correlation=$2 AND g.subject=$3 AND g.complete AND NOT g.retired
+ WHERE s.audience=$1 AND s.issuer=$7 AND s.epoch>0 AND g.correlation=$2 AND g.subject=$3 AND g.complete AND NOT g.retired
  AND g.horizon_ms>extract(epoch FROM clock_timestamp())*1000
  AND ($4='' OR q.account_id=$4) AND ($5='' OR q.user_id=$5)
  AND NOT EXISTS(SELECT FROM issuer_fence f WHERE f.stream_id=g.stream_id AND f.reason='signer_withdrawn' AND f.target=$6)`,
-		h.StreamID, corr, u.Subject, u.AccountId, u.UserId, transport.SHA256([]byte(u.SigningKeyID))).Scan(&rev, &horizon, &memberships)
-	if e != nil || rev < 1 || (u.IssuerRevision != 0 && u.IssuerRevision != rev) || horizon/1000 != u.ExpiresAt.Unix() || !time.Now().Before(h.Deadline) {
+		u.Audience, corr, u.Subject, u.AccountId, u.UserId, transport.SHA256([]byte(u.SigningKeyID)), u.Issuer).Scan(&stream, &head, &deadline, &rev, &horizon, &memberships)
+	if e != nil || (lock && stream != lockedID) || !transport.Digest(head) || head == Zero || rev < 1 || (u.IssuerRevision != 0 && u.IssuerRevision != rev) || horizon/1000 != u.ExpiresAt.Unix() || !time.Now().Before(deadline) {
 		return 0, nil, ErrDenied
 	}
 	var ids map[string]string

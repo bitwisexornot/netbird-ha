@@ -13,8 +13,8 @@ import (
 	"google.golang.org/grpc/codes"
 	gstatus "google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 const notOwnerSummaryText = "Reading the profile configuration is refused because the profile it addresses belongs to another user."

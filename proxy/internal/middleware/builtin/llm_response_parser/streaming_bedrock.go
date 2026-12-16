@@ -7,7 +7,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream"
 
-	"github.com/netbirdio/netbird/proxy/internal/llm"
+	"github.com/bitwisexornot/netbranch/proxy/internal/llm"
 )
 
 // bedrockEventTypeHeader names each AWS event-stream frame's event type.

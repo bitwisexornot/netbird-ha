@@ -14,11 +14,11 @@ import (
 	"github.com/lrh3321/ipset-go"
 	"github.com/stretchr/testify/require"
 
-	fw "github.com/netbirdio/netbird/client/firewall/manager"
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	nbnet "github.com/netbirdio/netbird/client/net"
-	"github.com/netbirdio/netbird/shared/management/domain"
+	fw "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
 )
 
 var ifaceMock = &iFaceMock{

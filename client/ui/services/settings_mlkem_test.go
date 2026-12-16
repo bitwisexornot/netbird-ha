@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/mdm"
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 // Each case sets one of the two flags, so a getter wired to the other field shows

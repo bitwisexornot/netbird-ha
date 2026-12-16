@@ -13,12 +13,12 @@ import (
 	"github.com/pion/logging"
 	"github.com/pion/turn/v4"
 
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/relay/server"
-	"github.com/netbirdio/netbird/shared/relay/auth/allow"
-	"github.com/netbirdio/netbird/shared/relay/auth/hmac"
-	"github.com/netbirdio/netbird/shared/relay/client"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/relay/server"
+	"github.com/bitwisexornot/netbranch/shared/relay/auth/allow"
+	"github.com/bitwisexornot/netbranch/shared/relay/auth/hmac"
+	"github.com/bitwisexornot/netbranch/shared/relay/client"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 var (

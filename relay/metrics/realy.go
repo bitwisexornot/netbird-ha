@@ -9,7 +9,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/netbirdio/netbird/shared/relay/messages"
+	"github.com/bitwisexornot/netbranch/shared/relay/messages"
 )
 
 const (

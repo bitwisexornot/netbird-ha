@@ -15,12 +15,12 @@ import (
 	"github.com/miekg/dns"
 	log "github.com/sirupsen/logrus"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	firewall "github.com/netbirdio/netbird/client/firewall/manager"
-	"github.com/netbirdio/netbird/client/iface/wgbackend"
-	"github.com/netbirdio/netbird/client/internal/dns/resutil"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/route"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	firewall "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	"github.com/bitwisexornot/netbranch/client/iface/wgbackend"
+	"github.com/bitwisexornot/netbranch/client/internal/dns/resutil"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 const errResolveFailed = "failed to resolve query for domain=%s: %v"
@@ -31,8 +31,8 @@ const upstreamTimeout = 15 * time.Second
 // the RFC 8914 Private Use range (49152-65535); the Go resolver never exposes a
 // real upstream EDE here, so these cannot collide with a genuine code.
 const (
-	edeNetbirdUpstreamTimeout uint16 = 49152
-	edeNetbirdUpstreamFailure uint16 = 49153
+	edeNetbranchUpstreamTimeout uint16 = 49152
+	edeNetbranchUpstreamFailure uint16 = 49153
 )
 
 type resolver interface {
@@ -326,7 +326,7 @@ func (f *DNSForwarder) handleDNSQuery(logger *log.Entry, w dns.ResponseWriter, q
 		// authoritative one. The OPT pseudo-record must not appear unless the
 		// query advertised EDNS0.
 		if reqHasEdns {
-			attachEDE(resp, dns.ExtendedErrorCodeNotSupported, "netbird forwarder: unsupported query type")
+			attachEDE(resp, dns.ExtendedErrorCodeNotSupported, "netbranch forwarder: unsupported query type")
 		}
 		f.writeResponse(logger, w, resp, qname, startTime)
 	}
@@ -569,12 +569,12 @@ func (f *DNSForwarder) getMatchingEntries(domain string) (route.ResID, []*Forwar
 	return selectedResId, matches
 }
 
-// edeCodeFor maps an upstream lookup error to the NetBird EDE info code.
+// edeCodeFor maps an upstream lookup error to its Extended DNS Error code.
 func edeCodeFor(dnsErr *net.DNSError) uint16 {
 	if dnsErr != nil && dnsErr.IsTimeout {
-		return edeNetbirdUpstreamTimeout
+		return edeNetbranchUpstreamTimeout
 	}
-	return edeNetbirdUpstreamFailure
+	return edeNetbranchUpstreamFailure
 }
 
 // edeText builds the EDE extra-text describing the class of upstream failure.
@@ -583,9 +583,9 @@ func edeCodeFor(dnsErr *net.DNSError) uint16 {
 // detail stays in the forwarder's local log.
 func edeText(dnsErr *net.DNSError) string {
 	if dnsErr != nil && dnsErr.IsTimeout {
-		return "netbird forwarder: upstream timeout"
+		return "netbranch forwarder: upstream timeout"
 	}
-	return "netbird forwarder: upstream failure"
+	return "netbranch forwarder: upstream failure"
 }
 
 // attachEDE adds an Extended DNS Error (RFC 8914) option to the response,

@@ -12,10 +12,10 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/accesslogs"
-	"github.com/netbirdio/netbird/management/internals/shared/db"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/testutil"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/accesslogs"
+	"github.com/bitwisexornot/netbranch/management/internals/shared/db"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/testutil"
 )
 
 func unsetStoreEnv(t *testing.T) {

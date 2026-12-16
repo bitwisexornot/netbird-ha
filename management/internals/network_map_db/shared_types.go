@@ -11,13 +11,13 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
-	"github.com/netbirdio/netbird/management/server/integrations/integrated_validator"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/settings"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/networkmap"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/management/server/integrations/integrated_validator"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/settings"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 )
 
 var ErrDnsUnsupportedRecordType = errors.New("unsupported record type")

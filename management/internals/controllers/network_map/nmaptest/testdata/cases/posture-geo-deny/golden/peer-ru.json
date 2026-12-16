@@ -3,7 +3,7 @@
   "peerConfig": {
     "address": "100.64.0.1/10",
     "sshConfig": {},
-    "fqdn": "peer-ru.netbird.test",
+    "fqdn": "peer-ru.netbranch.test",
     "autoUpdate": {}
   },
   "remotePeersIsEmpty": true,
@@ -11,10 +11,10 @@
     "ServiceEnable": true,
     "CustomZones": [
       {
-        "Domain": "netbird.test.",
+        "Domain": "netbranch.test.",
         "Records": [
           {
-            "Name": "peer-ru.netbird.test",
+            "Name": "peer-ru.netbranch.test",
             "Type": "1",
             "Class": "IN",
             "TTL": "300",

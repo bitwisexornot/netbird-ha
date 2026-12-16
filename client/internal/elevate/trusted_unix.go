@@ -13,7 +13,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/getent"
+	"github.com/bitwisexornot/netbranch/client/internal/getent"
 )
 
 // checkOnlyOwnerWritable reports an error unless path, and every directory leading

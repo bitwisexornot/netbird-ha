@@ -12,12 +12,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/modeldiscovery"
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/types"
-	"github.com/netbirdio/netbird/management/server/permissions/modules"
-	"github.com/netbirdio/netbird/management/server/permissions/operations"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/modeldiscovery"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/types"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/modules"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/operations"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 // stubLister stands in for the vendor on the write path. It records what it

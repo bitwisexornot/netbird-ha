@@ -1,14 +1,16 @@
+// auth.go|shared/sessionauth/auth.go|rev 4.1.0
 package sessionauth
 
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 
 	log "github.com/sirupsen/logrus"
 
-	sshuserhash "github.com/netbirdio/netbird/shared/sshauth"
+	sshuserhash "github.com/bitwisexornot/netbranch/shared/sshauth"
 )
 
 const (
@@ -32,6 +34,7 @@ var (
 // remote-access servers: SSH by hashed user identity and OS login name, VNC by
 // the session public key management issued for a temporary-access grant.
 type Authorizer struct {
+	generations map[[32]byte]sshuserhash.UserIDHash
 	// UserIDClaim is the JWT claim to extract the user ID from
 	userIDClaim string
 
@@ -58,10 +61,13 @@ type Authorizer struct {
 
 // Config contains configuration for the session authorizer
 type Config struct {
-	// UserIDClaim is the JWT claim to extract the user ID from (e.g., "sub", "email")
+	// Generations associates each live Dashboard jti commitment with a
+	// subject hash. A second login cannot revive a retired password.
+	Generations map[[32]byte]sshuserhash.UserIDHash
+	// UserIDClaim must be "sub" for Dashboard SSH.
 	UserIDClaim string
 
-	// AuthorizedUsers is a list of hashed user IDs (FNV-1a 64-bit) authorized to access this peer
+	// AuthorizedUsers is a list of hashed subject UUIDs (BLAKE2b-128) authorized to access this peer
 	AuthorizedUsers []sshuserhash.UserIDHash
 
 	// MachineUsers maps OS login usernames to indexes in AuthorizedUsers
@@ -102,6 +108,7 @@ func (a *Authorizer) Update(config *Config) {
 
 	if config == nil {
 		// Clear authorization
+		a.generations = nil
 		a.userIDClaim = DefaultUserIDClaim
 		a.authorizedUsers = []sshuserhash.UserIDHash{}
 		a.machineUsers = make(map[string][]uint32)
@@ -116,6 +123,7 @@ func (a *Authorizer) Update(config *Config) {
 		userIDClaim = DefaultUserIDClaim
 	}
 	a.userIDClaim = userIDClaim
+	a.generations = maps.Clone(config.Generations)
 
 	// Copy rather than alias: the caller keeps its Config, and everything
 	// published here is read by authorization decisions on other goroutines
@@ -160,6 +168,30 @@ func (a *Authorizer) Update(config *Config) {
 
 	log.Debugf("session auth: updated with %d authorized users, %d machine user mappings, %d session pubkeys",
 		len(config.AuthorizedUsers), len(machineUsers), len(sessionPubKeys))
+}
+
+// AuthorizeSSH takes one consistent view of the subject, session and
+// operating-system rule. Every requirement must hold in that same map.
+func (a *Authorizer) AuthorizeSSH(subject, login string, generation [32]byte) bool {
+	if subject == "" || login == "" || generation == ([32]byte{}) {
+		return false
+	}
+	hash, err := sshuserhash.HashUserID(subject)
+	if err != nil {
+		return false
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	owner, ok := a.generations[generation]
+	if !ok || owner != hash || a.userIDClaim != DefaultUserIDClaim {
+		return false
+	}
+	index, ok := a.findUserIndex(hash)
+	if !ok {
+		return false
+	}
+	_, err = a.checkMachineUserMapping(subject, login, index)
+	return err == nil
 }
 
 // Authorize validates if a user is authorized to login as the specified OS user.
@@ -243,6 +275,7 @@ func (a *Authorizer) Config() *Config {
 
 	return &Config{
 		UserIDClaim:     a.userIDClaim,
+		Generations:     maps.Clone(a.generations),
 		AuthorizedUsers: slices.Clone(a.authorizedUsers),
 		MachineUsers:    machineUsers,
 		SessionPubKeys:  sessionPubKeys,

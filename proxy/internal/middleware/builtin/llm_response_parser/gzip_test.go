@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
 )
 
 // gzipBytes returns data gzip-compressed — the wire shape Anthropic

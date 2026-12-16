@@ -1,4 +1,4 @@
-// epoch.go|shared/auth/jwt/epoch.go|rev 1.0.0
+// epoch.go|shared/auth/jwt/epoch.go|rev 4.1.0
 
 package jwt
 
@@ -62,13 +62,11 @@ func (s *fileEpochStore) AcceptEpoch(ctx context.Context, issuer string, epoch i
 	if err != nil || !dir.IsDir() || !safePermissions(dir.Mode(), 0022) {
 		return ErrEpoch
 	}
-	// A second client process or an interrupted update must fail closed.
-	// Operators must reconcile a stale lock with the issuer before clearing it.
-	lock := s.path + ".lock"
-	if err := os.Mkdir(lock, 0700); err != nil {
+	release, err := acquireEpochLock(s.path + ".lock")
+	if err != nil {
 		return ErrEpoch
 	}
-	defer os.Remove(lock)
+	defer release()
 
 	data, err := readProtected(s.path, 1024, 0077)
 	switch {

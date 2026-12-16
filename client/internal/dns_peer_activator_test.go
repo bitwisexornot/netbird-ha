@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/peerstore"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/peerstore"
 )
 
 func newTestPeerConn(t *testing.T, key string) *peer.Conn {
@@ -51,7 +51,7 @@ func TestDNSPeerActivator_NilSafe(t *testing.T) {
 func TestDNSPeerActivator_SkipsUnknownAndConnectedPeers(t *testing.T) {
 	a, status, store := newTestDNSPeerActivator(t)
 
-	require.NoError(t, status.AddPeer("peerA", "a.netbird.cloud", "100.64.0.1", "fd00::1"))
+	require.NoError(t, status.AddPeer("peerA", "a.netbranch.cloud", "100.64.0.1", "fd00::1"))
 	require.NoError(t, status.UpdatePeerState(peer.State{PubKey: "peerA", ConnStatus: peer.StatusConnected}))
 	store.AddPeerConn("peerA", newTestPeerConn(t, "peerA"))
 
@@ -73,7 +73,7 @@ func TestDNSPeerActivator_SkipsUnknownAndConnectedPeers(t *testing.T) {
 func TestDNSPeerActivator_WaitsForPendingPeerToConnect(t *testing.T) {
 	a, status, store := newTestDNSPeerActivator(t)
 
-	require.NoError(t, status.AddPeer("peerA", "a.netbird.cloud", "100.64.0.1", ""))
+	require.NoError(t, status.AddPeer("peerA", "a.netbranch.cloud", "100.64.0.1", ""))
 	store.AddPeerConn("peerA", newTestPeerConn(t, "peerA"))
 
 	go func() {
@@ -98,7 +98,7 @@ func TestDNSPeerActivator_WaitsForPendingPeerToConnect(t *testing.T) {
 func TestDNSPeerActivator_ReturnsAtBudgetWhenPeerStaysIdle(t *testing.T) {
 	a, status, store := newTestDNSPeerActivator(t)
 
-	require.NoError(t, status.AddPeer("peerA", "a.netbird.cloud", "100.64.0.1", ""))
+	require.NoError(t, status.AddPeer("peerA", "a.netbranch.cloud", "100.64.0.1", ""))
 	store.AddPeerConn("peerA", newTestPeerConn(t, "peerA"))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
@@ -118,7 +118,7 @@ func TestDNSPeerActivator_ReturnsAtBudgetWhenPeerStaysIdle(t *testing.T) {
 func TestDNSPeerActivator_NoWaitWithoutPeerConn(t *testing.T) {
 	a, status, _ := newTestDNSPeerActivator(t)
 
-	require.NoError(t, status.AddPeer("peerA", "a.netbird.cloud", "100.64.0.1", ""))
+	require.NoError(t, status.AddPeer("peerA", "a.netbranch.cloud", "100.64.0.1", ""))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

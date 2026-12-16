@@ -6,9 +6,9 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/shared/management/http/api"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // AccessLogProtocol identifies the transport protocol of an access log entry.
@@ -22,7 +22,7 @@ const (
 
 type AccessLogEntry struct {
 	ID              string        `gorm:"primaryKey"`
-	AccountID       string        `gorm:"index;index:idx_access_log_entries_account_timestamp,priority:1,option:CONCURRENTLY"`
+	AccountID       string        `gorm:"index;index:idx_access_log_entries_account_timestamp,priority:1"`
 	ServiceID       string        `gorm:"index"`
 	Timestamp       time.Time     `gorm:"index;index:idx_access_log_entries_account_timestamp,priority:2"`
 	GeoLocation     peer.Location `gorm:"embedded;embeddedPrefix:location_"`

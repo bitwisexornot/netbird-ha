@@ -12,9 +12,9 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/waiter"
 
-	nblog "github.com/netbirdio/netbird/client/firewall/uspfilter/log"
-	nftypes "github.com/netbirdio/netbird/client/internal/netflow/types"
-	"github.com/netbirdio/netbird/util/netrelay"
+	nblog "github.com/bitwisexornot/netbranch/client/firewall/uspfilter/log"
+	nftypes "github.com/bitwisexornot/netbranch/client/internal/netflow/types"
+	"github.com/bitwisexornot/netbranch/util/netrelay"
 )
 
 // handleTCP is called by the TCP forwarder for new connections.

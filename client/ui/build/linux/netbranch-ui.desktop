@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=netbranch-ui
+Exec=env WEBKIT_DISABLE_DMABUF_RENDERER=1 netbranch-ui
+Icon=netbranch-ui
+Categories=Development;
+Terminal=false
+Keywords=wails
+Version=1.0
+StartupNotify=false

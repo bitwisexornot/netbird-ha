@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/mdm"
 )
 
 func TestResolveAllowGroups_NoValuesLeavesSocketOpen(t *testing.T) {
@@ -177,7 +177,7 @@ func TestResolveAllowGroupsWithin(t *testing.T) {
 		blocked := make(chan struct{})
 		t.Cleanup(func() { close(blocked) })
 
-		resolved, err := resolveAllowGroupsWithin([]string{"netbird-users"}, 10*time.Millisecond,
+		resolved, err := resolveAllowGroupsWithin([]string{"netbranch-users"}, 10*time.Millisecond,
 			func([]string) ([]string, error) {
 				<-blocked
 				return nil, nil
@@ -190,7 +190,7 @@ func TestResolveAllowGroupsWithin(t *testing.T) {
 
 func TestTypedPrincipal(t *testing.T) {
 	t.Run("a value with no kind is a name to look up", func(t *testing.T) {
-		for _, value := range []string{"netbird-users", `NETBIRD\Users`, "1000"} {
+		for _, value := range []string{"netbranch-users", `NETBRANCH\Users`, "1000"} {
 			_, typed, err := typedPrincipal(value, ipcauth.KindGID)
 			require.NoError(t, err, value)
 			assert.False(t, typed, "%q carries no kind", value)

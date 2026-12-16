@@ -11,7 +11,7 @@ import (
 	gstatus "google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
+	mgmProto "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func TestPeerLeaseBounds(t *testing.T) {

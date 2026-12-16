@@ -8,8 +8,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/netbirdio/netbird/shared/management/http/util"
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/shared/management/http/util"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 	"github.com/pb33f/libopenapi"
 	validator "github.com/pb33f/libopenapi-validator"
 	"github.com/pb33f/libopenapi-validator/config"

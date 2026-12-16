@@ -8,10 +8,10 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
-	"github.com/netbirdio/netbird/client/ui/services"
+	"github.com/bitwisexornot/netbranch/client/ui/services"
 )
 
-const notifyIDDaemonOutdated = "netbird-daemon-outdated"
+const notifyIDDaemonOutdated = "netbranch-daemon-outdated"
 
 // sendFn fits both NotificationService.SendNotification and SendNotificationWithActions.
 type sendFn func(notifications.NotificationOptions) error

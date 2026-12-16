@@ -10,7 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/google/uuid"
-	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
 	"io"
 	"os"
 	"path/filepath"

@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/netbirdio/netbird/management/server/testutil"
+	"github.com/bitwisexornot/netbranch/management/server/testutil"
 )
 
 // queryCanceledCode is the SQLSTATE Postgres reports when statement_timeout fires.

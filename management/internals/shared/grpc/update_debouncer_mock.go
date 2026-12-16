@@ -13,7 +13,7 @@ import (
 	reflect "reflect"
 	time "time"
 
-	network_map "github.com/netbirdio/netbird/management/internals/controllers/network_map"
+	network_map "github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
 	gomock "go.uber.org/mock/gomock"
 )
 

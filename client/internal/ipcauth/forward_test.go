@@ -183,11 +183,11 @@ func TestIsReservedForwardKey(t *testing.T) {
 
 	// grpc-gateway canonicalises header names, so the check has to be
 	// case-insensitive.
-	if !IsReservedForwardKey("X-Netbird-Fwd-Uid") {
+	if !IsReservedForwardKey("X-Netbranch-Fwd-Uid") {
 		t.Error("the check must be case-insensitive")
 	}
 
-	for _, key := range []string{"authorization", "x-netbird", "x-netbird-fwd-uid-extra", ""} {
+	for _, key := range []string{"authorization", "x-netbranch", "x-netbranch-fwd-uid-extra", ""} {
 		if IsReservedForwardKey(key) {
 			t.Errorf("%q must not be reserved", key)
 		}

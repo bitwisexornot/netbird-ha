@@ -19,15 +19,15 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/durationpb"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	servicemanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service/manager"
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/sessionkey"
-	nbgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
-	"github.com/netbirdio/netbird/management/server/store"
-	mgmttypes "github.com/netbirdio/netbird/management/server/types"
-	proxyauth "github.com/netbirdio/netbird/proxy/auth"
-	"github.com/netbirdio/netbird/proxy/internal/proxy"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	servicemanager "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service/manager"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/sessionkey"
+	nbgrpc "github.com/bitwisexornot/netbranch/management/internals/shared/grpc"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	mgmttypes "github.com/bitwisexornot/netbranch/management/server/types"
+	proxyauth "github.com/bitwisexornot/netbranch/proxy/auth"
+	"github.com/bitwisexornot/netbranch/proxy/internal/proxy"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // localCredentialClient replaces the transport while keeping the real service

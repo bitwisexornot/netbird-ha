@@ -15,10 +15,10 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/management/server"
-	"github.com/netbirdio/netbird/management/server/http/testing/testing_tools"
-	"github.com/netbirdio/netbird/management/server/http/testing/testing_tools/channel"
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/management/server"
+	"github.com/bitwisexornot/netbranch/management/server/http/testing/testing_tools"
+	"github.com/bitwisexornot/netbranch/management/server/http/testing/testing_tools/channel"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 // Map to store peers, groups, users, and setupKeys by name

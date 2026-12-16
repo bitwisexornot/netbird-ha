@@ -11,14 +11,14 @@ func TestCarriesIdentity(t *testing.T) {
 		addr string
 		want bool
 	}{
-		{"unix:///var/run/netbird.sock", true},
-		{"unix:///var/run/netbird/default.sock", true},
-		{"npipe://netbird", true},
-		{`npipe://\\.\pipe\ProtectedPrefix\Administrators\netbird`, true},
+		{"unix:///var/run/netbranch.sock", true},
+		{"unix:///var/run/netbranch/default.sock", true},
+		{"npipe://netbranch", true},
+		{`npipe://\\.\pipe\ProtectedPrefix\Administrators\netbranch`, true},
 		{"tcp://127.0.0.1:41731", false},
 		{"tcp://localhost:41731", false},
 		{"", false},
-		{"/var/run/netbird.sock", false},
+		{"/var/run/netbranch.sock", false},
 	}
 
 	for _, tt := range tests {

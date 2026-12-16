@@ -11,14 +11,14 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
-	"github.com/netbirdio/netbird/client/internal/updater/installer"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/internal/updater/installer"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 var (
 	updateCmd = &cobra.Command{
 		Use:   "update",
-		Short: "Update the NetBird client application",
+		Short: "Update the NetBranch client application",
 		RunE:  updateFunc,
 	}
 

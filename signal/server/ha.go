@@ -13,9 +13,9 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/shared/distributed"
-	"github.com/netbirdio/netbird/shared/signal/proto"
-	"github.com/netbirdio/netbird/signal/peer"
+	"github.com/bitwisexornot/netbranch/shared/distributed"
+	"github.com/bitwisexornot/netbranch/shared/signal/proto"
+	"github.com/bitwisexornot/netbranch/signal/peer"
 )
 
 var errSignalHAUnavailable = status.Error(codes.Unavailable, "Signal cross-node routing is unavailable")

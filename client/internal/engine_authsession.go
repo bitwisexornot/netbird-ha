@@ -10,11 +10,11 @@ import (
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/netbirdio/netbird/client/internal/auth/sessionwatch"
-	cProto "github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/client/system"
-	mgmtClient "github.com/netbirdio/netbird/shared/management/client"
-	mgmtProto "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/auth/sessionwatch"
+	cProto "github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/client/system"
+	mgmtClient "github.com/bitwisexornot/netbranch/shared/management/client"
+	mgmtProto "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // ApplySessionDeadline propagates the absolute SSO session deadline carried on
@@ -113,7 +113,7 @@ func (e *Engine) ExtendAuthSession(ctx context.Context, jwtToken string) (time.T
 	if ctx.Err() != nil {
 		return time.Time{}, errors.New("renewal outcome unknown")
 	}
-	if e.lease != nil && !e.lease.authorize(resp.GetSessionExpiresAt(), resp.GetPolicyExpiresAt(), true, time.Now()) {
+	if e.lease != nil && !e.lease.authorizeNow(resp.GetSessionExpiresAt(), resp.GetPolicyExpiresAt(), true) {
 		e.clientCancel()
 		// The real gRPC client persists and authenticates a committed receipt
 		// before returning it. Do not log out this new generation merely because

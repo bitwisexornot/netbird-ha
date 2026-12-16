@@ -11,9 +11,9 @@ import (
 
 	v "github.com/hashicorp/go-version"
 
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/statemanager"
-	cProto "github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
+	cProto "github.com/bitwisexornot/netbranch/client/proto"
 )
 
 func Test_LatestVersion(t *testing.T) {

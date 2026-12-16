@@ -12,16 +12,16 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/shared/management/http/api"
-	"github.com/netbirdio/netbird/shared/management/status"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 
 	"github.com/gorilla/mux"
 
-	nbcontext "github.com/netbirdio/netbird/management/server/context"
-	"github.com/netbirdio/netbird/shared/auth"
+	nbcontext "github.com/bitwisexornot/netbranch/management/server/context"
+	"github.com/bitwisexornot/netbranch/shared/auth"
 
-	"github.com/netbirdio/netbird/management/server/mock_server"
+	"github.com/bitwisexornot/netbranch/management/server/mock_server"
 )
 
 const (

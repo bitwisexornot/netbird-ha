@@ -10,21 +10,21 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/iface/configurer"
-	"github.com/netbirdio/netbird/route"
+	"github.com/bitwisexornot/netbranch/client/iface/configurer"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 func TestAddPeer(t *testing.T) {
 	key := "abc"
 	ip := "100.108.254.1"
 	status := NewRecorder("https://mgm")
-	err := status.AddPeer(key, "abc.netbird", ip, "")
+	err := status.AddPeer(key, "abc.netbranch", ip, "")
 	assert.NoError(t, err, "shouldn't return error")
 
 	_, exists := status.peers[key]
 	assert.True(t, exists, "value was found")
 
-	err = status.AddPeer(key, "abc.netbird", ip, "")
+	err = status.AddPeer(key, "abc.netbranch", ip, "")
 
 	assert.Error(t, err, "should return error on duplicate")
 }
@@ -33,7 +33,7 @@ func TestGetPeer(t *testing.T) {
 	key := "abc"
 	ip := "100.108.254.1"
 	status := NewRecorder("https://mgm")
-	err := status.AddPeer(key, "abc.netbird", ip, "")
+	err := status.AddPeer(key, "abc.netbranch", ip, "")
 	assert.NoError(t, err, "shouldn't return error")
 
 	peerStatus, err := status.GetPeer(key)
@@ -48,7 +48,7 @@ func TestGetPeer(t *testing.T) {
 func TestUpdateLatencyNotifiesRouteWatchers(t *testing.T) {
 	key := "abc"
 	status := NewRecorder("https://mgm")
-	require.NoError(t, status.AddPeer(key, "abc.netbird", "100.108.254.1", ""))
+	require.NoError(t, status.AddPeer(key, "abc.netbranch", "100.108.254.1", ""))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -196,7 +196,7 @@ func TestLatencyClearedWithDirectConnection(t *testing.T) {
 	newStatus := func(t *testing.T) *Status {
 		t.Helper()
 		status := NewRecorder("https://mgm")
-		require.NoError(t, status.AddPeer(key, "peer-a.netbird.local", "10.10.10.10", ""))
+		require.NoError(t, status.AddPeer(key, "peer-a.netbranch.local", "10.10.10.10", ""))
 		require.NoError(t, status.UpdatePeerICEState(State{PubKey: key, ConnStatus: StatusConnected}))
 		require.NoError(t, status.UpdateLatency(key, LatencySample{Latency: 20 * time.Millisecond, Noise: time.Millisecond}))
 		return status
@@ -226,7 +226,7 @@ func TestLatencyClearedWithDirectConnection(t *testing.T) {
 func TestUpdatePeerState(t *testing.T) {
 	key := "abc"
 	ip := "10.10.10.10"
-	fqdn := "peer-a.netbird.local"
+	fqdn := "peer-a.netbranch.local"
 	status := NewRecorder("https://mgm")
 	require.NoError(t, status.AddPeer(key, fqdn, ip, ""))
 
@@ -248,13 +248,13 @@ func TestStatus_PeerStateByIP(t *testing.T) {
 	status := NewRecorder("https://mgm")
 	req := require.New(t)
 
-	req.NoError(status.AddPeer("pk-1", "peer-1.netbird", "100.64.0.10", ""))
-	req.NoError(status.AddPeer("pk-2", "peer-2.netbird", "100.64.0.11", ""))
+	req.NoError(status.AddPeer("pk-1", "peer-1.netbranch", "100.64.0.10", ""))
+	req.NoError(status.AddPeer("pk-2", "peer-2.netbranch", "100.64.0.11", ""))
 
 	state, ok := status.PeerStateByIP("100.64.0.10")
 	req.True(ok, "known tunnel IP should resolve to a peer state")
 	req.Equal("pk-1", state.PubKey, "matching state must carry the right pub key")
-	req.Equal("peer-1.netbird", state.FQDN, "matching state must carry the right FQDN")
+	req.Equal("peer-1.netbranch", state.FQDN, "matching state must carry the right FQDN")
 
 	_, ok = status.PeerStateByIP("100.64.0.99")
 	req.False(ok, "unknown IP must report ok=false")
@@ -264,7 +264,7 @@ func TestStatus_PeerStateByIP_MatchesIPv6(t *testing.T) {
 	status := NewRecorder("https://mgm")
 	req := require.New(t)
 
-	req.NoError(status.AddPeer("pk-1", "peer-1.netbird", "100.64.0.10", "fd00::1"))
+	req.NoError(status.AddPeer("pk-1", "peer-1.netbranch", "100.64.0.10", "fd00::1"))
 
 	state, ok := status.PeerStateByIP("fd00::1")
 	req.True(ok, "IPv6-only match must resolve to the peer state")
@@ -280,7 +280,7 @@ func TestStatus_PeerStateByIP_IgnoresOfflinePeers(t *testing.T) {
 	req := require.New(t)
 
 	status.ReplaceOfflinePeers([]State{
-		{PubKey: "pk-offline", FQDN: "offline.netbird", IP: "100.64.0.20", IPv6: "fd00::20"},
+		{PubKey: "pk-offline", FQDN: "offline.netbranch", IP: "100.64.0.20", IPv6: "fd00::20"},
 	})
 
 	_, ok := status.PeerStateByIP("100.64.0.20")
@@ -296,7 +296,7 @@ func TestStatus_PeerStateByIP_RemovedPeer(t *testing.T) {
 	status := NewRecorder("https://mgm")
 	req := require.New(t)
 
-	req.NoError(status.AddPeer("pk-1", "peer-1.netbird", "100.64.0.10", "fd00::1"))
+	req.NoError(status.AddPeer("pk-1", "peer-1.netbranch", "100.64.0.10", "fd00::1"))
 
 	_, ok := status.PeerStateByIP("100.64.0.10")
 	req.True(ok, "active peer must resolve before removal")
@@ -317,9 +317,9 @@ func TestStatus_GetPeerStates_IncludesOfflinePeers(t *testing.T) {
 	status := NewRecorder("https://mgm")
 	req := require.New(t)
 
-	req.NoError(status.AddPeer("pk-online", "online.netbird", "100.64.0.10", "fd00::1"))
+	req.NoError(status.AddPeer("pk-online", "online.netbranch", "100.64.0.10", "fd00::1"))
 	status.ReplaceOfflinePeers([]State{
-		{PubKey: "pk-offline", FQDN: "offline.netbird", IP: "100.64.0.20", ConnStatus: StatusIdle},
+		{PubKey: "pk-offline", FQDN: "offline.netbranch", IP: "100.64.0.20", ConnStatus: StatusIdle},
 	})
 
 	states := status.GetPeerStates()
@@ -334,7 +334,7 @@ func TestStatus_GetPeerStates_IncludesOfflinePeers(t *testing.T) {
 
 func TestStatus_UpdatePeerFQDN(t *testing.T) {
 	key := "abc"
-	fqdn := "peer-a.netbird.local"
+	fqdn := "peer-a.netbranch.local"
 	status := NewRecorder("https://mgm")
 	peerState := State{
 		PubKey: key,
@@ -355,7 +355,7 @@ func TestGetPeerStateChangeNotifierLogic(t *testing.T) {
 	key := "abc"
 	ip := "10.10.10.10"
 	status := NewRecorder("https://mgm")
-	_ = status.AddPeer(key, "abc.netbird", ip, "")
+	_ = status.AddPeer(key, "abc.netbranch", ip, "")
 
 	sub := status.SubscribeToPeerStateChanges(context.Background(), key)
 	assert.NotNil(t, sub, "channel shouldn't be nil")
@@ -589,7 +589,7 @@ func TestStatus_PQMarkSurvivesStaleConnectionUpdate(t *testing.T) {
 	for name, update := range updates {
 		t.Run(name, func(t *testing.T) {
 			status := NewRecorder("https://mgm")
-			require.NoError(t, status.AddPeer(key, "peer.netbird.cloud", "100.64.0.2", ""))
+			require.NoError(t, status.AddPeer(key, "peer.netbranch.cloud", "100.64.0.2", ""))
 			require.NoError(t, status.MarkPeerQuantumResistant(key))
 
 			require.NoError(t, update(status, State{PubKey: key, ConnStatus: StatusConnected, RosenpassEnabled: false}))
@@ -606,10 +606,10 @@ func TestStatus_PQMarkSurvivesStaleConnectionUpdate(t *testing.T) {
 func TestStatus_PQMarkClearedOnRemove(t *testing.T) {
 	const key = "eDQmZp9jhQGX7XdYpHGaFSpAouldr3Sbf7MZRcGTGGQ="
 	status := NewRecorder("https://mgm")
-	require.NoError(t, status.AddPeer(key, "peer.netbird.cloud", "100.64.0.2", ""))
+	require.NoError(t, status.AddPeer(key, "peer.netbranch.cloud", "100.64.0.2", ""))
 	require.NoError(t, status.MarkPeerQuantumResistant(key))
 	require.NoError(t, status.RemovePeer(key))
-	require.NoError(t, status.AddPeer(key, "peer.netbird.cloud", "100.64.0.2", ""))
+	require.NoError(t, status.AddPeer(key, "peer.netbranch.cloud", "100.64.0.2", ""))
 
 	require.NoError(t, status.UpdatePeerRelayedState(State{PubKey: key, ConnStatus: StatusConnected, RosenpassEnabled: false}))
 
@@ -623,7 +623,7 @@ func TestStatus_PQMarkClearedOnRemove(t *testing.T) {
 func TestStatus_PQMarkWakesSubscribers(t *testing.T) {
 	const key = "eDQmZp9jhQGX7XdYpHGaFSpAouldr3Sbf7MZRcGTGGQ="
 	status := NewRecorder("https://mgm")
-	require.NoError(t, status.AddPeer(key, "peer.netbird.cloud", "100.64.0.2", ""))
+	require.NoError(t, status.AddPeer(key, "peer.netbranch.cloud", "100.64.0.2", ""))
 
 	id, changes := status.SubscribeToStateChanges()
 	defer status.UnsubscribeFromStateChanges(id)
@@ -653,7 +653,7 @@ func (f fakeWGStats) FullStats() (*configurer.Stats, error) {
 func TestStatus_PQArmMarksOnRefreshedHandshake(t *testing.T) {
 	const key = "eDQmZp9jhQGX7XdYpHGaFSpAouldr3Sbf7MZRcGTGGQ="
 	status := NewRecorder("https://mgm")
-	require.NoError(t, status.AddPeer(key, "peer.netbird.cloud", "100.64.0.2", ""))
+	require.NoError(t, status.AddPeer(key, "peer.netbranch.cloud", "100.64.0.2", ""))
 	since := time.Now()
 	require.NoError(t, status.ArmPeerQuantumResistant(key, since))
 
@@ -684,7 +684,7 @@ func TestStatus_PQArmMarksOnRefreshedHandshake(t *testing.T) {
 func TestStatus_PQArmMarksWhenHandshakeAlreadySeen(t *testing.T) {
 	const key = "eDQmZp9jhQGX7XdYpHGaFSpAouldr3Sbf7MZRcGTGGQ="
 	status := NewRecorder("https://mgm")
-	require.NoError(t, status.AddPeer(key, "peer.netbird.cloud", "100.64.0.2", ""))
+	require.NoError(t, status.AddPeer(key, "peer.netbranch.cloud", "100.64.0.2", ""))
 	since := time.Now()
 	require.NoError(t, status.UpdateWireGuardPeerState(key, configurer.WGStats{LastHandshake: since.Add(time.Second)}))
 
@@ -703,13 +703,13 @@ func TestStatus_PQArmClearedOnUnmarkAndRemove(t *testing.T) {
 		"unmark": func(t *testing.T, s *Status) { require.NoError(t, s.UnmarkPeerQuantumResistant(key)) },
 		"remove": func(t *testing.T, s *Status) {
 			require.NoError(t, s.RemovePeer(key))
-			require.NoError(t, s.AddPeer(key, "peer.netbird.cloud", "100.64.0.2", ""))
+			require.NoError(t, s.AddPeer(key, "peer.netbranch.cloud", "100.64.0.2", ""))
 		},
 	}
 	for name, clearFn := range clears {
 		t.Run(name, func(t *testing.T) {
 			status := NewRecorder("https://mgm")
-			require.NoError(t, status.AddPeer(key, "peer.netbird.cloud", "100.64.0.2", ""))
+			require.NoError(t, status.AddPeer(key, "peer.netbranch.cloud", "100.64.0.2", ""))
 			since := time.Now()
 			require.NoError(t, status.ArmPeerQuantumResistant(key, since))
 			clearFn(t, status)

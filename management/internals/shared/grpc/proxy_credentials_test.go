@@ -18,13 +18,13 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	servicemanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service/manager"
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/sessionkey"
-	nbgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	servicemanager "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service/manager"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/sessionkey"
+	nbgrpc "github.com/bitwisexornot/netbranch/management/internals/shared/grpc"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func credentialServer(t *testing.T) (*nbgrpc.ProxyServiceServer, context.Context, grpc.UnaryServerInterceptor) {

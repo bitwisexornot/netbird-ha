@@ -14,8 +14,8 @@ import (
 	netip "net/netip"
 	reflect "reflect"
 
-	extra_settings "github.com/netbirdio/netbird/management/server/integrations/extra_settings"
-	types "github.com/netbirdio/netbird/management/server/types"
+	extra_settings "github.com/bitwisexornot/netbranch/management/server/integrations/extra_settings"
+	types "github.com/bitwisexornot/netbranch/management/server/types"
 	gomock "go.uber.org/mock/gomock"
 )
 

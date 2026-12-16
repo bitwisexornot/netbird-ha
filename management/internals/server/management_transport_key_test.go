@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/encryption"
-	nbgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/encryption"
+	nbgrpc "github.com/bitwisexornot/netbranch/management/internals/shared/grpc"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func TestManagementHATransportIdentity(t *testing.T) {

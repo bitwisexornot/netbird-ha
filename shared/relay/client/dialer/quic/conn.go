@@ -12,8 +12,8 @@ import (
 	"github.com/quic-go/quic-go"
 	log "github.com/sirupsen/logrus"
 
-	nbRelay "github.com/netbirdio/netbird/shared/relay"
-	netErr "github.com/netbirdio/netbird/shared/relay/client/dialer/net"
+	nbRelay "github.com/bitwisexornot/netbranch/shared/relay"
+	netErr "github.com/bitwisexornot/netbranch/shared/relay/client/dialer/net"
 )
 
 const (

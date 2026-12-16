@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	routerTypes "github.com/netbirdio/netbird/management/server/networks/routers/types"
-	"github.com/netbirdio/netbird/shared/management/status"
+	routerTypes "github.com/bitwisexornot/netbranch/management/server/networks/routers/types"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 func TestSqlStore_GetNetworkRoutersByNetID(t *testing.T) {

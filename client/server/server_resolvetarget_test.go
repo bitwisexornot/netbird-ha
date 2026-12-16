@@ -11,8 +11,8 @@ import (
 	"google.golang.org/grpc/codes"
 	gstatus "google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
 )
 
 // Resolving a handle claims every legacy profile the caller can take, the
@@ -37,7 +37,7 @@ func TestResolveTarget_RefreshesActiveConfigForAnyHandle(t *testing.T) {
 			owner := unprivilegedIdentity()
 			_, err := profilemanager.UpdateOrCreateConfig(profilemanager.ConfigInput{
 				ConfigPath:    filepath.Join(profilemanager.DefaultConfigPathDir, other+".json"),
-				ManagementURL: "https://api.netbird.io:443",
+				ManagementURL: "https://api.netbranch.invalid:443",
 				Owner:         &owner,
 			})
 			require.NoError(t, err)
@@ -151,7 +151,7 @@ func TestResolveTarget_UnownedProfileResolvesAsUnOwned(t *testing.T) {
 	unowned := "unowned-profile"
 	_, err := profilemanager.UpdateOrCreateConfig(profilemanager.ConfigInput{
 		ConfigPath:    filepath.Join(profilemanager.DefaultConfigPathDir, unowned+".json"),
-		ManagementURL: "https://api.netbird.io:443",
+		ManagementURL: "https://api.netbranch.invalid:443",
 	})
 	require.NoError(t, err)
 
@@ -176,7 +176,7 @@ func TestResolveTarget_AmbiguousOnlyAmongTheCallersOwn(t *testing.T) {
 	require.NoError(t, os.MkdirAll(secondDir, 0700))
 	_, err := profilemanager.UpdateOrCreateConfig(profilemanager.ConfigInput{
 		ConfigPath:    filepath.Join(secondDir, shared+".json"),
-		ManagementURL: "https://api.netbird.io:443",
+		ManagementURL: "https://api.netbranch.invalid:443",
 		Owner:         testProfileOwner(),
 	})
 	require.NoError(t, err)

@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/server/cache"
-	"github.com/netbirdio/netbird/management/server/testutil"
+	"github.com/bitwisexornot/netbranch/management/server/cache"
+	"github.com/bitwisexornot/netbranch/management/server/testutil"
 )
 
 func startRedis(t *testing.T) string {

@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/catalog"
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/pricing"
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/types"
-	sharedllm "github.com/netbirdio/netbird/shared/llm"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/catalog"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/pricing"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/types"
+	sharedllm "github.com/bitwisexornot/netbranch/shared/llm"
 )
 
 // costMeterConfig is the JSON shape the proxy-side cost_meter middleware

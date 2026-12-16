@@ -4,11 +4,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
 )
 
 func TestPreferences_DefaultValues(t *testing.T) {
-	cfgFile := filepath.Join(t.TempDir(), "netbird.json")
+	cfgFile := filepath.Join(t.TempDir(), "netbranch.json")
 	p := NewPreferences(cfgFile)
 	defaultVar, err := p.GetAdminURL()
 	if err != nil {
@@ -40,7 +40,7 @@ func TestPreferences_DefaultValues(t *testing.T) {
 
 func TestPreferences_ReadUncommitedValues(t *testing.T) {
 	exampleString := "exampleString"
-	cfgFile := filepath.Join(t.TempDir(), "netbird.json")
+	cfgFile := filepath.Join(t.TempDir(), "netbranch.json")
 	p := NewPreferences(cfgFile)
 
 	// The admin URL is deprecated: setting it is a no-op.
@@ -78,7 +78,7 @@ func TestPreferences_ReadUncommitedValues(t *testing.T) {
 func TestPreferences_Commit(t *testing.T) {
 	exampleURL := "https://myurl.com:443"
 	examplePresharedKey := "topsecret"
-	cfgFile := filepath.Join(t.TempDir(), "netbird.json")
+	cfgFile := filepath.Join(t.TempDir(), "netbranch.json")
 	p := NewPreferences(cfgFile)
 
 	p.SetAdminURL(exampleURL)
@@ -124,7 +124,7 @@ type jsonFetcher string
 func (f jsonFetcher) FetchJSON() string { return string(f) }
 
 func TestPreferences_MDMNetworkKeysBeatLocalValues(t *testing.T) {
-	p := NewPreferences(filepath.Join(t.TempDir(), "netbird.json"))
+	p := NewPreferences(filepath.Join(t.TempDir(), "netbranch.json"))
 	p.SetDisableDNS(false)
 	p.SetDisableFirewall(false)
 	p.SetDisableIPv6(false)

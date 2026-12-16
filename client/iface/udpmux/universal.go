@@ -1,7 +1,7 @@
 package udpmux
 
 /*
- Most of this code was copied from https://github.com/pion/ice and modified to fulfill NetBird's requirements.
+ Most of this code was copied from https://github.com/pion/ice and modified to fulfill NetBranch's requirements.
 */
 
 import (
@@ -17,9 +17,9 @@ import (
 	"github.com/pion/stun/v3"
 	"github.com/pion/transport/v3"
 
-	"github.com/netbirdio/netbird/client/iface/bufsize"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	"github.com/netbirdio/netbird/client/internal/stunutil"
+	"github.com/bitwisexornot/netbranch/client/iface/bufsize"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/internal/stunutil"
 )
 
 // UniversalUDPMuxDefault handles STUN and TURN servers packets by wrapping the original UDPConn
@@ -140,8 +140,8 @@ func (u *UDPConn) WriteTo(b []byte, addr net.Addr) (int, error) {
 	}
 	dst := udpAddr.AddrPort().Addr().Unmap()
 	if (u.address.Network.IsValid() && u.address.Network.Contains(dst)) || (u.address.IPv6Net.IsValid() && u.address.IPv6Net.Contains(dst)) {
-		log.Warnf("address %s is part of the NetBird network %s, refusing to write", addr, u.address)
-		return 0, fmt.Errorf("address %s is part of the NetBird network %s, refusing to write", addr, u.address)
+		log.Warnf("address %s is part of the NetBranch network %s, refusing to write", addr, u.address)
+		return 0, fmt.Errorf("address %s is part of the NetBranch network %s, refusing to write", addr, u.address)
 	}
 	return u.GetPacketConn().WriteTo(b, addr)
 }

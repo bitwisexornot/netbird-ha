@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/shared/management/client/rest"
-	"github.com/netbirdio/netbird/shared/management/http/api"
-	"github.com/netbirdio/netbird/shared/management/http/util"
+	"github.com/bitwisexornot/netbranch/shared/management/client/rest"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/shared/management/http/util"
 )
 
 var (
@@ -47,8 +47,8 @@ var (
 	}
 
 	testAgentNetworkSettings = api.AgentNetworkSettings{
-		Endpoint:               "violet.eu.proxy.netbird.io",
-		ProxyAddress:           "eu.proxy.netbird.io",
+		Endpoint:               "violet.eu.proxy.netbranch.io",
+		ProxyAddress:           "eu.proxy.netbranch.io",
 		Dedicated:              false,
 		EnableLogCollection:    true,
 		AccessLogRetentionDays: ptr(30),
@@ -462,14 +462,14 @@ func TestAgentNetwork_CreateSettings_200(t *testing.T) {
 			var req api.PostApiAgentNetworkSettingsJSONRequestBody
 			require.NoError(t, json.Unmarshal(reqBytes, &req))
 			require.NotNil(t, req.ProxyAddress, "proxy address must be on the wire")
-			assert.Equal(t, "eu.proxy.netbird.io", *req.ProxyAddress)
+			assert.Equal(t, "eu.proxy.netbranch.io", *req.ProxyAddress)
 			assert.Nil(t, req.Endpoint, "endpoint must stay off the wire for a labeled bootstrap")
 			retBytes, _ := json.Marshal(testAgentNetworkSettings)
 			_, err = w.Write(retBytes)
 			require.NoError(t, err)
 		})
 		ret, err := c.AgentNetwork.CreateSettings(context.Background(), api.PostApiAgentNetworkSettingsJSONRequestBody{
-			ProxyAddress: ptr("eu.proxy.netbird.io"),
+			ProxyAddress: ptr("eu.proxy.netbranch.io"),
 		})
 		require.NoError(t, err)
 		assert.Equal(t, testAgentNetworkSettings, *ret)
@@ -501,17 +501,17 @@ func TestAgentNetwork_UpdateSettings_200(t *testing.T) {
 			var req api.PutApiAgentNetworkSettingsJSONRequestBody
 			require.NoError(t, json.Unmarshal(reqBytes, &req))
 			assert.True(t, req.EnableLogCollection)
-			assert.Equal(t, "brave-otter.eu.proxy.netbird.io", req.Endpoint,
+			assert.Equal(t, "brave-otter.eu.proxy.netbranch.io", req.Endpoint,
 				"the identity echo must be on the wire")
-			assert.Equal(t, "eu.proxy.netbird.io", req.ProxyAddress,
+			assert.Equal(t, "eu.proxy.netbranch.io", req.ProxyAddress,
 				"the identity echo must be on the wire")
 			retBytes, _ := json.Marshal(testAgentNetworkSettings)
 			_, err = w.Write(retBytes)
 			require.NoError(t, err)
 		})
 		ret, err := c.AgentNetwork.UpdateSettings(context.Background(), api.PutApiAgentNetworkSettingsJSONRequestBody{
-			Endpoint:            "brave-otter.eu.proxy.netbird.io",
-			ProxyAddress:        "eu.proxy.netbird.io",
+			Endpoint:            "brave-otter.eu.proxy.netbranch.io",
+			ProxyAddress:        "eu.proxy.netbranch.io",
 			EnableLogCollection: true,
 		})
 		require.NoError(t, err)

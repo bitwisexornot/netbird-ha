@@ -5,9 +5,9 @@ import (
 
 	"github.com/rs/xid"
 
-	"github.com/netbirdio/netbird/management/internals/modules/zones/records"
-	"github.com/netbirdio/netbird/shared/management/domain"
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/zones/records"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 type Zone struct {

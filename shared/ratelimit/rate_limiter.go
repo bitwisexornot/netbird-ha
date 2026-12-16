@@ -14,7 +14,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/time/rate"
 
-	"github.com/netbirdio/netbird/trustedproxy"
+	"github.com/bitwisexornot/netbranch/trustedproxy"
 )
 
 const (

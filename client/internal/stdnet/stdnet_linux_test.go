@@ -151,7 +151,7 @@ func hostSearchList(t *testing.T) ([]string, int) {
 	return search, ndots
 }
 
-// A STUN/TURN host that has only an A record, like stun.netbird.io. Asking for
+// A STUN/TURN host that has only an A record, like stun.netbranch.invalid. Asking for
 // it on the IPv6 lane must not send the name with a search domain appended to
 // whoever serves that domain.
 func TestResolveAddr_HostWithoutIPv6DoesNotWalkSearchList(t *testing.T) {

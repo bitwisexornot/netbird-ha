@@ -7,8 +7,8 @@ import (
 	"reflect"
 
 	"github.com/jackc/pgx/v5"
-	networkmapdb "github.com/netbirdio/netbird/management/internals/network_map_db"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 )
 
 const (
@@ -16,7 +16,7 @@ const (
 	select id, name, public_id, resources,
 	(
 	  select array_agg(group_peers.peer_id)
-      from group_peers
+      from authority_policy_members group_peers
 	  where group_peers.group_id = groups.id
 	) as peers
 	from groups where account_id=$1

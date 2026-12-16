@@ -1,4 +1,4 @@
-// grpc.go | shared/management/client/grpc.go | rev 4.0.0
+// grpc.go | shared/management/client/grpc.go | rev 4.1.0
 package client
 
 import (
@@ -6,8 +6,10 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
+	"github.com/bitwisexornot/netbranch/shared/auth/jwt"
 	"io"
 	"os"
+	"runtime"
 	"strconv"
 	"sync"
 	"time"
@@ -23,14 +25,14 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/connectivity"
 
-	nbgrpc "github.com/netbirdio/netbird/client/grpc"
-	"github.com/netbirdio/netbird/client/netevents"
-	"github.com/netbirdio/netbird/client/system"
-	"github.com/netbirdio/netbird/encryption"
-	"github.com/netbirdio/netbird/shared/management/domain"
-	nbmgmtgrpc "github.com/netbirdio/netbird/shared/management/grpc"
-	"github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/util/wsproxy"
+	nbgrpc "github.com/bitwisexornot/netbranch/client/grpc"
+	"github.com/bitwisexornot/netbranch/client/netevents"
+	"github.com/bitwisexornot/netbranch/client/system"
+	"github.com/bitwisexornot/netbranch/encryption"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
+	nbmgmtgrpc "github.com/bitwisexornot/netbranch/shared/management/grpc"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/util/wsproxy"
 )
 
 const ConnectTimeout = 10 * time.Second
@@ -637,7 +639,13 @@ func (c *GrpcClient) login(ctx context.Context, req *proto.LoginRequest) (*proto
 
 	req.IdentityProtocol = nativeProtocol
 	var op *pendingMutation
-	if req.JwtToken != "" {
+	if runtime.GOOS == "js" && runtime.GOARCH == "wasm" {
+		// The browser redeems a previously allocated temporary peer. Native
+		// registrations always use their separate file-backed mutation journal.
+		if req.SetupKey != "" || req.OperationId != "" || !jwt.DashboardCandidate(req.JwtToken, time.Now()) {
+			return nil, gstatus.Error(codes.PermissionDenied, "current Dashboard generation required")
+		}
+	} else if req.JwtToken != "" {
 		op, err = c.beginMutation(ctx, "register", *serverKey, req)
 		if err != nil {
 			return nil, err
@@ -1040,7 +1048,7 @@ func infoToMetaData(info *system.Info) *proto.PeerSystemMeta {
 		OSVersion:        info.OSVersion,
 		Platform:         info.Platform,
 		Kernel:           info.Kernel,
-		NetbirdVersion:   info.NetbirdVersion,
+		NetbranchVersion: info.NetbranchVersion,
 		UiVersion:        info.UIVersion,
 		KernelVersion:    info.KernelVersion,
 		NetworkAddresses: addresses,

@@ -1,3 +1,4 @@
+// logout_gate_test.go|client/server/logout_gate_test.go|rev 4.1.0
 package server
 
 import (
@@ -11,9 +12,10 @@ import (
 	"google.golang.org/grpc/codes"
 	gstatus "google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/internal"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/internal"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 // unreachableManagementURL keeps a test that is expected to stop at a gate from
@@ -30,7 +32,7 @@ func enableSSHOnProfile(t *testing.T, cfgPath string) {
 	t.Helper()
 	_, err := profilemanager.UpdateOrCreateConfig(profilemanager.ConfigInput{
 		ConfigPath:       cfgPath,
-		ManagementURL:    "https://api.netbird.io:443",
+		ManagementURL:    "https://api.netbranch.invalid:443",
 		ServerSSHAllowed: boolPtr(true),
 	})
 	require.NoError(t, err)
@@ -217,4 +219,24 @@ func TestLogout_ActiveProfileAllowedWhenProfilesEnabled(t *testing.T) {
 
 	require.Error(t, err, "the SSH privilege gate is expected to refuse this unprivileged caller")
 	require.Equal(t, codes.PermissionDenied, gstatus.Code(err), "want the privilege refusal, got %v", err)
+}
+
+func TestLogoutLocalPrivilegeRefusalPreservesConnection(t *testing.T) {
+	s, _, active, username, cfgPath := setupServerWithProfile(t)
+	s.rootCtx = internal.CtxInitState(context.Background())
+	enableSSHOnProfile(t, cfgPath)
+	running, err := profilemanager.GetExistingConfig(cfgPath)
+	require.NoError(t, err)
+	s.config = running
+	state := internal.CtxGetState(s.rootCtx)
+	state.Set(internal.StatusConnected)
+	for _, req := range []*proto.LogoutRequest{{}, {ProfileName: &active, Username: &username}} {
+		_, err := s.Logout(withTarget(userCtx(), cfgPath), req)
+		require.Equal(t, codes.PermissionDenied, gstatus.Code(err))
+		denial, ok := ipcauth.DenialFrom(err)
+		require.True(t, ok)
+		require.Equal(t, ipcauth.ErrorReasonPrivilegeRequired, denial.Reason)
+		require.Contains(t, denial.Command, "netbranch logout")
+		require.Equal(t, internal.StatusConnected, state.CurrentStatus())
+	}
 }

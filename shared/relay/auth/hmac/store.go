@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"sync"
 
-	v2 "github.com/netbirdio/netbird/shared/relay/auth/hmac/v2"
+	v2 "github.com/bitwisexornot/netbranch/shared/relay/auth/hmac/v2"
 )
 
 // TokenStore is a simple in-memory store for token

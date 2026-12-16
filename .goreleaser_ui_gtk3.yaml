@@ -1,5 +1,5 @@
 version: 2
-project_name: netbird-ui
+project_name: netbranch-ui
 
 before:
   hooks:
@@ -18,9 +18,9 @@ builds:
   # Wails Linux backend to the GTK3 stack and swaps our GTK4-only XEmbed
   # tray host for the pure-Go stub (client/ui/xembed_host_gtk3_linux.go).
   # Must be built on the oldest supported glibc (ubuntu-22.04 runner).
-  - id: netbird-ui-gtk3
+  - id: netbranch-ui-gtk3
     dir: client/ui
-    binary: netbird-ui
+    binary: netbranch-ui
     env:
       - CGO_ENABLED=1
     goos:
@@ -28,7 +28,7 @@ builds:
     goarch:
       - amd64
     ldflags:
-      - -s -w -X github.com/netbirdio/netbird/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
+      - -s -w -X github.com/bitwisexornot/netbranch/version.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.CommitDate}} -X main.builtBy=goreleaser
     mod_timestamp: "{{ .CommitTimestamp }}"
     tags:
       - production
@@ -38,66 +38,66 @@ archives:
   - id: linux-gtk3-arch
     name_template: "{{ .ProjectName }}-linux-gtk3_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     builds:
-      - netbird-ui-gtk3
+      - netbranch-ui-gtk3
 
 nfpms:
-  # Mutually-exclusive alternative to the GTK4 netbird-ui package -- both
-  # ship the same /usr/bin/netbird-ui from the shared stable/yum repos, so
+  # Mutually-exclusive alternative to the GTK4 netbranch-ui package -- both
+  # ship the same /usr/bin/netbranch-ui from the shared stable/yum repos, so
   # this one carries its own name and conflicts with the GTK4 package.
-  - maintainer: Netbird <dev@netbird.io>
-    description: Netbird client UI.
-    homepage: https://netbird.io/
+  - maintainer: Netbranch <dev@netbranch.io>
+    description: Netbranch client UI.
+    homepage: https://netbranch.io/
     license: BSD-3-Clause
-    vendor: NetBird
-    id: netbird_ui_deb_gtk3
-    package_name: netbird-ui-gtk3
+    vendor: NetBranch
+    id: netbranch_ui_deb_gtk3
+    package_name: netbranch-ui-gtk3
     file_name_template: "{{ .PackageName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     builds:
-      - netbird-ui-gtk3
+      - netbranch-ui-gtk3
     formats:
       - deb
     scripts:
       postinstall: "release_files/ui-post-install.sh"
     contents:
-      - src: client/ui/build/linux/netbird.desktop
-        dst: /usr/share/applications/org.wails.netbird.desktop
+      - src: client/ui/build/linux/netbranch.desktop
+        dst: /usr/share/applications/org.wails.netbranch.desktop
       - src: client/ui/build/appicon.png
-        dst: /usr/share/pixmaps/netbird.png
+        dst: /usr/share/pixmaps/netbranch.png
     conflicts:
-      - netbird-ui
+      - netbranch-ui
     replaces:
-      - netbird-ui
+      - netbranch-ui
     dependencies:
-      - netbird (>= 0.75.0)
+      - netbranch (>= 0.75.0)
       - libgtk-3-0
       - libwebkit2gtk-4.1-0
       - xdg-utils
 
-  - maintainer: Netbird <dev@netbird.io>
-    description: Netbird client UI.
-    homepage: https://netbird.io/
+  - maintainer: Netbranch <dev@netbranch.io>
+    description: Netbranch client UI.
+    homepage: https://netbranch.io/
     license: BSD-3-Clause
-    vendor: NetBird
-    id: netbird_ui_rpm_gtk3
-    package_name: netbird-ui-gtk3
+    vendor: NetBranch
+    id: netbranch_ui_rpm_gtk3
+    package_name: netbranch-ui-gtk3
     file_name_template: "{{ .PackageName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     builds:
-      - netbird-ui-gtk3
+      - netbranch-ui-gtk3
     formats:
       - rpm
     scripts:
       postinstall: "release_files/ui-post-install.sh"
     contents:
-      - src: client/ui/build/linux/netbird.desktop
-        dst: /usr/share/applications/org.wails.netbird.desktop
+      - src: client/ui/build/linux/netbranch.desktop
+        dst: /usr/share/applications/org.wails.netbranch.desktop
       - src: client/ui/build/appicon.png
-        dst: /usr/share/pixmaps/netbird.png
+        dst: /usr/share/pixmaps/netbranch.png
     # No `replaces` here: nfpm maps it to rpm Obsoletes, which would make
-    # dnf swap installed GTK4 netbird-ui packages for this one on upgrade.
+    # dnf swap installed GTK4 netbranch-ui packages for this one on upgrade.
     conflicts:
-      - netbird-ui
+      - netbranch-ui
     dependencies:
-      - netbird >= 0.75.0
+      - netbranch >= 0.75.0
       - (gtk3 or libgtk-3-0)
       - (webkit2gtk4.1 or libwebkit2gtk-4_1-0)
       - xdg-utils

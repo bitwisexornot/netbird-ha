@@ -22,9 +22,9 @@ from installer_postgres import preinstalled_postgres
 from stage01 import GEO_FIXTURES, LabError, checked_command, emit, require_guest, store_private
 
 
-WORK = Path("/var/lib/netbird-ha-stage06-edge-installer")
-APP = "netbird-ha-server.service"
-EDGE = "netbird-ha-traefik.service"
+WORK = Path("/var/lib/netbranch-stage06-edge-installer")
+APP = "netbranch-server.service"
+EDGE = "netbranch-traefik.service"
 UNITS = Path("/etc/systemd/system")
 TRAEFIK_SHA256 = "aab2e9145e7693e6d097d2bd4ef4e3606292e7c569b2774e7a62f812ed53a5c8"
 HOST = "installer.stage06.test"
@@ -107,7 +107,7 @@ def unit_value(service, field):
 
 
 def assert_permissions():
-    user = pwd.getpwnam("nbha-traefik")
+    user = pwd.getpwnam("nb-traefik")
     pid = int(unit_value(EDGE, "MainPID"))
     if user.pw_uid == 0 or pid <= 1 or unit_value(EDGE, "User") != user.pw_name:
         raise LabError("native edge does not have its dedicated unprivileged process identity")
@@ -185,7 +185,7 @@ def prepare_inputs(source, postgres_profile):
 
 def prepare_profile(management, postgres_profile, tls):
     return {
-        "schema": 1, "install_root": str(WORK / "install"), "services": {"netbird": str(management)},
+        "schema": 1, "install_root": str(WORK / "install"), "services": {"netbranch": str(management)},
         "postgresql": str(postgres_profile),
         "edge": {
             "hostname": HOST, "listen": {"address": "127.0.0.1", "port": PUBLIC_PORT},
@@ -196,7 +196,7 @@ def prepare_profile(management, postgres_profile, tls):
 
 
 def seed_geo(source):
-    directory = WORK / "install/service-state/netbird"
+    directory = WORK / "install/service-state/netbranch"
     owner = directory.stat()
     for filename, checksum in GEO_FIXTURES.items():
         staged = source / "geo" / filename

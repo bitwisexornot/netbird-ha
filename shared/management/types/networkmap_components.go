@@ -10,11 +10,11 @@ import (
 	"sync"
 	"time"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/route"
-	"github.com/netbirdio/netbird/shared/management/domain"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	auth "github.com/netbirdio/netbird/shared/sessionauth"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	"github.com/bitwisexornot/netbranch/route"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	auth "github.com/bitwisexornot/netbranch/shared/sessionauth"
 )
 
 type NetworkMapComponents struct {
@@ -340,7 +340,7 @@ func (c *NetworkMapComponents) connResourcesGenerator(targetPeer *nmdata.Peer) (
 			rule = effectiveRule
 
 			ports := rule.Ports
-			if rule.Protocol == string(PolicyRuleProtocolNetbirdSSH) && len(ports) == 0 && len(rule.PortRanges) == 0 {
+			if rule.Protocol == string(PolicyRuleProtocolNetbranchSSH) && len(ports) == 0 && len(rule.PortRanges) == 0 {
 				ports = []string{defaultSSHPortString}
 			}
 

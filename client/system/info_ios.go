@@ -8,7 +8,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 // UpdateStaticInfoAsync is a no-op on iOS as there is no static info to update
@@ -38,7 +38,7 @@ func GetInfo(ctx context.Context) *Info {
 		NetworkAddresses: addrs,
 	}
 	gio.Hostname = extractDeviceName(ctx, "hostname")
-	gio.NetbirdVersion = version.NetbirdVersion()
+	gio.NetbranchVersion = version.NetbranchVersion()
 	gio.UIVersion = extractUserAgent(ctx)
 
 	return gio

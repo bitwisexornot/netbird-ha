@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/e2e/harness"
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/e2e/harness"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 // bedrockRegionPrefixes and bedrockVersionSuffix mirror the proxy's Bedrock

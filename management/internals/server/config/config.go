@@ -3,10 +3,10 @@ package config
 import (
 	"net/netip"
 
-	"github.com/netbirdio/netbird/management/server/types"
-	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
 
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 type (
@@ -101,10 +101,10 @@ type HttpServerConfig struct {
 	CertKey string
 }
 
-// Host represents a Netbird host (e.g. STUN, TURN, Signal)
+// Host represents a Netbranch host (e.g. STUN, TURN, Signal)
 type Host struct {
 	Proto Protocol
-	// URI e.g. turns://stun.netbird.io:4430 or signal.netbird.io:10000
+	// URI e.g. turns://stun.netbranch.invalid:4430 or signal.netbranch.invalid:10000
 	URI      string
 	Username string
 	Password string

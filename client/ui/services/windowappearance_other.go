@@ -5,7 +5,7 @@ package services
 import (
 	"unsafe"
 
-	"github.com/netbirdio/netbird/client/ui/preferences"
+	"github.com/bitwisexornot/netbranch/client/ui/preferences"
 )
 
 // setWindowAppearance is a no-op wherever there is no per-window appearance to

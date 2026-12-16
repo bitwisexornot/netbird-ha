@@ -5,8 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/client/internal/certproof"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/certproof"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
 )
 
 // TestCertStoreConfig_ReadsEnvironmentNotProfile: the token URI may carry the PIN, so it

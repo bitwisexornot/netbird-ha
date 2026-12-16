@@ -1,7 +1,7 @@
 package controller
 
 import (
-	"github.com/netbirdio/netbird/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
 )
 
 type metrics struct {

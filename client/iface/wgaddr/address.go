@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 
-	"github.com/netbirdio/netbird/shared/netiputil"
+	"github.com/bitwisexornot/netbranch/shared/netiputil"
 )
 
 // Address WireGuard parsed address

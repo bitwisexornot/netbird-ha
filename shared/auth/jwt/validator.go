@@ -1,4 +1,4 @@
-// validator.go|shared/auth/jwt/validator.go|rev 2.0.0
+// validator.go|shared/auth/jwt/validator.go|rev 4.1.0
 
 package jwt
 
@@ -13,7 +13,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/netbirdio/netbird/shared/auth"
+	"github.com/bitwisexornot/netbranch/shared/auth"
 )
 
 const (
@@ -100,6 +100,32 @@ func (v *Verifier) verify(ctx context.Context, compact, audience string) (auth.U
 	if err != nil {
 		return auth.UserAuth{}, nil, err
 	}
+	return v.verifySnapshot(ctx, compact, audience, kid, s)
+}
+
+// VerifySSH authenticates only ordinary Dashboard access tokens. It never
+// contacts the issuer on a password attempt, even for a key miss. The server
+// must explicitly refresh the snapshot before binding and on its own timer.
+func (v *Verifier) VerifySSH(ctx context.Context, compact string) (auth.UserAuth, error) {
+	kid, ok := inspectCompact(compact)
+	if !ok || !v.lock(ctx) {
+		return auth.UserAuth{}, ErrToken
+	}
+	now := v.now()
+	if !v.trustedClock(now) || !v.fresh(now) || v.lastErr != nil || v.current.keys[kid] == nil {
+		v.unlock()
+		return auth.UserAuth{}, ErrUnavailable
+	}
+	s := v.current
+	v.unlock()
+	claims, _, err := v.verifySnapshot(ctx, compact, DashboardAudience, kid, s)
+	if err != nil || claims.MCPStopSHA256 != "" || claims.PeerSHA256 != "" || v.now().Sub(claims.IssuedAt) > 10*time.Minute {
+		return auth.UserAuth{}, ErrToken
+	}
+	return claims, nil
+}
+
+func (v *Verifier) verifySnapshot(ctx context.Context, compact, audience, kid string, s *snapshot) (auth.UserAuth, *jwt.Token, error) {
 	token, err := jwt.Parse(compact, func(t *jwt.Token) (any, error) {
 		if t.Method != jwt.SigningMethodES256 || t.Header["kid"] != kid {
 			return nil, ErrToken

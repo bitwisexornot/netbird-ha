@@ -6,7 +6,7 @@
 // shows the UAC consent dialog, macOS the system authentication dialog, and
 // Linux/FreeBSD the session's polkit agent. The credentials, where any are
 // asked for, are collected by the operating system and never pass through
-// NetBird.
+// NetBranch.
 //
 // What the elevated process then does is the caller's business: it is the same
 // binary, in a one-shot mode, and it is authorized by the daemon exactly like
@@ -28,7 +28,7 @@ import (
 // macOS's AuthorizationExecuteWithPrivileges reports no exit status and does not
 // say which process it started, so there this line is the only evidence that the
 // change was applied. The other platforms have an exit code and ignore it.
-const AppliedMarker = "netbird-elevated: applied"
+const AppliedMarker = "netbranch-elevated: applied"
 
 var (
 	// ErrDeclined reports that the user dismissed the prompt or did not

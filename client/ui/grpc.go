@@ -12,9 +12,9 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/backoff"
 
-	"github.com/netbirdio/netbird/client/internal/daemonaddr"
-	"github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/client/ui/desktop"
+	"github.com/bitwisexornot/netbranch/client/internal/daemonaddr"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/client/ui/desktop"
 )
 
 // Conn is the lazy, lock-protected gRPC connection shared by all services so they reuse one channel.
@@ -39,7 +39,7 @@ func (c *Conn) Client() (proto.DaemonServiceClient, error) {
 	// Lazy on purpose: grpc.NewClient does not connect here, so a daemon that
 	// is down surfaces as a per-RPC Unavailable instead of blocking the UI.
 	addr := daemonaddr.ResolveDaemonAddr(c.addr)
-	if addr != DaemonAddr() && !(runtime.GOOS == "linux" && addr == "unix:///run/netbird.sock") {
+	if addr != DaemonAddr() && !(runtime.GOOS == "linux" && addr == "unix:///run/netbranch.sock") {
 		return nil, fmt.Errorf("desktop authentication requires the authenticated system daemon socket or pipe")
 	}
 	target, opts := daemonaddr.DialTarget(addr)
@@ -77,5 +77,5 @@ func DaemonAddr() string {
 	if runtime.GOOS == "windows" {
 		return daemonaddr.WindowsPipeAddr
 	}
-	return "unix:///var/run/netbird.sock"
+	return "unix:///var/run/netbranch.sock"
 }

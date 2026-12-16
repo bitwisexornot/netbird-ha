@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/netbirdio/netbird/encryption"
-	"github.com/netbirdio/netbird/shared/management/endpoint"
-	rpc "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/encryption"
+	"github.com/bitwisexornot/netbranch/shared/management/endpoint"
+	rpc "github.com/bitwisexornot/netbranch/shared/management/proto"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	"google.golang.org/grpc"
 	pb "google.golang.org/protobuf/proto"

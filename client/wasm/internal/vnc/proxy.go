@@ -18,7 +18,7 @@ import (
 	"github.com/flynn/noise"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/wasm/internal/netutil"
+	"github.com/bitwisexornot/netbranch/client/wasm/internal/netutil"
 )
 
 var cryptoRandRead = crand.Read
@@ -127,7 +127,7 @@ const (
 )
 
 // VNCProxy bridges WebSocket connections from noVNC in the browser
-// to TCP VNC server connections through the NetBird tunnel.
+// to TCP VNC server connections through the NetBranch tunnel.
 type vncNBClient interface {
 	Dial(ctx context.Context, network, address string) (net.Conn, error)
 }
@@ -147,7 +147,7 @@ type vncDestination struct {
 	address string
 	network string
 	// external marks a destination that speaks plain RFB rather than
-	// NetBird's session protocol, so the connection header is not written
+	// NetBranch's session protocol, so the connection header is not written
 	// and the stream is piped from the first byte the server sends.
 	external    bool
 	mode        byte
@@ -210,8 +210,8 @@ type ProxyRequest struct {
 	// dashboard can resolve a peer label to a specific family.
 	IPVersion int
 	// External addresses a third-party VNC server on the peer instead of
-	// NetBird's embedded one. The proxy then carries plain RFB and performs
-	// no NetBird authentication, so the server's own security type decides
+	// NetBranch's embedded one. The proxy then carries plain RFB and performs
+	// no NetBranch authentication, so the server's own security type decides
 	// who gets in, and Mode, Username, SessionID, Width, Height,
 	// PeerPublicKey and KeySessionID have no meaning.
 	External bool
@@ -242,18 +242,8 @@ func (p *VNCProxy) CreateProxy(req ProxyRequest) js.Value {
 		width:     width,
 		height:    height,
 	}
-	if req.External {
-		// Refusing rather than ignoring these: a caller that supplied a session
-		// key expects the connection to be authenticated, and one that asked
-		// for a virtual session expects a second desktop. Carrying on would
-		// hand them a plain attach session that looks like what they asked for.
-		if req.KeySessionID != "" {
-			return rejectedPromise("external VNC destination cannot use a NetBird session key")
-		}
-		if mode == "session" {
-			return rejectedPromise("external VNC destination cannot start a virtual session")
-		}
-		return p.newProxyPromise(address, mode, username, dest)
+	if req.External || req.KeySessionID == "" || req.Port != "5900" {
+		return rejectedPromise("authenticated VNC destination required")
 	}
 	if req.KeySessionID != "" {
 		kp, ok := lookupSessionKey(req.KeySessionID)
@@ -481,7 +471,7 @@ func (p *VNCProxy) connectToVNC(conn *vncConnection) {
 	p.cleanupConnection(conn)
 }
 
-// sendSessionHeader writes the NetBird VNC connection header: mode +
+// sendSessionHeader writes the NetBranch VNC connection header: mode +
 // username prefix, an optional Noise_IK handshake that authenticates the
 // client and the server, then the trailing sessionID / width / height
 // fields the daemon needs once auth is settled.

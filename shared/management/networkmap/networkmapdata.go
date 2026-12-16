@@ -3,7 +3,7 @@ package networkmap
 import (
 	"sync"
 
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 )
 
 // NetworkMapData is a dependency-light, slim twin of the server Account. It

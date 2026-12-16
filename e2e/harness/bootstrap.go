@@ -15,11 +15,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/netbirdio/netbird/shared/management/client/rest"
+	"github.com/bitwisexornot/netbranch/shared/management/client/rest"
 )
 
 func protectedFixture(name string, limit int64) (string, error) {
-	const directory = "/run/netbird-ha-e2e"
+	const directory = "/run/netbranch-e2e"
 	dir, err := os.Lstat(directory)
 	if err != nil || !dir.IsDir() || dir.Mode().Perm() != 0700 || dir.Sys().(*syscall.Stat_t).Uid != 0 {
 		return "", errors.New("expected protected root-owned QEMU fixture directory")

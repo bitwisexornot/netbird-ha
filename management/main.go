@@ -4,7 +4,7 @@ package main
 import (
 	"os"
 
-	"github.com/netbirdio/netbird/management/cmd"
+	"github.com/bitwisexornot/netbranch/management/cmd"
 )
 
 func main() {

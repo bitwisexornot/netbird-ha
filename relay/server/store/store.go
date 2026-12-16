@@ -4,7 +4,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/netbirdio/netbird/shared/relay/messages"
+	"github.com/bitwisexornot/netbranch/shared/relay/messages"
 )
 
 type IPeer interface {

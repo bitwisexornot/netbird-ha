@@ -20,7 +20,7 @@ import (
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/sys/unix"
 
-	nbnet "github.com/netbirdio/netbird/client/net"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
 // ErrSharedSockStopped indicates that shared socket has been stopped

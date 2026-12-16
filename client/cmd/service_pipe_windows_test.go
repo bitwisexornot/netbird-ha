@@ -12,8 +12,8 @@ import (
 	"github.com/Microsoft/go-winio"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/internal/daemonaddr"
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/daemonaddr"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
 )
 
 // A client handle held across a restart keeps the protected name taken. A daemon that
@@ -23,7 +23,7 @@ func TestListenNamedPipe_HeldClientHandleDoesNotForceThePlainName(t *testing.T) 
 	if !ipcauth.SelfMayCreateProtectedPipe() {
 		t.Skip("creating a protected pipe requires an administrator")
 	}
-	name := fmt.Sprintf("netbird-test-%d-%d", os.Getpid(), time.Now().UnixNano())
+	name := fmt.Sprintf("netbranch-test-%d-%d", os.Getpid(), time.Now().UnixNano())
 
 	first, path, err := listenNamedPipe(name, nil)
 	require.NoError(t, err)

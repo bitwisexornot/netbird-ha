@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/netbirdio/netbird/shared/auth"
+	"github.com/bitwisexornot/netbranch/shared/auth"
 )
 
 type key int

@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/netbirdio/netbird/encryption"
-	"github.com/netbirdio/netbird/shared/management/endpoint"
-	rpc "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/encryption"
+	"github.com/bitwisexornot/netbranch/shared/management/endpoint"
+	rpc "github.com/bitwisexornot/netbranch/shared/management/proto"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	pb "google.golang.org/protobuf/proto"
 )
@@ -43,7 +43,7 @@ func endpointHello(local string) (*rpc.EndpointHello, error) {
 	if e != nil || err != nil || id == uuid.Nil {
 		return nil, endpoint.ErrPolicy
 	}
-	boot := sha256.Sum256([]byte("netbird-ha/boot/v1\x00" + local + "\x00" + id.String()))
+	boot := sha256.Sum256([]byte("netbranch/boot/v1\x00" + local + "\x00" + id.String()))
 	hello := &rpc.EndpointHello{Version: endpoint.Version, Connection: make([]byte, 32), Boot: boot[:]}
 	if _, e = rand.Read(hello.Connection); e != nil {
 		return nil, endpoint.ErrPolicy

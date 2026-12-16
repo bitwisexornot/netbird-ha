@@ -1,9 +1,9 @@
 <!-- README.md|signal/README.md|rev 4.0.0 -->
 
-# netbird Signal Server
+# netbranch Signal Server
 
-This is a netbird signal-exchange server and client library to exchange
-connection information between netbird peers
+This is a netbranch signal-exchange server and client library to exchange
+connection information between netbranch peers
 
 ## Command Options
 
@@ -13,19 +13,19 @@ The CLI accepts the following options.
 start Netbird Signal Server daemon
 
 Usage:
-  netbird-signal run [flags]
+  netbranch-signal run [flags]
 
 Flags:
   -h, --help                        help for run
       --letsencrypt-domain string   a domain to issue Let's Encrypt certificate for. Enables TLS using Let's Encrypt. Will fetch and renew certificate, and run the server with TLS
       --letsencrypt-listen-address string   address of the separate Let's Encrypt challenge listener, used when --port is not 443. Set it empty when public port 443 is forwarded to --port, which answers the challenges itself (default ":443")
       --port int                    Primary port (443 with TLS, otherwise 80)
-      --ssl-dir string              server ssl directory location. *Required only for Let's Encrypt certificates. (default "/var/lib/netbird/")
+      --ssl-dir string              server ssl directory location. *Required only for Let's Encrypt certificates. (default "/var/lib/netbranch/")
       --cert-file string            Location of your SSL certificate. Can be used when you have an existing certificate and don't want a new certificate be generated automatically. If letsencrypt-domain is specified this property has no effect
       --cert-key string             Location of your SSL certificate private key. Can be used when you have an existing certificate and don't want a new certificate be generated automatically. If letsencrypt-domain is specified this property has no effect
 
 Global Flags:
-      --log-file string    sets Netbird log path. If console is specified the the log will be output to stdout (default "/var/log/netbird/signal.log")
+      --log-file string    sets Netbird log path. If console is specified the the log will be output to stdout (default "/var/log/netbranch/signal.log")
       --log-level string    (default "info")
 ```
 
@@ -36,8 +36,8 @@ install it into the selected guest. For a split deployment, set the Management
 advertisement to the TLS endpoint served by Signal.
 
 ```sh
-netbird-signal run --port 8443 --listen-host-file /etc/netbird/private/signal.bind --log-file console \
-  --cert-file /etc/netbird/tls/fullchain.pem --cert-key /etc/netbird/tls/key.pem
+netbranch-signal run --port 8443 --listen-host-file /etc/netbranch/private/signal.bind --log-file console \
+  --cert-file /etc/netbranch/tls/fullchain.pem --cert-key /etc/netbranch/tls/key.pem
 ```
 
 Signal and metrics bind independently to `127.0.0.1` unless explicitly selected.
@@ -52,7 +52,7 @@ firewall it to the collector. Inherited NB_ variables cannot select Signal
 flags or a diagnostic listener. Put reviewed options directly in the service
 unit. The packaged unit starts on loopback port 8443 without a remote
 listener. For a managed network, install a root-owned drop-in under
-`/etc/systemd/system/netbird-signal.service.d/` with a `[Service]` header,
+`/etc/systemd/system/netbranch-signal.service.d/` with a `[Service]` header,
 an empty `ExecStart=` to clear the local command and a second `ExecStart=`
 containing the complete reviewed TLS and peer-auth invocation. Reload systemd,
 restart the service and check the actual bind addresses. Files under

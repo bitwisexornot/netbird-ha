@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 // TestClaudeLineupSelectable pins the models Claude Code resolves to by
@@ -57,15 +57,15 @@ func TestAgentgatewayCatalogEntry(t *testing.T) {
 	assert.Equal(t, "/v1/models", entry.Discovery.Path)
 	assert.Equal(t, ShapeOpenAIData, entry.Discovery.Shape)
 	assert.True(t, entry.Discovery.ExactModelsOnly,
-		"wildcard model semantics are not supported by NetBird")
+		"wildcard model semantics are not supported by NetBranch")
 
 	require.NotNil(t, entry.IdentityInjection)
 	require.NotNil(t, entry.IdentityInjection.HeaderPair)
 	assert.Nil(t, entry.IdentityInjection.JSONMetadata)
 	assert.False(t, entry.IdentityInjection.HeaderPair.Customizable,
-		"NetBird identity header names are part of the integration contract")
-	assert.Equal(t, "x-netbird-user-id", entry.IdentityInjection.HeaderPair.EndUserIDHeader)
-	assert.Equal(t, "x-netbird-groups", entry.IdentityInjection.HeaderPair.TagsHeader)
+		"NetBranch identity header names are part of the integration contract")
+	assert.Equal(t, "x-netbranch-user-id", entry.IdentityInjection.HeaderPair.EndUserIDHeader)
+	assert.Equal(t, "x-netbranch-groups", entry.IdentityInjection.HeaderPair.TagsHeader)
 	assert.False(t, entry.IdentityInjection.HeaderPair.EndUserIDInBody)
 	assert.False(t, entry.IdentityInjection.HeaderPair.TagsInBody)
 }
@@ -81,6 +81,6 @@ func TestAgentgatewayCatalogAPIResponse(t *testing.T) {
 	require.NotNil(t, resp.IdentityInjection)
 	require.NotNil(t, resp.IdentityInjection.HeaderPair)
 	assert.False(t, resp.IdentityInjection.HeaderPair.Customizable)
-	assert.Equal(t, "x-netbird-user-id", resp.IdentityInjection.HeaderPair.EndUserIdHeader)
-	assert.Equal(t, "x-netbird-groups", resp.IdentityInjection.HeaderPair.TagsHeader)
+	assert.Equal(t, "x-netbranch-user-id", resp.IdentityInjection.HeaderPair.EndUserIdHeader)
+	assert.Equal(t, "x-netbranch-groups", resp.IdentityInjection.HeaderPair.TagsHeader)
 }

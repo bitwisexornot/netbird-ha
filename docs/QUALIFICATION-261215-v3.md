@@ -1,5 +1,5 @@
 <!-- QUALIFICATION-261215-v3.md|docs/QUALIFICATION-261215-v3.md|rev 2.1.0 -->
-# NetBird HA 2.1.0 qualification and rollout
+# NetBranch 2.1.0 qualification and rollout
 
 This is an opt-in engineering release for operator trials. Its predecessor is [2.0.0](QUALIFICATION-261215-v2.md). The default human deployment does not authorize machine traffic, private write APIs or remote browser sessions. Site approval, the third party vendor's signed release, and operational acceptance remain separate decisions.
 
@@ -30,7 +30,7 @@ Chromium and Firefox exercised the Dashboard at 1280 and 1440 pixels, including 
 
 1. Stop ingress. Preserve the applications, protected site configuration, PostgreSQL databases, Redis authority and the two signed stream floors as one rollback set. Verify actual ownership and tested restore. Never clone reviewer keys or active worker credentials between arms.
 2. Build and verify [native components](../infrastructure_files/native/INSTALLER.md) off the targets. Install the matching binaries, verified static assets and separately provisioned service profiles. Use a distinct deployment directory for each site. The independent operator tools `resource-client` and `resource-status` do not run as services.
-3. Follow [the migration procedure](IDENTITY_CUTOVER.md). Omit `generation` for a new database at generation zero. Omit `endpointPolicy` to preserve the current default. Explicit zero values are invalid. A 2.0 database needs the [reader upgrade and isolation SQL](../management/tools/issuer-sync/README.md) under its schema owner. Rehearse each optional schema separately. Apply endpoint projection, sponsor and resource receipt migrations before referencing them in a proposed profile. Keep a closed profile if migration evidence is missing.
+3. Follow [the migration procedure](COMMISSIONING.md). Omit `generation` for a new database at generation zero. Omit `endpointPolicy` to preserve the current default. Explicit zero values are invalid. A 2.0 database needs the [reader upgrade and isolation SQL](../management/tools/issuer-sync/README.md) under its schema owner. Rehearse each optional schema separately. Apply endpoint projection, sponsor and resource receipt migrations before referencing them in a proposed profile. Keep a closed profile if migration evidence is missing.
 4. For a previously approved principal whose receipt expired, keep the original backup commitment and supply an ordered `version: 2` renewal bundle. Place the original and successor approval paths in `files`, oldest first. Set `currentBackupSHA256` to the newly verified backup. Use `authority-upgrade -action inventory` with the protected upgrade and trust profiles to calculate the inventory before requesting new signatures. Every renewal binds the preceding receipt and original packet. A fresh plan and both independent approvals must remain valid through apply. Inspect `-action status` after a lost reply. A new principal conversion still requires its own current approval.
 5. Run the two issuer workers as separate login roles after enrollment. Their `--action ready` checks require the exact service profile, PostgreSQL stream lock, login, acknowledged head and live deadline. Keep the initial enrollment commands outside startup. An available HTTP socket alone is insufficient for a reader.
 6. Enable `endpointPolicy` value 1 only on a drained generation for directly connected Linux peers meeting the endpoint restrictions. Verify the complete peer map receipt, route coverage, OS rule ownership and earliest grant deadlines on both peers. Require a new map after a withdrawal. Fail closed on absent or stale evidence.
@@ -38,12 +38,12 @@ Chromium and Firefox exercised the Dashboard at 1280 and 1440 pixels, including 
 
 ### Changing a deployed generation
 
-Use protected files under `/etc/netbird-ha/operator` (root directory 0700, files 0600). The operator supplies a proposed server configuration containing the new deployment file, the pinned trust profile, the request below and detached signatures. Set `-standalone` for the standalone Management configuration. All hashes are lowercase 64-character hexadecimal SHA-256 digests.
+Use protected files under `/etc/netbranch/operator` (root directory 0700, files 0600). The operator supplies a proposed server configuration containing the new deployment file, the pinned trust profile, the request below and detached signatures. Set `-standalone` for the standalone Management configuration. All hashes are lowercase 64-character hexadecimal SHA-256 digests.
 
 ```json
 {
   "operationID": "NEW_UUID",
-  "previousFile": "/etc/netbird-ha/operator/previous.json",
+  "previousFile": "/etc/netbranch/operator/previous.json",
   "backupSHA256": "BACKUP_DIGEST",
   "releaseSHA256": "APPROVED_PAIR_DIGEST",
   "assignmentsSHA256": "ARM_AND_KEY_ASSIGNMENT_DIGEST",
@@ -54,13 +54,13 @@ Use protected files under `/etc/netbird-ha/operator` (root directory 0700, files
 Use an expiry in Unix seconds within 24 hours. Preserve deployment, organization, issuer, tenant, public identity, streams and storage. Advance `generation` by exactly one. A key change requires a higher minimum epoch. Stop both arms and readers with a contiguous acknowledged head, drain live policy projections, and resolve pending work. Verify the signed pair, actual arm assignments and backup independently. Their hashes are commitments supplied by the operator.
 
 ```sh
-cd /etc/netbird-ha/operator
-identity-cutover -config /etc/netbird-ha/server.next.yaml -transition /etc/netbird-ha/operator/request.json -trust /etc/netbird-ha/operator/trust.json -action plan
+cd /etc/netbranch/operator
+identity-cutover -config /etc/netbranch/server.next.yaml -transition /etc/netbranch/operator/request.json -trust /etc/netbranch/operator/trust.json -action plan
 ```
 
 Use a fenced offline operator profile on the same HA endpoint and database as the runtime writer. Keep DDL rights out of the runtime service roles. Existing application streams must keep their resource identity, audience, stream ID and epoch. Commission an additional application stream on the current writer and obtain a nonempty, acknowledged head before requesting transition. Assign a dedicated reader instance on a separate host or installation per integrated resource. The native service map has a single resource-reader slot per installation. Verify every pair in the sorted `resourceScopes` plan field. This field is omitted without integrated resources. Two matching arms of one resource count once. The proposed policy must outlive the review window. Removal and epoch rollover require a separate procedure. Never delete stream history as a workaround.
 
-Review the exact stdout bytes including the final line feed. Each reviewer signs ASCII `netbird-ha/deployment-transition/v1`, a zero byte, the duty (`identity`, `network` or `custodian`), a zero byte and the exact plan. Put the three lowercase hex Ed25519 signatures under the respective keys in a protected JSON object. Repeat the command with `-action apply -signatures /etc/netbird-ha/operator/votes.json`. Use `-action status` without signatures after a lost reply. Compare the returned digest with the retained plan before restarting. The transaction changes the deployment and HA fingerprints together, preserves Redis identity, fences both streams and invalidates leases. Reestablish live readers and independently observed site health before reopening ingress.
+Review the exact stdout bytes including the final line feed. Each reviewer signs ASCII `netbranch/deployment-transition/v1`, a zero byte, the duty (`identity`, `network` or `custodian`), a zero byte and the exact plan. Put the three lowercase hex Ed25519 signatures under the respective keys in a protected JSON object. Repeat the command with `-action apply -signatures /etc/netbranch/operator/votes.json`. Use `-action status` without signatures after a lost reply. Compare the returned digest with the retained plan before restarting. The transaction changes the deployment and HA fingerprints together, preserves Redis identity, fences both streams and invalidates leases. Reestablish live readers and independently observed site health before reopening ingress.
 
 A previous deployment file alone will no longer start the writer. After a committed change, use a reviewed forward generation or restore the full fenced rollback set. Reconcile every operation and independent floor before reconnecting. Never remove the rotation history or lower a floor to force startup.
 

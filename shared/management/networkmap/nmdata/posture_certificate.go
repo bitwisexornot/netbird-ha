@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/netbirdio/netbird/shared/management/certposture"
+	"github.com/bitwisexornot/netbranch/shared/management/certposture"
 )
 
 // CertificateCheck is the slim twin of posture.CertificateCheck.

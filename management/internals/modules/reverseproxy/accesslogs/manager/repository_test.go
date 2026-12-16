@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/accesslogs"
-	"github.com/netbirdio/netbird/management/internals/shared/db"
-	"github.com/netbirdio/netbird/management/internals/shared/db/dbtest"
-	"github.com/netbirdio/netbird/management/server/testutil"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/accesslogs"
+	"github.com/bitwisexornot/netbranch/management/internals/shared/db"
+	"github.com/bitwisexornot/netbranch/management/internals/shared/db/dbtest"
+	"github.com/bitwisexornot/netbranch/management/server/testutil"
 )
 
 func newTestRepository(t *testing.T) (accesslogs.Repository, *db.Conn) {

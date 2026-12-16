@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	"github.com/netbirdio/netbird/management/server/types"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 )
 
 // A peer that the background validator approves must get its own map and appear in the

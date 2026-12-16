@@ -1,4 +1,4 @@
-// connect.go | client/internal/connect.go | rev 4.0.0
+// connect.go | client/internal/connect.go | rev 4.1.0
 package internal
 
 import (
@@ -23,38 +23,38 @@ import (
 	"google.golang.org/grpc/codes"
 	gstatus "google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
 
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/client/iface/device"
-	"github.com/netbirdio/netbird/client/iface/netstack"
-	"github.com/netbirdio/netbird/client/internal/certproof"
-	"github.com/netbirdio/netbird/client/internal/dns"
-	"github.com/netbirdio/netbird/client/internal/lazyconn"
-	"github.com/netbirdio/netbird/client/internal/listener"
-	"github.com/netbirdio/netbird/client/internal/metrics"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/portal"
-	"github.com/netbirdio/netbird/client/internal/pqkem"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/internal/statemanager"
-	"github.com/netbirdio/netbird/client/internal/stdnet"
-	"github.com/netbirdio/netbird/client/internal/tunnelnotifier"
-	"github.com/netbirdio/netbird/client/internal/updater"
-	"github.com/netbirdio/netbird/client/internal/updater/installer"
-	nbnet "github.com/netbirdio/netbird/client/net"
-	"github.com/netbirdio/netbird/client/netevents"
-	cProto "github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/client/ssh"
-	sshconfig "github.com/netbirdio/netbird/client/ssh/config"
-	"github.com/netbirdio/netbird/client/system"
-	mgm "github.com/netbirdio/netbird/shared/management/client"
-	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/shared/relay/auth/hmac"
-	relayClient "github.com/netbirdio/netbird/shared/relay/client"
-	signal "github.com/netbirdio/netbird/shared/signal/client"
-	"github.com/netbirdio/netbird/util"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/client/iface/device"
+	"github.com/bitwisexornot/netbranch/client/iface/netstack"
+	"github.com/bitwisexornot/netbranch/client/internal/certproof"
+	"github.com/bitwisexornot/netbranch/client/internal/dns"
+	"github.com/bitwisexornot/netbranch/client/internal/lazyconn"
+	"github.com/bitwisexornot/netbranch/client/internal/listener"
+	"github.com/bitwisexornot/netbranch/client/internal/metrics"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/portal"
+	"github.com/bitwisexornot/netbranch/client/internal/pqkem"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/stdnet"
+	"github.com/bitwisexornot/netbranch/client/internal/tunnelnotifier"
+	"github.com/bitwisexornot/netbranch/client/internal/updater"
+	"github.com/bitwisexornot/netbranch/client/internal/updater/installer"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
+	"github.com/bitwisexornot/netbranch/client/netevents"
+	cProto "github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/client/ssh"
+	sshconfig "github.com/bitwisexornot/netbranch/client/ssh/config"
+	"github.com/bitwisexornot/netbranch/client/system"
+	mgm "github.com/bitwisexornot/netbranch/shared/management/client"
+	mgmProto "github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/relay/auth/hmac"
+	relayClient "github.com/bitwisexornot/netbranch/shared/relay/client"
+	signal "github.com/bitwisexornot/netbranch/shared/signal/client"
+	"github.com/bitwisexornot/netbranch/util"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 // androidRunOverride is set on Android to inject mobile dependencies
@@ -76,6 +76,7 @@ type ConnectClient struct {
 	updateManager *updater.Manager
 
 	persistSyncResponse bool
+	browserGeneration   string
 	// inMemoryState keeps the state manager off disk, for clients that change
 	// nothing on the host that a later run would have to restore.
 	inMemoryState bool
@@ -93,6 +94,16 @@ type ConnectClient struct {
 
 // ConnectClientOption configures optional ConnectClient behavior.
 type ConnectClientOption func(*ConnectClient)
+
+// WithBrowserGeneration attaches a generation to one in-memory WASM client.
+// The token never enters the profile, persistent journal or network map.
+func WithBrowserGeneration(token string) ConnectClientOption {
+	return func(c *ConnectClient) {
+		if runtime.GOOS == "js" && runtime.GOARCH == "wasm" {
+			c.browserGeneration = token
+		}
+	}
+}
 
 // WithInMemoryState keeps client state in memory instead of the default state
 // file, so the client neither reads nor writes another installation's state.
@@ -225,7 +236,7 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 				rec.PublishEvent(
 					cProto.SystemEvent_CRITICAL, cProto.SystemEvent_SYSTEM,
 					"panic occurred",
-					"The Netbird service panicked. Please restart the service and submit a bug report with the client logs.",
+					"The Netbranch service panicked. Please restart the service and submit a bug report with the client logs.",
 					nil,
 				)
 			}
@@ -241,7 +252,7 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 		}
 	}()
 
-	log.Infof("starting NetBird client version %s on %s/%s", version.NetbirdVersion(), runtime.GOOS, runtime.GOARCH)
+	log.Infof("starting NetBranch client version %s on %s/%s", version.NetbranchVersion(), runtime.GOOS, runtime.GOARCH)
 
 	nbnet.Init()
 	if c.netMgrWhenUsed {
@@ -252,7 +263,7 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 	if c.clientMetrics == nil {
 		agentInfo := metrics.AgentInfo{
 			DeploymentType: metrics.DeploymentTypeUnknown,
-			Version:        version.NetbirdVersion(),
+			Version:        version.NetbranchVersion(),
 			OS:             runtime.GOOS,
 			Arch:           runtime.GOARCH,
 		}
@@ -376,9 +387,13 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 		// Daemon startup and transport retries can bypass the interactive
 		// login probe. Recheck the installed origin and resolve any interrupted
 		// operation before asking for the peer map.
-		site, err := portal.Load(engineCtx, c.config.ManagementURL.String())
-		if err != nil {
-			return backoff.Permanent(wrapErr(err))
+		var site *portal.Site
+		if c.browserGeneration == "" {
+			var loadErr error
+			site, loadErr = portal.Load(engineCtx, c.config.ManagementURL.String())
+			if loadErr != nil {
+				return backoff.Permanent(wrapErr(loadErr))
+			}
 		}
 		log.Debugf("connecting to the Management service %s", c.config.ManagementURL.Host)
 		mgmClient, err := mgm.NewClient(engineCtx, c.config.ManagementURL.Host, myPrivateKey, true,
@@ -402,7 +417,7 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 		deploymentType := metrics.DetermineDeploymentType(mgmClient.GetServerURL())
 		agentInfo := metrics.AgentInfo{
 			DeploymentType: deploymentType,
-			Version:        version.NetbirdVersion(),
+			Version:        version.NetbranchVersion(),
 			OS:             runtime.GOOS,
 			Arch:           runtime.GOARCH,
 		}
@@ -415,13 +430,15 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 			}
 		}()
 
-		if err := mgmClient.ReconcileMutation(site.OperationContext(engineCtx, time.Time{})); err != nil {
-			return backoff.Permanent(wrapErr(err))
-		}
+		if site != nil {
+			if err := mgmClient.ReconcileMutation(site.OperationContext(engineCtx, time.Time{})); err != nil {
+				return backoff.Permanent(wrapErr(err))
+			}
 
-		// connect (just a connection, no stream yet) and login to Management Service to get an initial global Netbird config
+		}
+		// connect (just a connection, no stream yet) and login to Management Service to get an initial global Netbranch config
 		loginStarted := time.Now()
-		loginResp, err := loginToManagement(engineCtx, mgmClient, publicSSHKey, c.config)
+		loginResp, err := loginToManagement(engineCtx, mgmClient, publicSSHKey, c.config, c.browserGeneration)
 		if err != nil {
 			c.clientMetrics.RecordLoginDuration(engineCtx, time.Since(loginStarted), false)
 			log.Debug(err)
@@ -436,9 +453,10 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 		if loginResp.GetEndpointPolicy() > 1 || loginResp.GetEndpointPolicy() != 0 && loginResp.GetPolicyExpiresAt() <= 0 {
 			return backoff.Permanent(gstatus.Error(codes.PermissionDenied, "unsupported endpoint policy"))
 		}
+		lease.browser = runtime.GOOS == "js" && runtime.GOARCH == "wasm" && c.browserGeneration != ""
 		lease.direct = loginResp.GetEndpointPolicy() == 1
 		lease.local = myPrivateKey.PublicKey().String()
-		if !lease.authorize(loginResp.GetSessionExpiresAt(), loginResp.GetPolicyExpiresAt(), true, time.Now()) {
+		if !lease.authorizeNow(loginResp.GetSessionExpiresAt(), loginResp.GetPolicyExpiresAt(), true) {
 			state.Set(StatusNeedsLogin)
 			return backoff.Permanent(gstatus.Error(codes.PermissionDenied, "missing or invalid peer lease"))
 		}
@@ -450,7 +468,7 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 		c.clientMetrics.RecordLoginDuration(engineCtx, time.Since(loginStarted), true)
 		c.statusRecorder.MarkManagementConnected()
 
-		if metricsConfig := loginResp.GetNetbirdConfig().GetMetrics(); metricsConfig != nil {
+		if metricsConfig := loginResp.GetNetbranchConfig().GetMetrics(); metricsConfig != nil {
 			c.clientMetrics.UpdatePushFromMgm(c.ctx, metricsConfig.GetEnabled())
 		}
 
@@ -463,8 +481,8 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 		c.statusRecorder.UpdateLocalPeerState(localPeerState)
 
 		signalURL := fmt.Sprintf("%s://%s",
-			strings.ToLower(loginResp.GetNetbirdConfig().GetSignal().GetProtocol().String()),
-			loginResp.GetNetbirdConfig().GetSignal().GetUri(),
+			strings.ToLower(loginResp.GetNetbranchConfig().GetSignal().GetProtocol().String()),
+			loginResp.GetNetbranchConfig().GetSignal().GetUri(),
 		)
 
 		c.statusRecorder.UpdateSignalAddress(signalURL)
@@ -475,8 +493,8 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 			c.statusRecorder.MarkSignalDisconnected(err)
 		}()
 
-		// with the global Netbird config in hand connect (just a connection, no stream yet) Signal
-		signalClient, err := connectToSignal(engineCtx, loginResp.GetNetbirdConfig(), myPrivateKey, c.authKey(), c.netMgr)
+		// with the global Netbranch config in hand connect (just a connection, no stream yet) Signal
+		signalClient, err := connectToSignal(engineCtx, loginResp.GetNetbranchConfig(), myPrivateKey, c.authKey(), c.netMgr)
 		if err != nil {
 			log.Error(err)
 			return wrapErr(err)
@@ -518,7 +536,7 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 			relayClient.WithNetEvents(c.netMgr), relayClient.WithAuthKey(c.authKey()))
 		c.statusRecorder.SetRelayMgr(relayManager)
 		if len(relayURLs) > 0 {
-			if authToken := loginResp.GetNetbirdConfig().GetAuthToken(); len(authToken) > 0 {
+			if authToken := loginResp.GetNetbranchConfig().GetAuthToken(); len(authToken) > 0 {
 				if err := relayManager.UpdateAuthToken(authToken); err != nil {
 					return wrapErr(err)
 				}
@@ -554,8 +572,8 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 		c.engine = engine
 		c.engineMutex.Unlock()
 
-		if err := engine.Start(loginResp.GetNetbirdConfig(), c.config.ManagementURL); err != nil {
-			log.Errorf("error while starting Netbird Connection Engine: %s", err)
+		if err := engine.Start(loginResp.GetNetbranchConfig(), c.config.ManagementURL); err != nil {
+			log.Errorf("error while starting Netbranch Connection Engine: %s", err)
 			return wrapErr(err)
 		}
 
@@ -566,7 +584,7 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 		installed := lease.waitForInstallation(engineCtx)
 		if installed {
 			proofUntil = time.Time{}
-			log.Infof("Netbird engine started, the IP is: %s", peerConfig.GetAddress())
+			log.Infof("Netbranch engine started, the IP is: %s", peerConfig.GetAddress())
 			state.Set(StatusConnected)
 		}
 		if installed && runningChan != nil {
@@ -583,7 +601,7 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 		c.engine = nil
 		c.engineMutex.Unlock()
 
-		log.Infof("ensuring wg interface is removed, Netbird engine context cancelled")
+		log.Infof("ensuring wg interface is removed, Netbranch engine context cancelled")
 
 		if err := engine.Stop(); err != nil {
 			log.Errorf("Failed to stop engine: %v", err)
@@ -592,9 +610,9 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 
 		backOff.Reset()
 
-		log.Info("stopped NetBird client")
+		log.Info("stopped NetBranch client")
 
-		if lease.remaining(time.Now()) == 0 {
+		if lease.remainingNow() == 0 {
 			if cutoff := lease.retryDeadline(time.Now()); c.ctx.Err() == nil && !cutoff.IsZero() {
 				if proofUntil.IsZero() {
 					proofUntil = cutoff
@@ -663,7 +681,7 @@ func (c *ConnectClient) authKey() ed25519.PrivateKey {
 }
 
 func parseRelayInfo(loginResp *mgmProto.LoginResponse) ([]string, *hmac.Token) {
-	relayCfg := loginResp.GetNetbirdConfig().GetRelay()
+	relayCfg := loginResp.GetNetbranchConfig().GetRelay()
 	if relayCfg == nil {
 		return nil, nil
 	}
@@ -787,7 +805,7 @@ func createEngineConfig(key wgtypes.Key, config *profilemanager.Config, peerConf
 		CustomDNSAddress:              config.CustomDNSAddress,
 		RosenpassEnabled:              config.RosenpassEnabled,
 		RosenpassPermissive:           config.RosenpassPermissive,
-		ServerSSHAllowed:              util.ReturnBoolWithDefaultTrue(config.ServerSSHAllowed),
+		ServerSSHAllowed:              util.ReturnBoolWithDefaultFalse(config.ServerSSHAllowed),
 		RemoteJobsAllowed:             util.ReturnBoolWithDefaultFalse(config.RemoteJobsAllowed),
 		ServerVNCAllowed:              config.ServerVNCAllowed != nil && *config.ServerVNCAllowed,
 		DisableVNCApproval:            config.DisableVNCApproval,
@@ -873,7 +891,7 @@ func selectMTU(localMTU uint16, peerMTU int32) uint16 {
 }
 
 // connectToSignal creates Signal Service client and established a connection
-func connectToSignal(ctx context.Context, wtConfig *mgmProto.NetbirdConfig, ourPrivateKey wgtypes.Key, authKey ed25519.PrivateKey, netMgr *netevents.Manager) (*signal.GrpcClient, error) {
+func connectToSignal(ctx context.Context, wtConfig *mgmProto.NetbranchConfig, ourPrivateKey wgtypes.Key, authKey ed25519.PrivateKey, netMgr *netevents.Manager) (*signal.GrpcClient, error) {
 	var sigTLSEnabled bool
 	if wtConfig.Signal.Protocol == mgmProto.HostConfig_HTTPS {
 		sigTLSEnabled = true
@@ -892,8 +910,8 @@ func connectToSignal(ctx context.Context, wtConfig *mgmProto.NetbirdConfig, ourP
 	return signalClient, nil
 }
 
-// loginToManagement creates Management ServiceDependencies client, establishes a connection, logs-in and gets a global Netbird config (signal, turn, stun hosts, etc)
-func loginToManagement(ctx context.Context, client mgm.Client, pubSSHKey []byte, config *profilemanager.Config) (*mgmProto.LoginResponse, error) {
+// loginToManagement creates Management ServiceDependencies client, establishes a connection, logs-in and gets a global Netbranch config (signal, turn, stun hosts, etc)
+func loginToManagement(ctx context.Context, client mgm.Client, pubSSHKey []byte, config *profilemanager.Config, browserGeneration string) (*mgmProto.LoginResponse, error) {
 	sysInfo := system.GetInfo(ctx)
 	sysInfo.SetFlags(
 		config.RosenpassEnabled,
@@ -919,6 +937,10 @@ func loginToManagement(ctx context.Context, client mgm.Client, pubSSHKey []byte,
 	// reports the mode it runs once it starts.
 	local := pqkem.ModeOf(config.MLKEMInEffect())
 	sysInfo.SetPQMLKEM(local.Enabled(), local.Strict())
+	if runtime.GOOS == "js" && runtime.GOARCH == "wasm" {
+		// This is the existing encrypted Login RPC, including on reconnect.
+		return client.Register("", browserGeneration, sysInfo, pubSSHKey, config.DNSLabels)
+	}
 	return client.Login(sysInfo, pubSSHKey, config.DNSLabels)
 }
 
@@ -964,7 +986,7 @@ func closeConnWithLog(conn *net.UDPConn) {
 	startClosing := time.Now()
 	err := conn.Close()
 	if err != nil {
-		log.Warnf("closing probe port %d failed: %v. NetBird will still attempt to use this port for connection.", conn.LocalAddr().(*net.UDPAddr).Port, err)
+		log.Warnf("closing probe port %d failed: %v. NetBranch will still attempt to use this port for connection.", conn.LocalAddr().(*net.UDPAddr).Port, err)
 	}
 	if time.Since(startClosing) > time.Second {
 		log.Warnf("closing the testing port %d took %s. Usually it is safe to ignore, but continuous warnings may indicate a problem.", conn.LocalAddr().(*net.UDPAddr).Port, time.Since(startClosing))

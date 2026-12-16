@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/server/http/testing/testing_tools/channel"
-	"github.com/netbirdio/netbird/shared/management/client/rest"
+	"github.com/bitwisexornot/netbranch/management/server/http/testing/testing_tools/channel"
+	"github.com/bitwisexornot/netbranch/shared/management/client/rest"
 )
 
 func withMockClient(callback func(*rest.Client, *http.ServeMux)) {

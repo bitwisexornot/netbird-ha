@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/cobra"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 var debugCPUCmd = &cobra.Command{
@@ -17,13 +17,13 @@ var debugCPUCmd = &cobra.Command{
 The profile is included in the next debug bundle as cpu.prof.
 
 Profiling is not time limited: it keeps running, and keeps costing CPU, until
-"netbird debug cpu stop" is run.`,
+"netbranch debug cpu stop" is run.`,
 }
 
 var debugCPUStartCmd = &cobra.Command{
 	Use:     "start",
 	Short:   "Start CPU profiling in the daemon",
-	Example: "  netbird debug cpu start",
+	Example: "  netbranch debug cpu start",
 	Args:    cobra.NoArgs,
 	RunE:    debugCPUStart,
 }
@@ -33,7 +33,7 @@ var debugCPUStopCmd = &cobra.Command{
 	Short: "Stop CPU profiling in the daemon",
 	Long: `Stops CPU profiling. The captured profile stays in the daemon until the next
 debug bundle is created, which includes it as cpu.prof.`,
-	Example: "  netbird debug cpu stop && netbird debug bundle",
+	Example: "  netbranch debug cpu stop && netbranch debug bundle",
 	Args:    cobra.NoArgs,
 	RunE:    debugCPUStop,
 }
@@ -53,7 +53,7 @@ func debugCPUStart(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("start CPU profiling: %v", status.Convert(err).Message())
 	}
 
-	cmd.Println("CPU profiling started and runs until stopped. Run `netbird debug cpu stop` and then `netbird debug bundle` to collect it.")
+	cmd.Println("CPU profiling started and runs until stopped. Run `netbranch debug cpu stop` and then `netbranch debug bundle` to collect it.")
 	return nil
 }
 
@@ -72,7 +72,7 @@ func debugCPUStop(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("stop CPU profiling: %v", status.Convert(err).Message())
 	}
 
-	cmd.Println("CPU profiling stopped. Run `netbird debug bundle` to include cpu.prof.")
+	cmd.Println("CPU profiling stopped. Run `netbranch debug bundle` to include cpu.prof.")
 	return nil
 }
 

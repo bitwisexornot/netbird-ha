@@ -16,8 +16,8 @@ import (
 	"github.com/cenkalti/backoff/v4"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/routemanager/systemops"
-	"github.com/netbirdio/netbird/client/internal/routemanager/vars"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/systemops"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/vars"
 )
 
 const (
@@ -224,7 +224,7 @@ func readSnapshot() (NextHops, error) {
 
 // defaultInterfaceAddrs collects the unicast addresses of the interfaces the
 // default next hops leave through. Link-local addresses are skipped: they do
-// not carry NetBird's connections and IPv6 ones churn on their own.
+// not carry NetBranch's connections and IPv6 ones churn on their own.
 func defaultInterfaceAddrs(nexthops ...systemops.Nexthop) []netip.Addr {
 	var addrs []netip.Addr
 	seen := make(map[int]bool)

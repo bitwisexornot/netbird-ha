@@ -12,8 +12,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/shared/management/client/rest"
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/shared/management/client/rest"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 // credentialCase is one vendor to try the save-time check against. The key is
@@ -137,7 +137,7 @@ func TestLiveProviderUrlCheck(t *testing.T) {
 	// A name that resolves nowhere. The check has to reach a verdict without
 	// the vendor's help, which is the transport half of the classification.
 	req := credentialProviderRequest(tc, "e2e-cred-badurl", tc.apiKey)
-	req.UpstreamUrl = "https://not-a-real-vendor-host.netbird-e2e.invalid"
+	req.UpstreamUrl = "https://not-a-real-vendor-host.netbranch-e2e.invalid"
 
 	_, err := srv.CreateProvider(ctx, req)
 	require.Error(t, err, "an upstream that does not resolve must not save")

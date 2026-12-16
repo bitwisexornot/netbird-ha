@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/client/iface/configurer"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/pqkem"
+	"github.com/bitwisexornot/netbranch/client/iface/configurer"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/pqkem"
 )
 
 // fakePSKSetter records PSK programming and can be made to fail.
@@ -35,7 +35,7 @@ const pqTestPeerKey = "eDQmZp9jhQGX7XdYpHGaFSpAouldr3Sbf7MZRcGTGGQ="
 func newPQTestStatus(t *testing.T) *peer.Status {
 	t.Helper()
 	status := peer.NewRecorder("https://mgm")
-	require.NoError(t, status.AddPeer(pqTestPeerKey, "peer.netbird.cloud", "100.64.0.2", ""))
+	require.NoError(t, status.AddPeer(pqTestPeerKey, "peer.netbranch.cloud", "100.64.0.2", ""))
 	return status
 }
 
@@ -381,7 +381,7 @@ func TestPQHandshaker_InitiatorDowngrade(t *testing.T) {
 	hI, hR := newPQHandshakerPair(t)
 	pqSignalBootstrap(t, hI, hR)
 	status := peer.NewRecorder("https://mgm")
-	require.NoError(t, status.AddPeer(pqInitiatorKey, "initiator.netbird.cloud", "100.64.0.3", ""))
+	require.NoError(t, status.AddPeer(pqInitiatorKey, "initiator.netbranch.cloud", "100.64.0.3", ""))
 	require.NoError(t, status.MarkPeerQuantumResistant(pqInitiatorKey))
 	hR.status = status
 

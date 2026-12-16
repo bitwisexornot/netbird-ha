@@ -12,7 +12,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/upload-server/types"
+	"github.com/bitwisexornot/netbranch/upload-server/types"
 )
 
 const testSigningKey = "test-signing-key-with-enough-length"

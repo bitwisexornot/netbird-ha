@@ -5,7 +5,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/shared/ratelimit"
+	"github.com/bitwisexornot/netbranch/shared/ratelimit"
 )
 
 const defaultUploadBurst = 100

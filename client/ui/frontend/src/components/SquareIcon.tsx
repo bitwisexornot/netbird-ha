@@ -7,7 +7,7 @@ export type SquareIconVariant = "default" | "info" | "warning" | "danger";
 const variantClass: Record<SquareIconVariant, string> = {
     default: "text-nb-gray-50",
     info: "text-sky-400",
-    warning: "text-netbird",
+    warning: "text-netbranch",
     danger: "text-red-500",
 };
 

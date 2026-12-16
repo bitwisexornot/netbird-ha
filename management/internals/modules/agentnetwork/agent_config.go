@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/catalog"
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/types"
-	"github.com/netbirdio/netbird/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/catalog"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/types"
+	"github.com/bitwisexornot/netbranch/management/server/store"
 )
 
 // GetAgentConfigForUser returns the Agent Network setup the calling user's

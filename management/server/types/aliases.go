@@ -3,9 +3,9 @@ package types
 import (
 	"context"
 
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	sharedtypes "github.com/netbirdio/netbird/shared/management/types"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	sharedtypes "github.com/bitwisexornot/netbranch/shared/management/types"
 )
 
 // Type aliases for types relocated to shared/management/types so that the
@@ -90,6 +90,6 @@ const (
 	PolicyRuleProtocolTCP        = sharedtypes.PolicyRuleProtocolTCP
 	PolicyRuleProtocolUDP        = sharedtypes.PolicyRuleProtocolUDP
 	PolicyRuleProtocolICMP       = sharedtypes.PolicyRuleProtocolICMP
-	PolicyRuleProtocolNetbirdSSH = sharedtypes.PolicyRuleProtocolNetbirdSSH
-	PolicyRuleProtocolNetbirdVNC = sharedtypes.PolicyRuleProtocolNetbirdVNC
+	PolicyRuleProtocolNetbranchSSH = sharedtypes.PolicyRuleProtocolNetbranchSSH
+	PolicyRuleProtocolNetbranchVNC = sharedtypes.PolicyRuleProtocolNetbranchVNC
 )

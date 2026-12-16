@@ -1,7 +1,7 @@
 package llm
 
 import (
-	sharedllm "github.com/netbirdio/netbird/shared/llm"
+	sharedllm "github.com/bitwisexornot/netbranch/shared/llm"
 )
 
 // NormalizeBedrockModel strips an ARN wrapper, a cross-region inference-profile

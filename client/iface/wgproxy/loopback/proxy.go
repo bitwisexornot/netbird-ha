@@ -15,10 +15,10 @@ import (
 	"golang.org/x/net/ipv4"
 	"golang.org/x/sys/unix"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	"github.com/netbirdio/netbird/client/iface/bufsize"
-	"github.com/netbirdio/netbird/client/iface/wgproxy/rawsocket"
-	nbnet "github.com/netbirdio/netbird/client/net"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	"github.com/bitwisexornot/netbranch/client/iface/bufsize"
+	"github.com/bitwisexornot/netbranch/client/iface/wgproxy/rawsocket"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
 const (

@@ -151,7 +151,7 @@ function Panel({ accountID }: Readonly<{ accountID: string }>) {
     try {
       const id = crypto.randomUUID();
       const before = new TextEncoder().encode(
-        ["netbird-ha/mcp/stop/v1", accountID, receipt.profileSHA256, id].join("\0")
+        ["netbranch/mcp/stop/v1", accountID, receipt.profileSHA256, id].join("\0")
       );
       const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", before));
       const intent = Array.from(bytes, b => b.toString(16).padStart(2,"0")).join("");

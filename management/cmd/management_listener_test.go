@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
 )
 
 func TestApplyManagementListener(t *testing.T) {

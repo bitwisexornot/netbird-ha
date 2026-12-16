@@ -5,8 +5,8 @@ package mcpobserve
 import (
 	"context"
 	"database/sql"
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/mcptrust"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/mcptrust"
 	"time"
 )
 
@@ -29,7 +29,7 @@ const unresolved = `SELECT count(*) FROM authority_receipts r
 const stream = `SELECT issued_ms/1000, floor(extract(epoch FROM deadline))::bigint,
  acknowledged, head_cursor-acknowledged FROM issuer_scope
  WHERE stream_id=$1 AND issuer=$2 AND org_id=$3 AND deployment_id=$4
- AND audience='netbird-cli' AND epoch >= $5 AND NOT fault AND last_ack IS NOT NULL
+ AND audience='netbranch-cli' AND epoch >= $5 AND NOT fault AND last_ack IS NOT NULL
  AND last_ack<=clock_timestamp() AND issued_ms<=extract(epoch FROM clock_timestamp())*1000
  AND deadline>clock_timestamp() AND NOT pg_is_in_recovery()`
 

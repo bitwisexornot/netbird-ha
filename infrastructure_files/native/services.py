@@ -1,5 +1,5 @@
 # services.py|infrastructure_files/native/services.py|rev 4.0.0
-"""Prepare the native NetBird HA systemd services."""
+"""Prepare the native NetBranch systemd services."""
 
 import argparse
 import grp
@@ -22,26 +22,26 @@ from activation import ISSUER_ROLE, InstallerError, PENDING, host_abi, locked_ro
 from postgresql import verify_postgresql
 
 
-SERVICE_USER = "nbha-server"
+SERVICE_USER = "nb-server"
 UNIT_DIR = Path("/etc/systemd/system")
 TEMPLATES = Path(__file__).resolve().parent / "systemd"
 UNITS = {
-    "netbird": ("server", SERVICE_USER, "NetBird HA Server", "netbird-server", "--config", True),
-    "redis": ("redis", "nbha-redis", "NetBird HA Redis", "redis-server", "", False),
-    "coturn": ("coturn", "nbha-coturn", "NetBird HA TURN", "turnserver", "-c", True),
-    "traefik": ("traefik", "nbha-traefik", "NetBird HA Traefik", "traefik", "--configFile=", True),
+    "netbranch": ("server", SERVICE_USER, "NetBranch Server", "netbranch-server", "--config", True),
+    "redis": ("redis", "nb-redis", "NetBranch Redis", "redis-server", "", False),
+    "coturn": ("coturn", "nb-coturn", "NetBranch TURN", "turnserver", "-c", True),
+    "traefik": ("traefik", "nb-traefik", "NetBranch Traefik", "traefik", "--configFile=", True),
 }
 # Preparation writes disabled units only. No import, grant, bootstrap,
 # migration, operator approval or initial synchronization command is a unit.
 GATEWAYS = {"credential-setup", "credential-machine", "credential-pat"}
 for role in GATEWAYS:
     family = role.removeprefix("credential-")
-    UNITS[role] = (role, f"nbha-{role}", f"NetBird HA {role}", "credential-gateway",
+    UNITS[role] = (role, f"nb-{role}", f"NetBranch {role}", "credential-gateway",
                    f"--family {family} --config", False)
-UNITS["roster"] = ("roster", "nbha-roster", "NetBird HA local roster", "netbird-roster", "", False)
-UNITS["proxy"] = ("proxy", "nbha-proxy", "NetBird HA private resource proxy", "netbird-proxy",
+UNITS["roster"] = ("roster", "nb-roster", "NetBranch local roster", "netbranch-roster", "", False)
+UNITS["proxy"] = ("proxy", "nb-proxy", "NetBranch private resource proxy", "netbranch-proxy",
                   "--private --health-addr 127.0.0.1:18446 "
-                  "--cert-dir /etc/netbird-ha/proxy-tls --private-config", False)
+                  "--cert-dir /etc/netbranch/proxy-tls --private-config", False)
 PATH_PATTERN = re.compile(r"/[a-zA-Z0-9_.+/-]+\Z")
 NATIVE_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"}
 
@@ -265,12 +265,12 @@ def mcp_pin(profile):
 def guard_mcp_pin(root, configs):
     """Reject local rollback before writing. PostgreSQL enforces the reviewed transition."""
     path = root / "service-config" / "deployment.json"
-    if "netbird" not in configs or not (path.exists() or path.is_symlink()):
+    if "netbranch" not in configs or not (path.exists() or path.is_symlink()):
         return
     old = mcp_pin(parse_json(protected_read(path, private=False), "installed deployment"))
     if old is None:
         return
-    raw = configs["netbird"].get("deployment.json")
+    raw = configs["netbranch"].get("deployment.json")
     new = mcp_pin(parse_json(raw, "deployment")) if raw is not None else None
     if new is None or (old != new and (new[0] == old[0] or new[1] <= old[1])):
         raise ServiceError("preserve the existing MCP pair or install a new signed profile at a higher epoch")
@@ -310,9 +310,9 @@ def deployment_profile(data):
         if allocation == witness:
             raise ServiceError("placement inputs must be separate")
         try:
-            gid = grp.getgrnam("netbird-placement").gr_gid
+            gid = grp.getgrnam("netbranch-placement").gr_gid
         except KeyError as exc:
-            raise ServiceError("provision the dedicated netbird-placement group first") from exc
+            raise ServiceError("provision the dedicated netbranch-placement group first") from exc
         document = protected_read(allocation, private=False)
         if hashlib.sha256(document).hexdigest() != profile.get("placementSHA256"):
             raise ServiceError("placement allocation digest mismatch")
@@ -324,7 +324,7 @@ def deployment_profile(data):
             info = path.lstat()
             if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_gid != gid
                     or stat.S_IMODE(info.st_mode) not in {0o440, 0o640}):
-                raise ServiceError("placement inputs require read-only netbird-placement group access")
+                raise ServiceError("placement inputs require read-only netbranch-placement group access")
     for key in ("resource", "credential"):
         if key + "File" in profile or key + "SHA256" in profile:
             shared_reference(profile, key)
@@ -373,7 +373,7 @@ def resource_scopes(deployment):
         if any(not isinstance(v, str) or not v for v in fields):
             raise ServiceError("incomplete resource routing identity")
         resource, audience, stream, origin, backend = fields
-        if not re.fullmatch(r"netbird-proxy-[a-z][a-z0-9]{0,9}", audience):
+        if not re.fullmatch(r"netbranch-proxy-[a-z][a-z0-9]{0,9}", audience):
             raise ServiceError("resource audience requires a valid reader name")
         epoch, port = policy.get("epoch"), policy.get("backendPort")
         if type(epoch) is not int or epoch < 1 or type(port) is not int or not 1 <= port <= 65535:
@@ -439,10 +439,10 @@ def public_profile_digest(profile):
 
 def check_combined(raw, destination, deployment):
     try:
-        import convert_identity as converter
+        import identity_profile as converter
         import yaml
     except ImportError:
-        raise ServiceError("install python3-yaml and keep convert_identity.py beside services.py") from None
+        raise ServiceError("install python3-yaml and keep identity_profile.py beside services.py") from None
     try:
         document = yaml.load(raw.decode("utf-8"), Loader=converter.StrictLoader)
         if type(document) is not dict or set(document) != {"server"}:
@@ -455,6 +455,9 @@ def check_combined(raw, destination, deployment):
         profile = server["identity"]
         if type(profile) is not dict or type(server.get("store")) is not dict or server["store"].get("engine") != "postgres":
             raise ServiceError("Combined requires a public identity and PostgreSQL store")
+        if (server["store"].get("dsn") or server["store"].get("file") or
+                any(key in server for key in ("activityStore", "accessLogStore", "cacheRedisURLFile"))):
+            raise ServiceError("use the commissioned HA profile for all data stores")
         converter.check_profile(profile)
         if (profile["issuer"] != deployment["issuer"] or profile["tenant"] != deployment["tenant"]
                 or public_profile_digest(profile) != deployment["publicSHA256"]):
@@ -485,17 +488,17 @@ def check_combined(raw, destination, deployment):
 def configure_identity(root, controls, configs):
     # Validate role separation before creating any accounts or writing units.
     deployment = None
-    if "netbird" in configs and "deployment" not in controls:
-        raise ServiceError("NetBird requires a generation-two deployment sidecar")
+    if "netbranch" in configs and "deployment" not in controls:
+        raise ServiceError("NetBranch requires a generation-two deployment sidecar")
     if "deployment" in controls:
-        if "netbird" not in configs:
-            raise ServiceError("a deployment sidecar requires the NetBird service")
+        if "netbranch" not in configs:
+            raise ServiceError("a deployment sidecar requires the NetBranch service")
         raw = private_read(checked_path(controls["deployment"]))
         deployment = deployment_profile(raw)
         destination = str(root / "service-config" / "deployment.json")
-        server = configs["netbird"]["netbird.conf"]
+        server = configs["netbranch"]["netbranch.conf"]
         check_combined(server, destination, deployment)
-        configs["netbird"]["deployment.json"] = raw
+        configs["netbranch"]["deployment.json"] = raw
 
     # Resolve resource instances before any account or service writes. The
     # issuer and PostgreSQL ACLs enforce the actual login-to-stream binding.
@@ -508,8 +511,8 @@ def configure_identity(root, controls, configs):
         if not isinstance(scope, dict) or not paired_issuer(scope.get("issuer")):
             raise ServiceError("issuer reader requires a canonical HTTPS issuer")
         audience = scope.get("audience")
-        expected = ("netbird-proxy-" + name.removeprefix("issuer-resource-")
-                    if name.startswith("issuer-resource-") else "netbird-" + name.removeprefix("issuer-"))
+        expected = ("netbranch-proxy-" + name.removeprefix("issuer-resource-")
+                    if name.startswith("issuer-resource-") else "netbranch-" + name.removeprefix("issuer-"))
         if audience != expected:
             raise ServiceError("issuer reader audience differs from the service role")
         if not isinstance(reader.get("transport"), dict):
@@ -561,7 +564,7 @@ def configure_identity(root, controls, configs):
     for name in configs.keys() & GATEWAYS:
         raw = configs[name][name + ".conf"]
         profile = deployment_profile(raw)
-        if deployment is not None and raw != configs["netbird"]["deployment.json"]:
+        if deployment is not None and raw != configs["netbranch"]["deployment.json"]:
             raise ServiceError("credential gateway requires the identical deployment bytes")
         enrollment = shared_reference(profile, "credential")
         duties = enrollment.get("duties")
@@ -569,9 +572,9 @@ def configure_identity(root, controls, configs):
         if not isinstance(duties, dict) or not isinstance(duties.get(family), dict):
             raise ServiceError("credential service lacks an enrolled duty")
         try:
-            group = grp.getgrnam("nbha-credentials")
+            group = grp.getgrnam("nb-credentials")
         except KeyError as exc:
-            raise ServiceError("provision the dedicated nbha-credentials system group first") from exc
+            raise ServiceError("provision the dedicated nb-credentials system group first") from exc
         for key in ("credentialFile", "resourceFile"):
             if key in profile:
                 info = checked_path(profile[key]).lstat()
@@ -579,7 +582,7 @@ def configure_identity(root, controls, configs):
                     raise ServiceError("allow the credential group read-only access to deployment references")
 
     if "proxy" in configs:
-        if configs.keys() & ({"netbird", "traefik"} | readers | GATEWAYS) or "edge" in controls:
+        if configs.keys() & ({"netbranch", "traefik"} | readers | GATEWAYS) or "edge" in controls:
             raise ServiceError("keep the private resource proxy in an independent service profile")
         proxy = parse_json(configs["proxy"]["proxy.conf"], "private proxy profile")
         targets = proxy.get("targets")
@@ -631,8 +634,8 @@ def load_profile(path):
         configs["traefik"] = managed_edge_files(root, profile["edge"])
 
     pg = checked_path(profile["postgresql"]) if "postgresql" in profile else None
-    if (configs.keys() & ({"netbird"} | GATEWAYS) or any(map(ISSUER_ROLE.fullmatch, configs))) and pg is None:
-        raise ServiceError("NetBird requires a protected profile for the existing PostgreSQL server")
+    if (configs.keys() & ({"netbranch"} | GATEWAYS) or any(map(ISSUER_ROLE.fullmatch, configs))) and pg is None:
+        raise ServiceError("NetBranch requires a protected profile for the existing PostgreSQL server")
     if not configs:
         raise ServiceError("no native services are configured")
     return root, configs, pg
@@ -654,7 +657,7 @@ def install_unit(name, data):
 
 def native_layout(root, name, files):
     if ISSUER_ROLE.fullmatch(name):
-        suffix, account, description = name, f"nbha-{name}", f"NetBird HA {name}"
+        suffix, account, description = name, f"nb-{name}", f"NetBranch {name}"
         executable, flag, bind = "issuer-sync", "--action run --config", False
     else:
         suffix, account, description, executable, flag, bind = UNITS[name]
@@ -679,18 +682,18 @@ def native_layout(root, name, files):
             raise ServiceError("invalid roster device")
         arguments = f"--device {device}"
         capability = ("AmbientCapabilities=CAP_NET_ADMIN\nCapabilityBoundingSet=CAP_NET_ADMIN\n"
-                      "RuntimeDirectory=netbird-ha-roster\nRuntimeDirectoryMode=0750\n"
+                      "RuntimeDirectory=netbranch-roster\nRuntimeDirectoryMode=0750\n"
                       "RestrictAddressFamilies=AF_UNIX AF_NETLINK\nLimitCORE=0\n"
                       "ProtectKernelTunables=yes\nProtectKernelModules=yes\nRestrictNamespaces=yes")
     if name == "proxy":
-        capability += "\nSupplementaryGroups=nbha-roster\nLimitCORE=0"
+        capability += "\nSupplementaryGroups=nb-roster\nLimitCORE=0"
     if name in GATEWAYS or ("deployment.json" in files and
                            "credentialFile" in parse_json(files["deployment.json"], "deployment")):
-        capability += "\nSupplementaryGroups=nbha-credentials"
-    role_profile = files.get("deployment.json" if name == "netbird" else filename)
-    if role_profile and (name in GATEWAYS or name == "netbird"):
+        capability += "\nSupplementaryGroups=nb-credentials"
+    role_profile = files.get("deployment.json" if name == "netbranch" else filename)
+    if role_profile and (name in GATEWAYS or name == "netbranch"):
         if "placementFile" in parse_json(role_profile, "deployment"):
-            capability += "\nSupplementaryGroups=netbird-placement"
+            capability += "\nSupplementaryGroups=netbranch-placement"
     data = render("native.service.in", {
         "DESCRIPTION": description,
         "USER": account,
@@ -700,8 +703,8 @@ def native_layout(root, name, files):
     })
     if name == "proxy":
         data = data.replace(b"After=network.target\n",
-                            b"After=network.target netbird-ha-roster.service\nRequires=netbird-ha-roster.service\n")
-    return f"netbird-ha-{suffix}.service", account, state, config, data
+                            b"After=network.target netbranch-roster.service\nRequires=netbranch-roster.service\n")
+    return f"netbranch-{suffix}.service", account, state, config, data
 
 
 def prepare_native(root, configs):

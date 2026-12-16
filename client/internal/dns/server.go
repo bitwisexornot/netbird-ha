@@ -17,18 +17,18 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/exp/maps"
 
-	"github.com/netbirdio/netbird/client/iface/netstack"
-	dnsconfig "github.com/netbirdio/netbird/client/internal/dns/config"
-	"github.com/netbirdio/netbird/client/internal/dns/local"
-	"github.com/netbirdio/netbird/client/internal/dns/mgmt"
-	"github.com/netbirdio/netbird/client/internal/dns/types"
-	"github.com/netbirdio/netbird/client/internal/listener"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/statemanager"
-	"github.com/netbirdio/netbird/client/proto"
-	nbdns "github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/route"
-	"github.com/netbirdio/netbird/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/client/iface/netstack"
+	dnsconfig "github.com/bitwisexornot/netbranch/client/internal/dns/config"
+	"github.com/bitwisexornot/netbranch/client/internal/dns/local"
+	"github.com/bitwisexornot/netbranch/client/internal/dns/mgmt"
+	"github.com/bitwisexornot/netbranch/client/internal/dns/types"
+	"github.com/bitwisexornot/netbranch/client/internal/listener"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	"github.com/bitwisexornot/netbranch/route"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
 )
 
 const (
@@ -710,7 +710,7 @@ func (s *DefaultServer) applyConfiguration(update nbdns.Config) error {
 
 	if s.service.RuntimePort() != DefaultPort && !s.hostManager.supportCustomPort() {
 		log.Warnf("the DNS manager of this peer doesn't support custom port. Disabling primary DNS setup. " +
-			"Learn more at: https://docs.netbird.io/how-to/manage-dns-in-your-network#local-resolver")
+			"Learn more at: https://docs.netbranch.io/how-to/manage-dns-in-your-network#local-resolver")
 		s.currentConfig.RouteAll = false
 	}
 

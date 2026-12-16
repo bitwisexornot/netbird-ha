@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/mdm"
 )
 
 func TestShouldEnableAutostartDefault(t *testing.T) {
@@ -41,7 +41,7 @@ func TestShouldEnableAutostartDefault(t *testing.T) {
 		{
 			name:       "existing installation (upgrade) skips",
 			mutate:     func(s *autostartDefaultState) { s.priorInstall = true },
-			wantReason: "existing NetBird installation",
+			wantReason: "existing NetBranch installation",
 		},
 		{
 			name: "unsupported wins over every other guard",

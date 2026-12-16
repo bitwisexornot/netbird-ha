@@ -16,10 +16,10 @@ import (
 	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
 
-	nbdb "github.com/netbirdio/netbird/management/internals/shared/db"
-	"github.com/netbirdio/netbird/management/server/activity"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/util/crypt"
+	nbdb "github.com/bitwisexornot/netbranch/management/internals/shared/db"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/util/crypt"
 )
 
 const (
@@ -62,6 +62,23 @@ func NewSqlStore(ctx context.Context, dataDir string, encryptionKey string) (*St
 		return nil, fmt.Errorf("initialize database: %w", err)
 	}
 	return migrateActivityStore(ctx, db, fieldEncrypt)
+}
+
+// OpenCommissioned checks the installed activity schema without changing data.
+func OpenCommissioned(ctx context.Context, dsn, encryptionKey string) (*Store, error) {
+	key, err := crypt.NewFieldEncrypt(encryptionKey)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := nbdb.OpenPostgresWithoutPool(ctx, dsn)
+	if err != nil {
+		return nil, err
+	}
+	if err = conn.DB(nil).WithContext(ctx).Exec("SELECT e.account_id, e.timestamp, u.enc_algo FROM events e LEFT JOIN deleted_users u ON u.id=e.initiator_id LIMIT 0").Error; err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	return &Store{db: conn.DB(nil), fieldEncrypt: key}, nil
 }
 
 // NewPostgresStore opens the explicitly configured activity database.

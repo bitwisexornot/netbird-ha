@@ -2,7 +2,7 @@
 
 package firewall
 
-import "github.com/netbirdio/netbird/client/firewall/uspfilter"
+import "github.com/bitwisexornot/netbranch/client/firewall/uspfilter"
 
 // interfaceAllower returns no allower: these platforms have no host firewall to
 // open for the interface.

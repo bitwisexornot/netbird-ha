@@ -5,9 +5,9 @@ import (
 
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/client/iface/bind"
-	"github.com/netbirdio/netbird/client/iface/netstack"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/iface/bind"
+	"github.com/bitwisexornot/netbranch/client/iface/netstack"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
 )
 
 func TestNewNetstackDevice(t *testing.T) {

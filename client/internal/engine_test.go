@@ -16,31 +16,31 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/client/iface/wgbackend"
-	"github.com/netbirdio/netbird/client/internal/stdnet"
+	"github.com/bitwisexornot/netbranch/client/iface/wgbackend"
+	"github.com/bitwisexornot/netbranch/client/internal/stdnet"
 
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/client/iface/configurer"
-	"github.com/netbirdio/netbird/client/iface/device"
-	"github.com/netbirdio/netbird/client/iface/udpmux"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	"github.com/netbirdio/netbird/client/iface/wgproxy"
-	"github.com/netbirdio/netbird/client/internal/dns"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/peer/guard"
-	icemaker "github.com/netbirdio/netbird/client/internal/peer/ice"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/internal/routemanager"
-	"github.com/netbirdio/netbird/client/system"
-	nbdns "github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/monotime"
-	"github.com/netbirdio/netbird/route"
-	mgmt "github.com/netbirdio/netbird/shared/management/client"
-	mgmtProto "github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/shared/netiputil"
-	relayClient "github.com/netbirdio/netbird/shared/relay/client"
-	signal "github.com/netbirdio/netbird/shared/signal/client"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/client/iface/configurer"
+	"github.com/bitwisexornot/netbranch/client/iface/device"
+	"github.com/bitwisexornot/netbranch/client/iface/udpmux"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/iface/wgproxy"
+	"github.com/bitwisexornot/netbranch/client/internal/dns"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/peer/guard"
+	icemaker "github.com/bitwisexornot/netbranch/client/internal/peer/ice"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager"
+	"github.com/bitwisexornot/netbranch/client/system"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	"github.com/bitwisexornot/netbranch/monotime"
+	"github.com/bitwisexornot/netbranch/route"
+	mgmt "github.com/bitwisexornot/netbranch/shared/management/client"
+	mgmtProto "github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/netiputil"
+	relayClient "github.com/bitwisexornot/netbranch/shared/relay/client"
+	signal "github.com/bitwisexornot/netbranch/shared/signal/client"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 type MockWGIface struct {
@@ -873,10 +873,10 @@ func TestEngine_UpdateNetworkMapWithDNSUpdate(t *testing.T) {
 					ServiceEnable: true,
 					CustomZones: []*mgmtProto.CustomZone{
 						{
-							Domain: "netbird.cloud.",
+							Domain: "netbranch.cloud.",
 							Records: []*mgmtProto.SimpleRecord{
 								{
-									Name:  "peer-a.netbird.cloud.",
+									Name:  "peer-a.netbranch.cloud.",
 									Type:  1,
 									Class: nbdns.DefaultClass,
 									TTL:   300,
@@ -905,10 +905,10 @@ func TestEngine_UpdateNetworkMapWithDNSUpdate(t *testing.T) {
 			expectedZonesLen: 1,
 			expectedZones: []nbdns.CustomZone{
 				{
-					Domain: "netbird.cloud.",
+					Domain: "netbranch.cloud.",
 					Records: []nbdns.SimpleRecord{
 						{
-							Name:  "peer-a.netbird.cloud.",
+							Name:  "peer-a.netbranch.cloud.",
 							Type:  1,
 							Class: nbdns.DefaultClass,
 							TTL:   300,
@@ -1642,7 +1642,7 @@ func TestEngine_SyncResponsePersistence(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestEngine_UpdateNetbirdConfigHandsAuthTokenToSignal(t *testing.T) {
+func TestEngine_UpdateNetbranchConfigHandsAuthTokenToSignal(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	key, err := wgtypes.GeneratePrivateKey()
@@ -1663,11 +1663,11 @@ func TestEngine_UpdateNetbirdConfigHandsAuthTokenToSignal(t *testing.T) {
 		StatusRecorder: peer.NewRecorder("https://mgm"),
 	}, MobileDependency{})
 
-	require.NoError(t, engine.updateNetbirdConfig(&mgmtProto.NetbirdConfig{AuthToken: []byte("auth token")}))
+	require.NoError(t, engine.updateNetbranchConfig(&mgmtProto.NetbranchConfig{AuthToken: []byte("auth token")}))
 	// Management stops issuing the auth token: Signal must stop receiving the stale one.
-	require.NoError(t, engine.updateNetbirdConfig(&mgmtProto.NetbirdConfig{}))
+	require.NoError(t, engine.updateNetbranchConfig(&mgmtProto.NetbranchConfig{}))
 
-	require.Len(t, got, 2, "every NetbirdConfig must update the Signal auth token")
+	require.Len(t, got, 2, "every NetbranchConfig must update the Signal auth token")
 	assert.Equal(t, []byte("auth token"), got[0], "Signal must receive the auth token Management sent")
-	assert.Empty(t, got[1], "a NetbirdConfig without auth token must clear it")
+	assert.Empty(t, got[1], "a NetbranchConfig without auth token must clear it")
 }

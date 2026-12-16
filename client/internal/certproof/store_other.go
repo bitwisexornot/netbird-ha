@@ -7,12 +7,12 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/pkcs11"
+	"github.com/bitwisexornot/netbranch/client/internal/pkcs11"
 )
 
 var unsupportedTokenOnce sync.Once
 
-// DefaultStore is the PEM directory named by NB_CERT_STORE_DIR, or /etc/netbird/certs.
+// DefaultStore is the PEM directory named by NB_CERT_STORE_DIR, or /etc/netbranch/certs.
 func DefaultStore() Store {
 	return newFileStore(StoreDir())
 }

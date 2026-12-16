@@ -12,7 +12,7 @@ import { Settings as SettingsSvc } from "@bindings/services";
 import { Restrictions } from "@bindings/services/models.js";
 import { useStatus } from "@/contexts/StatusContext.tsx";
 
-const EVENT_SYSTEM = "netbird:event";
+const EVENT_SYSTEM = "netbranch:event";
 const EMPTY = new Restrictions();
 
 const RestrictionsContext = createContext<Restrictions>(EMPTY);

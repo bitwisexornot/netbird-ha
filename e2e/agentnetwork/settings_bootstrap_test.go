@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/e2e/harness"
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/e2e/harness"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 // harnessStartFresh boots a dedicated combined server with its own fresh
@@ -65,7 +65,7 @@ func TestSettingsBootstrapViaPost(t *testing.T) {
 	// A POST with a proxy address bootstraps a labeled endpoint and applies
 	// the toggles from the same request. Every toggle is set away from its
 	// bootstrap default so each assertion can actually fail.
-	const cluster = "e2e.bootstrap.netbird.selfhosted"
+	const cluster = "e2e.bootstrap.netbranch.selfhosted"
 	bootstrapped, err := fresh.CreateSettings(ctx, api.AgentNetworkSettingsCreateRequest{
 		ProxyAddress:           ptr(cluster),
 		EnableLogCollection:    ptr(false),
@@ -150,10 +150,10 @@ func TestSettingsBootstrapSelfAddressed(t *testing.T) {
 	require.NoError(t, err, "start dedicated combined server")
 
 	created, err := fresh.CreateSettings(ctx, api.AgentNetworkSettingsCreateRequest{
-		Endpoint: ptr("gw.e2e.netbird.selfhosted"),
+		Endpoint: ptr("gw.e2e.netbranch.selfhosted"),
 	})
 	require.NoError(t, err, "self-addressed bootstrap must succeed")
-	assert.Equal(t, "gw.e2e.netbird.selfhosted", created.Endpoint, "endpoint must be claimed verbatim")
+	assert.Equal(t, "gw.e2e.netbranch.selfhosted", created.Endpoint, "endpoint must be claimed verbatim")
 	assert.Equal(t, created.Endpoint, created.ProxyAddress, "self-addressed: proxy address is the endpoint")
 	assert.True(t, created.Dedicated, "a self-addressed pin is dedicated")
 
@@ -172,8 +172,8 @@ func TestSettingsBootstrapSelfAddressed(t *testing.T) {
 	// Re-creating is a fresh bootstrap — the released hostname is free to be
 	// claimed again, or a different one chosen.
 	recreated, err := fresh.CreateSettings(ctx, api.AgentNetworkSettingsCreateRequest{
-		Endpoint: ptr("gw2.e2e.netbird.selfhosted"),
+		Endpoint: ptr("gw2.e2e.netbranch.selfhosted"),
 	})
 	require.NoError(t, err, "bootstrap after delete must succeed")
-	assert.Equal(t, "gw2.e2e.netbird.selfhosted", recreated.Endpoint, "the fresh bootstrap claims the new hostname")
+	assert.Equal(t, "gw2.e2e.netbranch.selfhosted", recreated.Endpoint, "the fresh bootstrap claims the new hostname")
 }

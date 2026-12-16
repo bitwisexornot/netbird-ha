@@ -1,4 +1,4 @@
-// server.go | client/server/server.go | rev 1.0.0
+// server.go | client/server/server.go | rev 4.1.0
 package server
 
 import (
@@ -23,28 +23,28 @@ import (
 	gstatus "google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/netbirdio/netbird/client/internal/auth"
-	"github.com/netbirdio/netbird/client/internal/expose"
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/auth"
+	"github.com/bitwisexornot/netbranch/client/internal/expose"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/netbirdio/netbird/client/internal/localmetrics"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	sleephandler "github.com/netbirdio/netbird/client/internal/sleep/handler"
-	"github.com/netbirdio/netbird/client/mdm"
-	"github.com/netbirdio/netbird/client/system"
-	mgm "github.com/netbirdio/netbird/shared/management/client"
-	"github.com/netbirdio/netbird/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/client/internal/localmetrics"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	sleephandler "github.com/bitwisexornot/netbranch/client/internal/sleep/handler"
+	"github.com/bitwisexornot/netbranch/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/system"
+	mgm "github.com/bitwisexornot/netbranch/shared/management/client"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
 
-	"github.com/netbirdio/netbird/client/internal"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/statemanager"
-	"github.com/netbirdio/netbird/client/internal/updater"
-	"github.com/netbirdio/netbird/client/netevents"
-	"github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/util"
-	"github.com/netbirdio/netbird/util/capture"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/client/internal"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/updater"
+	"github.com/bitwisexornot/netbranch/client/netevents"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/util"
+	"github.com/bitwisexornot/netbranch/util/capture"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 const (
@@ -88,6 +88,7 @@ type Server struct {
 	uiLogPath string
 
 	pending       *nativeHandoff
+	pendingSSH    *nativeHandoff
 	handoffCancel context.CancelFunc
 	// guardedConfigMu serializes a privilege check against the write it
 	// authorizes. Without it the two are separate steps over the same file, and a
@@ -478,7 +479,7 @@ func (s *Server) SetConfig(callerCtx context.Context, msg *proto.SetConfigReques
 
 	// Update-settings gate: refuse the request only when it would actually
 	// change a persisted setting. The CLI builds a SetConfigRequest
-	// unconditionally on every `netbird up` (setupSetConfigReq in
+	// unconditionally on every `netbranch up` (setupSetConfigReq in
 	// cmd/up.go) and fills it from its flags and environment, so a service
 	// or container that restates the configuration it already runs with
 	// must pass the gate. Deciding this on field presence alone refused
@@ -638,7 +639,7 @@ func (s *Server) Login(callerCtx context.Context, msg *proto.LoginRequest) (*pro
 	// Config-override gates. LoginRequest carries the same surface as
 	// SetConfigRequest (managementUrl, PSK, ssh/rosenpass/port toggles,
 	// ...), so the same protections must apply. Without these the CLI
-	// command `netbird up --management-url=X` (which falls through to
+	// command `netbranch up --management-url=X` (which falls through to
 	// Login when SetConfig is rejected — see cmd/up.go) would silently
 	// bypass `--disable-update-settings` and any MDM policy.
 	//
@@ -788,7 +789,7 @@ func (s *Server) Up(callerCtx context.Context, msg *proto.UpRequest) (*proto.UpR
 	// engine's own StatusConnecting → StatusConnected progression starts from a
 	// clean slate. Without this, the first Up after an SSO login fails with
 	// "up already in progress" and the user has to trigger Up a second time
-	// (CLI: re-run `netbird up`; GUI: click Connect again).
+	// (CLI: re-run `netbranch up`; GUI: click Connect again).
 	if status == internal.StatusNeedsLogin {
 		status = internal.StatusIdle
 		state.Set(internal.StatusIdle)
@@ -1093,6 +1094,7 @@ func (s *Server) Down(ctx context.Context, _ *proto.DownRequest) (*proto.DownRes
 // Caller holds s.mutex. Also cancel a consumed but unfinished submission.
 func (s *Server) clearPendingAuthFlows() {
 	s.pending = nil
+	s.pendingSSH = nil
 	if s.handoffCancel != nil {
 		s.handoffCancel()
 		s.handoffCancel = nil
@@ -1147,7 +1149,6 @@ func (s *Server) cleanupConnection() error {
 
 func (s *Server) Logout(ctx context.Context, msg *proto.LogoutRequest) (*proto.LogoutResponse, error) {
 	s.mutex.Lock()
-	s.clearPendingAuthFlows()
 	defer s.mutex.Unlock()
 
 	if msg.ProfileName != nil && *msg.ProfileName != "" {
@@ -1172,9 +1173,14 @@ func (s *Server) handleProfileLogout(ctx context.Context, msg *proto.LogoutReque
 		return nil, err
 	}
 
+	err = s.logoutFromProfile(ctx, resolved)
+	if refused, ok := err.(*localLogoutRefusal); ok {
+		return nil, refused.error
+	}
 	// A remote outage cannot keep an explicitly disconnected tunnel open.
+	s.clearPendingAuthFlows()
 	defer s.cleanupAfterProfileLogout(resolved)
-	if err := s.logoutFromProfile(ctx, resolved); err != nil {
+	if err != nil {
 		log.Warn("Management withdrawal unconfirmed")
 		// A refused deregistration is already a status error carrying the reason
 		// and the command to run; rewrapping it as Internal would flatten both
@@ -1227,6 +1233,10 @@ func (s *Server) handleActiveProfileLogout(ctx context.Context) (*proto.LogoutRe
 	}
 
 	withdrawal := s.sendLogoutRequest(ctx)
+	if refused, ok := withdrawal.(*localLogoutRefusal); ok {
+		return nil, refused.error
+	}
+	s.clearPendingAuthFlows()
 
 	if err := s.cleanupConnection(); err != nil && !errors.Is(err, ErrServiceNotUp) {
 		// todo review to update the status in case any type of error
@@ -1300,7 +1310,7 @@ func (s *Server) getConfig(activeProf *profilemanager.ActiveProfileState) (*prof
 }
 
 // validateProfileLogout gates a profile-addressed logout. Deregistering the
-// profile the daemon already runs is what a plain `netbird logout` does, so the
+// profile the daemon already runs is what a plain `netbranch logout` does, so the
 // profiles-disabled kill switch must not block it. Logging out of any other
 // profile is profile management and stays gated.
 func (s *Server) validateProfileLogout(id profilemanager.ID, isActive bool) error {
@@ -1387,25 +1397,22 @@ func (s *Server) sendLogoutRequest(ctx context.Context) error {
 	return s.sendLogoutRequestWithConfig(ctx, s.config)
 }
 
+// Only a local privilege check can prevent teardown. An outage or a
+// remote PermissionDenied cannot impersonate this refusal.
+type localLogoutRefusal struct{ error }
+
+func (e *localLogoutRefusal) Unwrap() error { return e.error }
+
 func (s *Server) sendLogoutRequestWithConfig(ctx context.Context, config *profilemanager.Config) error {
-	// Privilege gate: deregistering frees this machine's key to be registered
-	// against another management server, which is only restricted while the SSH
-	// server makes that a privilege handover.
-	// Ahead of the privilege gate on purpose. A profile with no identity was
-	// never registered — a logout clears the keys in place, so logging the same
-	// profile out twice lands here — so there is nothing to deregister and
-	// nothing for the gate to protect: what it guards against is handing this
-	// machine's registered key to another management server. Behind the gate,
-	// an unprivileged caller would be refused instead, and for a profile whose
-	// ServerSSHAllowed is unset that is every caller, since an absent value
-	// counts as SSH enabled.
+	// Logout withdraws an active lease but retains the peer identity.
+	// A never-enrolled profile has no lease to withdraw.
 	if config.PrivateKey == "" {
 		log.Infof("profile carries no identity, nothing to deregister")
 		return nil
 	}
 
 	if err := requirePrivilegeForDeregistration(ctx, config); err != nil {
-		return err
+		return &localLogoutRefusal{err}
 	}
 
 	key, err := wgtypes.ParseKey(config.PrivateKey)
@@ -1519,7 +1526,7 @@ func (s *Server) buildStatusResponse(ctx context.Context, msg *proto.StatusReque
 		s.isSessionActive.Store(false)
 	}
 
-	statusResponse := proto.StatusResponse{Status: string(status), DaemonVersion: version.NetbirdVersion()}
+	statusResponse := proto.StatusResponse{Status: string(status), DaemonVersion: version.NetbranchVersion()}
 
 	if deadline := s.statusRecorder.GetSessionExpiresAt(); !deadline.IsZero() {
 		statusResponse.SessionExpiresAt = timestamppb.New(deadline)
@@ -1684,14 +1691,6 @@ func (s *Server) GetPeerSSHHostKey(
 	return response, nil
 }
 
-// A native enrollment bearer never authorizes remote shell access.
-func (*Server) RequestJWTAuth(context.Context, *proto.RequestJWTAuthRequest) (*proto.RequestJWTAuthResponse, error) {
-	return nil, gstatus.Error(codes.Unimplemented, "SSH token authentication is unavailable")
-}
-func (*Server) WaitJWTToken(context.Context, *proto.WaitJWTTokenRequest) (*proto.WaitJWTTokenResponse, error) {
-	return nil, gstatus.Error(codes.Unimplemented, "SSH token authentication is unavailable")
-}
-
 // DismissSessionWarning forwards the user's "Dismiss" click on the
 // T-WarningLead notification down to the engine's sessionWatcher so the
 // T-FinalWarningLead fallback is suppressed for the current deadline.
@@ -1713,12 +1712,12 @@ func (s *Server) DismissSessionWarning(
 	return &proto.DismissSessionWarningResponse{}, nil
 }
 
-// ExposeService exposes a local port via the NetBird reverse proxy.
+// ExposeService exposes a local port via the NetBranch reverse proxy.
 func (s *Server) ExposeService(req *proto.ExposeServiceRequest, srv proto.DaemonService_ExposeServiceServer) error {
 	s.mutex.Lock()
 	if !s.clientRunning {
 		s.mutex.Unlock()
-		return gstatus.Errorf(codes.FailedPrecondition, "client is not running, run 'netbird up' first")
+		return gstatus.Errorf(codes.FailedPrecondition, "client is not running, run 'netbranch up' first")
 	}
 	connectClient := s.connectClient
 	s.mutex.Unlock()
@@ -1777,13 +1776,8 @@ func (s *Server) ExposeService(req *proto.ExposeServiceRequest, srv proto.Daemon
 // request_ids are silently no-op'd so a slow UI cannot deny a prompt the
 // user already handled (or that already timed out).
 //
-// The answer is the whole of the consent the prompt asks for, so a caller the
-// daemon cannot name is refused: on a control channel that carries no identity
-// (loopback TCP) anything that can open a socket could accept a session on the
-// console user's behalf. An identified local caller is accepted and logged.
-// Restricting it further, to the user who owns the console, needs an
-// owner-gated IPC channel that does not exist yet, and on a multi-seat Linux
-// host there is no single such user to check against.
+// Require a current local login for the profile owner. An accepted
+// answer cannot arrive through the JSON gateway, remote login, or TCP.
 func (s *Server) RespondApproval(ctx context.Context, msg *proto.RespondApprovalRequest) (*proto.RespondApprovalResponse, error) {
 	if msg.GetRequestId() == "" {
 		return nil, gstatus.Errorf(codes.InvalidArgument, "request_id is required")
@@ -1794,6 +1788,9 @@ func (s *Server) RespondApproval(ctx context.Context, msg *proto.RespondApproval
 		// Same envelope as the privileged-config refusals, so the CLI and the UI
 		// present the guidance instead of a raw gRPC error: see ipcauth.PrivilegeError.
 		return nil, ipcauth.PrivilegeError(unidentifiableCallerSummary(), reinstallCommand())
+	}
+	if msg.GetAccept() && !s.localApproval(ctx, id) {
+		return nil, gstatus.Error(codes.PermissionDenied, "approval requires the active local peer owner")
 	}
 	log.Infof("approval response for %s from caller %s: accept=%t view_only=%t",
 		msg.GetRequestId(), id, msg.GetAccept(), msg.GetViewOnly())
@@ -1922,7 +1919,7 @@ func configResponseFromProfile(cfg *profilemanager.Config) *proto.GetConfigRespo
 		WireguardPort:                 int64(cfg.WgPort),
 		Mtu:                           int64(cfg.MTU),
 		DisableAutoConnect:            cfg.DisableAutoConnect,
-		ServerSSHAllowed:              util.ReturnBoolWithDefaultTrue(cfg.ServerSSHAllowed),
+		ServerSSHAllowed:              util.ReturnBoolWithDefaultFalse(cfg.ServerSSHAllowed),
 		RemoteJobsAllowed:             util.ReturnBoolWithDefaultFalse(cfg.RemoteJobsAllowed),
 		ServerVNCAllowed:              cfg.ServerVNCAllowed != nil && *cfg.ServerVNCAllowed,
 		DisableVNCApproval:            cfg.DisableVNCApproval != nil && *cfg.DisableVNCApproval,
@@ -2403,9 +2400,9 @@ func parseEnvDuration(envVar string, defaultDuration time.Duration) time.Duratio
 }
 
 // sendTerminalNotification sends a terminal notification message
-// to inform the user that the NetBird connection session has expired.
+// to inform the user that the NetBranch connection session has expired.
 func sendTerminalNotification() error {
-	message := "NetBird connection session expired\n\nPlease re-authenticate to connect to the network."
+	message := "NetBranch connection session expired\n\nPlease re-authenticate to connect to the network."
 	echoCmd := exec.Command("echo", message)
 	wallCmd := exec.Command("sudo", "wall")
 

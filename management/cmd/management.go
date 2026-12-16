@@ -7,13 +7,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
-	"io/fs"
 	"net"
 
 	"os"
 	"os/signal"
-	"path"
 	"path/filepath"
 	"strconv"
 
@@ -22,16 +19,16 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
-	"github.com/netbirdio/netbird/formatter/hook"
-	agentnetworkpricing "github.com/netbirdio/netbird/management/internals/modules/agentnetwork/pricing"
-	"github.com/netbirdio/netbird/management/internals/server"
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
-	"github.com/netbirdio/netbird/shared/legacyha"
-	nbdomain "github.com/netbirdio/netbird/shared/management/domain"
-	"github.com/netbirdio/netbird/shared/management/grpc"
-	"github.com/netbirdio/netbird/util"
-	"github.com/netbirdio/netbird/util/crypt"
+	"github.com/bitwisexornot/netbranch/formatter/hook"
+	agentnetworkpricing "github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/pricing"
+	"github.com/bitwisexornot/netbranch/management/internals/server"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
+	"github.com/bitwisexornot/netbranch/shared/legacyha"
+	nbdomain "github.com/bitwisexornot/netbranch/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/shared/management/grpc"
+	"github.com/bitwisexornot/netbranch/util"
+	"github.com/bitwisexornot/netbranch/util/crypt"
 )
 
 var newServer = func(cfg *server.Config) server.Server {
@@ -47,7 +44,7 @@ var (
 
 	mgmtCmd = &cobra.Command{
 		Use:   "management",
-		Short: "start NetBird Management Server",
+		Short: "start NetBranch Management Server",
 		PreRunE: func(cmd *cobra.Command, args []string) error {
 			flag.Parse()
 
@@ -88,11 +85,7 @@ var (
 			//nolint
 			ctx = context.WithValue(ctx, hook.ExecutionContextKey, hook.SystemSource)
 
-			err := handleRebrand(cmd)
-			if err != nil {
-				return fmt.Errorf("migrate files %v", err)
-			}
-
+			var err error
 			if _, err = os.Stat(config.Datadir); os.IsNotExist(err) {
 				err = os.MkdirAll(config.Datadir, 0755)
 				if err != nil {
@@ -279,123 +272,4 @@ func EnsureEncryptionKey(ctx context.Context, configPath string, cfg *nbconfig.C
 	}
 	log.WithContext(ctx).Infof("DataStoreEncryptionKey generated and saved to config")
 	return nil
-}
-
-func handleRebrand(cmd *cobra.Command) error {
-	var err error
-	if logFile == defaultLogFile {
-		if migrateToNetbird(oldDefaultLogFile, defaultLogFile) {
-			cmd.Printf("will copy Log dir %s and its content to %s\n", oldDefaultLogDir, defaultLogDir)
-			err = cpDir(oldDefaultLogDir, defaultLogDir)
-			if err != nil {
-				return err
-			}
-		}
-	}
-	if nbconfig.MgmtConfigPath == defaultMgmtConfig {
-		if migrateToNetbird(oldDefaultMgmtConfig, defaultMgmtConfig) {
-			cmd.Printf("will copy Config dir %s and its content to %s\n", oldDefaultMgmtConfigDir, defaultMgmtConfigDir)
-			err = cpDir(oldDefaultMgmtConfigDir, defaultMgmtConfigDir)
-			if err != nil {
-				return err
-			}
-		}
-	}
-	if mgmtDataDir == defaultMgmtDataDir {
-		if migrateToNetbird(oldDefaultMgmtDataDir, defaultMgmtDataDir) {
-			cmd.Printf("will copy Config dir %s and its content to %s\n", oldDefaultMgmtDataDir, defaultMgmtDataDir)
-			err = cpDir(oldDefaultMgmtDataDir, defaultMgmtDataDir)
-			if err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func cpFile(src, dst string) error {
-	var err error
-	var srcfd *os.File
-	var dstfd *os.File
-	var srcinfo os.FileInfo
-
-	if srcfd, err = os.Open(src); err != nil {
-		return err
-	}
-	defer srcfd.Close()
-
-	if dstfd, err = os.Create(dst); err != nil {
-		return err
-	}
-	defer dstfd.Close()
-
-	if _, err = io.Copy(dstfd, srcfd); err != nil {
-		return err
-	}
-	if srcinfo, err = os.Stat(src); err != nil {
-		return err
-	}
-	return os.Chmod(dst, srcinfo.Mode())
-}
-
-func copySymLink(source, dest string) error {
-	link, err := os.Readlink(source)
-	if err != nil {
-		return err
-	}
-	return os.Symlink(link, dest)
-}
-
-func cpDir(src string, dst string) error {
-	var err error
-	var fds []os.DirEntry
-	var srcinfo os.FileInfo
-
-	if srcinfo, err = os.Stat(src); err != nil {
-		return err
-	}
-
-	if err = os.MkdirAll(dst, srcinfo.Mode()); err != nil {
-		return err
-	}
-
-	if fds, err = os.ReadDir(src); err != nil {
-		return err
-	}
-	for _, fd := range fds {
-		srcfp := path.Join(src, fd.Name())
-		dstfp := path.Join(dst, fd.Name())
-
-		fileInfo, err := os.Stat(srcfp)
-		if err != nil {
-			log.Fatalf("Couldn't get fileInfo; %v", err)
-		}
-
-		switch fileInfo.Mode() & os.ModeType {
-		case os.ModeSymlink:
-			if err = copySymLink(srcfp, dstfp); err != nil {
-				log.Fatalf("Failed to copy from %s to %s; %v", srcfp, dstfp, err)
-			}
-		case os.ModeDir:
-			if err = cpDir(srcfp, dstfp); err != nil {
-				log.Fatalf("Failed to copy from %s to %s; %v", srcfp, dstfp, err)
-			}
-		default:
-			if err = cpFile(srcfp, dstfp); err != nil {
-				log.Fatalf("Failed to copy from %s to %s; %v", srcfp, dstfp, err)
-			}
-		}
-	}
-	return nil
-}
-
-func migrateToNetbird(oldPath, newPath string) bool {
-	_, errOld := os.Stat(oldPath)
-	_, errNew := os.Stat(newPath)
-
-	if errors.Is(errOld, fs.ErrNotExist) || errNew == nil {
-		return false
-	}
-
-	return true
 }

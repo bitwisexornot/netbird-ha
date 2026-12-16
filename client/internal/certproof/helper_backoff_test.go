@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // TestHelperBackoff: a user whose helper proved nothing, for one ignoring or denying a

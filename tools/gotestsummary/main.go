@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	modulePrefix = "github.com/netbirdio/netbird/"
+	modulePrefix = "github.com/bitwisexornot/netbranch/"
 
 	// failedTestOutputLines bounds how much captured output a single failed
 	// test may print, so one noisy failure cannot flood the job log.

@@ -3,7 +3,7 @@
 package android
 
 import (
-	"github.com/netbirdio/netbird/client/mobile"
+	"github.com/bitwisexornot/netbranch/client/mobile"
 )
 
 const (

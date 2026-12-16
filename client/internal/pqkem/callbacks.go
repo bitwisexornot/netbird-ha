@@ -20,7 +20,7 @@ type CallbackHandler interface {
 
 	// OnRekeyFailed fires when an exchange fails to converge within the allotted time.
 	// Recovery is host-defined: the library reports the event and does not dictate the
-	// reaction. The shipped NetBird host, for instance, re-bootstraps the KEM over
+	// reaction. The shipped NetBranch host, for instance, re-bootstraps the KEM over
 	// signalling and keeps the tunnel on its previous PSK rather than tearing the
 	// connection down.
 	OnRekeyFailed(remoteID RemoteID) error

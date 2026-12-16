@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os/exec"
 
-	"github.com/netbirdio/netbird/client/internal/wincmd"
+	"github.com/bitwisexornot/netbranch/client/internal/wincmd"
 )
 
 func (w *WGIface) Destroy() error {

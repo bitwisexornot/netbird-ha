@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/sessionkey"
-	"github.com/netbirdio/netbird/proxy/auth"
-	"github.com/netbirdio/netbird/proxy/internal/proxy"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/sessionkey"
+	"github.com/bitwisexornot/netbranch/proxy/auth"
+	"github.com/bitwisexornot/netbranch/proxy/internal/proxy"
 )
 
 // The removed scheme cannot become public, redirect or inherit a still-signed cookie.

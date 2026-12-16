@@ -5,8 +5,8 @@ package certproof
 import (
 	"context"
 
-	"github.com/netbirdio/netbird/shared/management/certposture"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/certposture"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // CollectProofs proves nothing in a browser: it has no TPM, certificate store or file

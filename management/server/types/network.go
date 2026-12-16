@@ -12,8 +12,8 @@ import (
 	"github.com/c-robinson/iplib"
 	"github.com/rs/xid"
 
-	"github.com/netbirdio/netbird/management/server/util"
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/server/util"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 const (

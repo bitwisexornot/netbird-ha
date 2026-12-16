@@ -13,8 +13,8 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"google.golang.org/grpc"
 
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // MgmtClient is the narrow slice of proto.ProxyServiceClient that

@@ -23,13 +23,13 @@ var (
 func init() {
 	switch runtime.GOOS {
 	case "windows":
-		StateDir = filepath.Join(os.Getenv("PROGRAMDATA"), "Netbird")
+		StateDir = filepath.Join(os.Getenv("PROGRAMDATA"), "Netbranch")
 	case "darwin", "linux":
-		StateDir = "/var/lib/netbird"
-		RuntimeDir = "/var/run/netbird"
+		StateDir = "/var/lib/netbranch"
+		RuntimeDir = "/var/run/netbranch"
 	case "freebsd", "openbsd", "netbsd", "dragonfly":
-		StateDir = "/var/db/netbird"
-		RuntimeDir = "/var/run/netbird"
+		StateDir = "/var/db/netbranch"
+		RuntimeDir = "/var/run/netbranch"
 	}
 	if v := os.Getenv("NB_STATE_DIR"); v != "" {
 		StateDir = v

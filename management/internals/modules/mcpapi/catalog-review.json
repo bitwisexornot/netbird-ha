@@ -308,6 +308,7 @@
           "additionalProperties": false,
           "properties": {
             "peer_id": {
+              "x-mcp-header": "peer-id",
               "maxLength": 128,
               "pattern": "^[a-zA-Z0-9_:-][a-zA-Z0-9_.:-]{0,127}$",
               "type": "string"
@@ -405,6 +406,7 @@
               "type": "integer"
             },
             "peer_id": {
+              "x-mcp-header": "peer-id",
               "maxLength": 128,
               "pattern": "^[a-zA-Z0-9_:-][a-zA-Z0-9_.:-]{0,127}$",
               "type": "string"

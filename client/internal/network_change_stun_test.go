@@ -11,12 +11,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/iface/udpmux"
-	"github.com/netbirdio/netbird/client/internal/dns"
-	"github.com/netbirdio/netbird/client/internal/networkmonitor"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/peerstore"
-	"github.com/netbirdio/netbird/client/netevents"
+	"github.com/bitwisexornot/netbranch/client/iface/udpmux"
+	"github.com/bitwisexornot/netbranch/client/internal/dns"
+	"github.com/bitwisexornot/netbranch/client/internal/networkmonitor"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/peerstore"
+	"github.com/bitwisexornot/netbranch/client/netevents"
 )
 
 // fakeSTUN answers every binding request with the public address it is told

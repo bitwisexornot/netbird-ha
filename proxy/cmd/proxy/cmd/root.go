@@ -14,25 +14,25 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/crypto/acme"
 
-	"github.com/netbirdio/netbird/shared/externalipmap"
-	"github.com/netbirdio/netbird/shared/management/domain"
-	"github.com/netbirdio/netbird/shared/profiling"
+	"github.com/bitwisexornot/netbranch/shared/externalipmap"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/shared/profiling"
 
-	"github.com/netbirdio/netbird/client/embed"
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/proxy"
-	nbacme "github.com/netbirdio/netbird/proxy/internal/acme"
-	"github.com/netbirdio/netbird/proxy/internal/resource"
-	"github.com/netbirdio/netbird/trustedproxy"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/embed"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/proxy"
+	nbacme "github.com/bitwisexornot/netbranch/proxy/internal/acme"
+	"github.com/bitwisexornot/netbranch/proxy/internal/resource"
+	"github.com/bitwisexornot/netbranch/trustedproxy"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 const (
 	applicationName = "proxy"
 )
 
-const DefaultManagementURL = "https://api.netbird.io:443"
+const DefaultManagementURL = "https://api.netbranch.invalid:443"
 
 var (
 	Version   = "dev"
@@ -80,8 +80,8 @@ var (
 
 var rootCmd = &cobra.Command{
 	Use:          "proxy",
-	Short:        "NetBird reverse proxy server",
-	Long:         "NetBird reverse proxy server for proxying traffic to NetBird networks.",
+	Short:        "NetBranch reverse proxy server",
+	Long:         "NetBranch reverse proxy server for proxying traffic to NetBranch networks.",
 	Version:      Version,
 	SilenceUsage: true,
 	RunE:         runServer,
@@ -93,7 +93,7 @@ func init() {
 	_ = rootCmd.PersistentFlags().MarkDeprecated("debug", "use --log-level instead")
 	rootCmd.Flags().StringVar(&mgmtAddr, "mgmt", DefaultManagementURL, "Management address to connect to")
 	rootCmd.Flags().StringVar(&addr, "addr", ":443", "Reverse proxy address to listen on")
-	rootCmd.Flags().StringVar(&proxyDomain, "domain", "", "The Domain at which this proxy will be reached. e.g., netbird.example.com")
+	rootCmd.Flags().StringVar(&proxyDomain, "domain", "", "The Domain at which this proxy will be reached. e.g., netbranch.example.com")
 	rootCmd.Flags().StringVar(&certDir, "cert-dir", "./certs", "Directory to store certificates")
 	rootCmd.Flags().BoolVar(&acmeCerts, "acme-certs", false, "Generate ACME certificates automatically")
 	rootCmd.Flags().StringVar(&acmeAddr, "acme-addr", ":80", "HTTP address for ACME HTTP-01 challenges (only used when acme-challenge-type is http-01)")
@@ -120,7 +120,7 @@ func init() {
 	rootCmd.Flags().BoolVar(&private, "private", false, "Serve approved private HTTP resources using the protected file profile")
 	rootCmd.Flags().DurationVar(&maxDialTimeout, "max-dial-timeout", 0, "Cap per-service backend dial timeout (0 = no cap)")
 	rootCmd.Flags().DurationVar(&maxSessionIdleTimeout, "max-session-idle-timeout", 0, "Cap per-service session idle timeout (0 = no cap)")
-	rootCmd.Flags().StringVar(&geoDataDir, "geo-data-dir", "/var/lib/netbird/geolocation", "Directory for the GeoLite2 MMDB file (auto-downloaded if missing)")
+	rootCmd.Flags().StringVar(&geoDataDir, "geo-data-dir", "/var/lib/netbranch/geolocation", "Directory for the GeoLite2 MMDB file (auto-downloaded if missing)")
 	rootCmd.Flags().StringVar(&crowdsecAPIURL, "crowdsec-api-url", "", "CrowdSec LAPI URL for IP reputation checks")
 	rootCmd.Flags().StringVar(&crowdsecAPIKey, "crowdsec-api-key", "", "CrowdSec bouncer API key")
 }
@@ -143,7 +143,7 @@ func SetVersionInfo(version, commit, buildDate, goVersion string) {
 }
 
 func runServer(cmd *cobra.Command, args []string) error {
-	raw, readErr := deployment.ReadSecret("/etc/netbird-ha/proxy.token")
+	raw, readErr := deployment.ReadSecret("/etc/netbranch/proxy.token")
 
 	proxyToken := strings.TrimSuffix(string(raw), "\n")
 	clear(raw)

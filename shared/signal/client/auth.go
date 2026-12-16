@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/netbirdio/netbird/shared/peerauth"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
 )
 
 // proofRefreshInterval keeps one proof per window, so Signal can cache its verification. It

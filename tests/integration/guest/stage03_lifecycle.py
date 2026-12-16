@@ -20,9 +20,9 @@ from stage03 import invoke
 from version_probe import local_file
 
 
-APP = "netbird-ha-server.service"
-REDIS = "netbird-ha-redis.service"
-PAUSE = "netbird-ha-lab-fault.service"
+APP = "netbranch-server.service"
+REDIS = "netbranch-redis.service"
+PAUSE = "netbranch-lab-fault.service"
 SERVICES = (APP, REDIS)
 UNITS = Path("/etc/systemd/system")
 MANAGEMENT_PORT = 18080
@@ -57,7 +57,7 @@ def require_healthy(system_units):
 
 
 def assert_no_root_unit():
-    for unit in ("postgresql-17-root.service", "netbird-ha-postgresql.service"):
+    for unit in ("postgresql-17-root.service", "netbranch-postgresql.service"):
         if (UNITS / unit).exists() or control("is-active", "--quiet", unit).returncode == 0:
             raise LabError("the installer unexpectedly managed a PostgreSQL service")
 
@@ -107,7 +107,7 @@ def test_units():
     if any((UNITS / unit).exists() for unit in (*SERVICES, PAUSE)):
         raise LabError("installer lifecycle tests require a fresh dedicated QEMU guest")
     fault_unit = UNITS / PAUSE
-    store_private(fault_unit, "[Unit]\nDescription=NetBird installer acceptance delayed readiness\n"
+    store_private(fault_unit, "[Unit]\nDescription=NetBranch installer acceptance delayed readiness\n"
                  "[Service]\nType=simple\nUser=nobody\nExecStart=/usr/bin/sleep infinity\nNoNewPrivileges=yes\n")
     try:
         if control("daemon-reload").returncode:
@@ -163,7 +163,7 @@ def interrupted_activation(fixture, config):
 
 def failed_activation(fixture, config):
     fixture.run(config, "activate", timeout=125,
-                error=rb"netbird-ha-lab-fault\.service did not pass its TCP readiness probe")
+                error=rb"netbranch-lab-fault\.service did not pass its TCP readiness probe")
     require_root(fixture, FIRST, "failed activation did not restore the original generation and clear its journal")
     require_healthy(managed_units(fixture))
     if control("is-active", "--quiet", PAUSE).returncode == 0:
@@ -197,7 +197,7 @@ elif fault == 'stop':
     systemctl = activation.systemctl
 
     def refuse_one_stop(*args, **kwargs):
-        if args == ('stop', 'netbird-ha-lab-fault.service'):
+        if args == ('stop', 'netbranch-lab-fault.service'):
             raise activation.InstallerError('fixture refused one native stop')
         return systemctl(*args, **kwargs)
 
@@ -251,7 +251,7 @@ def product_profiles(fixture):
 
 
 def seed_geo(fixture):
-    directory = fixture.root / "service-state/netbird"
+    directory = fixture.root / "service-state/netbranch"
     uid, gid = directory.stat().st_uid, directory.stat().st_gid
     for filename, checksum in GEO_FIXTURES.items():
         source = local_file(fixture.source, f"geo/{filename}")
@@ -299,8 +299,8 @@ def verify_databases(fixture):
     result = sql(fixture, "postgres", """SELECT datname || ':' || rolname || ':' ||
         (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication)::text
       FROM pg_database JOIN pg_roles ON datdba = pg_roles.oid
-      WHERE datname IN ('netbird', 'netbird_auth', 'netbird_events') ORDER BY datname;""")
-    expected = ["netbird:netbird_main:false", "netbird_auth:netbird_auth:false", "netbird_events:netbird_events:false"]
+      WHERE datname IN ('netbranch', 'netbranch_auth', 'netbranch_events') ORDER BY datname;""")
+    expected = ["netbranch:netbranch_main:false", "netbranch_auth:netbranch_auth:false", "netbranch_events:netbranch_events:false"]
     if result.splitlines() != expected:
         raise LabError("PostgreSQL did not provision the three databases with scoped owners")
     emit("installer_postgresql_database_roles", "PASS", databases=3, privileged_owner=False)
@@ -316,17 +316,17 @@ def check_persistence(fixture, http, seed):
 
 def refuse_active_upgrade(fixture, profile, verify_persistence):
     alternate = json.loads(profile.read_text(encoding="utf-8"))
-    app = json.loads(Path(alternate["services"]["netbird"]).read_text(encoding="utf-8"))
+    app = json.loads(Path(alternate["services"]["netbranch"]).read_text(encoding="utf-8"))
     app["server"]["metricsPort"] += 1
     source = fixture.work / "changed-management.yml"
     store_private(source, json.dumps(app))
-    alternate["services"]["netbird"] = str(source)
+    alternate["services"]["netbranch"] = str(source)
     new_profile = fixture.work / "changed-services.json"
     store_private(new_profile, json.dumps(alternate))
-    installed = fixture.root / "service-config/netbird.conf"
+    installed = fixture.root / "service-config/netbranch.conf"
     original_hash = hashlib.sha256(installed.read_bytes()).hexdigest()
     original_pid = unit_stat(APP, "MainPID")
-    service_control(fixture, new_profile, "prepare", refusal=rb"is running and its managed file netbird.conf would change")
+    service_control(fixture, new_profile, "prepare", refusal=rb"is running and its managed file netbranch.conf would change")
     if hashlib.sha256(installed.read_bytes()).hexdigest() != original_hash or unit_stat(APP, "MainPID") != original_pid:
         raise LabError("refused active configuration change altered the installed config or process")
     verify_persistence()

@@ -9,7 +9,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 )
 
 // Sponsor is the offline-reviewed binding. A matching disclosure only grants
@@ -23,7 +23,7 @@ type Sponsor struct {
 }
 
 func (c Config) validSponsors() bool {
-	if len(c.Sponsors) > 3 || len(c.Sponsors) > 0 && (c.Scope.Audience != "netbird-cli" || len(c.Scope.Issuer) > 128) {
+	if len(c.Sponsors) > 3 || len(c.Sponsors) > 0 && (c.Scope.Audience != "netbranch-cli" || len(c.Scope.Issuer) > 128) {
 		return false
 	}
 	for i, x := range c.Sponsors {
@@ -96,7 +96,7 @@ func (w *worker) refreshSponsors(ctx context.Context, c cursor) error {
 		}
 		raw = append(raw, '\n')
 		start := time.Now()
-		body, ev, err := w.client.PostEvidence(ctx, "/private/v2/sponsor", raw)
+		body, ev, err := w.client.PostEvidence(ctx, "/private/sponsor", raw)
 		var d disclosure
 		if err != nil || transport.Decode(body, &d) != nil || !d.valid(scope, x, req.Nonce, c, w.margin) ||
 			time.Since(start) > time.Duration(d.Expires-d.Issued-w.margin)*time.Millisecond {

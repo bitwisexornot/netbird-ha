@@ -13,7 +13,7 @@ import (
 	goversion "github.com/hashicorp/go-version"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/metrics/remoteconfig"
+	"github.com/bitwisexornot/netbranch/client/internal/metrics/remoteconfig"
 )
 
 const (
@@ -25,7 +25,7 @@ const (
 var defaultMetricsServerURL *url.URL
 
 func init() {
-	defaultMetricsServerURL, _ = url.Parse("https://ingest.netbird.io")
+	defaultMetricsServerURL, _ = url.Parse("https://ingest.netbranch.io")
 }
 
 // PushConfig holds configuration for metrics push

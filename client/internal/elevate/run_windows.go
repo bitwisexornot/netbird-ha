@@ -174,7 +174,7 @@ func waitForProcess(ctx context.Context, process windows.Handle) error {
 		return fmt.Errorf("read the elevated process's exit code: %w", err)
 	}
 	if code != 0 {
-		return fmt.Errorf("elevated netbird exited with %d", code)
+		return fmt.Errorf("elevated netbranch exited with %d", code)
 	}
 	return nil
 }

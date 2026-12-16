@@ -13,12 +13,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	"github.com/netbirdio/netbird/client/internal/lazyconn"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/peerstore"
-	"github.com/netbirdio/netbird/monotime"
-	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/internal/lazyconn"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/peerstore"
+	"github.com/bitwisexornot/netbranch/monotime"
+	mgmProto "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func TestResolveLazyForce(t *testing.T) {

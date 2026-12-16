@@ -14,9 +14,9 @@ import (
 	"golang.org/x/net/route"
 	"golang.org/x/sys/unix"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	"github.com/netbirdio/netbird/client/internal/routemanager/vars"
-	nbnet "github.com/netbirdio/netbird/client/net"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/vars"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
 // scopedRouteBudget bounds retries for the scoped default route. Installing or
@@ -145,9 +145,9 @@ type scopedKey struct {
 // refreshUnderlay moves the scoped defaults and the cached egress interface
 // to the current physical default.
 //
-// Unlike engine start, a refresh runs with the NetBird routes in place: with
-// an exit node the plain lookup resolves 0/1 on the NetBird interface and
-// would bind NetBird's own traffic to the tunnel. For the same reason the
+// Unlike engine start, a refresh runs with the NetBranch routes in place: with
+// an exit node the plain lookup resolves 0/1 on the NetBranch interface and
+// would bind NetBranch's own traffic to the tunnel. For the same reason the
 // binding must never be empty here: a socket dialed meanwhile would follow
 // 0/1 into the tunnel. So the new routes and binding go in before the old
 // ones come out.
@@ -162,10 +162,10 @@ func (r *SysOps) refreshUnderlay(advancedRouting bool) error {
 		return err
 	}
 	// The refresh only runs on a change with a default in place. Finding none
-	// leaves NetBird's sockets unbound, following 0/1 into the tunnel: fail, so
+	// leaves NetBranch's sockets unbound, following 0/1 into the tunnel: fail, so
 	// the engine falls back to a restart.
 	if len(defaults) == 0 {
-		return errors.New("no physical default found to bind NetBird's traffic to")
+		return errors.New("no physical default found to bind NetBranch's traffic to")
 	}
 
 	keep := make(map[scopedKey]bool)
@@ -183,7 +183,7 @@ func (r *SysOps) refreshUnderlay(advancedRouting bool) error {
 		}
 	}
 
-	// NetBird's sockets are already bound to the new interface: a leftover
+	// NetBranch's sockets are already bound to the new interface: a leftover
 	// scoped default on the old one is unused, not worth a restart.
 	if err := r.flushScopedDefaultsExcept(func(dst netip.Prefix, index int) bool {
 		return keep[scopedKey{is6: dst.Addr().Is6(), index: index}]
@@ -194,7 +194,7 @@ func (r *SysOps) refreshUnderlay(advancedRouting bool) error {
 }
 
 // lookupUnderlayDefaults resolves the physical default of each address family,
-// skipping the NetBird interface. A family without a default is left out.
+// skipping the NetBranch interface. A family without a default is left out.
 func lookupUnderlayDefaults(vpnIntf string) ([]physicalDefault, error) {
 	var defaults []physicalDefault
 	for _, unspec := range []netip.Addr{netip.IPv4Unspecified(), netip.IPv6Unspecified()} {
@@ -238,7 +238,7 @@ func (r *SysOps) replaceScopedDefault(unspec netip.Addr, nexthop Nexthop) error 
 }
 
 // ownScopedDefault reports whether the scoped default of unspec's family on
-// the interface index is one NetBird installed.
+// the interface index is one NetBranch installed.
 func ownScopedDefault(msgs []route.Message, unspec netip.Addr, index int) bool {
 	for _, msg := range msgs {
 		rtMsg, ok := msg.(*route.RouteMessage)

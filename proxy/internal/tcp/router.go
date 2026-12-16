@@ -13,10 +13,10 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/proxy/internal/accesslog"
-	"github.com/netbirdio/netbird/proxy/internal/restrict"
-	"github.com/netbirdio/netbird/proxy/internal/types"
-	"github.com/netbirdio/netbird/util/netrelay"
+	"github.com/bitwisexornot/netbranch/proxy/internal/accesslog"
+	"github.com/bitwisexornot/netbranch/proxy/internal/restrict"
+	"github.com/bitwisexornot/netbranch/proxy/internal/types"
+	"github.com/bitwisexornot/netbranch/util/netrelay"
 )
 
 // defaultDialTimeout is the fallback dial timeout when no per-route

@@ -1,4 +1,4 @@
-// gateway_test.go|management/server/workload/gateway_test.go|rev 4.0.0
+// gateway_test.go|management/server/workload/gateway_test.go|rev 4.1.0
 package workload
 
 import (
@@ -18,10 +18,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 	"github.com/google/uuid"
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/issuerstate"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
 )
 
 func assert(t *testing.T, v bool) {
@@ -54,10 +54,10 @@ func (m material) makeDuty(f string) *Gateway {
 	now := time.Now().UnixMilli()
 	g := Grant{Family: f, ID: uid(), Subject: m.subject, SubjectRevision: 1, Account: m.account, LocalAccount: "local-account",
 		Target: m.target, Revision: 7, Origin: "https://private.example:8050", DeviceKey: raw.EncodeToString(m.sign.Public().(ed25519.PublicKey)), DeviceLeaf: key(),
-		VerifierBinding: key(), Staged: now - 5000, Expires: now + 500000, Method: "POST", Path: "/private/v2/" + f,
+		VerifierBinding: key(), Staged: now - 5000, Expires: now + 500000, Method: "POST", Path: "/private/" + f,
 		Rights: Rights{1, []string{"setup.redeem"}, []string{}, []string{}, []int{}, []string{}}}
 	if f == "pat" {
-		g.Path = "/private/v2/peer-status/" + m.target
+		g.Path = "/private/peer-status/" + m.target
 		g.Method = "GET"
 		g.LocalTarget = "peer-1"
 		g.Rights.Permissions = []string{"peer.status.read"}
@@ -209,9 +209,7 @@ func newDatabaseFixture(t *testing.T, m material, profile string, seed bool) *sq
 	must(t, err)
 	_, err = db.Exec(issuerstate.Schema)
 	must(t, err)
-	_, err = db.Exec(migration)
-	must(t, err)
-	_, err = db.Exec(sponsorMigration)
+	_, err = db.Exec(schemaDDL)
 	must(t, err)
 	_, err = db.Exec("INSERT INTO authority_bindings VALUES($1,'local-account','local-user',false,false,'user')", m.subject)
 	must(t, err)
@@ -223,7 +221,7 @@ func newDatabaseFixture(t *testing.T, m material, profile string, seed bool) *sq
 	}
 	_, err = db.Exec(`INSERT INTO issuer_scope(stream_id,deployment_id,org_id,issuer,audience,epoch,cursor,head_cursor,digest,head_digest,
  issued_ms,expires_ms,deadline,acknowledged,blocked)
- SELECT $1,$2,$3,$4,'netbird-cli',1,4,4,$5,$5,n,n+15000,clock_timestamp()+interval '15s',4,false
+ SELECT $1,$2,$3,$4,'netbranch-cli',1,4,4,$5,$5,n,n+15000,clock_timestamp()+interval '15s',4,false
  FROM (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint n) k`, b.Stream, b.Deployment, b.Org, b.Issuer, key())
 	must(t, err)
 	// Only the explicitly seeded positive case has a live interactive
@@ -237,16 +235,70 @@ func newDatabaseFixture(t *testing.T, m material, profile string, seed bool) *sq
 		b.Stream, token, m.subject, entitlement)
 	must(t, err)
 	_, err = db.Exec(`INSERT INTO authority_leases(peer_key,subject,issuer_stream_id,issuer_revision,issuer_token,issuer_signer,issuer_peer_sha256)
-       SELECT key,$1,$2,1,$3,$4,encode(sha256(convert_to('netbird-ha/v1/resource-peer','UTF8') ||
+       SELECT key,$1,$2,1,$3,$4,encode(sha256(convert_to('netbranch/resource-peer','UTF8') ||
           decode('00','hex') || decode(key,'base64')),'hex') FROM peers WHERE id='peer-1'`,
 		m.subject, b.Stream, token, key())
 	must(t, err)
+	// Match the producer's fresh checkpoints without extending any human
+	// generation or creating a sponsor. The negative fixture never gets one.
+	keepFixtureIssuerOnline(t, dsn+name, b.Stream)
 	return db
+}
+
+// keepFixtureIssuerOnline uses a distinct PostgreSQL session. Tests can
+// restrict the gateway connection to its actual duty for the entire run.
+func keepFixtureIssuerOnline(t *testing.T, dsn, stream string) {
+	t.Helper()
+	issuer, err := sql.Open("pgx", dsn)
+	must(t, err)
+	issuer.SetMaxOpenConns(1)
+	ctx := t.Context()
+	done := make(chan struct{})
+	t.Cleanup(func() {
+		<-done
+		must(t, issuer.Close())
+	})
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(4 * time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				// Refresh only the acknowledged head and matching live
+				// disclosures together. A withdrawal never gets reversed.
+				_, err := issuer.ExecContext(ctx, `WITH sample AS (
+ SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS ms
+), head AS (
+ UPDATE issuer_scope s SET issued_ms=t.ms, expires_ms=t.ms+15000,
+   deadline=to_timestamp((t.ms+15000)/1000.0)
+ FROM sample t WHERE s.stream_id=$1 AND NOT s.blocked AND NOT s.fault
+   AND s.cursor=s.acknowledged AND s.cursor=s.head_cursor AND s.digest=s.head_digest
+   AND s.deadline>clock_timestamp() AND s.expires_ms>t.ms
+ RETURNING s.stream_id,s.cursor,s.digest,s.deadline,s.issued_ms
+)
+UPDATE issuer_disclosure d SET deadline=h.deadline,issued_ms=h.issued_ms
+FROM head h JOIN issuer_sponsors p USING(stream_id)
+WHERE p.credential=d.credential AND d.active AND NOT d.terminal AND d.deadline>clock_timestamp()
+ AND d.head_cursor=h.cursor AND d.head_digest=h.digest`, stream)
+				if err != nil {
+					if ctx.Err() == nil {
+						t.Errorf("publish fixture checkpoint: %v", err)
+					}
+					return
+				}
+			}
+		}
+	}()
 }
 
 type stub struct {
 	db    *sql.DB
 	count atomic.Int32
+	seq   atomic.Int64
+	ids   sync.Map
 	fail  bool
 	sign  signer
 }
@@ -257,6 +309,19 @@ func (x *stub) PostEvidence(ctx context.Context, path string, wire []byte) ([]by
 }
 
 func (x *stub) Post(ctx context.Context, path string, wire []byte) ([]byte, error) {
+	if path == checkPath {
+		var req checkRequest
+		if transport.Decode(wire, &req) != nil || req.Protocol != 2 {
+			return nil, errDenied
+		}
+		d, ok := x.ids.Load(req.Operation)
+		if !ok {
+			return nil, errDenied
+		}
+		now := time.Now().UnixMilli()
+		yes, no := true, false
+		return json.Marshal(snapshot{req, d.(string), 7, x.seq.Add(1), &yes, &no, now, now + 2000})
+	}
 	if path == lookupPath {
 		var req lookupRequest
 		if transport.Decode(wire, &req) != nil || req.Protocol != 2 {
@@ -292,7 +357,9 @@ func (x *stub) Post(ctx context.Context, path string, wire []byte) ([]byte, erro
 	if e != nil {
 		return nil, e
 	}
-	return json.Marshal(map[string]any{"decision_id": uid(), "protocol": 1, "operation_id": fields["operation_id"], "allowed": true, "recovered": false,
+	decisionID := uid()
+	x.ids.Store(fields["operation_id"], decisionID)
+	return json.Marshal(map[string]any{"decision_id": decisionID, "protocol": 1, "operation_id": fields["operation_id"], "allowed": true, "recovered": false,
 		"request_sha256": h, "revision": fields["revision"], "expires_ms": fields["management_expires_ms"]})
 }
 
@@ -312,6 +379,7 @@ func TestWorkloadWriter(t *testing.T) {
 		if s != ma {
 			s.cfg.Verifier = hex.EncodeToString(verifyTag(s.pepper, s.cfg.Grant, secret))
 		}
+		registerSponsor(t, s)
 		must(t, s.Import(ctx))
 		assert(t, s.Import(ctx) != nil)
 	}
@@ -348,6 +416,7 @@ func TestWorkloadWriter(t *testing.T) {
 		})
 	}
 	wg.Wait()
+	t.Logf("concurrent setup committed=%d issuer_requests=%d", n.Load(), su.remote.(*stub).count.Load())
 	assert(t, n.Load() == 1 && su.remote.(*stub).count.Load() == 1)
 	r, e := su.status(ctx, p.Operation.ID)
 	must(t, e)
@@ -388,4 +457,34 @@ func TestWorkloadWriter(t *testing.T) {
 	var live int
 	must(t, db.QueryRow("SELECT count(*) FROM credential_v2.machine_epochs").Scan(&live))
 	assert(t, live == 0)
+}
+
+func registerSponsor(t *testing.T, s *Gateway) {
+	t.Helper()
+	g := s.cfg.Grant
+	_, e := s.db.Exec(`INSERT INTO issuer_sponsors(stream_id,credential,subject,policy_sha256,credential_revision,peer_sha256)
+ VALUES($1,$2,$3,$4,$5,nullif($6,''))`, s.binding.Stream, g.ID, g.Subject, s.cfg.Policy, g.Revision, g.peer())
+	must(t, e)
+	_, e = s.db.Exec(`INSERT INTO issuer_disclosure(credential,subject_revision,retirement_revision,entitlement_revision,entitlement_digest,
+ head_cursor,head_digest,issued_ms,deadline,active,terminal,mapped_version,members,request_sha256,response_sha256)
+ SELECT $1,$2,0,1,$3,cursor,digest,1,deadline,true,false,1,'[]',$4,$5 FROM issuer_scope WHERE stream_id=$6`, g.ID, g.SubjectRevision, key(), key(), key(), s.binding.Stream)
+	must(t, e)
+}
+
+func TestCancellationBinding(t *testing.T) {
+	r := checkRequest{lookupRequest{2, uid(), uid(), uid(), uid(), uid(), key(), key()}, key(), 1}
+	id := uid()
+	yes, no := true, false
+	d := snapshot{r, id, 9, 1, &yes, &no, 10, 2010}
+	assert(t, d.matches(r, id, 9))
+	for _, change := range []func(*snapshot){
+		func(x *snapshot) { x.Nonce = key() }, func(x *snapshot) { x.Epoch++ }, func(x *snapshot) { x.Sequence = 0 },
+		func(x *snapshot) { x.Decision = uid() }, func(x *snapshot) { x.Operation = uid() }, func(x *snapshot) { x.Stream = uid() },
+		func(x *snapshot) { x.Terminal = &yes }, func(x *snapshot) { x.Active = nil }, func(x *snapshot) { x.Expires++ },
+		func(x *snapshot) { x.Intent = key() }, func(x *snapshot) { x.Revision++ }, func(x *snapshot) { x.Request = key() },
+	} {
+		other := d
+		change(&other)
+		assert(t, !other.matches(r, id, 9))
+	}
 }

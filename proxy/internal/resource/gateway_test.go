@@ -22,9 +22,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/resourcegate"
-	pb "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/resourcegate"
+	pb "github.com/bitwisexornot/netbranch/shared/management/proto"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/proto"
 )
@@ -46,8 +46,8 @@ func TestResourceInput(t *testing.T) {
 	}
 	for n, bad := range []func(*http.Request){
 		func(r *http.Request) { r.URL.RawQuery = "a=b" }, func(r *http.Request) { r.URL.ForceQuery = true },
-		func(r *http.Request) { r.Header.Set("X-Netbird-User-Id", "text") }, func(r *http.Request) { r.Header.Set("X-Forwarded-For", "text") },
-		func(r *http.Request) { r.Header.Set("Cookie", "identity=bad") }, func(r *http.Request) { r.Header.Set("X-NetBird-Operation-ID", uuid.NewString()) }, func(r *http.Request) { r.Header.Set("Forwarded", "for=1.2.3.4") },
+		func(r *http.Request) { r.Header.Set("X-Netbranch-User-Id", "text") }, func(r *http.Request) { r.Header.Set("X-Forwarded-For", "text") },
+		func(r *http.Request) { r.Header.Set("Cookie", "identity=bad") }, func(r *http.Request) { r.Header.Set("X-NetBranch-Operation-ID", uuid.NewString()) }, func(r *http.Request) { r.Header.Set("Forwarded", "for=1.2.3.4") },
 		func(r *http.Request) { r.Header.Set("X-Original-URL", "/other") }, func(r *http.Request) { r.Header.Set("Upgrade", "websocket") },
 		func(r *http.Request) { r.Host = "other.test" }, func(r *http.Request) { r.TLS.ServerName = "other.test" },
 		func(r *http.Request) { r.TLS = nil }, func(r *http.Request) { r.TLS.Version = tls.VersionTLS12 },
@@ -88,7 +88,7 @@ func (f *rpcFixture) AuthorizeResource(_ context.Context, i *pb.ResourceIntent, 
 		if e != nil {
 			return nil, e
 		}
-		g.Signature = ed25519.Sign(f.key, []byte(fmt.Sprintf("netbird-ha/private-target/2\n%s\n%s\n%d\n%d\n", f.policy.Deployment, deployment.SHA(raw), now, g.ExpiresMs)))
+		g.Signature = ed25519.Sign(f.key, []byte(fmt.Sprintf("netbranch/private-target/2\n%s\n%s\n%d\n%d\n", f.policy.Deployment, deployment.SHA(raw), now, g.ExpiresMs)))
 		g.ProofSha256 = deployment.SHA(g.Signature)
 		f.proof = g
 		return g, nil
@@ -172,7 +172,7 @@ func TestPrivateResourceTLS(t *testing.T) {
 	var calls atomic.Int32
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || r.TLS.Version != tls.VersionTLS13 || r.Header.Get("X-Application-Authorization") != "independent" || r.Header.Get("X-Request-ID") != "" || !deployment.ID(r.Header.Get("X-NetBird-Operation-ID")) || r.Header.Get("Authorization") != "" || r.Header.Get("X-Custom") != "" || r.Host != "example.com" || r.RequestURI != "/approved" {
+		if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || r.TLS.Version != tls.VersionTLS13 || r.Header.Get("X-Application-Authorization") != "independent" || r.Header.Get("X-Request-ID") != "" || !deployment.ID(r.Header.Get("X-NetBranch-Operation-ID")) || r.Header.Get("Authorization") != "" || r.Header.Get("X-Custom") != "" || r.Host != "example.com" || r.RequestURI != "/approved" {
 			t.Error("credential isolation or endpoint")
 		}
 		w.Header().Set("Set-Cookie", "ignored")

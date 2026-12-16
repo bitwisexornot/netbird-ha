@@ -1,7 +1,7 @@
 package udpmux
 
 /*
- Most of this code was copied from https://github.com/pion/ice and modified to fulfill NetBird's requirements
+ Most of this code was copied from https://github.com/pion/ice and modified to fulfill NetBranch's requirements
 */
 
 import (

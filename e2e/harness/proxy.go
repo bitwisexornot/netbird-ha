@@ -23,12 +23,12 @@ import (
 const (
 	// AgentNetworkCluster is the proxy cluster the e2e provider bootstraps and
 	// the proxy serves. It must equal the management's exposed domain
-	// (combinedAlias) — the working manual setup uses one NETBIRD_DOMAIN for
+	// (combinedAlias) — the working manual setup uses one NETBRANCH_DOMAIN for
 	// both. The agent-network endpoint is <subdomain>.<cluster>.
 	AgentNetworkCluster = combinedAlias
 )
 
-// Proxy is a running agent-network gateway (netbird proxy) container.
+// Proxy is a running agent-network gateway (netbranch proxy) container.
 type Proxy struct {
 	process      *nativeProcess
 	namespace    *namespace

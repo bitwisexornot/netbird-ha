@@ -6,8 +6,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 	"github.com/google/uuid"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
 )
 
 // All writes, including withdrawal publication and the acknowledgment UUID,
@@ -41,6 +41,26 @@ func apply(ctx context.Context, t *sql.Tx, s Scope, ev Event) error {
 	}
 	switch ev.Scope {
 	case "generation":
+		if ev.Reason == "host_granted" {
+			// Never turn a label, owner privilege or CLI generation into a host grant.
+			if s.Audience != "netbranch-dashboard" || !ev.Complete || ev.Group == nil {
+				return ErrGap
+			}
+			err := t.QueryRowContext(ctx, `SELECT EXISTS (
+              SELECT FROM issuer_generation g JOIN issuer_events i ON i.stream_id=g.stream_id
+              AND i.target=g.correlation AND i.subject=g.subject AND i.revision=g.revision
+              AND i.scope='generation' AND i.reason='issued' AND i.cursor=$7::bigint-1
+              WHERE g.stream_id=$1 AND g.correlation=$2 AND g.subject=$3 AND g.revision=$4
+              AND g.entitlement=$5 AND g.horizon_ms=$6 AND g.complete AND NOT g.retired)`,
+				id, ev.Target, ev.Subject, ev.Revision, ev.Group, ev.Horizon, ev.Cursor).Scan(&agrees)
+			if err != nil {
+				return err
+			}
+			if !agrees {
+				return ErrGap
+			}
+			return nil
+		}
 		if ev.Reason == "issued" {
 			result, err := t.ExecContext(ctx, `INSERT INTO issuer_generation(stream_id,correlation,subject,revision,entitlement,horizon_ms,complete)
     VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`, id, ev.Target, ev.Subject, ev.Revision, ev.Group, ev.Horizon, ev.Complete)
@@ -68,7 +88,7 @@ func apply(ctx context.Context, t *sql.Tx, s Scope, ev Event) error {
 		}
 		_, e = t.ExecContext(ctx, `UPDATE authority_receipts SET outcome='withdrawn',resolved_at=clock_timestamp()
     WHERE token_sha256=$1 AND subject=$2 AND outcome='pending'`, ev.Target, ev.Subject)
-		if e != nil || s.Audience != "netbird-cli" {
+		if e != nil || s.Audience != "netbranch-cli" {
 			return e
 		}
 		return withdraw(ctx, t, s, ev)
@@ -98,7 +118,7 @@ func apply(ctx context.Context, t *sql.Tx, s Scope, ev Event) error {
        WHERE g.stream_id=$1 AND g.correlation=$2 AND g.subject=$3
         AND g.horizon_ms=$4 AND g.retired AND $7::bigint=$5
         AND NOT EXISTS (SELECT FROM authority_receipts r WHERE r.token_sha256=g.correlation
-         AND (r.subject<>g.subject OR encode(sha256(convert_to('netbird-ha/v1/resource-peer','UTF8')
+         AND (r.subject<>g.subject OR encode(sha256(convert_to('netbranch/resource-peer','UTF8')
           ||decode('00','hex')||decode(r.peer_key,'base64')),'hex')<>$6))
         )`, id, ev.Group, ev.Subject, ev.Horizon, ev.Cursor, ev.Target, ev.Revision).Scan(&bound)
 			if e != nil {
@@ -117,10 +137,10 @@ func apply(ctx context.Context, t *sql.Tx, s Scope, ev Event) error {
       JOIN authority_deployment d ON d.id AND d.cli_stream=l.issuer_stream_id
       JOIN issuer_scope local_scope ON local_scope.stream_id=$2 AND local_scope.org_id=d.organization_id
         AND local_scope.deployment_id=d.deployment_id
-      WHERE (local_scope.stream_id=d.cli_stream OR local_scope.audience LIKE 'netbird-proxy-%')
-       AND encode(sha256(convert_to('netbird-ha/v1/resource-peer','UTF8')||decode('00','hex')||decode(peer_key,'base64')),'hex')=$3
-     UNION ALL SELECT subject FROM issuer_sponsors WHERE stream_id=$2 AND peer_sha256=$3 AND $4::text='netbird-cli'
-     UNION ALL SELECT subject FROM issuer_peer_bindings WHERE peer_sha256=$3 AND $4::text='netbird-cli'
+      WHERE (local_scope.stream_id=d.cli_stream OR local_scope.audience LIKE 'netbranch-proxy-%')
+       AND encode(sha256(convert_to('netbranch/resource-peer','UTF8')||decode('00','hex')||decode(peer_key,'base64')),'hex')=$3
+     UNION ALL SELECT subject FROM issuer_sponsors WHERE stream_id=$2 AND peer_sha256=$3 AND $4::text='netbranch-cli'
+     UNION ALL SELECT subject FROM issuer_peer_bindings WHERE peer_sha256=$3 AND $4::text='netbranch-cli'
     ) SELECT COALESCE(bool_and(subject=$1),false) FROM owners`, ev.Subject, id, ev.Target, s.Audience).Scan(&known)
 		if e != nil {
 			return e
@@ -179,7 +199,7 @@ func refreshSubject(ctx context.Context, t *sql.Tx, s Scope, ev Event) error {
 
 func fence(ctx context.Context, t *sql.Tx, s Scope, ev Event) error {
 	_, err := t.ExecContext(ctx, `INSERT INTO issuer_fence(stream_id,scope,target,subject,reason,revision) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`, s.StreamID, ev.Scope, ev.Target, ev.Subject, ev.Reason, ev.Revision)
-	if err != nil || s.Audience != "netbird-cli" {
+	if err != nil || s.Audience != "netbranch-cli" {
 		return err
 	}
 	if ev.Scope == "resource" {
@@ -199,7 +219,7 @@ func withdraw(ctx context.Context, t *sql.Tx, s Scope, ev Event) error {
     WHEN $3='generation' THEN l.issuer_stream_id=$1 AND l.issuer_token=$4 AND l.deadline IS NOT NULL
     WHEN $3='signer' AND $5='signer_withdrawn' THEN l.issuer_stream_id=$1 AND l.issuer_signer=$4 AND l.deadline IS NOT NULL
     WHEN $3='application' THEN $5 IN ('organization_disabled','scope_suspended')
-    WHEN $3='peer' THEN encode(sha256(convert_to('netbird-ha/v1/resource-peer','UTF8')||decode('00','hex')||decode(l.peer_key,'base64')),'hex')=$4 ELSE $3 IN ('subject','entitlement') AND l.subject=$2 END
+    WHEN $3='peer' THEN encode(sha256(convert_to('netbranch/resource-peer','UTF8')||decode('00','hex')||decode(l.peer_key,'base64')),'hex')=$4 ELSE $3 IN ('subject','entitlement') AND l.subject=$2 END
  ), accounts_locked AS MATERIALIZED (
    SELECT id FROM accounts WHERE id IN(SELECT account_id FROM targets) ORDER BY id FOR UPDATE
  ), retired AS (

@@ -8,9 +8,9 @@ import (
 
 	"go.uber.org/mock/gomock"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	"github.com/netbirdio/netbird/management/server/account"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	"github.com/bitwisexornot/netbranch/management/server/account"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
 )
 
 func TestCancelPeerRoutines_SessionOwnership(t *testing.T) {

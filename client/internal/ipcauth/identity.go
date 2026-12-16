@@ -150,7 +150,7 @@ type AuthInfo struct {
 }
 
 // AuthType identifies the authentication scheme.
-func (AuthInfo) AuthType() string { return "netbird-ipc-peercred" }
+func (AuthInfo) AuthType() string { return "netbranch-ipc-peercred" }
 
 // IdentityFromContext extracts the caller's kernel-authenticated identity from
 // the gRPC peer context. The second return value is false when no IPC

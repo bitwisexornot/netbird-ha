@@ -1,14 +1,14 @@
 // profile_manager.go | client/mobile/profile_manager.go | rev 1.0.0
 // Package mobile holds the profile manager implementation shared by the
 // Android and iOS gomobile bindings. The platform packages (client/android,
-// client/ios/NetBirdSDK) only adapt this API to gomobile-friendly types.
+// client/ios/NetBranchSDK) only adapt this API to gomobile-friendly types.
 package mobile
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	mgm "github.com/netbirdio/netbird/shared/management/client"
+	mgm "github.com/bitwisexornot/netbranch/shared/management/client"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	"os"
 	"path/filepath"
@@ -16,16 +16,16 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/mdm"
 )
 
 const (
 	// Config filename of the default profile, stored at the configDir root.
-	// Both platforms use netbird.cfg (matching the desktop netbird.cfg rather
+	// Both platforms use netbranch.cfg (matching the desktop netbranch.cfg rather
 	// than default.json); the app-side path constants must match.
-	defaultConfigFilename = "netbird.cfg"
+	defaultConfigFilename = "netbranch.cfg"
 	// Subdirectory of configDir holding non-default profiles.
 	profilesSubdir = "profiles"
 )
@@ -36,8 +36,8 @@ var ErrProfilesDisabled = errors.New("profile management is disabled by MDM poli
 /*
 
 <configDir>/                                    ← app-writable config root
-├── netbird.cfg                                 ← Default profile config
-├── netbird.account.json                        ← Default profile account email (see profile_state.go)
+├── netbranch.cfg                                 ← Default profile config
+├── netbranch.account.json                        ← Default profile account email (see profile_state.go)
 ├── state.json                                  ← Default profile state
 ├── active_profile.json                         ← Active profile tracker (JSON with ID + Username)
 └── profiles/                                   ← Subdirectory for non-default profiles
@@ -349,7 +349,7 @@ func (pm *ProfileManager) profileEmail(id string) string {
 }
 
 // getProfileConfigPath returns the config file path for a profile ID. The
-// default profile uses netbird.cfg in the root configDir; other profiles use
+// default profile uses netbranch.cfg in the root configDir; other profiles use
 // <id>.json in the profiles/ subdirectory.
 func (pm *ProfileManager) getProfileConfigPath(id string) (string, error) {
 	if !profilemanager.IsValidProfileFilenameStem(profilemanager.ID(id)) {

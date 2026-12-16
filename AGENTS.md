@@ -1,8 +1,8 @@
 <!-- AGENTS.md | rev 1.0.0 -->
 
-# NetBird HA engineering instructions
+# NetBranch engineering instructions
 
-This repository is the active-active Management and Signal fork at `bitwisexornot/netbird-ha`. Use the task brief, checked source revisions and dependency pins, and the actual destination branch. Keep upstream licenses and attribution. Consult the upstream contribution process for any separately requested upstream change.
+This repository is the active-active Management and Signal fork at `bitwisexornot/netbranch`. Use the task brief, checked source revisions and dependency pins, and the actual destination branch. Keep upstream licenses and attribution. Consult the upstream contribution process for any separately requested upstream change.
 
 ## Build and verification
 

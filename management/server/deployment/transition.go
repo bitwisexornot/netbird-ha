@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
 )
 
 // TransitionRequest requires an operator-controlled drain. Two independent
@@ -139,7 +139,7 @@ const rotationInventory = `SELECT current_database()||'/'||current_schema()||'/'
  (SELECT jsonb_agg(to_jsonb(l) ORDER BY peer_key) FROM authority_leases l),
  (SELECT jsonb_agg(to_jsonb(t) ORDER BY subject) FROM authority_tombstones t),
  (SELECT max(sequence) FROM authority_audit))::text,'UTF8')),'hex')
- FROM authority_deployment d CROSS JOIN netbird_management_ha_deployment h CROSS JOIN authority_site s
+ FROM authority_deployment d CROSS JOIN netbranch_management_ha_deployment h CROSS JOIN authority_site s
  WHERE d.id AND d.active AND d.config_digest=$1 AND d.trust_sha256=$2 AND d.deployment_id=$3 AND d.organization_id=$4
  AND d.dashboard_stream=$5 AND d.cli_stream=$6 AND h.singleton AND h.initialized AND h.cluster_id=$7 AND h.authority_id=$8 AND h.fingerprint=$9
  AND s.singleton AND s.version=2 AND s.issuer=$10 AND s.tenant=$11
@@ -147,8 +147,8 @@ const rotationInventory = `SELECT current_database()||'/'||current_schema()||'/'
  AND NOT EXISTS (SELECT FROM authority_receipts WHERE outcome='pending')
  AND NOT EXISTS (SELECT FROM issuer_scope WHERE deployment_id<>$3 OR org_id<>$4 OR issuer<>$10
    OR fault OR anchor_digest='' OR cursor<1 OR acknowledged<>cursor OR head_cursor<>cursor OR head_digest<>digest)
- AND EXISTS(SELECT FROM issuer_scope WHERE stream_id=$5 AND audience='netbird-dashboard')
- AND EXISTS(SELECT FROM issuer_scope WHERE stream_id=$6 AND audience='netbird-cli')
+ AND EXISTS(SELECT FROM issuer_scope WHERE stream_id=$5 AND audience='netbranch-dashboard')
+ AND EXISTS(SELECT FROM issuer_scope WHERE stream_id=$6 AND audience='netbranch-cli')
  AND (SELECT count(*) FROM issuer_scope)=2+jsonb_array_length($15::jsonb)
  AND NOT EXISTS (SELECT FROM jsonb_to_recordset($15::jsonb) AS r("streamID" uuid,audience text,epoch bigint)
    WHERE NOT EXISTS(SELECT FROM issuer_scope i WHERE i.stream_id=r."streamID" AND i.audience=r.audience AND i.epoch=r.epoch))
@@ -250,7 +250,7 @@ func Rotate(ctx context.Context, db *pgx.Conn, in TransitionInputs, r Transition
 	if left := r.Expires - time.Now().Unix(); left <= 0 || left > 86400 {
 		return nil, ErrInvalid
 	}
-	if _, err = tx.Exec(ctx, `LOCK TABLE authority_site,authority_deployment,netbird_management_ha_deployment,issuer_scope,authority_bindings,authority_groups,authority_leases,authority_receipts,authority_tombstones,authority_audit,authority_maintenance,authority_approvals IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+	if _, err = tx.Exec(ctx, `LOCK TABLE authority_site,authority_deployment,netbranch_management_ha_deployment,issuer_scope,authority_bindings,authority_groups,authority_leases,authority_receipts,authority_tombstones,authority_audit,authority_maintenance,authority_approvals IN SHARE ROW EXCLUSIVE MODE`); err != nil {
 		return nil, err
 	}
 	if !matchesHistory(ctx, tx, old) {
@@ -313,7 +313,7 @@ func Rotate(ctx context.Context, db *pgx.Conn, in TransitionInputs, r Transition
 		who  Reviewer
 		sig  string
 	}{{"identity", in.Trust.Identity, sig.Identity}, {"network", in.Trust.Network, sig.Network}, {"custodian", in.Trust.Custodian, sig.Custodian}} {
-		if !pair.who.Verify(append([]byte("netbird-ha/deployment-transition/v1\x00"+pair.duty+"\x00"), raw...), pair.sig) {
+		if !pair.who.Verify(append([]byte("netbranch/deployment-transition/v1\x00"+pair.duty+"\x00"), raw...), pair.sig) {
 			return nil, ErrInvalid
 		}
 	}
@@ -332,7 +332,7 @@ func Rotate(ctx context.Context, db *pgx.Conn, in TransitionInputs, r Transition
 	if err != nil || cmd.RowsAffected() != 1 {
 		return nil, ErrInvalid
 	}
-	cmd, err = tx.Exec(ctx, `UPDATE netbird_management_ha_deployment SET fingerprint=$1 WHERE singleton AND initialized AND fingerprint=$2 AND authority_id=$3`, in.NextMarker, in.CurrentMarker, in.RedisID)
+	cmd, err = tx.Exec(ctx, `UPDATE netbranch_management_ha_deployment SET fingerprint=$1 WHERE singleton AND initialized AND fingerprint=$2 AND authority_id=$3`, in.NextMarker, in.CurrentMarker, in.RedisID)
 	if err != nil || cmd.RowsAffected() != 1 {
 		return nil, ErrInvalid
 	}

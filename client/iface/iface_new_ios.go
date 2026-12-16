@@ -3,9 +3,9 @@
 package iface
 
 import (
-	"github.com/netbirdio/netbird/client/iface/bind"
-	"github.com/netbirdio/netbird/client/iface/device"
-	"github.com/netbirdio/netbird/client/iface/wgproxy"
+	"github.com/bitwisexornot/netbranch/client/iface/bind"
+	"github.com/bitwisexornot/netbranch/client/iface/device"
+	"github.com/bitwisexornot/netbranch/client/iface/wgproxy"
 )
 
 // NewWGIFace Creates a new WireGuard interface instance

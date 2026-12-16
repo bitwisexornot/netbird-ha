@@ -5,9 +5,9 @@ package wgproxy
 import (
 	"net"
 
-	"github.com/netbirdio/netbird/client/iface/bind"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	bindproxy "github.com/netbirdio/netbird/client/iface/wgproxy/bind"
+	"github.com/bitwisexornot/netbranch/client/iface/bind"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	bindproxy "github.com/bitwisexornot/netbranch/client/iface/wgproxy/bind"
 )
 
 func seedProxies() ([]proxyInstance, error) {

@@ -32,9 +32,9 @@ STAGE06_SERVER = "f97cf38efde0eae607096ff92297341094a39d8a575942b96bc1b9fe44da93
 PORTS = {"management_port": 19743, "health_port": 19792, "metrics_port": 19791,
          "stun_port": 19747, "pg_port": 27432, "redis_port": 27485}
 INPUTS = {
-    "legacy_server": "bin/netbird-server-legacy", "legacy_client": "bin/netbird-legacy",
-    "combined": "bin/netbird-server", "client": "bin/netbird", "redis": "bin/redis-server",
-    "rolling_server": "bin/netbird-server-stage06",
+    "legacy_server": "bin/netbranch-server-legacy", "legacy_client": "bin/netbranch-legacy",
+    "combined": "bin/netbranch-server", "client": "bin/netbranch", "redis": "bin/redis-server",
+    "rolling_server": "bin/netbranch-server-stage06",
     "postgres": "packages/postgresql-17-root_17.11-1+root1.0.0_amd64.deb",
     "icu": "packages/libicu76_76.1-4_amd64.deb", "probe": "bin/stage07-proxy-probe",
 }
@@ -436,7 +436,7 @@ def migration(work, cfg, legacy_config, credential, state, backup, manifest, rec
 
 def qualify(root, baseline):
     cfg = configuration(root, baseline)
-    with tempfile.TemporaryDirectory(prefix="netbird-stage07-", dir="/var/lib") as temporary:
+    with tempfile.TemporaryDirectory(prefix="netbranch-stage07-", dir="/var/lib") as temporary:
         work = Path(temporary)
         try:
             pg.prepare_pg(cfg)

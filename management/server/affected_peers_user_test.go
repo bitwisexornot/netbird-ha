@@ -8,10 +8,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/management/server/activity"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 )
 
 // A user update refreshes only the peers its auto-group change reaches, and a user
@@ -140,7 +140,7 @@ func TestAffectedPeers_SaveUser_OnlyAffectedPeersUpdated(t *testing.T) {
 					Enabled:      true,
 					Sources:      []string{"ug-linked"},
 					Destinations: []string{"ug-dest"},
-					Protocol:     types.PolicyRuleProtocolNetbirdSSH,
+					Protocol:     types.PolicyRuleProtocolNetbranchSSH,
 					Action:       types.PolicyTrafficActionAccept,
 				}},
 			}, true)

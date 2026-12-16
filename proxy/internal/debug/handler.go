@@ -22,12 +22,12 @@ import (
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/protobuf/encoding/protojson"
 
-	nbembed "github.com/netbirdio/netbird/client/embed"
-	nbstatus "github.com/netbirdio/netbird/client/status"
-	"github.com/netbirdio/netbird/proxy/internal/health"
-	"github.com/netbirdio/netbird/proxy/internal/roundtrip"
-	"github.com/netbirdio/netbird/proxy/internal/types"
-	"github.com/netbirdio/netbird/version"
+	nbembed "github.com/bitwisexornot/netbranch/client/embed"
+	nbstatus "github.com/bitwisexornot/netbranch/client/status"
+	"github.com/bitwisexornot/netbranch/proxy/internal/health"
+	"github.com/bitwisexornot/netbranch/proxy/internal/roundtrip"
+	"github.com/bitwisexornot/netbranch/proxy/internal/types"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 //go:embed templates/*.html
@@ -57,7 +57,7 @@ func sortedAccountIDs(m map[types.AccountID]roundtrip.ClientDebugInfo) []types.A
 	return slices.Sorted(maps.Keys(m))
 }
 
-// clientProvider provides access to NetBird clients.
+// clientProvider provides access to NetBranch clients.
 type clientProvider interface {
 	GetClient(accountID types.AccountID) (*nbembed.Client, bool)
 	ListClientsForDebug() map[types.AccountID]roundtrip.ClientDebugInfo
@@ -293,7 +293,7 @@ func (h *Handler) handleIndex(w http.ResponseWriter, _ *http.Request, wantJSON b
 			})
 		}
 		resp := map[string]any{
-			"version":        version.NetbirdVersion(),
+			"version":        version.NetbranchVersion(),
 			"uptime":         time.Since(h.startTime).Round(time.Second).String(),
 			"client_count":   len(clients),
 			"total_services": totalServices,
@@ -325,7 +325,7 @@ func (h *Handler) handleIndex(w http.ResponseWriter, _ *http.Request, wantJSON b
 	})
 
 	data := indexData{
-		Version:             version.NetbirdVersion(),
+		Version:             version.NetbranchVersion(),
 		Uptime:              time.Since(h.startTime).Round(time.Second).String(),
 		ClientCount:         len(clients),
 		TotalServices:       totalServices,

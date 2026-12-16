@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import netbirdLogo from "@/assets/logos/netbird.svg";
+import netbranchLogo from "@/assets/logos/netbranch.svg";
 
 const scratch = new Uint32Array(1);
 
@@ -213,7 +213,7 @@ function loadLogo() {
         const img = new Image();
         img.onload = () => resolve(img);
         img.onerror = reject;
-        img.src = netbirdLogo;
+        img.src = netbranchLogo;
     });
 }
 

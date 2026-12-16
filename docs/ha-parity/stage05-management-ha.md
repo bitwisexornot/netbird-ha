@@ -6,13 +6,13 @@ Enable Management HA with `server.managementHAConfigFile` in Combined YAML or `M
 
 ```yaml
 clusterID: production
-postgresDSNFile: /etc/netbird-ha/secrets/management-postgres
-eventPostgresDSNFile: /etc/netbird-ha/secrets/activity-postgres
-redisURLFile: /etc/netbird-ha/secrets/management-redis
-# accessLogPostgresDSNFile: /etc/netbird-ha/secrets/access-log-postgres
-# networkMapPrimaryDSNFile: /etc/netbird-ha/secrets/map-reader
-# networkMapReplicaDSNFile: /etc/netbird-ha/secrets/map-replica
-# mcpConfigFile: /etc/netbird-ha/secrets/mcp.json
+postgresDSNFile: /etc/netbranch/secrets/management-postgres
+eventPostgresDSNFile: /etc/netbranch/secrets/activity-postgres
+redisURLFile: /etc/netbranch/secrets/management-redis
+# accessLogPostgresDSNFile: /etc/netbranch/secrets/access-log-postgres
+# networkMapPrimaryDSNFile: /etc/netbranch/secrets/map-reader
+# networkMapReplicaDSNFile: /etc/netbranch/secrets/map-replica
+# mcpConfigFile: /etc/netbranch/secrets/mcp.json
 ```
 
 Use absolute paths to regular files, mode 0400 or 0600, owned by the service account or root. Each DSN or Redis URL file contains a single line. Use separate PostgreSQL databases and roles for Management and activity events. Set the server certificate name and trusted CA on each remote PostgreSQL connection. Use an authenticated `rediss://` endpoint with a trusted certificate and an isolated Redis database. Retain the shared CA files outside release directories. See [PostgreSQL prerequisites](stage03-postgresql.md).

@@ -19,9 +19,9 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/shared/distributed"
-	"github.com/netbirdio/netbird/shared/peerauth"
-	"github.com/netbirdio/netbird/shared/signal/proto"
+	"github.com/bitwisexornot/netbranch/shared/distributed"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
+	"github.com/bitwisexornot/netbranch/shared/signal/proto"
 )
 
 // signalTestMgmtKey returns a deterministic Management signing key named by label.

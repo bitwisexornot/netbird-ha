@@ -54,8 +54,8 @@ const (
 // Domain separation, so a tag one side produces can never be replayed as the
 // other side's answer.
 var (
-	agentDaemonLabel = []byte("netbird-vnc-daemon")
-	agentAgentLabel  = []byte("netbird-vnc-agent")
+	agentDaemonLabel = []byte("netbranch-vnc-daemon")
+	agentAgentLabel  = []byte("netbranch-vnc-agent")
 )
 
 // agentMAC tags the label and the parts under a token.

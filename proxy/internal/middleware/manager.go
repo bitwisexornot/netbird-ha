@@ -10,7 +10,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/proxy/internal/middleware/bodytap"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware/bodytap"
 )
 
 // chainCloseTimeout bounds how long closeChainsAsync waits for an

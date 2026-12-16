@@ -13,7 +13,7 @@ import (
 	"context"
 	"unicode/utf8"
 
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
 )
 
 // ID is the registry key for this middleware.

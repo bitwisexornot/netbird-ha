@@ -11,9 +11,9 @@ import (
 	"google.golang.org/grpc/codes"
 	gstatus "google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/upload-server/types"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/upload-server/types"
 )
 
 func TestRegisterUILogRefusesUnidentifiedCaller(t *testing.T) {
@@ -39,7 +39,7 @@ func TestRegisterUILogRefusesForeignPath(t *testing.T) {
 		path string
 	}{
 		{"empty", ""},
-		{"relative", filepath.Join("netbird", uiLogFileName)},
+		{"relative", filepath.Join("netbranch", uiLogFileName)},
 		{"another file", secret},
 		{"directory of the log", t.TempDir()},
 		{"unc path", `\\attacker\share\` + uiLogFileName},
@@ -117,10 +117,10 @@ func TestRequirePrivilegeForUploadURL(t *testing.T) {
 	}{
 		{name: "no upload", url: "", unprivOK: true},
 		{name: "default service", url: types.DefaultBundleURL, unprivOK: true},
-		{name: "default service, other path", url: "https://upload.debug.netbird.io/other", unprivOK: true},
+		{name: "default service, other path", url: "https://upload.debug.netbranch.invalid/other", unprivOK: true},
 		{name: "loopback exfiltration endpoint", url: "https://127.0.0.1:8080/upload-url", rootAlso: true},
 		{name: "custom upload service", url: "https://attacker.example/upload-url", rootAlso: true},
-		{name: "plaintext default host", url: "http://upload.debug.netbird.io/upload-url", invalid: true},
+		{name: "plaintext default host", url: "http://upload.debug.netbranch.invalid/upload-url", invalid: true},
 		{name: "plaintext custom host", url: "http://attacker.example/upload-url", invalid: true},
 		{name: "unsupported scheme", url: "file:///etc/shadow", invalid: true},
 		// insecure relaxes transport security; privileged only, whatever the host.

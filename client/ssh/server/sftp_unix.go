@@ -43,7 +43,7 @@ func (s *Server) executeSftpWithPrivilegeDrop(sess ssh.Session, targetUser *user
 	return nil
 }
 
-// createSftpCommand creates a command that spawns netbird ssh sftp as the target user.
+// createSftpCommand creates a command that spawns netbranch ssh sftp as the target user.
 // The invocation goes through createCommand like a session command. Through su, the host's
 // account restrictions (PAM, login shell) apply to SFTP as they do to shell and command
 // sessions. When su is not available the executor fallback is used, which starts the user's
@@ -54,13 +54,13 @@ func (s *Server) createSftpCommand(logger *log.Entry, sess ssh.Session, targetUs
 		return nil, nil, fmt.Errorf("parse user credentials: %w", err)
 	}
 
-	netbirdPath, err := os.Executable()
+	netbranchPath, err := os.Executable()
 	if err != nil {
-		return nil, nil, fmt.Errorf("get netbird executable path: %w", err)
+		return nil, nil, fmt.Errorf("get netbranch executable path: %w", err)
 	}
 
 	args := []string{
-		shellQuote(netbirdPath), "ssh", "sftp",
+		shellQuote(netbranchPath), "ssh", "sftp",
 		"--uid", strconv.FormatUint(uint64(uid), 10),
 		"--gid", strconv.FormatUint(uint64(gid), 10),
 		"--working-dir", shellQuote(targetUser.HomeDir),

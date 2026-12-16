@@ -14,9 +14,9 @@ import (
 	"github.com/hashicorp/go-multierror"
 	log "github.com/sirupsen/logrus"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	firewall "github.com/netbirdio/netbird/client/firewall/manager"
-	nbid "github.com/netbirdio/netbird/client/internal/acl/id"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	firewall "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	nbid "github.com/bitwisexornot/netbranch/client/internal/acl/id"
 )
 
 // AddFilterRule installs one nftables packet-filter rule. With

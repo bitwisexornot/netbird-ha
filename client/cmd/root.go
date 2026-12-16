@@ -24,10 +24,10 @@ import (
 	"google.golang.org/grpc/codes"
 	gstatus "google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/anonymize"
-	daddr "github.com/netbirdio/netbird/client/internal/daemonaddr"
-	"github.com/netbirdio/netbird/client/internal/localmetrics"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/anonymize"
+	daddr "github.com/bitwisexornot/netbranch/client/internal/daemonaddr"
+	"github.com/bitwisexornot/netbranch/client/internal/localmetrics"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
 )
 
 const (
@@ -91,7 +91,7 @@ var (
 	localMetricsAddr       string
 
 	rootCmd = &cobra.Command{
-		Use:          "netbird",
+		Use:          "netbranch",
 		Short:        "",
 		Long:         "",
 		SilenceUsage: true,
@@ -140,21 +140,21 @@ func Execute() error {
 // maps, custom DNS resolver address, Rosenpass options, auto-connect
 // disabling, lazy connection).
 func init() {
-	defaultConfigPathDir = "/etc/netbird/"
-	defaultLogFileDir = "/var/log/netbird/"
+	defaultConfigPathDir = "/etc/netbranch/"
+	defaultLogFileDir = "/var/log/netbranch/"
 
 	oldDefaultConfigPathDir = "/etc/wiretrustee/"
 	oldDefaultLogFileDir = "/var/log/wiretrustee/"
 
 	switch runtime.GOOS {
 	case "windows":
-		defaultConfigPathDir = os.Getenv("PROGRAMDATA") + "\\Netbird\\"
-		defaultLogFileDir = os.Getenv("PROGRAMDATA") + "\\Netbird\\"
+		defaultConfigPathDir = os.Getenv("PROGRAMDATA") + "\\Netbranch\\"
+		defaultLogFileDir = os.Getenv("PROGRAMDATA") + "\\Netbranch\\"
 
 		oldDefaultConfigPathDir = os.Getenv("PROGRAMDATA") + "\\Wiretrustee\\"
 		oldDefaultLogFileDir = os.Getenv("PROGRAMDATA") + "\\Wiretrustee\\"
 	case "freebsd":
-		defaultConfigPathDir = "/var/db/netbird/"
+		defaultConfigPathDir = "/var/db/netbranch/"
 	}
 
 	defaultConfigPath = defaultConfigPathDir + "config.json"
@@ -162,14 +162,14 @@ func init() {
 	oldDefaultConfigPath = oldDefaultConfigPathDir + "config.json"
 	oldDefaultLogFile = oldDefaultLogFileDir + "client.log"
 
-	defaultDaemonAddr := "unix:///var/run/netbird.sock"
+	defaultDaemonAddr := "unix:///var/run/netbranch.sock"
 	if runtime.GOOS == "windows" {
 		defaultDaemonAddr = daddr.WindowsPipeAddr
 	}
 
 	rootCmd.PersistentFlags().StringVar(&daemonAddr, "daemon-addr", defaultDaemonAddr, "Daemon service address to serve CLI requests [unix|npipe]://[path|name]. tcp://host:port is deprecated: it carries no caller identity, so the daemon refuses every request on it")
-	rootCmd.PersistentFlags().StringVarP(&logLevel, "log-level", "l", "info", "sets NetBird log level")
-	rootCmd.PersistentFlags().StringSliceVar(&logFiles, "log-file", []string{defaultLogFile}, "sets NetBird log paths written to simultaneously. If `console` is specified the log will be output to stdout. If `syslog` is specified the log will be sent to syslog daemon. You can pass the flag multiple times or separate entries by `,` character")
+	rootCmd.PersistentFlags().StringVarP(&logLevel, "log-level", "l", "info", "sets NetBranch log level")
+	rootCmd.PersistentFlags().StringSliceVar(&logFiles, "log-file", []string{defaultLogFile}, "sets NetBranch log paths written to simultaneously. If `console` is specified the log will be output to stdout. If `syslog` is specified the log will be sent to syslog daemon. You can pass the flag multiple times or separate entries by `,` character")
 
 	rootCmd.AddCommand(upCmd)
 	rootCmd.AddCommand(downCmd)
@@ -217,7 +217,7 @@ func init() {
 			`or --external-ip-map ""`,
 	)
 	upCmd.PersistentFlags().StringVar(&customDNSAddress, dnsResolverAddress, "",
-		`Sets a custom address for NetBird's local DNS resolver. `+
+		`Sets a custom address for NetBranch's local DNS resolver. `+
 			`If set, the client won't attempt to discover the best ip and port to listen on. `+
 			`An empty string "" clears the previous configuration. `+
 			`E.g. --dns-resolver-address 127.0.0.1:5053 or --dns-resolver-address ""`,
@@ -358,7 +358,7 @@ func watchAccessDenied(ctx context.Context, cancel context.CancelFunc, addr stri
 // update-settings kill switch, an MDM-managed field), or the method is not
 // implemented.
 //
-// Both `netbird up` and `netbird login` run Login through the backoff, and
+// Both `netbranch up` and `netbranch login` run Login through the backoff, and
 // they each carried their own copy of this list — which is how one of them
 // ended up retrying a refusal the other treated as final.
 func terminalLoginError(err error) bool {
@@ -410,7 +410,7 @@ var anonymizeFlags = newAnonymizeFlagSet()
 
 func newAnonymizeFlagSet() *pflag.FlagSet {
 	flags := pflag.NewFlagSet("anonymize", pflag.ContinueOnError)
-	flags.BoolVarP(&anonymizeFlag, "anonymize", "A", false, "anonymize public IP addresses, MAC addresses, and non-netbird.io domains in logs and status output; private, CGNAT, and link-local IP ranges are kept (see --anonymize-level strict)")
+	flags.BoolVarP(&anonymizeFlag, "anonymize", "A", false, "anonymize public IP addresses, MAC addresses, and non-netbranch.io domains in logs and status output; private, CGNAT, and link-local IP ranges are kept (see --anonymize-level strict)")
 	flags.StringVar(&anonymizeLevelFlag, "anonymize-level", "", "anonymization level: \"default\" or \"strict\"; strict also anonymizes private, CGNAT, and link-local IP ranges, peer names, and WireGuard public keys. Setting this flag implies --anonymize")
 	return flags
 }
@@ -462,7 +462,7 @@ func getSetupKey() (string, error) {
 func handleRebrand(cmd *cobra.Command) error {
 	var err error
 	if slices.Contains(logFiles, defaultLogFile) {
-		if migrateToNetbird(oldDefaultLogFile, defaultLogFile) {
+		if migrateToNetbranch(oldDefaultLogFile, defaultLogFile) {
 			cmd.Printf("will copy Log dir %s and its content to %s\n", oldDefaultLogFileDir, defaultLogFileDir)
 			err = cpDir(oldDefaultLogFileDir, defaultLogFileDir)
 			if err != nil {
@@ -470,7 +470,7 @@ func handleRebrand(cmd *cobra.Command) error {
 			}
 		}
 	}
-	if migrateToNetbird(oldDefaultConfigPath, defaultConfigPath) {
+	if migrateToNetbranch(oldDefaultConfigPath, defaultConfigPath) {
 		cmd.Printf("will copy Config dir %s and its content to %s\n", oldDefaultConfigPathDir, defaultConfigPathDir)
 		err = cpDir(oldDefaultConfigPathDir, defaultConfigPathDir)
 		if err != nil {
@@ -557,7 +557,7 @@ func cpDir(src string, dst string) error {
 	return nil
 }
 
-func migrateToNetbird(oldPath, newPath string) bool {
+func migrateToNetbranch(oldPath, newPath string) bool {
 	_, errOld := os.Stat(oldPath)
 	_, errNew := os.Stat(newPath)
 

@@ -1,4 +1,4 @@
-// server.go | client/ssh/server/server.go | rev 1.0.0
+// server.go | client/ssh/server/server.go | rev 4.1.0
 package server
 
 import (
@@ -18,16 +18,17 @@ import (
 	cryptossh "golang.org/x/crypto/ssh"
 	"golang.org/x/exp/maps"
 
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	"github.com/netbirdio/netbird/client/iface/wgbackend"
-	"github.com/netbirdio/netbird/client/ssh/detection"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/iface/wgbackend"
+	"github.com/bitwisexornot/netbranch/client/ssh/detection"
+	"github.com/bitwisexornot/netbranch/shared/auth/jwt"
 
-	sshauth "github.com/netbirdio/netbird/shared/sessionauth"
-	"github.com/netbirdio/netbird/util/netrelay"
-	"github.com/netbirdio/netbird/version"
+	sshauth "github.com/bitwisexornot/netbranch/shared/sessionauth"
+	"github.com/bitwisexornot/netbranch/util/netrelay"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
-// DefaultSSHPort is the default SSH port of the NetBird's embedded SSH server
+// DefaultSSHPort is the default SSH port of the NetBranch's embedded SSH server
 const DefaultSSHPort = 22
 
 // InternalSSHPort is the port SSH server listens on and is redirected to
@@ -117,6 +118,8 @@ func safeLogCommand(cmd []string) string {
 
 // connState tracks the state of an SSH connection for port forwarding and status display.
 type connState struct {
+	generation   [32]byte
+	expiry       *time.Timer
 	username     string
 	remoteAddr   net.Addr
 	portForwards []string
@@ -179,7 +182,9 @@ type Server struct {
 	allowRootLogin            bool
 	allowSFTP                 bool
 	handshakeTimeout          time.Duration
-	jwtEnabled                bool
+	verifier                  *jwt.Verifier
+	cancelRefresh             context.CancelFunc
+	authChanged               chan struct{}
 
 	netstackNet *wgbackend.NetstackNet
 
@@ -196,15 +201,16 @@ type Server struct {
 }
 
 type JWTConfig struct {
-	Issuer       string
-	KeysLocation string
-	MaxTokenAge  int64
-	Audiences    []string
+	ManagementOrigin string
+	Issuer           string
+	KeysLocation     string
+	MaxTokenAge      int64
+	Audiences        []string
 }
 
 // Config contains all SSH server configuration options
 type Config struct {
-	// JWT authentication configuration. If nil, JWT authentication is disabled
+	// Mandatory, locally enrolled Dashboard JWT configuration.
 	JWT *JWTConfig
 
 	// HostKey is the SSH server host key in PEM format
@@ -221,7 +227,7 @@ type Config struct {
 	NetstackNet *wgbackend.NetstackNet
 
 	// NetworkValidation, when non-zero, restricts inbound connections to
-	// peers inside the NetBird overlay defined by this WireGuard address.
+	// peers inside the NetBranch overlay defined by this WireGuard address.
 	NetworkValidation wgaddr.Address
 }
 
@@ -236,7 +242,7 @@ type SessionInfo struct {
 
 // New creates an SSH server instance from the supplied Config. Fields are
 // read once at construction; mutating Config afterwards has no effect.
-// JWT == nil disables JWT authentication.
+// A missing JWT configuration prevents Start.
 func New(config *Config) *Server {
 	s := &Server{
 		mu:                     sync.RWMutex{},
@@ -248,8 +254,8 @@ func New(config *Config) *Server {
 		remoteForwardListeners: make(map[forwardKey]net.Listener),
 		connections:            make(map[connKey]*connState),
 		openConns:              make(map[*trackedConn]struct{}),
-		jwtEnabled:             config.JWT != nil,
-		jwtConfig:              config.JWT,
+		authChanged:            make(chan struct{}),
+		jwtConfig:              config.JWT.clone(),
 		authorizer:             sshauth.NewAuthorizer(),
 		handshakeTimeout:       defaultHandshakeTimeout,
 	}
@@ -266,13 +272,17 @@ func (s *Server) Start(ctx context.Context, addr netip.AddrPort) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.jwtEnabled {
-		return errors.New("JWT SSH service disabled without a dedicated identity grant")
+	if !s.validListener(addr) {
+		return errSSHEligibility
 	}
 	if s.sshServer != nil {
 		return errors.New("SSH server is already running")
 	}
 
+	site, verifier, refresh, err := s.loadSSH(ctx)
+	if err != nil {
+		return err
+	}
 	s.suSupportsPty = s.detectSuPtySupport(ctx)
 	s.loginIsUtilLinux = s.detectUtilLinuxLogin(ctx)
 
@@ -289,6 +299,10 @@ func (s *Server) Start(ctx context.Context, addr netip.AddrPort) error {
 
 	s.listener = ln
 	s.sshServer = sshServer
+	s.verifier = verifier
+	monitor, cancel := context.WithCancel(ctx)
+	s.cancelRefresh = cancel
+	go s.refreshSSH(monitor, site, refresh)
 	log.Infof("SSH server started on %s", addrDesc)
 
 	go func() {
@@ -321,6 +335,10 @@ func (s *Server) logServeError(msg string, srv *ssh.Server, err error) {
 // Must be called after Start.
 func (s *Server) AddListener(ctx context.Context, addr netip.AddrPort) error {
 	s.mu.Lock()
+	if !s.validListener(addr) {
+		s.mu.Unlock()
+		return errSSHEligibility
+	}
 	srv := s.sshServer
 	if srv == nil {
 		s.mu.Unlock()
@@ -384,6 +402,12 @@ func (s *Server) Stop() error {
 		return nil
 	}
 	s.sshServer = nil
+	if s.cancelRefresh != nil {
+		s.cancelRefresh()
+		s.cancelRefresh = nil
+	}
+	s.verifier = nil
+	s.signalAuthChange()
 	listener := s.listener
 	s.listener = nil
 	extraListeners := s.extraListeners
@@ -515,6 +539,7 @@ func (s *Server) UpdateSSHAuth(config *sshauth.Config) {
 	s.mu.Lock()
 
 	s.authorizer.Update(config)
+	s.signalAuthChange()
 	revoked := s.revokedConnections()
 	s.mu.Unlock()
 
@@ -537,8 +562,8 @@ func (s *Server) revokedConnections() []net.Conn {
 		if state.conn == nil {
 			continue
 		}
-		if _, err := s.authorizer.Authorize(state.jwtUsername, state.username); err != nil {
-			s.connLogger(state).Warnf("SSH auth revoked, closing connection: %v", err)
+		if !s.authorizer.AuthorizeSSH(state.jwtUsername, state.username, state.generation) {
+			log.Info("SSH authorization withdrawn, closing connection")
 			revoked = append(revoked, state.conn)
 		}
 	}
@@ -550,7 +575,7 @@ func (s *Server) revokedConnections() []net.Conn {
 func (s *Server) JWTConfig() *JWTConfig {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.jwtConfig
+	return s.jwtConfig.clone()
 }
 
 // AuthConfig returns the fine-grained authorization currently in force, or nil
@@ -565,9 +590,6 @@ func (s *Server) AuthConfig() *sshauth.Config {
 	}
 	return authorizer.Config()
 }
-
-// No enrollment or dashboard credential can authenticate a shell.
-func (s *Server) passwordHandler(ssh.Context, string) bool { return false }
 
 func (s *Server) addConnectionPortForward(username string, remoteAddr net.Addr, forwardAddr string) {
 	s.mu.Lock()
@@ -656,6 +678,15 @@ func (s *Server) handleConnectionClose(conn *trackedConn) {
 
 	key := connKey(conn.remoteAddr)
 	state, exists := s.connections[key]
+	if exists && state.conn != nil && state.conn != conn {
+		return
+	}
+	if exists && state.expiry != nil {
+		state.expiry.Stop()
+	}
+	if exists {
+		delete(s.pendingAuthJWT, newAuthKey(state.username, state.remoteAddr))
+	}
 	if exists && len(state.portForwards) > 0 {
 		s.connLogger(state).Info("port forwarding connection closed")
 	}
@@ -697,7 +728,7 @@ func (s *Server) findSessionKeyByContext(ctx ssh.Context) sessionKey {
 }
 
 // connectionValidator returns a tracked connection, or nil to reject it.
-// With a valid configured IPv4 address and network, only TCP peers in the NetBird
+// With a valid configured IPv4 address and network, only TCP peers in the NetBranch
 // IPv4 or IPv6 subnet are allowed, excluding the server's own IPs. Otherwise,
 // network filtering is skipped. Stopped or replaced SSH servers are always rejected.
 func (s *Server) connectionValidator(ctx ssh.Context, conn net.Conn) net.Conn {
@@ -706,7 +737,7 @@ func (s *Server) connectionValidator(ctx ssh.Context, conn net.Conn) net.Conn {
 	s.mu.RUnlock()
 
 	if !wgAddr.Network.IsValid() || !wgAddr.IP.IsValid() {
-		return s.trackConn(ctx, conn)
+		return nil
 	}
 
 	remoteAddr := conn.RemoteAddr()
@@ -732,11 +763,11 @@ func (s *Server) connectionValidator(ctx ssh.Context, conn net.Conn) net.Conn {
 	inV4 := wgAddr.Network.Contains(remoteIP)
 	inV6 := wgAddr.IPv6Net.IsValid() && wgAddr.IPv6Net.Contains(remoteIP)
 	if !inV4 && !inV6 {
-		log.Warnf("SSH connection rejected from non-NetBird IP %s", remoteIP)
+		log.Warnf("SSH connection rejected from non-NetBranch IP %s", remoteIP)
 		return nil
 	}
 
-	log.Infof("SSH connection from NetBird peer %s allowed", tcpAddr)
+	log.Infof("SSH connection from NetBranch peer %s allowed", tcpAddr)
 	return s.trackConn(ctx, conn)
 }
 
@@ -745,10 +776,8 @@ func (s *Server) createSSHServer(addr net.Addr) (*ssh.Server, error) {
 		log.Warnf("failed to enable user switching: %v", err)
 	}
 
-	serverVersion := fmt.Sprintf("%s-%s", detection.ServerIdentifier, version.NetbirdVersion())
-	if s.jwtEnabled {
-		serverVersion += " " + detection.JWTRequiredMarker
-	}
+	serverVersion := fmt.Sprintf("%s-%s", detection.ServerIdentifier, version.NetbranchVersion())
+	serverVersion += " " + detection.JWTRequiredMarker
 
 	server := &ssh.Server{
 		Addr:    addr.String(),
@@ -770,10 +799,8 @@ func (s *Server) createSSHServer(addr net.Addr) (*ssh.Server, error) {
 		Version:          serverVersion,
 	}
 
-	if s.jwtEnabled {
-		server.PasswordHandler = s.passwordHandler
-		server.ServerConfigCallback = trackPreAuthConn
-	}
+	server.PasswordHandler = s.passwordHandler
+	server.ServerConfigCallback = trackPreAuthConn
 
 	hostKeyPEM := ssh.HostKeyPEM(s.hostKeyPEM)
 	if err := server.SetOption(hostKeyPEM); err != nil {

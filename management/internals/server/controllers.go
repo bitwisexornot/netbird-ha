@@ -9,25 +9,26 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
-	proxymanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy/manager"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
+	proxymanager "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy/manager"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	nmapcontroller "github.com/netbirdio/netbird/management/internals/controllers/network_map/controller"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/update_channel"
-	"github.com/netbirdio/netbird/management/internals/controllers/peerliveness"
-	peerlivenesscontroller "github.com/netbirdio/netbird/management/internals/controllers/peerliveness/controller"
-	"github.com/netbirdio/netbird/management/internals/modules/peers/ephemeral"
-	"github.com/netbirdio/netbird/management/internals/modules/peers/ephemeral/manager"
-	"github.com/netbirdio/netbird/management/internals/shared/grpc"
-	"github.com/netbirdio/netbird/management/server"
-	"github.com/netbirdio/netbird/management/server/auth"
-	"github.com/netbirdio/netbird/management/server/integrations/integrated_validator"
-	"github.com/netbirdio/netbird/management/server/integrations/integrated_validator/validator"
-	"github.com/netbirdio/netbird/management/server/job"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/endpoint"
-	sharedgrpc "github.com/netbirdio/netbird/shared/management/grpc"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	nmapcontroller "github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/controller"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/update_channel"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/peerliveness"
+	peerlivenesscontroller "github.com/bitwisexornot/netbranch/management/internals/controllers/peerliveness/controller"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/peers/ephemeral"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/peers/ephemeral/manager"
+	"github.com/bitwisexornot/netbranch/management/internals/shared/grpc"
+	"github.com/bitwisexornot/netbranch/management/server"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	"github.com/bitwisexornot/netbranch/management/server/auth"
+	"github.com/bitwisexornot/netbranch/management/server/integrations/integrated_validator"
+	"github.com/bitwisexornot/netbranch/management/server/integrations/integrated_validator/validator"
+	"github.com/bitwisexornot/netbranch/management/server/job"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/endpoint"
+	sharedgrpc "github.com/bitwisexornot/netbranch/shared/management/grpc"
 )
 
 func (s *BaseServer) PeersUpdateManager() network_map.PeersUpdateManager {
@@ -155,7 +156,7 @@ func (s *BaseServer) DNSDomain() string {
 // Only acknowledge the revision queued for publication, never a newer change.
 func (s *BaseServer) sweepLeases(ctx context.Context) {
 	m := s.AuthManager().(auth.PeerManager)
-	ticker := time.NewTicker(3 * time.Second)
+	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
 		select {
@@ -163,6 +164,16 @@ func (s *BaseServer) sweepLeases(ctx context.Context) {
 			return
 		case <-ticker.C:
 			query, cancel := context.WithTimeout(ctx, 10*time.Second)
+			expired, e := m.Authority().HostChanges(query)
+			if e != nil {
+				log.WithContext(ctx).Warn("host capability reconciliation unavailable")
+			} else {
+				for peer, account := range expired {
+					if err := s.AccountManager().DeletePeer(query, account, peer, activity.SystemInitiator); err != nil {
+						log.WithContext(ctx).Warn("temporary peer removal pending")
+					}
+				}
+			}
 			pending, err := m.Authority().Sweep(query)
 			if err != nil {
 				log.WithContext(ctx).Warn("lease reconciliation unavailable")

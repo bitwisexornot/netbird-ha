@@ -8,9 +8,9 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/ui/i18n"
-	"github.com/netbirdio/netbird/client/ui/preferences"
-	"github.com/netbirdio/netbird/client/ui/services"
+	"github.com/bitwisexornot/netbranch/client/ui/i18n"
+	"github.com/bitwisexornot/netbranch/client/ui/preferences"
+	"github.com/bitwisexornot/netbranch/client/ui/services"
 )
 
 // Localizer caches the active language so key lookups skip the preferences store.

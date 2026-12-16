@@ -10,17 +10,17 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/catalog"
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/types"
-	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/catalog"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/types"
+	rpservice "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 const (
 	testAccountID = "acct-1"
-	testCluster   = "eu.proxy.netbird.io"
-	testEndpoint  = "violet.eu.proxy.netbird.io"
+	testCluster   = "eu.proxy.netbranch.io"
+	testEndpoint  = "violet.eu.proxy.netbranch.io"
 )
 
 func newSynthTestSettings() *types.Settings {
@@ -517,8 +517,8 @@ func TestBuildIdentityInjectConfigJSON_Agentgateway(t *testing.T) {
 	assert.Equal(t, provider.ID, rule.ProviderID)
 	require.NotNil(t, rule.HeaderPair)
 	assert.Nil(t, rule.JSONMetadata)
-	assert.Equal(t, "x-netbird-user-id", rule.HeaderPair.EndUserIDHeader)
-	assert.Equal(t, "x-netbird-groups", rule.HeaderPair.TagsHeader)
+	assert.Equal(t, "x-netbranch-user-id", rule.HeaderPair.EndUserIDHeader)
+	assert.Equal(t, "x-netbranch-groups", rule.HeaderPair.TagsHeader)
 	assert.False(t, rule.HeaderPair.EndUserIDInBody)
 	assert.False(t, rule.HeaderPair.TagsInBody)
 }
@@ -571,8 +571,8 @@ func TestSynthesizeServices_IdentityInject_Bifrost_OperatorOverrides(t *testing.
 	bifrost.ProviderID = "bifrost"
 	bifrost.UpstreamURL = "https://bifrost.acme.example.com/openai/v1"
 	bifrost.APIKey = "sk-bf-key"
-	bifrost.IdentityHeaderUserID = "x-bf-lh-netbird_user_id"
-	bifrost.IdentityHeaderGroups = "x-bf-lh-netbird_groups"
+	bifrost.IdentityHeaderUserID = "x-bf-lh-netbranch_user_id"
+	bifrost.IdentityHeaderGroups = "x-bf-lh-netbranch_groups"
 	bifrost.CreatedAt = time.Date(2026, 4, 2, 0, 0, 0, 0, time.UTC)
 
 	policy := newSynthTestPolicy(bifrost.ID, "grp-eng", "")
@@ -601,9 +601,9 @@ func TestSynthesizeServices_IdentityInject_Bifrost_OperatorOverrides(t *testing.
 	entry := injectCfg.Providers[0]
 	assert.Equal(t, bifrost.ID, entry.ProviderID)
 	require.NotNil(t, entry.HeaderPair, "Bifrost uses HeaderPair shape")
-	assert.Equal(t, "x-bf-lh-netbird_user_id", entry.HeaderPair.EndUserIDHeader,
+	assert.Equal(t, "x-bf-lh-netbranch_user_id", entry.HeaderPair.EndUserIDHeader,
 		"operator-set IdentityHeaderUserID overrides the catalog's x-bf-dim- placeholder — proves the Customizable flag actually swaps the source of truth")
-	assert.Equal(t, "x-bf-lh-netbird_groups", entry.HeaderPair.TagsHeader,
+	assert.Equal(t, "x-bf-lh-netbranch_groups", entry.HeaderPair.TagsHeader,
 		"operator-set IdentityHeaderGroups overrides the catalog's x-bf-dim- placeholder")
 	assert.False(t, entry.HeaderPair.TagsInBody,
 		"body-inject flags stay catalog-owned — Bifrost reads identity from headers, body inject would be a no-op")
@@ -628,7 +628,7 @@ func TestSynthesizeServices_IdentityInject_Bifrost_PartialDisable(t *testing.T) 
 	bifrost.ProviderID = "bifrost"
 	bifrost.UpstreamURL = "https://bifrost.acme.example.com/openai/v1"
 	bifrost.APIKey = "sk-bf-key"
-	bifrost.IdentityHeaderUserID = "x-bf-lh-netbird_user_id"
+	bifrost.IdentityHeaderUserID = "x-bf-lh-netbranch_user_id"
 	bifrost.IdentityHeaderGroups = "" // operator explicitly disabled groups
 	bifrost.CreatedAt = time.Date(2026, 4, 2, 0, 0, 0, 0, time.UTC)
 
@@ -655,7 +655,7 @@ func TestSynthesizeServices_IdentityInject_Bifrost_PartialDisable(t *testing.T) 
 	require.Len(t, injectCfg.Providers, 1)
 	entry := injectCfg.Providers[0]
 	require.NotNil(t, entry.HeaderPair, "user-id header is still set so the rule fires")
-	assert.Equal(t, "x-bf-lh-netbird_user_id", entry.HeaderPair.EndUserIDHeader)
+	assert.Equal(t, "x-bf-lh-netbranch_user_id", entry.HeaderPair.EndUserIDHeader)
 	assert.Empty(t, entry.HeaderPair.TagsHeader,
 		"groups header must be empty — operator cleared it; the inject middleware no-ops on empty header names so groups are NOT stamped")
 }
@@ -663,7 +663,7 @@ func TestSynthesizeServices_IdentityInject_Bifrost_PartialDisable(t *testing.T) 
 // TestSynthesizeServices_IdentityInject_Cloudflare_OperatorOverrides
 // covers the JSONMetadata customizable contract: Cloudflare's
 // catalog entry sets JSONMetadata.Customizable=true with
-// netbird_user_id / netbird_groups defaults that the dashboard
+// netbranch_user_id / netbranch_groups defaults that the dashboard
 // surfaces as placeholders. The actual JSON keys that land inside
 // the cf-aig-metadata header come from the provider record's
 // IdentityHeaderUserID / IdentityHeaderGroups fields. Reuses the
@@ -712,9 +712,9 @@ func TestSynthesizeServices_IdentityInject_Cloudflare_OperatorOverrides(t *testi
 	assert.Equal(t, "cf-aig-metadata", entry.JSONMetadata.Header,
 		"the wire header is catalog-owned (cf-aig-metadata) — operator can rename the JSON keys but not the header itself")
 	assert.Equal(t, "team_member", entry.JSONMetadata.UserKey,
-		"operator-set IdentityHeaderUserID overrides the catalog's netbird_user_id default — proves the JSONMetadata Customizable flag swaps the source of truth like HeaderPair already does")
+		"operator-set IdentityHeaderUserID overrides the catalog's netbranch_user_id default — proves the JSONMetadata Customizable flag swaps the source of truth like HeaderPair already does")
 	assert.Equal(t, "team_groups", entry.JSONMetadata.GroupsKey,
-		"operator-set IdentityHeaderGroups overrides the catalog's netbird_groups default")
+		"operator-set IdentityHeaderGroups overrides the catalog's netbranch_groups default")
 }
 
 // TestSynthesizeServices_IdentityInject_Portkey_NotCustomizable

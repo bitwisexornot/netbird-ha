@@ -11,12 +11,12 @@ import (
 	"github.com/hashicorp/go-multierror"
 	log "github.com/sirupsen/logrus"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	firewall "github.com/netbirdio/netbird/client/firewall/manager"
-	nbid "github.com/netbirdio/netbird/client/internal/acl/id"
-	"github.com/netbirdio/netbird/client/internal/routemanager/ipfwdstate"
-	"github.com/netbirdio/netbird/client/internal/routemanager/refcounter"
-	"github.com/netbirdio/netbird/client/internal/statemanager"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	firewall "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	nbid "github.com/bitwisexornot/netbranch/client/internal/acl/id"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/ipfwdstate"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/refcounter"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
 )
 
 // constants needed to manage and create iptable rules
@@ -28,7 +28,7 @@ const (
 
 	// chainACLInput is the peer ACL chain that holds installed
 	// peer-filtering rules.
-	chainACLInput = "NETBIRD-ACL-INPUT"
+	chainACLInput = "NETBRANCH-ACL-INPUT"
 
 	// mangleForwardKey is the entries map key for mangle FORWARD guard
 	// rules that prevent external DNAT from bypassing ACL rules.
@@ -39,13 +39,13 @@ const (
 	chainPostrouting = "POSTROUTING"
 	chainPrerouting  = "PREROUTING"
 	chainForward     = "FORWARD"
-	chainRTNAT       = "NETBIRD-RT-NAT"
-	chainRTFwdIn     = "NETBIRD-RT-FWD-IN"
-	chainRTFwdOut    = "NETBIRD-RT-FWD-OUT"
-	chainRTPre       = "NETBIRD-RT-PRE"
-	chainRTRdr       = "NETBIRD-RT-RDR"
-	chainNATOutput   = "NETBIRD-NAT-OUTPUT"
-	chainRTMSSClamp  = "NETBIRD-RT-MSSCLAMP"
+	chainRTNAT       = "NETBRANCH-RT-NAT"
+	chainRTFwdIn     = "NETBRANCH-RT-FWD-IN"
+	chainRTFwdOut    = "NETBRANCH-RT-FWD-OUT"
+	chainRTPre       = "NETBRANCH-RT-PRE"
+	chainRTRdr       = "NETBRANCH-RT-RDR"
+	chainNATOutput   = "NETBRANCH-NAT-OUTPUT"
+	chainRTMSSClamp  = "NETBRANCH-RT-MSSCLAMP"
 
 	jumpManglePre  = "jump-mangle-pre"
 	jumpNATPre     = "jump-nat-pre"
@@ -80,7 +80,7 @@ type ruleSpec []string
 type chainKey string
 
 // aclEntries maps a chain to the rules seeded into it to jump into or
-// guard the netbird ACL chains.
+// guard the netbranch ACL chains.
 type aclEntries map[chainKey][]ruleSpec
 
 type entry struct {

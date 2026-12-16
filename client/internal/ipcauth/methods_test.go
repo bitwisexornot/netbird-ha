@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
-	nbproto "github.com/netbirdio/netbird/client/proto"
+	nbproto "github.com/bitwisexornot/netbranch/client/proto"
 )
 
 // requestPrototypes returns a zero value of each RPC's request message, keyed by

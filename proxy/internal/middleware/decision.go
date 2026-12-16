@@ -15,7 +15,7 @@ var codeRegex = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
 // Type and Error mirror the denial in the vendor's own error shape when
 // the request reached a known LLM surface. LLM clients only parse their
 // provider's envelope, so without the mirror a budget stop reaches the
-// user as an unexplained API error. The NetBird fields stay where they
+// user as an unexplained API error. The NetBranch fields stay where they
 // were, so the body is a superset and existing consumers are unaffected.
 type denyResponse struct {
 	Code       string            `json:"code"`
@@ -44,10 +44,10 @@ const (
 	openAIErrRateLimit         = "rate_limit_error"
 )
 
-// vendorMessagePrefix marks the vendor-shaped message as NetBird's. LLM
+// vendorMessagePrefix marks the vendor-shaped message as NetBranch's. LLM
 // clients show that message as if the provider sent it, so without the
 // prefix a budget stop reads like an error from Anthropic or OpenAI.
-const vendorMessagePrefix = "NetBird: "
+const vendorMessagePrefix = "NetBranch: "
 
 // providerEnvelope returns the vendor-shaped mirror for a denial on the
 // given surface, or nil when the surface has no envelope we can speak.

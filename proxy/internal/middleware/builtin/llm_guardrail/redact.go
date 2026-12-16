@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
 )
 
 // PII redactor scope: redact prompt content BEFORE it lands in the metadata

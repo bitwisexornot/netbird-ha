@@ -1,7 +1,7 @@
 <!-- SITE_OBSERVATION_V1.md|docs/SITE_OBSERVATION_V1.md|rev 3.0.0 -->
 # Signed site observations, version 1
 
-A NetBird HA site can publish a short-lived statement about one commissioned placement. A third party vendor may use the statement to remove unavailable destinations from a private service discovery response. The statement grants no login, network route, DNS ownership, device role or application permission. The signer itself opens no listener. A separately commissioned [private pull endpoint](../infrastructure_files/native/placement.md#private-pull-endpoint) can deliver the original bytes without changing the site resolver or starting another overlay.
+A NetBranch site can publish a short-lived statement about one commissioned placement. A third party vendor may use the statement to remove unavailable destinations from a private service discovery response. The statement grants no login, network route, DNS ownership, device role or application permission. The signer itself opens no listener. A separately commissioned [private pull endpoint](../infrastructure_files/native/placement.md#private-pull-endpoint) can deliver the original bytes without changing the site resolver or starting another overlay.
 
 ## Roles and installation
 
@@ -9,10 +9,10 @@ The existing [placement witness](../infrastructure_files/native/placement.md) me
 
 | Path | Contents and permissions |
 | --- | --- |
-| `/etc/netbird/placement/observation.json` | Optional operator profile. Use root ownership and 0640 or stricter. Omit this file to leave external publication off. |
-| `/etc/netbird/placement/observation.key` | Exactly 32 raw bytes of Ed25519 private seed. Root only, mode 0400 or 0600. Never transfer this file. |
-| `/run/netbird-placement/A.json` or `B.json` | One signed record for the local arm, published by atomic replacement. Mode 0640 under the placement service group. |
-| `/run/netbird-placement/current` | Existing local status record. This file is unsigned and cannot replace the signed record. |
+| `/etc/netbranch/placement/observation.json` | Optional operator profile. Use root ownership and 0640 or stricter. Omit this file to leave external publication off. |
+| `/etc/netbranch/placement/observation.key` | Exactly 32 raw bytes of Ed25519 private seed. Root only, mode 0400 or 0600. Never transfer this file. |
+| `/run/netbranch-placement/A.json` or `B.json` | One signed record for the local arm, published by atomic replacement. Mode 0640 under the placement service group. |
+| `/run/netbranch-placement/current` | Existing local status record. This file is unsigned and cannot replace the signed record. |
 
 Use root-owned directories with no group or world write access. Files must be regular, single-link files. The service runs the existing `watch` action. A disabled allocation, failed measurement, inconsistent scope, missing key when opted in or mismatched key closes publication. Every receiver must check expiry even if a publisher dies before removing its last file.
 
@@ -46,7 +46,7 @@ The publisher emits an eight-member JSON object. There are no extensions in this
 | `healthy` | Boolean. Only true may contribute a destination. The publisher emits positive observations only. |
 | `signature` | Ed25519 signature, 64 bytes rendered as 128 lowercase hexadecimal characters |
 
-To reconstruct the signed bytes, remove only `signature`. Encode the remaining seven fields in ascending ASCII key order as compact UTF-8 JSON with no whitespace or terminal line feed. Use decimal integers and lowercase JSON booleans. Prepend the ASCII bytes of `netbird-ha/site-observation/v1` and one zero byte. Sign the complete bytes directly with Ed25519. The file ends with a line feed outside the signed message. The [deterministic test](../infrastructure_files/native/test_observation.py) demonstrates signature verification and rejects a signed input containing an extra line feed.
+To reconstruct the signed bytes, remove only `signature`. Encode the remaining seven fields in ascending ASCII key order as compact UTF-8 JSON with no whitespace or terminal line feed. Use decimal integers and lowercase JSON booleans. Prepend the ASCII bytes of `netbranch/site-observation/v1` and one zero byte. Sign the complete bytes directly with Ed25519. The file ends with a line feed outside the signed message. The [deterministic test](../infrastructure_files/native/test_observation.py) demonstrates signature verification and rejects a signed input containing an extra line feed.
 
 ## Delivery and failure handling
 

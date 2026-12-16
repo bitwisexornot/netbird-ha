@@ -2,7 +2,7 @@
 
 package internal
 
-import vncserver "github.com/netbirdio/netbird/client/vnc/server"
+import vncserver "github.com/bitwisexornot/netbranch/client/vnc/server"
 
 func newPlatformVNC() (vncserver.ScreenCapturer, vncserver.InputInjector, bool) {
 	return vncserver.NewDesktopCapturer(), vncserver.NewWindowsInputInjector(), true

@@ -7,8 +7,8 @@ import (
 
 	v "github.com/hashicorp/go-version"
 
-	"github.com/netbirdio/netbird/client/internal/peer"
-	cProto "github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	cProto "github.com/bitwisexornot/netbranch/client/proto"
 )
 
 type versionUpdateMock struct {

@@ -14,9 +14,9 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/sys/unix"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	firewall "github.com/netbirdio/netbird/client/firewall/manager"
-	nbnet "github.com/netbirdio/netbird/client/net"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	firewall "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
 func (r *family) AddNatRule(pair firewall.RouterPair) error {
@@ -32,7 +32,7 @@ func (r *family) AddNatRule(pair firewall.RouterPair) error {
 
 	var legacyExprs []expr.Any
 	if r.legacyManagement {
-		log.Warnf("This peer is connected to a NetBird Management service with an older version. Allowing all traffic for %s", pair.Destination)
+		log.Warnf("This peer is connected to a NetBranch Management service with an older version. Allowing all traffic for %s", pair.Destination)
 
 		var err error
 		legacyExprs, err = r.legacyRouteRuleExprs(pair)

@@ -7,14 +7,14 @@ import (
 	"github.com/gorilla/mux"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/management/server/account"
-	nbcontext "github.com/netbirdio/netbird/management/server/context"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/account"
+	nbcontext "github.com/bitwisexornot/netbranch/management/server/context"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
 
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/http/api"
-	"github.com/netbirdio/netbird/shared/management/http/util"
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/shared/management/http/util"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 // handler is a handler that returns groups of the account

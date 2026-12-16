@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	redisNamespacePrefix = "netbird:ha:v1:"
+	redisNamespacePrefix = "netbranch:ha:v1:"
 	tokenBytes           = 16
 	tokenSize            = tokenBytes * 2
 )

@@ -5,8 +5,8 @@ package services
 import (
 	"context"
 
-	"github.com/netbirdio/netbird/client/ui/i18n"
-	"github.com/netbirdio/netbird/client/ui/preferences"
+	"github.com/bitwisexornot/netbranch/client/ui/i18n"
+	"github.com/bitwisexornot/netbranch/client/ui/preferences"
 )
 
 // Preferences is the Wails-bound facade over preferences.Store; the context.Context-first

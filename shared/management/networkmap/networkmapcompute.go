@@ -1,8 +1,8 @@
 package networkmap
 
 import (
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	"github.com/netbirdio/netbird/shared/management/types"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/types"
 )
 
 // authRequirements records the authorization inputs a peer's policies actually
@@ -34,11 +34,11 @@ func (a *authRequirements) collectFor(rule *nmdata.PolicyRule, peerSSHEnabled, p
 	}
 
 	switch rule.Protocol {
-	case string(types.PolicyRuleProtocolNetbirdVNC):
+	case string(types.PolicyRuleProtocolNetbranchVNC):
 		if !peerInDestinations && !(rule.Bidirectional && peerInSources) {
 			return
 		}
-	case string(types.PolicyRuleProtocolNetbirdSSH):
+	case string(types.PolicyRuleProtocolNetbranchSSH):
 		if !peerInDestinations {
 			return
 		}
@@ -57,7 +57,7 @@ func (a *authRequirements) collectFor(rule *nmdata.PolicyRule, peerSSHEnabled, p
 	case rule.AuthorizedUser != "":
 		// An SSH rule pinned to a user is checked against the allowed-user set,
 		// so a blocked user does not enable SSH. VNC needs no lookup.
-		if rule.Protocol == string(types.PolicyRuleProtocolNetbirdSSH) {
+		if rule.Protocol == string(types.PolicyRuleProtocolNetbranchSSH) {
 			a.needAllowedUserIDs = true
 		}
 	default:

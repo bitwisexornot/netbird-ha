@@ -8,8 +8,8 @@ import (
 
 	"github.com/gorilla/mux"
 
-	"github.com/netbirdio/netbird/management/internals/modules/mcpadmin"
-	"github.com/netbirdio/netbird/management/server/mcptrust"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/mcpadmin"
+	"github.com/bitwisexornot/netbranch/management/server/mcptrust"
 )
 
 func (s *BaseServer) registerMCPAdmin(router *mux.Router) {

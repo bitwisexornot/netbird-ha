@@ -1,4 +1,4 @@
-module github.com/netbirdio/netbird/client/internal/metrics/infra/ingest
+module github.com/bitwisexornot/netbranch/client/internal/metrics/infra/ingest
 
 go 1.25
 

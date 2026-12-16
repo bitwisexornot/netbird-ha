@@ -29,7 +29,7 @@ def settings():
     cfg["credentials"] = edge.artifact(cfg, "credential directory", "stage06-credentials", directory=True)
     cfg["native"] = edge.artifact(cfg, "native edge directory", "native", directory=True)
     cfg["traefik"] = edge.artifact(cfg, "Traefik", "bin/traefik")
-    cfg["combined"] = edge.artifact(cfg, "Combined Management", "bin/netbird-server")
+    cfg["combined"] = edge.artifact(cfg, "Combined Management", "bin/netbranch-server")
     cfg["dashboard"] = {"runtime": "dashboard/serve.py", "site": "dashboard/out",
                         "browser": "guest/dashboard_browser.py", "tools": "dashboard/browser"}
     edge.WORK.mkdir(mode=0o711)

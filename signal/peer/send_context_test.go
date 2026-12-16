@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/shared/signal/proto"
+	"github.com/bitwisexornot/netbranch/shared/signal/proto"
 )
 
 type blockedSendStream struct {

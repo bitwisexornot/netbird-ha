@@ -6,8 +6,8 @@ import (
 	"os"
 	"testing"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/management/server/types"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 )
 
 type benchmarkScale struct {

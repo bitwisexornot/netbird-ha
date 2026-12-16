@@ -9,9 +9,9 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
-	"github.com/netbirdio/netbird/management/cmd/proxy"
-	"github.com/netbirdio/netbird/management/cmd/token"
-	"github.com/netbirdio/netbird/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/cmd/proxy"
+	"github.com/bitwisexornot/netbranch/management/cmd/token"
+	"github.com/bitwisexornot/netbranch/management/server/store"
 )
 
 // StoreOpener initializes only the management store from the command context and calls fn.

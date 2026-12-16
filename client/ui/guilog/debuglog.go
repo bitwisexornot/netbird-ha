@@ -10,7 +10,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 // DebugLog attaches/detaches gui-client.log based on the daemon's log level,

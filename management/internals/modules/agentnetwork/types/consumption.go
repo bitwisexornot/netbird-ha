@@ -10,12 +10,12 @@ type ConsumptionDimension string
 
 const (
 	// DimensionUser counts tokens / spend for a single end user. The
-	// dim_id column carries the netbird user id (or peer.ID when the
+	// dim_id column carries the netbranch user id (or peer.ID when the
 	// caller is a tunnel-peer principal).
 	DimensionUser ConsumptionDimension = "user"
 	// DimensionGroup counts tokens / spend for a single source group
 	// across every member of that group. The dim_id column carries
-	// the netbird group id.
+	// the netbranch group id.
 	DimensionGroup ConsumptionDimension = "group"
 )
 

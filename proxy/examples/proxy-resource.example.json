@@ -1,7 +1,7 @@
 {
   "version": 3,
   "management": "https://management.example:443",
-  "managementCA": "/etc/netbird-ha/proxy-tls/management-ca.pem",
+  "managementCA": "/etc/netbranch/proxy-tls/management-ca.pem",
   "managementLeafSHA256": "APPROVED_MANAGEMENT_DER_SHA256",
   "targets": [
     {
@@ -40,9 +40,9 @@
         "listenerAddress": "100.89.0.9:8443",
         "listenerKey": "REGISTERED_LISTENER_WIREGUARD_PUBLIC_KEY_BASE64"
       },
-      "backendCA": "/etc/netbird-ha/proxy-tls/reports/backend-ca.pem",
-      "backendCertificate": "/etc/netbird-ha/proxy-tls/reports/client.pem",
-      "backendKey": "/etc/netbird-ha/proxy-tls/reports/client.key",
+      "backendCA": "/etc/netbranch/proxy-tls/reports/backend-ca.pem",
+      "backendCertificate": "/etc/netbranch/proxy-tls/reports/client.pem",
+      "backendKey": "/etc/netbranch/proxy-tls/reports/client.key",
       "backendClientSHA256": "REPORTS_CALLER_DER_SHA256"
     },
     {
@@ -63,7 +63,7 @@
         "streamID": "ACKNOWLEDGED_RESOURCE_STREAM_UUID",
         "epoch": 1,
         "issuer": "https://auth.example",
-        "audience": "netbird-proxy-sales",
+        "audience": "netbranch-proxy-sales",
         "policyRevision": 1,
         "expiresMS": 0,
         "backendIP": "10.26.9.22",
@@ -82,16 +82,16 @@
         "listenerAddress": "100.89.0.9:8443",
         "listenerKey": "REGISTERED_LISTENER_WIREGUARD_PUBLIC_KEY_BASE64"
       },
-      "backendCA": "/etc/netbird-ha/proxy-tls/sales/backend-ca.pem",
-      "backendCertificate": "/etc/netbird-ha/proxy-tls/sales/client.pem",
-      "backendKey": "/etc/netbird-ha/proxy-tls/sales/client.key",
+      "backendCA": "/etc/netbranch/proxy-tls/sales/backend-ca.pem",
+      "backendCertificate": "/etc/netbranch/proxy-tls/sales/client.pem",
+      "backendKey": "/etc/netbranch/proxy-tls/sales/client.key",
       "backendClientSHA256": "INDEPENDENT_BACKEND_CLIENT_SHA256",
       "vendor": {
         "identity": {
           "version": 1,
           "issuer": "https://auth.example",
-          "jwksURL": "https://console.example/.well-known/jwks.json",
-          "caFile": "/etc/netbird-ha/trust/issuer.pem",
+          "jwksURL": "https://auth.example/.well-known/jwks.json",
+          "caFile": "/etc/netbranch/trust/issuer.pem",
           "dashboardOrigin": "https://console.example",
           "clientOrigin": "https://login.example",
           "tenant": "site-one",
@@ -100,16 +100,16 @@
           "peerLeaseSeconds": 900
         },
         "epochDatabase": {
-          "database": "netbird",
+          "database": "netbranch",
           "user": "nb_epoch_sales_a",
           "tls": {
             "address": "10.26.20.11:5432",
             "sourceIP": "10.26.20.21",
             "host": "primary.private.example:5432",
-            "caFile": "/etc/netbird-ha/proxy-tls/sales/db-ca.pem",
-            "crlFile": "/etc/netbird-ha/proxy-tls/sales/db.crl",
-            "certFile": "/etc/netbird-ha/proxy-tls/sales/db-client.pem",
-            "keyFile": "/etc/netbird-ha/proxy-tls/sales/db-client.key",
+            "caFile": "/etc/netbranch/proxy-tls/sales/db-ca.pem",
+            "crlFile": "/etc/netbranch/proxy-tls/sales/db.crl",
+            "certFile": "/etc/netbranch/proxy-tls/sales/db-client.pem",
+            "keyFile": "/etc/netbranch/proxy-tls/sales/db-client.key",
             "clientSHA256": "DATABASE_READER_DER_SHA256",
             "serverSHA256": "DATABASE_PRIMARY_DER_SHA256",
             "crlFloor": 1
@@ -121,10 +121,10 @@
           "address": "10.26.20.14:9443",
           "sourceIP": "10.26.20.21",
           "host": "decisions.private.example:9443",
-          "caFile": "/etc/netbird-ha/proxy-tls/sales/decision-ca.pem",
-          "crlFile": "/etc/netbird-ha/proxy-tls/sales/decision.crl",
-          "certFile": "/etc/netbird-ha/proxy-tls/sales/decision-client.pem",
-          "keyFile": "/etc/netbird-ha/proxy-tls/sales/decision-client.key",
+          "caFile": "/etc/netbranch/proxy-tls/sales/decision-ca.pem",
+          "crlFile": "/etc/netbranch/proxy-tls/sales/decision.crl",
+          "certFile": "/etc/netbranch/proxy-tls/sales/decision-client.pem",
+          "keyFile": "/etc/netbranch/proxy-tls/sales/decision-client.key",
           "clientSHA256": "SALES_CALLER_DER_SHA256",
           "serverSHA256": "DECISION_SERVER_DER_SHA256",
           "signingKey": "SALES_DECISION_ED25519_PUBLIC_KEY_HEX",

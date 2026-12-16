@@ -5,7 +5,7 @@ import "testing"
 
 func TestResourceAudienceIsolation(t *testing.T) {
 	f := setup(t, 0)
-	const audience = "netbird-proxy-sales"
+	const audience = "netbranch-proxy-sales"
 	sign := func(aud string, seconds int64) string {
 		claims := f.claims(aud)
 		claims["exp"] = f.now.Unix() + seconds
@@ -19,7 +19,7 @@ func TestResourceAudienceIsolation(t *testing.T) {
 	f.verify(t, raw, audience, ErrToken)
 	f.verify(t, raw, CLIAudience, ErrToken)
 	f.verify(t, raw, DashboardAudience, ErrToken)
-	for _, other := range []string{CLIAudience, DashboardAudience, "netbird-proxy-other", "netbird-proxy-", "netbird-proxy-UPPER"} {
+	for _, other := range []string{CLIAudience, DashboardAudience, "netbranch-proxy-other", "netbranch-proxy-", "netbranch-proxy-UPPER"} {
 		if _, e := f.v.VerifyResource(t.Context(), raw, other); e == nil {
 			t.Fatalf("wrong resource: %s", other)
 		}

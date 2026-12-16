@@ -12,8 +12,8 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	"google.golang.org/grpc"
 
-	sigProto "github.com/netbirdio/netbird/shared/signal/proto"
-	"github.com/netbirdio/netbird/signal/server"
+	sigProto "github.com/bitwisexornot/netbranch/shared/signal/proto"
+	"github.com/bitwisexornot/netbranch/signal/server"
 )
 
 func startTestSignalServer(t *testing.T) string {

@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 func f(v float64) *float64 { return &v }
@@ -109,7 +109,7 @@ func TestProviderHandler_UpdateReplacesFullState(t *testing.T) {
         "metadata_disabled": true,
         "skip_tls_verification": true,
         "extra_values": {"x-portkey-config": "pc-prod-3f2a"},
-        "identity_header_user_id": "x-bf-dim-netbird_user_id",
+        "identity_header_user_id": "x-bf-dim-netbranch_user_id",
         "models": [{"id": "gpt-4o", "input_per_1k": 0.0025, "output_per_1k": 0.01}]
     }`
 	rec := f.do(t, nethttp.MethodPost, "/agent-network/providers", create)

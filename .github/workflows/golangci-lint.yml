@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   codespell:
-    if: ${{ github.repository == 'bitwisexornot/netbird-ha' && github.event.pull_request.draft == false }}
+    if: ${{ github.repository == 'bitwisexornot/netbranch' && github.event.pull_request.draft == false }}
     name: codespell
     runs-on: ubuntu-24.04
     steps:
@@ -29,10 +29,31 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/netbird-ha-codespell"
-          "$RUNNER_TEMP/netbird-ha-codespell/bin/python" -m pip install --disable-pip-version-check --no-deps codespell==2.4.1
+          python3 -m venv "$RUNNER_TEMP/netbranch-codespell"
+          "$RUNNER_TEMP/netbranch-codespell/bin/python" -m pip install --disable-pip-version-check --no-deps codespell==2.4.1
           python3 - <<'PY'
           import collections, os, pathlib, re, subprocess, tempfile
+          def literal(path,line,finding):
+              # The English dictionary flags translated UI words, hunk
+              # headings truncated by Git and base64 in Go module records.
+              # Apply the same exact predicates to both revisions.
+              name=path.removeprefix("./")
+              word=finding.split(" ==> ",1)[0]
+              if name=="ALTERATIONS.md" and word=="realy":  # codespell:ignore realy
+                  return line==b"| M | `relay/metrics/realy.go` |"  # codespell:ignore realy
+              if name=="docs/ha-parity/stage08-runtime-dependencies.tsv":
+                  return any(word.encode() in h for h in re.findall(rb"\bh1:[a-zA-Z0-9+/]{43}=",line))
+              mobile=name=="client/android/app-integration/native-portal.patch"
+              if mobile and word.lower()=="onthe":  # codespell:ignore onthe
+                  return line.startswith(b"@@ ") and line.endswith(b"ThemePickerSheet.OnThe")
+              translated=bool(re.fullmatch(r"client/ui/i18n/locales/(?!en\b)[^/]+/common[.]json",name))
+              if translated or (mobile and b'<string name="' in line):
+                  return word.lower() in (
+                      "alle alternar cliente connexion deine impossibile paket sie adres als appareil "  # codespell:ignore
+                      "cancele copie eles exemple groupes grup informations ist lokale mis momento "  # codespell:ignore
+                      "oder posible remplace responde ressources reste ser serwer startet termine valide"  # codespell:ignore
+                  ).split()
+              return False
           def findings(ref):
               with tempfile.TemporaryDirectory() as tmp:
                   # Export only regular tracked files. Never follow symlinks from a PR.
@@ -61,7 +82,7 @@ jobs:
                   batch.stdin.close()
                   if batch.wait():
                       raise SystemExit("cannot export tree")
-                  exe = os.environ["RUNNER_TEMP"]+"/netbird-ha-codespell/bin/codespell"
+                  exe = os.environ["RUNNER_TEMP"]+"/netbranch-codespell/bin/codespell"
                   result = subprocess.run([exe,"--ignore-words-list","erro,clienta,hastable,iif,groupd,testin,groupe,cros,ans,deriver,te,userA",
                       "--skip","go.mod,go.sum,**/proxy/web/**,.git","."],cwd=tmp,stdout=subprocess.PIPE,text=True)
                   issues = collections.Counter()
@@ -71,7 +92,8 @@ jobs:
                           raise SystemExit("unexpected spelling output")
                       path,number,finding=match.groups()
                       line = pathlib.Path(tmp,path).read_bytes().split(b"\n")[int(number)-1]
-                      issues[(path,finding,line)]+=1
+                      if not literal(path,line,finding):
+                          issues[(path,finding,line)]+=1
                   if result.returncode!=(65 if issues else 0):
                       raise SystemExit("spelling tool error")
                   return issues
@@ -84,7 +106,7 @@ jobs:
               raise SystemExit(1)
           PY
   desktop:
-    if: ${{ github.repository == 'bitwisexornot/netbird-ha' && github.event.pull_request.draft == false }}
+    if: ${{ github.repository == 'bitwisexornot/netbranch' && github.event.pull_request.draft == false }}
     name: Reproduce embedded desktop frontend
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -121,7 +143,7 @@ jobs:
           if-no-files-found: error
   golangci:
     needs: desktop
-    if: ${{ github.repository == 'bitwisexornot/netbird-ha' && github.event.pull_request.draft == false }}
+    if: ${{ github.repository == 'bitwisexornot/netbranch' && github.event.pull_request.draft == false }}
     strategy:
       fail-fast: false
       matrix:

@@ -3,7 +3,7 @@ package txt
 import (
 	"github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/formatter/levels"
+	"github.com/bitwisexornot/netbranch/formatter/levels"
 )
 
 // TextFormatter formats logs into text with included source code's path

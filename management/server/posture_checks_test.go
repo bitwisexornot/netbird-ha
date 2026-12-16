@@ -8,10 +8,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/types"
+	"github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 
-	"github.com/netbirdio/netbird/management/server/posture"
+	"github.com/bitwisexornot/netbranch/management/server/posture"
 )
 
 const (
@@ -156,7 +156,7 @@ func TestPostureCheckAccountPeersUpdate(t *testing.T) {
 			Checks: posture.ChecksDefinition{
 				ProcessCheck: &posture.ProcessCheck{
 					Processes: []posture.Process{
-						{LinuxPath: "/usr/bin/netbird", MacPath: "/usr/local/bin/netbird"},
+						{LinuxPath: "/usr/bin/netbranch", MacPath: "/usr/local/bin/netbranch"},
 					},
 				},
 			},
@@ -257,7 +257,7 @@ func TestPostureCheckAccountPeersUpdate(t *testing.T) {
 				},
 				ProcessCheck: &posture.ProcessCheck{
 					Processes: []posture.Process{
-						{LinuxPath: "/usr/bin/netbird", MacPath: "/usr/local/bin/netbird"},
+						{LinuxPath: "/usr/bin/netbranch", MacPath: "/usr/local/bin/netbranch"},
 					},
 				},
 			}
@@ -434,7 +434,7 @@ func TestPostureCheckAccountPeersUpdate(t *testing.T) {
 				ProcessCheck: &posture.ProcessCheck{
 					Processes: []posture.Process{
 						{
-							LinuxPath: "/usr/bin/netbird",
+							LinuxPath: "/usr/bin/netbranch",
 						},
 					},
 				},

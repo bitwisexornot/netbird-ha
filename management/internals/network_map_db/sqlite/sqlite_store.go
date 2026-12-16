@@ -13,7 +13,7 @@ import (
 
 	"database/sql"
 
-	networkmapdb "github.com/netbirdio/netbird/management/internals/network_map_db"
+	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
 )
 
 var ErrNoRows = errors.New("no rows in result set")

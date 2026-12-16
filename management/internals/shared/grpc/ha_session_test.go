@@ -14,13 +14,13 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/management/server/account"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/shared/management/proto"
-	nbstatus "github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
+	"github.com/bitwisexornot/netbranch/management/server/account"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
+	nbstatus "github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 func TestDurableSyncOwnerCheck(t *testing.T) {

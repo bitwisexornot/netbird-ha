@@ -30,8 +30,8 @@ import (
 
 	"golang.org/x/oauth2/google"
 
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/catalog"
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/pricing"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/catalog"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/pricing"
 )
 
 const (
@@ -328,7 +328,7 @@ func isPublic(addr netip.Addr) bool {
 		addr.IsUnspecified():
 		return false
 	}
-	// 100.64.0.0/10 (carrier NAT) is where NetBird's own overlay addresses
+	// 100.64.0.0/10 (carrier NAT) is where NetBranch's own overlay addresses
 	// live, so it is emphatically not somewhere to send a provider credential.
 	if addr.Is4() {
 		b := addr.As4()

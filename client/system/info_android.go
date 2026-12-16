@@ -9,7 +9,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 // UpdateStaticInfoAsync is a no-op on Android as there is no static info to update
@@ -43,7 +43,7 @@ func GetInfo(ctx context.Context) *Info {
 		OSVersion:          osVersion(),
 		Hostname:           extractDeviceName(ctx, "android"),
 		CPUs:               runtime.NumCPU(),
-		NetbirdVersion:     version.NetbirdVersion(),
+		NetbranchVersion:     version.NetbranchVersion(),
 		UIVersion:          extractUIVersion(ctx),
 		KernelVersion:      kernelVersion,
 		NetworkAddresses:   addrs,

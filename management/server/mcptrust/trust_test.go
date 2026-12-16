@@ -29,7 +29,7 @@ func signTest(key ed25519.PrivateKey, kind string, v any) []byte {
 		b = p
 	}
 	enc := base64.RawURLEncoding.EncodeToString
-	return []byte(enc(b) + "." + enc(ed25519.Sign(key, append([]byte("netbird-ha/mcp/v1/"+kind+"\x00"), b...))))
+	return []byte(enc(b) + "." + enc(ed25519.Sign(key, append([]byte("netbranch/mcp/"+kind+"\x00"), b...))))
 }
 
 type fixture struct {

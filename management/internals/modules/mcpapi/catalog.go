@@ -1,4 +1,4 @@
-// catalog.go|management/internals/modules/mcpapi/catalog.go|rev 3.0.0
+// catalog.go|management/internals/modules/mcpapi/catalog.go|rev 4.1.0
 
 // Package mcpapi implements the commissioned stateless, read-only MCP profile.
 package mcpapi
@@ -13,7 +13,7 @@ import (
 
 // Catalog order defines the cursor order. The digest includes the transport
 // revision, routes, projections and the exact published tool descriptors.
-const Protocol = "2025-11-25"
+const Protocol = "2026-07-28"
 
 type object = map[string]any
 
@@ -54,14 +54,43 @@ func (o operation) descriptor() object {
 	schema := object{"type": "object", "additionalProperties": false, "properties": props}
 	id := object{"type": "string", "pattern": idPattern.String(), "maxLength": 128}
 	if o.peer() {
-		props["peer_id"] = id
+		props["peer_id"] = object{"type": "string", "pattern": idPattern.String(), "maxLength": 128, "x-mcp-header": "peer-id"}
 		schema["required"] = []string{"peer_id"}
 	}
 	if o.many() {
 		props["after"] = id
 		props["limit"] = object{"type": "integer", "minimum": 1, "maximum": 50, "default": 20}
 	}
-	return object{"name": o.Name, "description": o.Description, "inputSchema": schema, "annotations": object{"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false}}
+	return object{"name": o.Name, "description": o.Description, "inputSchema": schema, "outputSchema": o.outputSchema(), "annotations": object{"idempotentHint": true, "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false}}
+}
+
+func (o operation) outputSchema() object {
+	fields := object{}
+	projection := strings.Split(o.Projection, ",")
+	for _, k := range projection {
+		t := "integer"
+		switch k {
+		case "id", "name":
+			t = "string"
+		case "connected", "enabled", "ready", "readyA", "readyB", "eligible", "draining", "continuous":
+			t = "boolean"
+		}
+		fields[k] = object{"type": t}
+	}
+	row := object{"type": "object", "properties": fields, "required": projection, "additionalProperties": false}
+	if o.Path == "" {
+		props := object{
+			"status": object{"enum": []string{"current", "stale", "unavailable"}},
+			"source": object{"type": "string"}, "scope": object{"type": "string"}, "partial": object{"type": "boolean"},
+			"observedAt": object{"type": []string{"integer", "null"}}, "expiresAt": object{"type": []string{"integer", "null"}}, "values": row,
+		}
+		return object{"type": "object", "properties": props, "additionalProperties": false, "required": []string{"status", "scope", "source", "partial", "observedAt", "expiresAt"},
+			"if": object{"properties": object{"status": object{"const": "current"}}}, "then": object{"required": []string{"values"}}, "else": object{"not": object{"required": []string{"values"}}}}
+	}
+	if !o.many() {
+		return row
+	}
+	return object{"type": "object", "properties": object{"items": object{"type": "array", "items": row, "maxItems": 50}, "nextAfter": object{"type": "string", "pattern": idPattern.String()}}, "required": []string{"items"}, "additionalProperties": false}
 }
 
 func CatalogSHA256() string {
@@ -69,7 +98,7 @@ func CatalogSHA256() string {
 	for _, o := range catalog {
 		entries = append(entries, object{"operation": o, "descriptor": o.descriptor()})
 	}
-	raw, err := json.Marshal(object{"protocol": Protocol, "version": 1, "tools": entries})
+	raw, err := json.Marshal(object{"protocol": Protocol, "auxiliary": auxiliaryCatalog(), "tools": entries})
 	if err != nil {
 		panic("invalid static MCP catalog")
 	}

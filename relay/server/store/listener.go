@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/netbirdio/netbird/shared/relay/messages"
+	"github.com/bitwisexornot/netbranch/shared/relay/messages"
 )
 
 // pendingState is the undelivered notifications of one peer. Only four cases need

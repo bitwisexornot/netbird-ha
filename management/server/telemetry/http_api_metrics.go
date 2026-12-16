@@ -13,8 +13,8 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/netbirdio/netbird/formatter/hook"
-	nbContext "github.com/netbirdio/netbird/management/server/context"
+	"github.com/bitwisexornot/netbranch/formatter/hook"
+	nbContext "github.com/bitwisexornot/netbranch/management/server/context"
 )
 
 const (

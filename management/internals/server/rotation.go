@@ -6,10 +6,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/netbirdio/netbird/management/internals/modules/mcpapi"
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	d "github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/resourcegate"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/mcpapi"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
+	d "github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/resourcegate"
 	"github.com/redis/go-redis/v9"
 )
 

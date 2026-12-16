@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/client/netevents/sweep"
-	"github.com/netbirdio/netbird/relay/server"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/client/netevents/sweep"
+	"github.com/bitwisexornot/netbranch/relay/server"
 )
 
 const lifecycleTestTimeout = 15 * time.Second

@@ -38,15 +38,15 @@ func TestRenderDeny_AnthropicSurfaceMirrorsVendorShape(t *testing.T) {
 	errObj, ok := body["error"].(map[string]any)
 	require.True(t, ok, "error must be an object")
 	assert.Equal(t, "permission_error", errObj["type"], "403 maps to permission_error")
-	assert.Equal(t, "NetBird: LLM policy limit exceeded", errObj["message"],
-		"the vendor message names NetBird, so the client does not blame the provider")
+	assert.Equal(t, "NetBranch: LLM policy limit exceeded", errObj["message"],
+		"the vendor message names NetBranch, so the client does not blame the provider")
 
-	// The NetBird code stays put so existing consumers keep working. The
+	// The NetBranch code stays put so existing consumers keep working. The
 	// top-level message carries the prefix too: Claude Code shows it in
 	// preference to the envelope's.
 	assert.Equal(t, "llm_policy.budget_cap_exceeded", body["code"])
-	assert.Equal(t, "NetBird: LLM policy limit exceeded", body["message"],
-		"the message Claude Code shows names NetBird")
+	assert.Equal(t, "NetBranch: LLM policy limit exceeded", body["message"],
+		"the message Claude Code shows names NetBranch")
 	assert.Equal(t, "llm_limit_check", body["middleware"])
 }
 
@@ -64,10 +64,10 @@ func TestRenderDeny_OpenAISurfaceMirrorsVendorShape(t *testing.T) {
 	errObj, ok := body["error"].(map[string]any)
 	require.True(t, ok, "error must be an object")
 	assert.Equal(t, "invalid_request_error", errObj["type"])
-	assert.Equal(t, "llm_policy.model_blocked", errObj["code"], "the NetBird code rides in the vendor code field")
-	assert.Equal(t, "NetBird: model is not in the policy allowlist", errObj["message"],
-		"the vendor message names NetBird, so the client does not blame the provider")
-	assert.Equal(t, "NetBird: model is not in the policy allowlist", body["message"],
+	assert.Equal(t, "llm_policy.model_blocked", errObj["code"], "the NetBranch code rides in the vendor code field")
+	assert.Equal(t, "NetBranch: model is not in the policy allowlist", errObj["message"],
+		"the vendor message names NetBranch, so the client does not blame the provider")
+	assert.Equal(t, "NetBranch: model is not in the policy allowlist", body["message"],
 		"the top-level message matches the envelope's")
 }
 

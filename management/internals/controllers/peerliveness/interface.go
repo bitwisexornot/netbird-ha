@@ -6,8 +6,8 @@ import (
 	"context"
 	"time"
 
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/types"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 )
 
 // Controller owns the liveness of this management instance and of the peers it serves.

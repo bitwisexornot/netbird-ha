@@ -17,6 +17,7 @@ func TestNewUpdate(t *testing.T) {
 		fmt.Fprintf(w, "10.0.0")
 	}))
 	defer svr.Close()
+	t.Cleanup(func() { versionURL = "" })
 	versionURL = svr.URL
 
 	wg := &sync.WaitGroup{}
@@ -42,6 +43,7 @@ func TestDoNotUpdate(t *testing.T) {
 		fmt.Fprintf(w, "10.0.0")
 	}))
 	defer svr.Close()
+	t.Cleanup(func() { versionURL = "" })
 	versionURL = svr.URL
 
 	wg := &sync.WaitGroup{}
@@ -67,6 +69,7 @@ func TestDaemonUpdate(t *testing.T) {
 		fmt.Fprintf(w, "11.0.0")
 	}))
 	defer svr.Close()
+	t.Cleanup(func() { versionURL = "" })
 	versionURL = svr.URL
 
 	wg := &sync.WaitGroup{}

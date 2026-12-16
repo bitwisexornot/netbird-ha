@@ -1,6 +1,6 @@
 package networkmonitor
 
-import "github.com/netbirdio/netbird/client/internal/routemanager/systemops"
+import "github.com/bitwisexornot/netbranch/client/internal/routemanager/systemops"
 
 // offlineCheckNextHops returns the next hops the checker filters on while no
 // default exists. The Windows checker ignores an added default with the

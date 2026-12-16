@@ -8,8 +8,8 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/iface/wgproxy/loopback"
-	udpProxy "github.com/netbirdio/netbird/client/iface/wgproxy/udp"
+	"github.com/bitwisexornot/netbranch/client/iface/wgproxy/loopback"
+	udpProxy "github.com/bitwisexornot/netbranch/client/iface/wgproxy/udp"
 )
 
 const (

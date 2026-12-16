@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	nbRelay "github.com/netbirdio/netbird/shared/relay"
-	"github.com/netbirdio/netbird/shared/relay/messages"
+	nbRelay "github.com/bitwisexornot/netbranch/shared/relay"
+	"github.com/bitwisexornot/netbranch/shared/relay/messages"
 
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"

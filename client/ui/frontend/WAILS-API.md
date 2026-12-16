@@ -1,7 +1,7 @@
 <!-- WAILS-API.md | client/ui/frontend/WAILS-API.md | rev 1.0.0 -->
 # Wails Go API reference (frontend)
 
-Reference for every binding method and model shape exposed to the frontend. Generated from `client/ui/services/*.go` via `wails3 generate bindings -clean=true -ts` — regenerate after any Go-side change. Authoritative source is always `bindings/github.com/netbirdio/netbird/client/ui/services/*.ts`.
+Reference for every binding method and model shape exposed to the frontend. Generated from `client/ui/services/*.go` via `wails3 generate bindings -clean=true -ts` — regenerate after any Go-side change. Authoritative source is always `bindings/github.com/bitwisexornot/netbranch/client/ui/services/*.ts`.
 
 Every method returns `$CancellablePromise<T>` (a Wails3 wrapper around `Promise`). Call `.cancel()` to abort the underlying gRPC call; in practice we just `await` and let it run.
 
@@ -37,14 +37,14 @@ Subscribe with `Events.On(name, handler)` from `@wailsio/runtime`. Handlers rece
 
 | Event | Payload | Fires on |
 |---|---|---|
-| `netbird:status` | `Status` | Daemon SubscribeStatus snapshot — connection-state change, peer-list change, address change, mgmt/signal flip. Synthetic `StatusDaemonUnavailable` is emitted when the gRPC socket is unreachable, and a synthetic `Connecting` is emitted at the start of an active profile switch. |
-| `netbird:event` | `SystemEvent` | One push per daemon SubscribeEvents item (DNS / network / authentication / connectivity / system). Used by the tray for OS toasts; the TS side reads events through `Status.events` instead. |
-| `netbird:update:available` | `UpdateAvailable` | Daemon detected a new version (fan-out of the `new_version_available` metadata key). |
-| `netbird:preferences:changed` | `{ language: string }` | Fires after every successful `Preferences.SetLanguage` (including the caller's own window). `src/lib/i18n.ts` subscribes and calls `i18next.changeLanguage`. |
-| `netbird:update:progress` | `UpdateProgress` | Daemon enforced-update install progress (`action: "show"` etc.). |
+| `netbranch:status` | `Status` | Daemon SubscribeStatus snapshot — connection-state change, peer-list change, address change, mgmt/signal flip. Synthetic `StatusDaemonUnavailable` is emitted when the gRPC socket is unreachable, and a synthetic `Connecting` is emitted at the start of an active profile switch. |
+| `netbranch:event` | `SystemEvent` | One push per daemon SubscribeEvents item (DNS / network / authentication / connectivity / system). Used by the tray for OS toasts; the TS side reads events through `Status.events` instead. |
+| `netbranch:update:available` | `UpdateAvailable` | Daemon detected a new version (fan-out of the `new_version_available` metadata key). |
+| `netbranch:preferences:changed` | `{ language: string }` | Fires after every successful `Preferences.SetLanguage` (including the caller's own window). `src/lib/i18n.ts` subscribes and calls `i18next.changeLanguage`. |
+| `netbranch:update:progress` | `UpdateProgress` | Daemon enforced-update install progress (`action: "show"` etc.). |
 | `trigger-login` | (none) | Tray request to start native enrollment. The main status switch calls `startConnection()`. |
 
-The two stream loops behind `netbird:status` and `netbird:event` start automatically — `main.go` calls `peers.Watch(context.Background())` at boot. `Peers.Watch` is still exported but the frontend doesn't need to invoke it.
+The two stream loops behind `netbranch:status` and `netbranch:event` start automatically — `main.go` calls `peers.Watch(context.Background())` at boot. `Peers.Watch` is still exported but the frontend doesn't need to invoke it.
 
 ## `Connection`
 
@@ -56,7 +56,7 @@ Connection.Logout(p: LogoutParams): Promise<void>
 Connection.OpenURL(url: string): Promise<void>               // honors $BROWSER
 ```
 
-`Login` uses the foreground Go process to display a native sign-in dialog when the daemon returns a pending operation. Credentials never enter the webview. After successful login, call `Up` in async mode. Status flows back through `netbird:status`. A legacy result requesting a browser login must abort the connection. See `src/lib/connection.ts` and [native enrollment](../../PORTAL.md).
+`Login` uses the foreground Go process to display a native sign-in dialog when the daemon returns a pending operation. Credentials never enter the webview. After successful login, call `Up` in async mode. Status flows back through `netbranch:status`. A legacy result requesting a browser login must abort the connection. See `src/lib/connection.ts` and [native enrollment](../../PORTAL.md).
 
 ## `Peers`
 
@@ -75,7 +75,7 @@ Peers.CancelProfileSwitch(): Promise<void>
 ProfileSwitcher.SwitchActive(p: ProfileRef): Promise<void>
 ```
 
-The single entry point both tray and frontend should use for profile flips. Applies the reconnect policy below, mirrors the switch into the user-side `profilemanager` (so the CLI's `netbird up` reads a consistent active profile), and drives the optimistic-Connecting paint via `Peers.BeginProfileSwitch`.
+The single entry point both tray and frontend should use for profile flips. Applies the reconnect policy below, mirrors the switch into the user-side `profilemanager` (so the CLI's `netbranch up` reads a consistent active profile), and drives the optimistic-Connecting paint via `Peers.BeginProfileSwitch`.
 
 Reconnect policy (driven by `prevStatus` captured at entry):
 
@@ -97,7 +97,7 @@ Profiles.Add(p: ProfileRef): Promise<void>
 Profiles.Remove(p: ProfileRef): Promise<void>
 ```
 
-`Profile.email` is populated by the **UI process** reading the per-profile state file (`~/Library/Application Support/netbird/<name>.state.json` on macOS), not by the daemon — the daemon runs as root and can't read user-owned files.
+`Profile.email` is populated by the **UI process** reading the per-profile state file (`~/Library/Application Support/netbranch/<name>.state.json` on macOS), not by the daemon — the daemon runs as root and can't read user-owned files.
 
 ## `Settings`
 
@@ -178,7 +178,7 @@ Preferences.Get(): Promise<UIPreferences>                   // { language: strin
 Preferences.SetLanguage(code: LanguageCode): Promise<void>  // rejects on unknown code
 ```
 
-`SetLanguage` validates against the loaded `i18n.Bundle`, persists to `os.UserConfigDir()/netbird/ui-preferences.json`, and emits `netbird:preferences:changed`. The frontend's `src/lib/i18n.ts` listens to that event and calls `i18next.changeLanguage` so a flip in any window paints in all of them. Missing preferences file → defaults to `en`, written on first read.
+`SetLanguage` validates against the loaded `i18n.Bundle`, persists to `os.UserConfigDir()/netbranch/ui-preferences.json`, and emits `netbranch:preferences:changed`. The frontend's `src/lib/i18n.ts` listens to that event and calls `i18next.changeLanguage` so a flip in any window paints in all of them. Missing preferences file → defaults to `en`, written on first read.
 
 ## Daemon `Status.status` values
 

@@ -7,9 +7,9 @@ import (
 	log "github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
-	nbgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
+	nbgrpc "github.com/bitwisexornot/netbranch/management/internals/shared/grpc"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // GRPCController is a concrete implementation that manages proxy clusters and sends updates directly via gRPC.

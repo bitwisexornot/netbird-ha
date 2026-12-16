@@ -14,9 +14,9 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/system"
-	"github.com/netbirdio/netbird/shared/management/certposture"
-	mgmtProto "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/client/system"
+	"github.com/bitwisexornot/netbranch/shared/management/certposture"
+	mgmtProto "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func TestMaxRecvMsgSize(t *testing.T) {

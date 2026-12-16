@@ -8,7 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	d "github.com/netbirdio/netbird/management/server/deployment"
+	d "github.com/bitwisexornot/netbranch/management/server/deployment"
 )
 
 var testDSN = flag.String("authority-test-dsn-file", "", "protected disposable guest DSN")

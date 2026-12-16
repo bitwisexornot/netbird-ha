@@ -7,11 +7,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/server/affectedpeers"
-	resourceTypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
-	networkTypes "github.com/netbirdio/netbird/management/server/networks/types"
-	"github.com/netbirdio/netbird/management/server/posture"
-	"github.com/netbirdio/netbird/management/server/types"
+	"github.com/bitwisexornot/netbranch/management/server/affectedpeers"
+	resourceTypes "github.com/bitwisexornot/netbranch/management/server/networks/resources/types"
+	networkTypes "github.com/bitwisexornot/netbranch/management/server/networks/types"
+	"github.com/bitwisexornot/netbranch/management/server/posture"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 )
 
 // TestAffectedPeers_DependencyCoverageMatrix enumerates each network-map

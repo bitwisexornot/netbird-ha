@@ -3,5 +3,5 @@
   "services_helper": "services.py",
   "artifact_dir": ".",
   "source_archive": "go-redis-9.24.1.zip",
-  "binaries": ["netbird-server", "redis-server"]
+  "binaries": ["netbranch-server", "redis-server"]
 }

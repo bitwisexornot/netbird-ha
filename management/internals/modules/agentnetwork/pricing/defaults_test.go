@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/catalog"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/catalog"
 )
 
 // TestDefaultTable_CoversEveryCatalogModel replaces the proxy's old

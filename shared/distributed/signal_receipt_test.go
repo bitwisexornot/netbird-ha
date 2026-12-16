@@ -14,7 +14,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	signal "github.com/netbirdio/netbird/shared/signal/proto"
+	signal "github.com/bitwisexornot/netbranch/shared/signal/proto"
 )
 
 var redisConfigPath = flag.String("signal-ha-redis-config", "", "absolute path to protected integration-test Redis settings")

@@ -5,8 +5,8 @@ import (
 	"encoding/base64"
 	"fmt"
 
-	"github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/shared/management/types"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/types"
 )
 
 // EnvelopeResult is what the client engine consumes after receiving a
@@ -33,7 +33,7 @@ type EnvelopeResult struct {
 // includeIPv6 / useSourcePrefixes from the receiving peer's own record in
 // the components struct, mirroring legacy ToSyncResponse behaviour).
 //
-// dnsName is the account's DNS domain ("netbird.cloud" etc.); used when
+// dnsName is the account's DNS domain ("netbranch.cloud" etc.); used when
 // rebuilding the per-peer FQDNs that proto.RemotePeerConfig carries.
 //
 // skipRouteFirewallRules leaves RoutesFirewallRules empty. Callers that have

@@ -13,11 +13,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/firewall/fwtest"
-	firewall "github.com/netbirdio/netbird/client/firewall/manager"
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	"github.com/netbirdio/netbird/client/internal/statemanager"
+	"github.com/bitwisexornot/netbranch/client/firewall/fwtest"
+	firewall "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
 )
 
 func hasIPv6Table(t *testing.T) bool {
@@ -116,7 +116,7 @@ func TestNftablesManagerDropsIPv6WithoutOverlayAddress(t *testing.T) {
 	ns.WaitDial(t, addr, "connection must work again once the firewall is closed")
 }
 
-// countAcceptRules returns how many of the accept rules NetBird puts into host chains are in
+// countAcceptRules returns how many of the accept rules NetBranch puts into host chains are in
 // the chains of the given table.
 func countAcceptRules(t *testing.T, family nftables.TableFamily, tableName string) int {
 	t.Helper()
@@ -157,7 +157,7 @@ func TestNftablesManagerCrashCleanupRemovesIPv6Deny(t *testing.T) {
 	fwtest.SkipWithoutIPv6On(t, ns.IfaceName)
 	addr := ns.ListenHost(t)
 
-	// A table of the host, with an input chain NetBird adds its accept rule to.
+	// A table of the host, with an input chain NetBranch adds its accept rule to.
 	const hostTable = "nbtest-hostfw"
 	host := &nftables.Conn{}
 	table := host.AddTable(&nftables.Table{Name: hostTable, Family: nftables.TableFamilyIPv6})
@@ -272,7 +272,7 @@ func TestNftablesManagerAllowUnfilteredIPv6(t *testing.T) {
 	ns.WaitDial(t, addr, "IPv6 is left to the host's rules")
 }
 
-// The accept NetBird puts into a host's dual-stack table covers IPv6 as well. On a host whose
+// The accept NetBranch puts into a host's dual-stack table covers IPv6 as well. On a host whose
 // input policy is drop that accept is what lets the interface's traffic in, so the IPv6 deny has
 // to hold with the accept in place.
 func TestNftablesManagerDropsIPv6BehindHostAcceptInInetTable(t *testing.T) {
@@ -313,11 +313,11 @@ func TestNftablesManagerDropsIPv6BehindHostAcceptInInetTable(t *testing.T) {
 	t.Cleanup(func() { _ = manager.Close(nil) })
 	require.NoError(t, manager.Init(nil))
 
-	require.Equal(t, 1, countAcceptRules(t, nftables.TableFamilyINet, hostTable), "NetBird's accept must be in the host's chain")
-	assert.Error(t, ns.Dial(addr), "IPv6 must still be dropped behind NetBird's accept in the host's chain")
+	require.Equal(t, 1, countAcceptRules(t, nftables.TableFamilyINet, hostTable), "NetBranch's accept must be in the host's chain")
+	assert.Error(t, ns.Dial(addr), "IPv6 must still be dropped behind NetBranch's accept in the host's chain")
 
 	require.NoError(t, manager.Close(nil))
-	assert.Equal(t, 0, countAcceptRules(t, nftables.TableFamilyINet, hostTable), "Close must remove NetBird's accept from the host's chain")
+	assert.Equal(t, 0, countAcceptRules(t, nftables.TableFamilyINet, hostTable), "Close must remove NetBranch's accept from the host's chain")
 }
 
 var dropPolicy = nftables.ChainPolicyDrop

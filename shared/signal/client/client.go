@@ -5,10 +5,11 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
+	"runtime"
 	"strings"
 
-	"github.com/netbirdio/netbird/shared/signal/proto"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/shared/signal/proto"
+	"github.com/bitwisexornot/netbranch/version"
 
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
@@ -21,6 +22,10 @@ const (
 
 	// DirectCheck indicates support to direct mode checks
 	DirectCheck uint32 = 1
+
+	// BrowserRelay indicates a peer confined to its same-origin relay.
+	// This scheduling hint grants no authority to dial an arbitrary host.
+	BrowserRelay uint32 = 2
 )
 
 // Status is the status of the client
@@ -79,10 +84,10 @@ func UnMarshalCredential(msg *proto.Message) (*Credential, error) {
 // MarshalCredential marshal a Credential instance and returns a Message object
 func MarshalCredential(myKey wgtypes.Key, remoteKey string, p CredentialPayload) (*proto.Message, error) {
 	body := &proto.Body{
-		Type:           p.Type,
-		Payload:        fmt.Sprintf("%s:%s", p.Credential.UFrag, p.Credential.Pwd),
-		WgListenPort:   uint32(p.WgListenPort),
-		NetBirdVersion: version.NetbirdVersion(),
+		Type:             p.Type,
+		Payload:          fmt.Sprintf("%s:%s", p.Credential.UFrag, p.Credential.Pwd),
+		WgListenPort:     uint32(p.WgListenPort),
+		NetBranchVersion: version.NetbranchVersion(),
 		RosenpassConfig: &proto.RosenpassConfig{
 			RosenpassPubKey:     p.RosenpassPubKey,
 			RosenpassServerAddr: p.RosenpassAddr,
@@ -91,6 +96,9 @@ func MarshalCredential(myKey wgtypes.Key, remoteKey string, p CredentialPayload)
 	}
 	if p.RelaySrvAddress != "" {
 		body.RelayServerAddress = &p.RelaySrvAddress
+		if runtime.GOOS == "js" {
+			body.FeaturesSupported = []uint32{BrowserRelay}
+		}
 	}
 	if p.RelaySrvIP.IsValid() {
 		body.RelayServerIP = p.RelaySrvIP.Unmap().AsSlice()

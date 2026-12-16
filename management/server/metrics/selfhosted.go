@@ -1,4 +1,4 @@
-// Package metrics gather anonymous information about the usage of NetBird management
+// Package metrics gather anonymous information about the usage of NetBranch management
 package metrics
 
 import (
@@ -13,19 +13,19 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-version"
-	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
+	rpservice "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
-	nbversion "github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	nbversion "github.com/bitwisexornot/netbranch/version"
 )
 
 const (
 	// PayloadEvent identifies an event type
 	PayloadEvent = "self-hosted stats"
 	// payloadEndpoint metrics defaultEndpoint to send anonymous data
-	payloadEndpoint = "https://metrics.netbird.io"
+	payloadEndpoint = "https://metrics.netbranch.invalid"
 	// defaultPushInterval default interval to push metrics
 	defaultPushInterval = 12 * time.Hour
 	// requestTimeout http request timeout
@@ -107,12 +107,12 @@ func (w *Worker) Run(ctx context.Context) {
 
 func getMetricsInterval(ctx context.Context) time.Duration {
 	interval := defaultPushInterval
-	if os.Getenv("NETBIRD_METRICS_INTERVAL_IN_SECONDS") != "" {
-		newInterval, err := time.ParseDuration(os.Getenv("NETBIRD_METRICS_INTERVAL_IN_SECONDS") + "s")
+	if os.Getenv("NETBRANCH_METRICS_INTERVAL_IN_SECONDS") != "" {
+		newInterval, err := time.ParseDuration(os.Getenv("NETBRANCH_METRICS_INTERVAL_IN_SECONDS") + "s")
 		if err != nil {
-			log.WithContext(ctx).Errorf("unable to parse NETBIRD_METRICS_INTERVAL_IN_SECONDS, using default interval %v. Error: %v", defaultPushInterval, err)
+			log.WithContext(ctx).Errorf("unable to parse NETBRANCH_METRICS_INTERVAL_IN_SECONDS, using default interval %v. Error: %v", defaultPushInterval, err)
 		} else {
-			log.WithContext(ctx).Infof("using NETBIRD_METRICS_INTERVAL_IN_SECONDS %s", newInterval)
+			log.WithContext(ctx).Infof("using NETBRANCH_METRICS_INTERVAL_IN_SECONDS %s", newInterval)
 			interval = newInterval
 		}
 	}
@@ -158,7 +158,7 @@ func (w *Worker) sendMetrics(ctx context.Context) error {
 
 	log.WithContext(ctx).Infof("sent anonymous metrics, next push will happen in %s. "+
 		"You can disable these metrics by running with flag --disable-anonymous-metrics,"+
-		" see more information at https://docs.netbird.io/about-netbird/faq#why-and-what-are-the-anonymous-usage-metrics", getMetricsInterval(ctx))
+		" see more information at https://docs.netbranch.io/about-netbranch/faq#why-and-what-are-the-anonymous-usage-metrics", getMetricsInterval(ctx))
 
 	return nil
 }
@@ -221,7 +221,7 @@ func (w *Worker) generateProperties(ctx context.Context) properties {
 		servicesAuthPassword      int
 		servicesAuthPin           int
 		servicesAuthOIDC          int
-		// Private-service signals — track adoption of NetBird-only mode
+		// Private-service signals — track adoption of NetBranch-only mode
 		// (services backed by an embedded proxy peer + access groups).
 		servicesPrivate                int
 		servicesPrivateWithGroups      int
@@ -238,7 +238,7 @@ func (w *Worker) generateProperties(ctx context.Context) properties {
 	servicesTargetType = make(map[rpservice.TargetType]int)
 	uptime = time.Since(w.startupTime).Seconds()
 	connections := w.connManager.GetAllConnectedPeers()
-	version = nbversion.NetbirdVersion()
+	version = nbversion.NetbranchVersion()
 
 	customDomains, customDomainsValidated, _ := w.dataSource.GetCustomDomainsCounts(ctx)
 

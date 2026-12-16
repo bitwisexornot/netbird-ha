@@ -1,7 +1,7 @@
 {
-  "client": "bin/netbird",
-  "legacy_client": "bin/netbird-legacy",
-  "server": "bin/netbird-server",
+  "client": "bin/netbranch",
+  "legacy_client": "bin/netbranch-legacy",
+  "server": "bin/netbranch-server",
   "management_port": 18080,
   "health_port": 19000,
   "metrics_port": 19090,

@@ -12,7 +12,7 @@ import (
 	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
 
-	nbnet "github.com/netbirdio/netbird/client/net"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
 // The probe must pick the source the raw sockets get on send, which carry the
@@ -27,7 +27,7 @@ func TestSrcProbe_HonoursControlPlaneMark(t *testing.T) {
 
 	const (
 		table = 4242
-		// Below the client's own rules, so a default route in the netbird table cannot win.
+		// Below the client's own rules, so a default route in the netbranch table cannot win.
 		priority = 90
 	)
 	dst := netip.MustParseAddr("192.0.2.1")

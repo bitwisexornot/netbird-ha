@@ -7,7 +7,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/domain"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/domain"
 )
 
 // MigrateCustomDomainValidationExpiry gives existing pending registrations a validation window.

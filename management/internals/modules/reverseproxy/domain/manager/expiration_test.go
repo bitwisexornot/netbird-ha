@@ -11,11 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/domain"
-	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	"github.com/netbirdio/netbird/management/server/activity"
-	"github.com/netbirdio/netbird/management/server/mock_server"
-	nbstore "github.com/netbirdio/netbird/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/domain"
+	rpservice "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	"github.com/bitwisexornot/netbranch/management/server/mock_server"
+	nbstore "github.com/bitwisexornot/netbranch/management/server/store"
 )
 
 func TestValidateDomain_ExpiredRegistration(t *testing.T) {
@@ -233,7 +233,7 @@ func setupClockDomainTest(t *testing.T) *domainTestEnv {
 	t.Helper()
 	// Network driver watchers cannot share cancellation channels across synctest bubbles.
 	// Store boundary and concurrency tests still exercise the selected database engine.
-	t.Setenv("NETBIRD_STORE_ENGINE", "sqlite")
+	t.Setenv("NETBRANCH_STORE_ENGINE", "sqlite")
 	return setupDomainTest(t)
 }
 

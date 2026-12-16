@@ -31,7 +31,7 @@ const (
 var (
 	fwmarkBase = loadFwmarkBase()
 
-	// ControlPlaneMark is the fwmark value used to mark packets that should not be routed through the NetBird interface to
+	// ControlPlaneMark is the fwmark value used to mark packets that should not be routed through the NetBranch interface to
 	// avoid routing loops.
 	// This includes all control plane traffic (mgmt, signal, flows), relay, ICE/stun/turn and everything that is emitted by the wireguard socket.
 	// It doesn't collide with the other marks, as the others are used for data plane traffic only.
@@ -51,10 +51,10 @@ var (
 	// PreroutingFwmarkRedirected is applied to packets that were redirected (input -> forward, e.g. by Docker or Podman) for special handling.
 	PreroutingFwmarkRedirected = fwmarkBase | offsetRedirected
 
-	// PreroutingFwmarkMasquerade is applied to packets that arrive from the NetBird interface and should be masqueraded.
+	// PreroutingFwmarkMasquerade is applied to packets that arrive from the NetBranch interface and should be masqueraded.
 	PreroutingFwmarkMasquerade = fwmarkBase | offsetMasquerade
 
-	// PreroutingFwmarkMasqueradeReturn is applied to packets that will leave through the NetBird interface and should be masqueraded.
+	// PreroutingFwmarkMasqueradeReturn is applied to packets that will leave through the NetBranch interface and should be masqueraded.
 	PreroutingFwmarkMasqueradeReturn = fwmarkBase | offsetMasqueradeReturn
 )
 

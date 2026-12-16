@@ -9,10 +9,10 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/mdm"
-	"github.com/netbirdio/netbird/client/ui/preferences"
-	"github.com/netbirdio/netbird/client/ui/services"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/ui/preferences"
+	"github.com/bitwisexornot/netbranch/client/ui/services"
 )
 
 // autostartDefaultState carries the guard inputs of the one-time autostart
@@ -32,7 +32,7 @@ func shouldEnableAutostartDefault(s autostartDefaultState) (bool, string) {
 	case s.mdmDisabled:
 		return false, "autostart disabled by MDM policy"
 	case s.priorInstall:
-		return false, "existing NetBird installation"
+		return false, "existing NetBranch installation"
 	}
 	return true, ""
 }
@@ -43,11 +43,11 @@ func autostartDisabledByMDM(policy *mdm.Policy) bool {
 	return disabled
 }
 
-// netbirdFootprintExists reports whether the machine already carries NetBird
+// netbranchFootprintExists reports whether the machine already carries NetBranch
 // daemon config or state, meaning this is not a genuinely fresh install. It is
 // the update-safety gate for the autostart default: upgrading users always
 // have a footprint, so an update can never trigger a autostart entry write.
-func netbirdFootprintExists() bool {
+func netbranchFootprintExists() bool {
 	candidates := []string{
 		profilemanager.DefaultConfigPath,
 		filepath.Join(profilemanager.DefaultConfigPathDir, "config.json"),
@@ -81,7 +81,7 @@ func applyAutostartDefault(ctx context.Context, autostart *services.Autostart, p
 		}
 	}
 
-	priorFootprint := netbirdFootprintExists() || prefsFileExisted
+	priorFootprint := netbranchFootprintExists() || prefsFileExisted
 
 	if prefs.Get().AutostartInitialized {
 		return

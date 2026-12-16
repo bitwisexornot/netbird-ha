@@ -6,7 +6,7 @@ package server
 import (
 	"context"
 	"crypto/tls"
-	"github.com/netbirdio/netbird/management/server/resourcegate"
+	"github.com/bitwisexornot/netbranch/management/server/resourcegate"
 	"net/http"
 	"os"
 	"time"
@@ -21,34 +21,34 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
 
-	"github.com/netbirdio/netbird/encryption"
-	"github.com/netbirdio/netbird/formatter/hook"
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork"
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/accesslogs"
-	accesslogsmanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/accesslogs/manager"
-	proxyactivity "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/activity"
-	proxyactivitymanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/activity/manager"
-	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	networkmapdb "github.com/netbirdio/netbird/management/internals/network_map_db"
-	networkmapdbfactory "github.com/netbirdio/netbird/management/internals/network_map_db/factory"
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/management/internals/shared/db"
-	nbgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
-	"github.com/netbirdio/netbird/management/server/activity"
-	activitystore "github.com/netbirdio/netbird/management/server/activity/store"
-	"github.com/netbirdio/netbird/management/server/api/v1alpha1"
-	peerAuth "github.com/netbirdio/netbird/management/server/auth"
-	nbcache "github.com/netbirdio/netbird/management/server/cache"
-	nbContext "github.com/netbirdio/netbird/management/server/context"
-	nbhttp "github.com/netbirdio/netbird/management/server/http"
-	"github.com/netbirdio/netbird/management/server/http/middleware"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/telemetry"
-	"github.com/netbirdio/netbird/management/server/types"
-	mgmtProto "github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/shared/ratelimit"
-	"github.com/netbirdio/netbird/trustedproxy"
-	"github.com/netbirdio/netbird/util/crypt"
+	"github.com/bitwisexornot/netbranch/encryption"
+	"github.com/bitwisexornot/netbranch/formatter/hook"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/accesslogs"
+	accesslogsmanager "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/accesslogs/manager"
+	proxyactivity "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/activity"
+	proxyactivitymanager "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/activity/manager"
+	rpservice "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
+	networkmapdbfactory "github.com/bitwisexornot/netbranch/management/internals/network_map_db/factory"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
+	"github.com/bitwisexornot/netbranch/management/internals/shared/db"
+	nbgrpc "github.com/bitwisexornot/netbranch/management/internals/shared/grpc"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	activitystore "github.com/bitwisexornot/netbranch/management/server/activity/store"
+	"github.com/bitwisexornot/netbranch/management/server/api/v1alpha1"
+	peerAuth "github.com/bitwisexornot/netbranch/management/server/auth"
+	nbcache "github.com/bitwisexornot/netbranch/management/server/cache"
+	nbContext "github.com/bitwisexornot/netbranch/management/server/context"
+	nbhttp "github.com/bitwisexornot/netbranch/management/server/http"
+	"github.com/bitwisexornot/netbranch/management/server/http/middleware"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	mgmtProto "github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/ratelimit"
+	"github.com/bitwisexornot/netbranch/trustedproxy"
+	"github.com/bitwisexornot/netbranch/util/crypt"
 )
 
 const (
@@ -140,7 +140,7 @@ func (s *BaseServer) newMainStore(ctx context.Context, conn *db.Conn) (store.Sto
 			return nil, err
 		}
 	}
-	value, err := store.NewSqlStore(ctx, conn, s.Metrics(), false)
+	value, err := store.NewSqlStore(ctx, conn, s.Metrics(), s.Config.ManagementHAConfigFile != "")
 	if err != nil {
 		return nil, err
 	}

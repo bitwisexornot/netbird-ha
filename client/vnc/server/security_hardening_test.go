@@ -1,3 +1,4 @@
+// security_hardening_test.go|client/vnc/server/security_hardening_test.go|rev 4.1.0
 //go:build !js && !ios && !android
 
 package server
@@ -334,7 +335,9 @@ func TestRegisterConnAuth_RaceWithRevocation(t *testing.T) {
 	conn1, conn2 := net.Pipe()
 	defer conn1.Close()
 	defer conn2.Close()
-	require.NoError(t, srv.registerConnAuth(conn1, header))
+	subject, err := srv.authenticateSession(header)
+	require.NoError(t, err)
+	require.NoError(t, srv.registerConnAuth(conn1, header, subject))
 
 	// Revoke: empty pubkey list, nobody is authorized anymore.
 	srv.UpdateVNCAuth(nil)
@@ -342,7 +345,7 @@ func TestRegisterConnAuth_RaceWithRevocation(t *testing.T) {
 	conn3, conn4 := net.Pipe()
 	defer conn3.Close()
 	defer conn4.Close()
-	err := srv.registerConnAuth(conn3, header)
+	err = srv.registerConnAuth(conn3, header, subject)
 	if err == nil {
 		t.Fatal("expected registerConnAuth to refuse after revocation, got nil")
 	}

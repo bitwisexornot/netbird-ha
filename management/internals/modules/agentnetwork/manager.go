@@ -11,18 +11,18 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/labelgen"
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/modeldiscovery"
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/types"
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/sessionkey"
-	"github.com/netbirdio/netbird/management/server/account"
-	"github.com/netbirdio/netbird/management/server/activity"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/permissions/modules"
-	"github.com/netbirdio/netbird/management/server/permissions/operations"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/labelgen"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/modeldiscovery"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/types"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/sessionkey"
+	"github.com/bitwisexornot/netbranch/management/server/account"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/modules"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/operations"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 // ensureSessionKeys mints an ed25519 session keypair on the provider
@@ -1082,7 +1082,7 @@ func (m *managerImpl) bootstrapSelfAddressed(ctx context.Context, settings *type
 // its single target is the cluster itself with DirectUpstream. Only a cluster
 // with private capabilities can serve that. Management reports it per cluster
 // as the `private` capability, the same flag the dashboard renders as
-// supports_private when it gates NetBird-only services.
+// supports_private when it gates NetBranch-only services.
 //
 // Without this check the bootstrap happily pins to any cluster the caller
 // names, including one without private capabilities — and the endpoint it

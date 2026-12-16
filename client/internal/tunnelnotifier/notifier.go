@@ -4,8 +4,8 @@ import (
 	"container/list"
 	"sync"
 
-	"github.com/netbirdio/netbird/client/internal/dns"
-	"github.com/netbirdio/netbird/client/internal/listener"
+	"github.com/bitwisexornot/netbranch/client/internal/dns"
+	"github.com/bitwisexornot/netbranch/client/internal/listener"
 )
 
 type eventKind int

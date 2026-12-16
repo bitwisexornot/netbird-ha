@@ -8,7 +8,7 @@ index 6ce436c..edc171d 100644
 +    webpackMemoryOptimizations: true,
 +    staticGenerationMaxConcurrency: 1,
 +  },
-+  generateBuildId: async () => "netbird-dashboard-v2.101.0-next16.5.1",
++  generateBuildId: async () => "netbranch-dashboard-v2.101.0-next16.5.1",
 @@ -10,2 +16 @@ const nextConfig = {
 -    NEXT_PUBLIC_DASHBOARD_VERSION:
 -      process.env.NEXT_PUBLIC_DASHBOARD_VERSION || "development",
@@ -672,7 +672,7 @@ index 036348a..d459777 100644
 --- a/postbuild.js
 +++ b/postbuild.js
 @@ -12,0 +13 @@ const PLACEHOLDER = "NB_INLINE_SCRIPT_PLACEHOLDER";
-+const RUNTIME_SCRIPT = '<script src="/netbird-runtime-config.js"></script>';
++const RUNTIME_SCRIPT = '<script src="/netbranch-runtime-config.js"></script>';
 @@ -46,0 +48,4 @@ htmlFiles.forEach((file) => {
 +  if (!contents.includes("<head>")) {
 +    throw new Error(`No HTML head for native runtime configuration in ${file}`);
@@ -690,7 +690,7 @@ index 036348a..d459777 100644
 -  writeFileSync(file, updatedFile, "utf8");
 +  const protectedFile = updatedFile.replace(/<script([^>]*)src="(\/[^"]+)"([^>]*)>/g,
 +    (tag, before, url, after) => {
-+      if (url === "/netbird-runtime-config.js") return tag;
++      if (url === "/netbranch-runtime-config.js") return tag;
 +      const data = readFileSync(join(baseDir, decodeURIComponent(url.split("?")[0])));
 +      const integrity = createHash("sha384").update(data).digest("base64");
 +      return '<script integrity="sha384-' + integrity + '"' + before + 'src="' + url + '"' + after + '>';
@@ -733,7 +733,7 @@ index b247f79..bdf0d5e 100644
 @@ -27,2 +26,0 @@ import DangerZoneTab from "@/modules/settings/DangerZoneTab";
 -import IdentityProvidersTab from "@/modules/settings/IdentityProvidersTab";
 -import MCPTab from "@/modules/settings/MCPTab";
-@@ -79,7 +76,0 @@ export default function NetBirdSettings() {
+@@ -79,7 +76,0 @@ export default function NetBranchSettings() {
 -              {account?.settings?.embedded_idp_enabled &&
 -                permission?.identity_providers?.read && (
 -                  <VerticalTabs.Trigger value="identity-providers">
@@ -741,15 +741,15 @@ index b247f79..bdf0d5e 100644
 -                    Identity Providers
 -                  </VerticalTabs.Trigger>
 -                )}
-@@ -118,4 +108,0 @@ export default function NetBirdSettings() {
+@@ -118,4 +108,0 @@ export default function NetBranchSettings() {
 -              <VerticalTabs.Trigger value="mcp" data-testid="settings-tab-mcp">
 -                <CodeIcon size={14} />
 -                MCP
 -              </VerticalTabs.Trigger>
-@@ -134,2 +120,0 @@ export default function NetBirdSettings() {
+@@ -134,2 +120,0 @@ export default function NetBranchSettings() {
 -            {account?.settings?.embedded_idp_enabled &&
 -              permission?.identity_providers?.read && <IdentityProvidersTab />}
-@@ -141 +125,0 @@ export default function NetBirdSettings() {
+@@ -141 +125,0 @@ export default function NetBranchSettings() {
 -            {account && permission.settings.read && <MCPTab />}
 diff --git a/src/app/error/page.tsx b/src/app/error/page.tsx
 index 6c96d2e..3251627 100644
@@ -786,7 +786,7 @@ index 77eaafd..666843e 100644
 -  const [tempQueryParams, setTempQueryParams] = useLocalStorage<{
 -    path: string;
 -    params: string;
--  } | null>("netbird-query-params", null);
+-  } | null>("netbranch-query-params", null);
 -  const [queryParams, setQueryParams] = useState("");
 -
 -  useEffect(() => {
@@ -996,7 +996,7 @@ index 0000000..a31c321
 +        onSubmit={signIn}
 +        aria-busy={busy}
 +      >
-+        <h1 className="text-2xl font-semibold">Sign in to NetBird HA</h1>
++        <h1 className="text-2xl font-semibold">Sign in to NetBranch</h1>
 +        <p className="text-sm break-all">
 +          Verify this address before entering credentials.
 +          <br />
@@ -1220,7 +1220,7 @@ index 0000000..cfd2408
 +      method: "POST",
 +      headers,
 +      body,
-+      signal: AbortSignal.any([this.stop.signal, AbortSignal.timeout(12000)]),
++      signal: AbortSignal.any([this.stop.signal, AbortSignal.timeout(path === "/session" ? 30000 : 12000)]),
 +    }).catch(() => {
 +      throw new SessionIssue(OFFLINE);
 +    });
@@ -1261,7 +1261,7 @@ index 0000000..cfd2408
 +      !jti ||
 +      typeof jti !== "string" ||
 +      this.serial === jti ||
-+      aud !== "netbird-dashboard"
++      aud !== "netbranch-dashboard"
 +    )
 +      throw new SessionIssue(UNKNOWN);
 +    this.signedDeadline = Math.min(exp * 1000, this.bornWall + MAX_SESSION_MS);
@@ -1542,8 +1542,8 @@ index 31ecfae..8c90326 100644
 +import { useSession } from "@/auth/Session";
 @@ -37,4 +37 @@ export default function ApplicationProvider({ children }: Props) {
 -  const [latestRelease, setLatestRelease] = useLocalStorage<
--    NetbirdRelease | undefined
--  >("netbird-latest-release", undefined);
+-    NetbranchRelease | undefined
+-  >("netbranch-latest-release", undefined);
 -  const { oidcUser: user } = useOidcUser();
 +  const { currentUser: user } = useSession();
 @@ -43,2 +39,0 @@ export default function ApplicationProvider({ children }: Props) {
@@ -1555,7 +1555,7 @@ index 31ecfae..8c90326 100644
 -
 -  const [globalApiParams, setGlobalApiParams] = useLocalStorage<
 -    Params | undefined
--  >("netbird-api-params", undefined);
+-  >("netbranch-api-params", undefined);
 -
 -  const populateCache = useCallback(
 -    async (tries = 0) => {
@@ -1585,7 +1585,7 @@ index 31ecfae..8c90326 100644
 @@ -91,19 +57,2 @@ export default function ApplicationProvider({ children }: Props) {
 -  useEffect(() => {
 -    async function fetchLatestRelease() {
--      const release = await getLatestNetbirdRelease(latestRelease);
+-      const release = await getLatestNetbranchRelease(latestRelease);
 -      setLatestRelease(release);
 -    }
 -    fetchLatestRelease().then();
@@ -1729,7 +1729,7 @@ index d454090..a8a8e66 100644
 -import { useOidcUser } from "@axa-fr/react-oidc";
 +import { useSession } from "@/auth/Session";
 @@ -55 +54,0 @@ export default function DashboardLayout({
--                        {!isNetBirdCloud() && <OnboardingProvider />}
+-                        {!isNetBranchCloud() && <OnboardingProvider />}
 @@ -95 +94 @@ function DashboardPageContent({
 -  const { oidcUser: user } = useOidcUser();
 +  const { currentUser: user } = useSession();
@@ -2108,7 +2108,7 @@ index 7a2041c..ad78bad 100644
 -                  registered with SSO.
 +                  registered with interactive login.
 @@ -403,11 +359,0 @@ export default function AuthenticationTab({ account }: Readonly<Props>) {
--      {isNetBirdCloud() && (
+-      {isNetBranchCloud() && (
 -        <>
 -          <Separator />
 -          <div className={"p-default py-8 pb-0 max-w-2xl"}>
@@ -2140,7 +2140,7 @@ index 5912687..a499ce1 100644
 @@ -54 +47 @@ async function apiRequest<T>(
 -  const res = await oidcFetch(`${origin}${newUrl}`, {
 +  const res = await sessionFetch(`${origin}${newUrl}`, {
-@@ -85,42 +78,2 @@ export function useNetBirdFetch(ignoreError: boolean = false): {
+@@ -85,42 +78,2 @@ export function useNetBranchFetch(ignoreError: boolean = false): {
 -  const tokenSource = config.tokenSource || "accessToken";
 -  const { idToken } = useOidcIdToken();
 -  const { accessToken } = useOidcAccessToken();
@@ -2263,8 +2263,8 @@ index b8e82e7..536c1d7 100644
 +  const origin =
 +    typeof window === "undefined"
 +      ? ""
-+      : (window as Window & { netbirdPublicConfig?: { apiOrigin: string } })
-+          .netbirdPublicConfig?.apiOrigin;
++      : (window as Window & { netbranchPublicConfig?: { apiOrigin: string } })
++          .netbranchPublicConfig?.apiOrigin;
 +  if (
 +    typeof window !== "undefined" &&
 +    (!origin ||
@@ -2290,7 +2290,7 @@ index b8e82e7..536c1d7 100644
 -    googleTagManagerID: configJson?.googleTagManagerID || undefined,
 -    authServiceUrl: configJson?.authServiceUrl ?? undefined,
 -    wasmPath:
--      configJson?.wasmPath || "https://pkgs.netbird.io/wasm/client/v0.85.0",
+-      configJson?.wasmPath || "https://pkgs.netbranch.io/wasm/client/v0.85.0",
 -    licensed: configJson?.licensed === "true",
 -    cloud: configJson?.cloud === "true",
 -    agentNetworkOnly: configJson?.agentNetworkOnly === "true",
@@ -2340,10 +2340,10 @@ index b8e82e7..536c1d7 100644
 +    assistantApiOrigin: "",
 +    analyticsExcludedEmails: [],
 +  };
-diff --git a/src/utils/netbird.ts b/src/utils/netbird.ts
+diff --git a/src/utils/netbranch.ts b/src/utils/netbranch.ts
 index 8e7ec6d..79bf1fa 100644
---- a/src/utils/netbird.ts
-+++ b/src/utils/netbird.ts
+--- a/src/utils/netbranch.ts
++++ b/src/utils/netbranch.ts
 @@ -139 +139 @@ export const isAuth0 = () => {
 -  return config.auth0Auth;
 +  return false;

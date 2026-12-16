@@ -12,7 +12,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/pkcs11"
+	"github.com/bitwisexornot/netbranch/client/internal/pkcs11"
 )
 
 const (

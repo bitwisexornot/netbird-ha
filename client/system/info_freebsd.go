@@ -13,9 +13,9 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/system/detect_cloud"
-	"github.com/netbirdio/netbird/client/system/detect_platform"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/client/system/detect_cloud"
+	"github.com/bitwisexornot/netbranch/client/system/detect_platform"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 // UpdateStaticInfoAsync is a no-op on Android as there is no static info to update
@@ -56,7 +56,7 @@ func GetInfo(ctx context.Context) *Info {
 		OSVersion:        osVersion,
 		Hostname:         extractDeviceName(ctx, systemHostname),
 		CPUs:             runtime.NumCPU(),
-		NetbirdVersion:   version.NetbirdVersion(),
+		NetbranchVersion:   version.NetbranchVersion(),
 		UIVersion:        extractUserAgent(ctx),
 		KernelVersion:    osInfo[1],
 		NetworkAddresses: addrs,

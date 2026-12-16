@@ -7,7 +7,7 @@ import (
 	"database/sql"
 	"testing"
 
-	networkmapdb "github.com/netbirdio/netbird/management/internals/network_map_db"
+	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
 	"github.com/stretchr/testify/assert"
 )
 

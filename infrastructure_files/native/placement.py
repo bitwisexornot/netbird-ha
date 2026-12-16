@@ -1,5 +1,5 @@
 # placement.py|infrastructure_files/native/placement.py|rev 2.1.0
-"""Read-only Linux placement planner and admission witness for NetBird HA."""
+"""Read-only Linux placement planner and admission witness for NetBranch."""
 import argparse
 import hashlib
 import ipaddress as ip
@@ -18,13 +18,13 @@ import uuid
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey, Ed25519PrivateKey
 from cryptography.exceptions import InvalidSignature
 
-CONFIG = Path("/etc/netbird/placement")
-STATE = Path("/run/netbird-placement")
-LEDGER = Path("/var/lib/netbird-placement")
+CONFIG = Path("/etc/netbranch/placement")
+STATE = Path("/run/netbranch-placement")
+LEDGER = Path("/var/lib/netbranch-placement")
 # Pin the private peer's published schema identifier without distributing
 # a private example or implementation. Read the signed bytes without recoding.
 SCHEMA_ID_SHA256 = "9e3373a1604889f37d947212d51bbebafe1b6f9489f3119f321768005d8621d2"
-CONTRACT = "netbird-ha.placement.v1"
+CONTRACT = "netbranch.placement.v1"
 MODES = ("isolated-guests", "routed-classic")
 DUTIES = ("network", "security")
 REQUIRED = set("dashboard cli gateway authority audit ntp crl database dns management".split())
@@ -152,7 +152,7 @@ def addr(text):
     return value
 
 
-def domain_check(data, netbird):
+def domain_check(data, netbranch):
     shape(data, "guest machine namespace firewall dns_owner interfaces tables priorities marks zones dhcp networks routes")
     identity(data["guest"])
     need(re.fullmatch("[0-9a-f]{32}", data["machine"]) and int(data["machine"], 16), "invalid guest machine")
@@ -176,8 +176,8 @@ def domain_check(data, netbird):
     for net in addresses(data["dhcp"]):
         need(any(net.version == n.version and net.subnet_of(n) for n in nets), "DHCP outside owner domain")
     routes = addresses(data["routes"])
-    if netbird:
-        need(data["firewall"] == "netbird" and 0x1bd0 in data["tables"] and
+    if netbranch:
+        need(data["firewall"] == "netbranch" and 0x1bd0 in data["tables"] and
              {105, 110}.issubset(data["priorities"]) and
              {"value": 0x1bd00, "mask": 0xffffff00} in data["marks"], "missing managed kernel reservation")
         need(set(POOLS).issubset(nets), "reserve both future peer pools")
@@ -258,7 +258,7 @@ def validate(plan, now):
     machines, guests, adverts, sites = set(), set(), [], []
     peer = plan["contract"].split(".")[0]
     for arm in plan["arms"].values():
-        shape(arm, f"station station_uuid physical {peer} netbird sockets paths destinations tools "
+        shape(arm, f"station station_uuid physical {peer} netbranch sockets paths destinations tools "
                    "site_profile_sha256 resolver_sha256 firewall_sha256 cold_inventory_sha256 "
                    "inventory_sha256 refresh_sha256 integration_sha256")
         for k in arm:
@@ -270,7 +270,7 @@ def validate(plan, now):
         identity(arm["physical"])
         identity(arm["station_uuid"])
         need(arm["station"], "station name required")
-        ours, theirs = arm["netbird"], arm[peer]
+        ours, theirs = arm["netbranch"], arm[peer]
         forbidden = domain_check(ours, True)
         domain_check(theirs, False)
         for d in (ours, theirs):
@@ -278,16 +278,16 @@ def validate(plan, now):
             guests.add(d["guest"])
         separate(ours, theirs)
         sites.append(arm)
-        exposed = bindings(arm["sockets"], {"netbird": ours, peer: theirs})
+        exposed = bindings(arm["sockets"], {"netbranch": ours, peer: theirs})
         for protocol, a, low, high, _ in exposed:
             for other, b, left, right, _ in adverts:
                 need((protocol, a) != (other, b) or high < left or low > right, "cross-arm forwarding collision")
         adverts += exposed
         roles = {(s["owner"], s["role"]) for s in arm["sockets"]}
-        need({("netbird","edge"), (peer,"gateway"), (peer,"maintenance"), (peer,"authority"),
+        need({("netbranch","edge"), (peer,"gateway"), (peer,"maintenance"), (peer,"authority"),
               (peer,"readiness"), (peer,"gateway-management")} <= roles, "missing protected listener")
         if plan["topology"] == "routed-classic":
-            need(("netbird", "routing-peer") in roles, "separate routing peer required")
+            need(("netbranch", "routing-peer") in roles, "separate routing peer required")
             gateways = [addr(s["address"]) for s in arm["sockets"] if s["owner"] == peer and s["role"] == "gateway"]
             need(len(gateways) == 1 and any(gateways[0] in n for n in CLASSIC)
                  and not any(gateways[0] in n for n in RESERVED), "private classic ingress required")
@@ -298,7 +298,7 @@ def validate(plan, now):
     for k in ("station", "station_uuid", "physical"):
         need(sites[0][k] != sites[1][k], "shared failure domain")
     for i in (0, 1):
-        left = sites[i]["netbird"]
+        left = sites[i]["netbranch"]
         right = sites[1-i][peer]
         need(not any(a.overlaps(b) for a in addresses(left["networks"] + left["routes"])
                      for b in addresses(right["networks"] + right["routes"])), "cross-arm route conflict")
@@ -420,9 +420,9 @@ def project(plan, raw, intent):
     for key in ("coldSHA256", "runningSHA256", "refreshSHA256"):
         digest(intent[key])
     group = plan["arms"][intent["arm"]]
-    owner = group["netbird"]
+    owner = group["netbranch"]
     need(intent["tunnel"] == "" or intent["tunnel"] in owner["interfaces"], "unallocated tunnel")
-    need(intent["tunnel"] or all(row["owner"] != "netbird" or row["role"] not in ("peer","routing-peer")
+    need(intent["tunnel"] or all(row["owner"] != "netbranch" or row["role"] not in ("peer","routing-peer")
                                for row in group["sockets"]), "peer requires a local tunnel")
     effective = addresses(intent["tenantNetworks"])
     need(any(n.version == 4 for n in effective), "missing tenant")
@@ -437,8 +437,8 @@ def project(plan, raw, intent):
             "pair": plan["pair"], "owner": plan["owner"], "revision": plan["revision"],
             "generation": plan["generation"], "notBefore": plan["not_before"], "expires": plan["expires"],
             "station": group["station_uuid"], "physical": group["physical"], "domain": owner,
-            "sockets": [s for s in group["sockets"] if s["owner"] == "netbird"],
-            "firewallTables": ["netbird", "netbird_lease_" + checksum(intent["tunnel"].encode())[:24]] if intent["tunnel"] else []}
+            "sockets": [s for s in group["sockets"] if s["owner"] == "netbranch"],
+            "firewallTables": ["netbranch", "netbranch_lease_" + checksum(intent["tunnel"].encode())[:24]] if intent["tunnel"] else []}
 
 
 def compare(owner, inventory, phase):
@@ -448,7 +448,7 @@ def compare(owner, inventory, phase):
          "wrong machine or network namespace")
     tunnel = intent["tunnel"]
     if not tunnel or phase == "cold":
-        need(not any(t == "netbird" or t.startswith("netbird_lease_") for _,t in inventory["firewallTables"]),
+        need(not any(t == "netbranch" or t.startswith("netbranch_lease_") for _,t in inventory["firewallTables"]),
              "conflicting table owner")
         for family in ("-4", "-6"):
             for rule in inventory["kernel"][family+"rule"]:
@@ -542,7 +542,7 @@ def signed_observation(owner, latest, policy, seed):
     need(len(seed) == 32 and any(seed), "invalid observation key")
     key = Ed25519PrivateKey.from_private_bytes(seed)
     body = dict(latest, version=1, arm=policy["arm"], deploymentID=identity(policy["deploymentID"]))
-    message = b"netbird-ha/site-observation/v1\x00" + encode(body)[:-1]
+    message = b"netbranch/site-observation/v1\x00" + encode(body)[:-1]
     sig = key.sign(message)
     Ed25519PublicKey.from_public_bytes(bytes.fromhex(digest(policy["publicKey"]))).verify(sig, message)
     return dict(body, signature=sig.hex())

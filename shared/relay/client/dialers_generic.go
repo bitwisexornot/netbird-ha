@@ -3,10 +3,10 @@
 package client
 
 import (
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/shared/relay/client/dialer"
-	"github.com/netbirdio/netbird/shared/relay/client/dialer/quic"
-	"github.com/netbirdio/netbird/shared/relay/client/dialer/ws"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/shared/relay/client/dialer"
+	"github.com/bitwisexornot/netbranch/shared/relay/client/dialer/quic"
+	"github.com/bitwisexornot/netbranch/shared/relay/client/dialer/ws"
 )
 
 // getDialers returns the ordered dialers for connecting to the relay server. It

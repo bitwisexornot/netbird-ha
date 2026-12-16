@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/shared/management/certposture"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/shared/management/certposture"
 )
 
 // CertificateCheck passes when the peer holds a certificate, proven at meta ingestion,

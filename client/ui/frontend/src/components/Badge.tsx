@@ -13,7 +13,7 @@ type Props = HTMLAttributes<HTMLSpanElement> & {
 const VARIANT_CLASSES: Record<BadgeVariant, string> = {
     info: "bg-sky-100 border border-sky-300 text-sky-800 dark:bg-sky-900 dark:border-sky-700 dark:text-sky-200",
     neutral: "bg-nb-gray-900 border border-nb-gray-850 text-nb-gray-200",
-    brand: "bg-netbird/15 border border-netbird/30 text-netbird-700 dark:text-netbird",
+    brand: "bg-netbranch/15 border border-netbranch/30 text-netbranch-700 dark:text-netbranch",
     success:
         "bg-green-100 border border-green-300 text-green-800 dark:bg-green-900 dark:border-green-700 dark:text-green-200",
     warning:

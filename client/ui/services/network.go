@@ -5,7 +5,7 @@ package services
 import (
 	"context"
 
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 type Network struct {

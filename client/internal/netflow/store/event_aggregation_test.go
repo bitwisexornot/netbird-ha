@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/netbirdio/netbird/client/internal/netflow/types"
+	"github.com/bitwisexornot/netbranch/client/internal/netflow/types"
 	"github.com/stretchr/testify/assert"
 )
 

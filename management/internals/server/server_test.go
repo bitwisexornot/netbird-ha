@@ -12,15 +12,15 @@ import (
 	"go.opentelemetry.io/otel/metric/noop"
 	"go.uber.org/mock/gomock"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/peerliveness"
-	"github.com/netbirdio/netbird/management/internals/modules/peers"
-	"github.com/netbirdio/netbird/management/internals/modules/peers/ephemeral"
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/management/server/integrations/integrated_validator"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/settings"
-	"github.com/netbirdio/netbird/management/server/telemetry"
-	"github.com/netbirdio/netbird/management/server/types"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/peerliveness"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/peers"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/peers/ephemeral"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
+	"github.com/bitwisexornot/netbranch/management/server/integrations/integrated_validator"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/settings"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 )
 
 type noopEphemeralManager struct{}
@@ -59,7 +59,7 @@ func TestStart_DoesNotReleasePeerLivenessWhenItFailsToStart(t *testing.T) {
 }
 
 func TestNetworkMapStore_UsesEngineResolvedByConnection(t *testing.T) {
-	t.Setenv("NETBIRD_STORE_ENGINE", string(types.SqliteStoreEngine))
+	t.Setenv("NETBRANCH_STORE_ENGINE", string(types.SqliteStoreEngine))
 
 	srv := NewServer(&Config{NbConfig: &nbconfig.Config{Datadir: t.TempDir()}})
 	ctrl := gomock.NewController(t)

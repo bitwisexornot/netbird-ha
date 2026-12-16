@@ -8,7 +8,7 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/resourcegate"
+	"github.com/bitwisexornot/netbranch/management/server/resourcegate"
 )
 
 // Listener uses the resident kernel peer, never an unleased ephemeral client.
@@ -45,7 +45,7 @@ func (l *Listener) Lookup(remote netip.Addr) (string, bool) {
 		return "", false
 	}
 	deadline := time.Now().Add(300 * time.Millisecond)
-	conn, err := net.DialTimeout("unix", "/run/netbird-ha-roster/peer.sock", 250*time.Millisecond)
+	conn, err := net.DialTimeout("unix", "/run/netbranch-roster/peer.sock", 250*time.Millisecond)
 	if err != nil {
 		return "", false
 	}

@@ -14,7 +14,7 @@ import { DaemonOutdatedOverlay } from "@/components/empty-state/DaemonOutdatedOv
 import { DaemonUnavailableOverlay } from "@/components/empty-state/DaemonUnavailableOverlay.tsx";
 import { isDaemonCompatible } from "@/lib/compat";
 
-const EVENT_STATUS = "netbird:status";
+const EVENT_STATUS = "netbranch:status";
 
 type StatusContextValue = {
     status: Status | null;

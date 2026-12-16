@@ -37,7 +37,7 @@
         "listenerAddress": "100.89.0.9:8443",
         "listenerKey": "REGISTERED_LISTENER_WIREGUARD_PUBLIC_KEY_BASE64"
       },
-      "seedFile": "/etc/netbird-ha/secrets/resource-reports.seed"
+      "seedFile": "/etc/netbranch/secrets/resource-reports.seed"
     },
     {
       "policy": {
@@ -57,7 +57,7 @@
         "streamID": "ACKNOWLEDGED_RESOURCE_STREAM_UUID",
         "epoch": 1,
         "issuer": "https://auth.example",
-        "audience": "netbird-proxy-sales",
+        "audience": "netbranch-proxy-sales",
         "policyRevision": 1,
         "expiresMS": 0,
         "backendIP": "10.26.9.22",
@@ -76,7 +76,7 @@
         "listenerAddress": "100.89.0.9:8443",
         "listenerKey": "REGISTERED_LISTENER_WIREGUARD_PUBLIC_KEY_BASE64"
       },
-      "seedFile": "/etc/netbird-ha/secrets/resource-sales.seed"
+      "seedFile": "/etc/netbranch/secrets/resource-sales.seed"
     }
   ]
 }

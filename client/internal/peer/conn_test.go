@@ -13,19 +13,19 @@ import (
 	"github.com/stretchr/testify/assert"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/client/iface/configurer"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	"github.com/netbirdio/netbird/client/iface/wgproxy"
-	"github.com/netbirdio/netbird/client/internal/metrics"
-	"github.com/netbirdio/netbird/client/internal/peer/conntype"
-	"github.com/netbirdio/netbird/client/internal/peer/dispatcher"
-	"github.com/netbirdio/netbird/client/internal/peer/guard"
-	"github.com/netbirdio/netbird/client/internal/peer/ice"
-	"github.com/netbirdio/netbird/client/internal/peer/worker"
-	"github.com/netbirdio/netbird/client/internal/stdnet"
-	"github.com/netbirdio/netbird/monotime"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/client/iface/configurer"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/iface/wgproxy"
+	"github.com/bitwisexornot/netbranch/client/internal/metrics"
+	"github.com/bitwisexornot/netbranch/client/internal/peer/conntype"
+	"github.com/bitwisexornot/netbranch/client/internal/peer/dispatcher"
+	"github.com/bitwisexornot/netbranch/client/internal/peer/guard"
+	"github.com/bitwisexornot/netbranch/client/internal/peer/ice"
+	"github.com/bitwisexornot/netbranch/client/internal/peer/worker"
+	"github.com/bitwisexornot/netbranch/client/internal/stdnet"
+	"github.com/bitwisexornot/netbranch/monotime"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 var testDispatcher = dispatcher.NewConnectionDispatcher()
@@ -307,7 +307,7 @@ func TestConn_presharedKey_RosenpassManaged(t *testing.T) {
 	assert.Nil(t, conn.presharedKey([]byte("remote"), nil), "expected nil presharedKey when Rosenpass manages PSK")
 
 	// When Rosenpass hasn't taken over yet, presharedKey should provide
-	// a non-nil initial key (deterministic or from NetBird PSK).
+	// a non-nil initial key (deterministic or from NetBranch PSK).
 	conn.rosenpassInitializedPresharedKeyValidator = func(peerKey string) bool { return false }
 	assert.NotNil(t, conn.presharedKey([]byte("remote"), nil), "expected non-nil presharedKey before Rosenpass manages PSK")
 }

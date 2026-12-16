@@ -15,14 +15,14 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/client/internal/certproof"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	cProto "github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/client/system"
-	"github.com/netbirdio/netbird/shared/management/certposture"
-	"github.com/netbirdio/netbird/shared/management/certposture/certtest"
-	mgmt "github.com/netbirdio/netbird/shared/management/client"
-	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/certproof"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	cProto "github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/client/system"
+	"github.com/bitwisexornot/netbranch/shared/management/certposture"
+	"github.com/bitwisexornot/netbranch/shared/management/certposture/certtest"
+	mgmt "github.com/bitwisexornot/netbranch/shared/management/client"
+	mgmProto "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func TestCertPostureState_Record(t *testing.T) {

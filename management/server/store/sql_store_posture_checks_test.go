@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/server/posture"
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/server/posture"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 func TestSqlStore_GetPostureChecksByID(t *testing.T) {

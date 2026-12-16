@@ -11,15 +11,15 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/types"
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
-	"github.com/netbirdio/netbird/management/server/account"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/permissions/modules"
-	"github.com/netbirdio/netbird/management/server/permissions/operations"
-	"github.com/netbirdio/netbird/management/server/store"
-	nbtypes "github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/types"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
+	"github.com/bitwisexornot/netbranch/management/server/account"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/modules"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/operations"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	nbtypes "github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 // bootstrapFixture wires a real sqlite store to a gomock permissions manager
@@ -39,7 +39,7 @@ func newBootstrapFixture(t *testing.T) *bootstrapFixture {
 	if runtime.GOOS == "windows" {
 		t.Skip("sqlite store not properly supported on Windows yet")
 	}
-	t.Setenv("NETBIRD_STORE_ENGINE", string(nbtypes.SqliteStoreEngine))
+	t.Setenv("NETBRANCH_STORE_ENGINE", string(nbtypes.SqliteStoreEngine))
 
 	st, cleanUp, err := store.NewTestStoreFromSQL(context.Background(), "", t.TempDir())
 	require.NoError(t, err, "test store setup must succeed")
@@ -76,7 +76,7 @@ func ptrTo[T any](v T) *T { return &v }
 
 // seedProxy registers a proxy in clusterAddr, heartbeating now, so the labeled
 // bootstrap path has a real cluster to validate against. accountID empty makes
-// it a shared (NetBird-operated) cluster; private mirrors the capability an
+// it a shared (NetBranch-operated) cluster; private mirrors the capability an
 // proxy with private capabilities reports, nil an unreported one.
 func (f *bootstrapFixture) seedProxy(t *testing.T, proxyID, accountID, clusterAddr string, private *bool) {
 	t.Helper()
@@ -429,20 +429,20 @@ func TestCreateSettingsRejectsForeignCluster(t *testing.T) {
 }
 
 // TestCreateSettingsSharedClusterStaysPinnable pins the constraint the
-// ownership check must respect: a shared (NetBird-operated) cluster is not
+// ownership check must respect: a shared (NetBranch-operated) cluster is not
 // anybody's, so any number of accounts pin their gateways to it — including
 // an account that also runs a proxy of its own elsewhere.
 func TestCreateSettingsSharedClusterStaysPinnable(t *testing.T) {
 	ctx := context.Background()
 	f := newBootstrapFixture(t)
-	f.seedProxy(t, "shared", "", "eu.proxy.netbird.io", ptrTo(true))
+	f.seedProxy(t, "shared", "", "eu.proxy.netbranch.io", ptrTo(true))
 	f.seedProxy(t, "own", "account1", "byop.account1.example.com", ptrTo(true))
 
 	for _, account := range []string{"account1", "account2"} {
 		f.expectPermission(account, "user", modules.AgentNetworkSettings, operations.Create, true)
-		created, err := f.createSettings(ctx, account, "user", "eu.proxy.netbird.io", "")
+		created, err := f.createSettings(ctx, account, "user", "eu.proxy.netbranch.io", "")
 		require.NoError(t, err, "a shared cluster must stay pinnable by %s", account)
-		assert.Equal(t, "eu.proxy.netbird.io", created.ProxyAddress)
+		assert.Equal(t, "eu.proxy.netbranch.io", created.ProxyAddress)
 	}
 }
 
@@ -521,7 +521,7 @@ func TestCreateSettingsRejectsHostAnotherAccountPinned(t *testing.T) {
 		f := newBootstrapFixture(t)
 		for _, account := range []string{"account1", "account2"} {
 			f.expectPermission(account, "user", modules.AgentNetworkSettings, operations.Create, true)
-			_, err := f.createSettings(ctx, account, "user", "eu.proxy.netbird.io", "")
+			_, err := f.createSettings(ctx, account, "user", "eu.proxy.netbranch.io", "")
 			require.NoError(t, err, "labeled pins under one cluster are the shared-cluster shape and must not refuse each other")
 		}
 	})

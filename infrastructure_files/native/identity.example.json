@@ -1,8 +1,8 @@
 {
   "version": 1,
   "issuer": "https://auth.example",
-  "jwksURL": "https://console.example/.well-known/jwks.json",
-  "caFile": "/etc/netbird-ha/trust/issuer.pem",
+  "jwksURL": "https://auth.example/.well-known/jwks.json",
+  "caFile": "/etc/netbranch/trust/issuer.pem",
   "dashboardOrigin": "https://console.example",
   "clientOrigin": "https://login.example",
   "tenant": "site-one",

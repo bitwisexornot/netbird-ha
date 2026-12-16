@@ -1,6 +1,6 @@
 {
     "tray.tooltip": {
-        "message": "NetBird"
+        "message": "NetBranch"
     },
     "tray.status.disconnected": {
         "message": "Відключено"
@@ -54,7 +54,7 @@
         "message": "{count} дн."
     },
     "tray.menu.open": {
-        "message": "Відкрити NetBird"
+        "message": "Відкрити NetBranch"
     },
     "tray.menu.connect": {
         "message": "Підключитися"
@@ -108,19 +108,19 @@
         "message": "—"
     },
     "tray.menu.quit": {
-        "message": "Вийти з NetBird"
+        "message": "Вийти з NetBranch"
     },
     "notify.daemonOutdated.title": {
-        "message": "Служба NetBird застаріла"
+        "message": "Служба NetBranch застаріла"
     },
     "notify.daemonOutdated.body": {
-        "message": "Оновіть службу NetBird, щоб користуватися застосунком."
+        "message": "Оновіть службу NetBranch, щоб користуватися застосунком."
     },
     "notify.update.title": {
-        "message": "Доступне оновлення NetBird"
+        "message": "Доступне оновлення NetBranch"
     },
     "notify.update.body": {
-        "message": "Доступна версія NetBird {version}."
+        "message": "Доступна версія NetBranch {version}."
     },
     "notify.update.enforcedSuffix": {
         "message": " Ваш адміністратор вимагає встановити це оновлення."
@@ -141,19 +141,19 @@
         "message": "Не вдалося оновити вихідний вузол {name}"
     },
     "notify.sessionExpired.title": {
-        "message": "Сеанс NetBird закінчився"
+        "message": "Сеанс NetBranch закінчився"
     },
     "notify.sessionExpired.body": {
-        "message": "Ваш сеанс NetBird закінчився. Будь ласка, увійдіть знову."
+        "message": "Ваш сеанс NetBranch закінчився. Будь ласка, увійдіть знову."
     },
     "notify.sessionWarning.title": {
         "message": "Сеанс невдовзі закінчиться"
     },
     "notify.sessionWarning.body": {
-        "message": "Ваш сеанс NetBird закінчиться через {remaining}. Натисніть «Продовжити зараз», щоб оновити його."
+        "message": "Ваш сеанс NetBranch закінчиться через {remaining}. Натисніть «Продовжити зараз», щоб оновити його."
     },
     "notify.sessionWarning.bodyGeneric": {
-        "message": "Ваш сеанс NetBird невдовзі закінчиться. Натисніть «Продовжити зараз», щоб оновити його."
+        "message": "Ваш сеанс NetBranch невдовзі закінчиться. Натисніть «Продовжити зараз», щоб оновити його."
     },
     "notify.sessionWarning.extend": {
         "message": "Продовжити зараз"
@@ -162,10 +162,10 @@
         "message": "Закрити"
     },
     "notify.sessionWarning.failed": {
-        "message": "Не вдалося продовжити сеанс NetBird"
+        "message": "Не вдалося продовжити сеанс NetBranch"
     },
     "notify.sessionWarning.successTitle": {
-        "message": "Сеанс NetBird продовжено"
+        "message": "Сеанс NetBranch продовжено"
     },
     "notify.sessionWarning.successBody": {
         "message": "Ваш сеанс успішно продовжено."
@@ -177,10 +177,10 @@
         "message": "Сервер надіслав недійсний термін дії сеансу. Будь ласка, увійдіть знову."
     },
     "notify.mdm.policyApplied.title": {
-        "message": "Налаштування NetBird оновлено"
+        "message": "Налаштування NetBranch оновлено"
     },
     "notify.mdm.policyApplied.body": {
-        "message": "Конфігурацію NetBird оновлено відповідно до політики вашої організації."
+        "message": "Конфігурацію NetBranch оновлено відповідно до політики вашої організації."
     },
     "common.cancel": {
         "message": "Скасувати"
@@ -227,8 +227,8 @@
     "common.loading": {
         "message": "Завантаження…"
     },
-    "common.netbird": {
-        "message": "NetBird"
+    "common.netbranch": {
+        "message": "NetBranch"
     },
     "common.noResults.title": {
         "message": "Результатів не знайдено"
@@ -240,7 +240,7 @@
         "message": "Відключено"
     },
     "notConnected.description": {
-        "message": "Спочатку підключіться до NetBird, щоб переглянути детальну інформацію про піри, мережеві ресурси та вихідні вузли."
+        "message": "Спочатку підключіться до NetBranch, щоб переглянути детальну інформацію про піри, мережеві ресурси та вихідні вузли."
     },
     "connect.status.disconnected": {
         "message": "Відключено"
@@ -354,7 +354,7 @@
         "message": "Будь ласка, введіть назву профілю, наприклад, «Робота» або «Дім»."
     },
     "profile.dialog.managementHelp": {
-        "message": "Використовуйте NetBird Cloud або власний сервер."
+        "message": "Використовуйте NetBranch Cloud або власний сервер."
     },
     "profile.dialog.urlUnreachable": {
         "message": "Не вдалося підключитися до цього сервера. Перевірте URL-адресу або додайте профіль, якщо ви впевнені, що вона правильна."
@@ -378,7 +378,7 @@
         "message": "Змінити профіль"
     },
     "connect.toggle.label": {
-        "message": "Перемкнути підключення NetBird"
+        "message": "Перемкнути підключення NetBranch"
     },
     "connect.localIp.label": {
         "message": "Локальні IP-адреси"
@@ -474,7 +474,7 @@
         "message": "Профілі"
     },
     "settings.profiles.intro": {
-        "message": "Використовуйте кілька профілів NetBird одночасно, наприклад, робочий та особистий облікові записи або різні сервери керування. Додавайте профілі, виходьте з них або видаляйте їх нижче."
+        "message": "Використовуйте кілька профілів NetBranch одночасно, наприклад, робочий та особистий облікові записи або різні сервери керування. Додавайте профілі, виходьте з них або видаляйте їх нижче."
     },
     "settings.profiles.addProfile": {
         "message": "Додати профіль"
@@ -486,7 +486,7 @@
         "message": "Немає профілів"
     },
     "settings.profiles.emptyDescription": {
-        "message": "Створіть профіль, щоб підключитися до сервера керування NetBird."
+        "message": "Створіть профіль, щоб підключитися до сервера керування NetBranch."
     },
     "settings.error.loadTitle": {
         "message": "Помилка завантаження налаштувань"
@@ -549,10 +549,10 @@
         "message": "Показувати сповіщення на робочому столі про нові оновлення та події підключення."
     },
     "settings.general.autostart.label": {
-        "message": "Запускати інтерфейс NetBird під час входу"
+        "message": "Запускати інтерфейс NetBranch під час входу"
     },
     "settings.general.autostart.help": {
-        "message": "Автоматично запускати інтерфейс NetBird під час входу в систему. Це стосується лише графічного інтерфейсу, а не фонової служби."
+        "message": "Автоматично запускати інтерфейс NetBranch під час входу в систему. Це стосується лише графічного інтерфейсу, а не фонової служби."
     },
     "settings.general.autostart.errorTitle": {
         "message": "Помилка зміни автозапуску"
@@ -561,13 +561,13 @@
         "message": "Залишатися підключеним після виходу"
     },
     "settings.general.keepConnectedOnQuit.help": {
-        "message": "Підключення залишатиметься активним у фоновому режимі після закриття NetBird. Воно буде розірвано лише тоді, коли ви відключите його самостійно."
+        "message": "Підключення залишатиметься активним у фоновому режимі після закриття NetBranch. Воно буде розірвано лише тоді, коли ви відключите його самостійно."
     },
     "settings.general.language.label": {
         "message": "Мова інтерфейсу"
     },
     "settings.general.language.help": {
-        "message": "Виберіть мову для інтерфейсу NetBird."
+        "message": "Виберіть мову для інтерфейсу NetBranch."
     },
     "settings.general.language.search": {
         "message": "Пошук мови…"
@@ -594,7 +594,7 @@
         "message": "Сервер керування"
     },
     "settings.general.management.help": {
-        "message": "Підключайтеся до NetBird Cloud або власного сервера керування. Зміни призведуть до перепідключення клієнта."
+        "message": "Підключайтеся до NetBranch Cloud або власного сервера керування. Зміни призведуть до перепідключення клієнта."
     },
     "settings.general.management.cloud": {
         "message": "Cloud"
@@ -603,16 +603,16 @@
         "message": "Власний сервер"
     },
     "settings.general.management.urlPlaceholder": {
-        "message": "https://netbird.selfhosted.com:443"
+        "message": "https://netbranch.selfhosted.com:443"
     },
     "settings.general.management.urlError": {
-        "message": "Будь ласка, введіть дійсну URL-адресу, наприклад: https://netbird.selfhosted.com:443"
+        "message": "Будь ласка, введіть дійсну URL-адресу, наприклад: https://netbranch.selfhosted.com:443"
     },
     "settings.general.management.urlUnreachable": {
         "message": "Не вдалося підключитися до цього сервера. Перевірте URL-адресу або все одно збережіть зміни, якщо ви впевнені, що вона правильна."
     },
     "settings.general.management.switchCloudTitle": {
-        "message": "Перемкнутися на NetBird Cloud?"
+        "message": "Перемкнутися на NetBranch Cloud?"
     },
     "settings.general.management.switchCloudMessage": {
         "message": "Це відключить вас від власного сервера.\nВам може знадобитися увійти знову."
@@ -636,7 +636,7 @@
         "message": "Увімкнути DNS"
     },
     "settings.network.dns.help": {
-        "message": "Застосовувати налаштування DNS, якими керує NetBird, до локального DNS-розв’язувача хоста."
+        "message": "Застосовувати налаштування DNS, якими керує NetBranch, до локального DNS-розв’язувача хоста."
     },
     "settings.network.clientRoutes.label": {
         "message": "Увімкнути клієнтські маршрути"
@@ -654,7 +654,7 @@
         "message": "Увімкнути IPv6"
     },
     "settings.network.ipv6.help": {
-        "message": "Використовувати адресацію IPv6 для оверлейної мережі NetBird."
+        "message": "Використовувати адресацію IPv6 для оверлейної мережі NetBranch."
     },
     "settings.security.section.firewall": {
         "message": "Брандмауер"
@@ -702,7 +702,7 @@
         "message": "Увімкнути SSH-сервер"
     },
     "settings.ssh.server.help": {
-        "message": "Запустити SSH-сервер NetBird на цьому хості, щоб інші піри могли підключатися до нього."
+        "message": "Запустити SSH-сервер NetBranch на цьому хості, щоб інші піри могли підключатися до нього."
     },
     "settings.ssh.root.label": {
         "message": "Дозволити вхід як root"
@@ -753,7 +753,7 @@
         "message": "Увімкнути VNC-сервер"
     },
     "settings.vnc.server.help": {
-        "message": "Запустити VNC-сервер NetBird на цьому хості, щоб авторизовані піри могли бачити його екран або керувати ним."
+        "message": "Запустити VNC-сервер NetBranch на цьому хості, щоб авторизовані піри могли бачити його екран або керувати ним."
     },
     "settings.vnc.approval.label": {
         "message": "Вимагати підтвердження підключення"
@@ -795,7 +795,7 @@
         "message": "Попередньо узгоджений ключ"
     },
     "settings.advanced.psk.help": {
-        "message": "Додатковий PSK WireGuard для симетричного шифрування. Це не те саме, що NetBird Setup Key. Ви зможете обмінюватися даними лише з тими пірами, які використовують такий самий попередньо узгоджений ключ."
+        "message": "Додатковий PSK WireGuard для симетричного шифрування. Це не те саме, що NetBranch Setup Key. Ви зможете обмінюватися даними лише з тими пірами, які використовують такий самий попередньо узгоджений ключ."
     },
     "settings.troubleshooting.section.title": {
         "message": "Архів діагностики"
@@ -825,10 +825,10 @@
         "message": "Додати дані про ОС, ядро, мережеві інтерфейси та таблиці маршрутизації."
     },
     "settings.troubleshooting.upload.label": {
-        "message": "Завантажити архів на сервери NetBird"
+        "message": "Завантажити архів на сервери NetBranch"
     },
     "settings.troubleshooting.upload.help": {
-        "message": "Створює ключ завантаження, який можна передати службі підтримки NetBird."
+        "message": "Створює ключ завантаження, який можна передати службі підтримки NetBranch."
     },
     "settings.troubleshooting.trace.label": {
         "message": "Увімкнути журнали рівня TRACE"
@@ -840,7 +840,7 @@
         "message": "Запис сеансу"
     },
     "settings.troubleshooting.capture.help": {
-        "message": "Перепідключає NetBird і чекає, щоб ви могли відтворити проблему."
+        "message": "Перепідключає NetBranch і чекає, щоб ви могли відтворити проблему."
     },
     "settings.troubleshooting.packets.label": {
         "message": "Захоплювати мережеві пакети"
@@ -861,7 +861,7 @@
         "message": "Створити архів"
     },
     "settings.troubleshooting.progress.description": {
-        "message": "Збір журналів, даних про систему та інформації про стан підключення. Зазвичай це займає хвилину. Ви можете продовжувати використовувати NetBird або закрити вікно налаштувань, поки процес триває."
+        "message": "Збір журналів, даних про систему та інформації про стан підключення. Зазвичай це займає хвилину. Ви можете продовжувати використовувати NetBranch або закрити вікно налаштувань, поки процес триває."
     },
     "settings.troubleshooting.cancelling": {
         "message": "Скасування…"
@@ -873,7 +873,7 @@
         "message": "Архів збережено"
     },
     "settings.troubleshooting.done.uploadedDescription": {
-        "message": "Поділіться ключем завантаження нижче зі <docs>службою підтримки NetBird</docs>. Локальну копію також збережено на вашому пристрої."
+        "message": "Поділіться ключем завантаження нижче зі <docs>службою підтримки NetBranch</docs>. Локальну копію також збережено на вашому пристрої."
     },
     "settings.troubleshooting.done.savedDescription": {
         "message": "Ваш архів діагностики збережено локально."
@@ -894,7 +894,7 @@
         "message": "Помилка завантаження. Архів все одно збережено локально."
     },
     "settings.troubleshooting.stage.reconnecting": {
-        "message": "Перепідключення NetBird…"
+        "message": "Перепідключення NetBranch…"
     },
     "settings.troubleshooting.stage.capturing": {
         "message": "Запис журналів діагностики"
@@ -903,16 +903,16 @@
         "message": "Створення архіву діагностики…"
     },
     "settings.troubleshooting.stage.uploading": {
-        "message": "Завантаження на сервери NetBird…"
+        "message": "Завантаження на сервери NetBranch…"
     },
     "settings.troubleshooting.stage.cancelling": {
         "message": "Скасування…"
     },
     "settings.about.client": {
-        "message": "NetBird Client v{version}"
+        "message": "NetBranch Client v{version}"
     },
     "settings.about.clientName": {
-        "message": "NetBird Client"
+        "message": "NetBranch Client"
     },
     "settings.about.development": {
         "message": "[Розробка]"
@@ -924,7 +924,7 @@
         "message": "Графічний інтерфейс"
     },
     "settings.about.copyright": {
-        "message": "© {year} NetBird. Усі права захищено."
+        "message": "© {year} NetBranch. Усі права захищено."
     },
     "settings.about.links.imprint": {
         "message": "Реквізити"
@@ -954,7 +954,7 @@
         "message": "Зворотний зв’язок"
     },
     "update.banner.message": {
-        "message": "NetBird {version} готовий до встановлення."
+        "message": "NetBranch {version} готовий до встановлення."
     },
     "update.banner.later": {
         "message": "Пізніше"
@@ -978,7 +978,7 @@
         "message": "Завантажити"
     },
     "update.card.autoCheckInterval": {
-        "message": "NetBird перевіряє наявність оновлень у фоновому режимі."
+        "message": "NetBranch перевіряє наявність оновлень у фоновому режимі."
     },
     "update.card.changelog": {
         "message": "Список змін"
@@ -990,13 +990,13 @@
         "message": "Доступне оновлення"
     },
     "update.overlay.updatingVersion": {
-        "message": "Оновлення NetBird до v{version}"
+        "message": "Оновлення NetBranch до v{version}"
     },
     "update.overlay.updating": {
-        "message": "Оновлення NetBird"
+        "message": "Оновлення NetBranch"
     },
     "update.overlay.description": {
-        "message": "Доступна новіша версія, яка зараз встановлюється. NetBird автоматично перезапуститься після завершення оновлення."
+        "message": "Доступна новіша версія, яка зараз встановлюється. NetBranch автоматично перезапуститься після завершення оновлення."
     },
     "update.overlay.error.timeoutTitle": {
         "message": "Оновлення триває занадто довго"
@@ -1125,22 +1125,22 @@
         "message": "Оновлення"
     },
     "window.title.welcome": {
-        "message": "Ласкаво просимо до NetBird"
+        "message": "Ласкаво просимо до NetBranch"
     },
     "window.title.error": {
         "message": "Помилка"
     },
     "welcome.title": {
-        "message": "Знайдіть NetBird в області сповіщень"
+        "message": "Знайдіть NetBranch в області сповіщень"
     },
     "welcome.titleMac": {
-        "message": "Знайдіть NetBird у рядку меню"
+        "message": "Знайдіть NetBranch у рядку меню"
     },
     "welcome.description": {
-        "message": "NetBird працює в області сповіщень. Натисніть на іконку, щоб підключитися, змінити профіль або відкрити налаштування."
+        "message": "NetBranch працює в області сповіщень. Натисніть на іконку, щоб підключитися, змінити профіль або відкрити налаштування."
     },
     "welcome.descriptionMac": {
-        "message": "NetBird працює в рядку меню. Натисніть на іконку, щоб підключитися, змінити профіль або відкрити налаштування."
+        "message": "NetBranch працює в рядку меню. Натисніть на іконку, щоб підключитися, змінити профіль або відкрити налаштування."
     },
     "welcome.continue": {
         "message": "Продовжити"
@@ -1149,13 +1149,13 @@
         "message": "Назад"
     },
     "welcome.management.title": {
-        "message": "Налаштування NetBird"
+        "message": "Налаштування NetBranch"
     },
     "welcome.management.description": {
-        "message": "Натисніть «Продовжити», щоб розпочати, або виберіть Власний сервер, якщо у вас є власний сервер NetBird."
+        "message": "Натисніть «Продовжити», щоб розпочати, або виберіть Власний сервер, якщо у вас є власний сервер NetBranch."
     },
     "welcome.management.cloud.title": {
-        "message": "NetBird Cloud"
+        "message": "NetBranch Cloud"
     },
     "welcome.management.cloud.description": {
         "message": "Використовуйте наш хмарний сервіс. Налаштування не потрібне."
@@ -1170,10 +1170,10 @@
         "message": "URL-адреса сервера керування"
     },
     "welcome.management.urlPlaceholder": {
-        "message": "https://netbird.selfhosted.com:443"
+        "message": "https://netbranch.selfhosted.com:443"
     },
     "welcome.management.urlInvalid": {
-        "message": "Будь ласка, введіть дійсну URL-адресу, наприклад: https://netbird.selfhosted.com:443"
+        "message": "Будь ласка, введіть дійсну URL-адресу, наприклад: https://netbranch.selfhosted.com:443"
     },
     "welcome.management.urlUnreachable": {
         "message": "Не вдалося підключитися до цього сервера. Перевірте URL-адресу або вашу мережу, а потім продовжуйте, якщо ви впевнені, що вона правильна."
@@ -1250,11 +1250,11 @@
     "peers.details.domain": {
         "message": "Домен"
     },
-    "peers.details.netbirdIp": {
-        "message": "NetBird IP"
+    "peers.details.netbranchIp": {
+        "message": "NetBranch IP"
     },
-    "peers.details.netbirdIpv6": {
-        "message": "NetBird IPv6"
+    "peers.details.netbranchIpv6": {
+        "message": "NetBranch IPv6"
     },
     "peers.details.publicKey": {
         "message": "Публічний ключ"
@@ -1389,7 +1389,7 @@
         "message": "Відключитися"
     },
     "daemon.unavailable.title": {
-        "message": "Служба NetBird не запущена"
+        "message": "Служба NetBranch не запущена"
     },
     "daemon.unavailable.description": {
         "message": "Програма перепідключиться автоматично, щойно служба запрацює."
@@ -1398,16 +1398,16 @@
         "message": "Документація"
     },
     "daemon.accessDenied.title": {
-        "message": "Немає доступу до служби NetBird"
+        "message": "Немає доступу до служби NetBranch"
     },
     "daemon.accessDenied.description": {
-        "message": "Адміністратор обмежив доступ до служби NetBird на цьому пристрої вибраними користувачами або групами, і ваш обліковий запис до них не входить. Зверніться до адміністратора щодо доступу."
+        "message": "Адміністратор обмежив доступ до служби NetBranch на цьому пристрої вибраними користувачами або групами, і ваш обліковий запис до них не входить. Зверніться до адміністратора щодо доступу."
     },
     "daemon.outdated.title": {
-        "message": "Клієнт NetBird застарів"
+        "message": "Клієнт NetBranch застарів"
     },
     "daemon.outdated.description": {
-        "message": "Новий графічний інтерфейс несумісний зі старою версією клієнта NetBird. Оновіть клієнт, щоб використовувати нову програму."
+        "message": "Новий графічний інтерфейс несумісний зі старою версією клієнта NetBranch. Оновіть клієнт, щоб використовувати нову програму."
     },
     "daemon.outdated.download": {
         "message": "Завантажити останню версію"
@@ -1431,10 +1431,10 @@
         "message": "Вхід відхилено сервером."
     },
     "error.daemon_unreachable": {
-        "message": "Служба NetBird не відповідає. Будь ласка, перевірте, чи запущена служба."
+        "message": "Служба NetBranch не відповідає. Будь ласка, перевірте, чи запущена служба."
     },
     "error.daemon_access_denied": {
-        "message": "Вашому обліковому запису не дозволено використовувати службу NetBird на цьому пристрої. Зверніться до адміністратора щодо доступу."
+        "message": "Вашому обліковому запису не дозволено використовувати службу NetBranch на цьому пристрої. Зверніться до адміністратора щодо доступу."
     },
     "error.settings_locked": {
         "message": "Налаштування на цьому пристрої змінити неможливо: адміністратор їх заблокував."
@@ -1446,7 +1446,7 @@
         "message": "Помилка операції."
     },
     "error.elevation_unavailable": {
-        "message": "NetBird не зміг запросити в системи привілеї, необхідні для внесення змін. Замість цього виконайте:"
+        "message": "NetBranch не зміг запросити в системи привілеї, необхідні для внесення змін. Замість цього виконайте:"
     },
     "error.elevation_failed": {
         "message": "Не вдалося застосувати зміни з підвищеними привілеями. Замість цього виконайте:"

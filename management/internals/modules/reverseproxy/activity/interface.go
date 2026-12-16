@@ -6,8 +6,8 @@ package activity
 import (
 	"context"
 
-	"github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/types"
+	"github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 )
 
 // Manager records reverse proxy usage against the timestamps activity

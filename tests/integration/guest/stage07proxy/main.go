@@ -24,10 +24,10 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
-const guestMarker = "/run/netbird-ha-qemu-stage01"
+const guestMarker = "/run/netbranch-qemu-stage01"
 
 var proxyToken = regexp.MustCompile(`^nbx_[A-Za-z0-9]{36}$`)
 

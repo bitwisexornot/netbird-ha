@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/internal/metrics"
+	"github.com/bitwisexornot/netbranch/client/internal/metrics"
 )
 
 func TestMetricsStages_RecordSignalingReceived(t *testing.T) {

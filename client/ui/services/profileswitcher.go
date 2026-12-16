@@ -8,7 +8,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
 )
 
 // ProfileSwitcher holds the switch policy shared by the tray and React
@@ -75,7 +75,7 @@ func (s *ProfileSwitcher) switchActive(ctx context.Context, p ProfileRef, connec
 		return err
 	}
 
-	// Mirror into the user-side ProfileManager state: the CLI's `netbird up`
+	// Mirror into the user-side ProfileManager state: the CLI's `netbranch up`
 	// reads this file and sends the ID back in the Up RPC, so if it diverges
 	// the daemon reverts the UI switch on the next CLI `up`. Best-effort — the
 	// daemon is authoritative; a failure only leaves the CLI's view stale.

@@ -35,11 +35,11 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/encryption"
-	"github.com/netbirdio/netbird/management/server/cache"
-	management "github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/shared/peerauth"
-	signal "github.com/netbirdio/netbird/shared/signal/proto"
+	"github.com/bitwisexornot/netbranch/encryption"
+	"github.com/bitwisexornot/netbranch/management/server/cache"
+	management "github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
+	signal "github.com/bitwisexornot/netbranch/shared/signal/proto"
 )
 
 const preface = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
@@ -57,7 +57,7 @@ type fixture struct {
 
 func loadFixture(t *testing.T) fixture {
 	t.Helper()
-	guard, err := os.Lstat("/run/netbird-ha-qemu-stage01")
+	guard, err := os.Lstat("/run/netbranch-qemu-stage01")
 	require.NoError(t, err, "require disposable guest marker")
 	require.True(t, guard.Mode().IsRegular() && guard.Mode().Perm()&022 == 0 && guard.Sys().(*syscall.Stat_t).Uid == 0)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
@@ -178,7 +178,7 @@ func TestCombinedTransport(t *testing.T) {
 	var login management.LoginResponse
 	require.NoError(t, encryption.DecryptMessage(serverKey, peer, loginMsg.GetBody(), &login))
 	require.NotEmpty(t, login.GetPeerConfig().GetAddress())
-	token := login.GetNetbirdConfig().GetAuthToken()
+	token := login.GetNetbranchConfig().GetAuthToken()
 	require.NotEmpty(t, token, "Management must issue bound Signal credentials")
 	syncCtx, cancelSync := context.WithCancel(ctx)
 	defer cancelSync()
@@ -188,7 +188,7 @@ func TestCombinedTransport(t *testing.T) {
 	require.NoError(t, err)
 	var syncResp management.SyncResponse
 	require.NoError(t, encryption.DecryptMessage(serverKey, peer, first.GetBody(), &syncResp))
-	require.NotNil(t, syncResp.GetNetbirdConfig())
+	require.NotNil(t, syncResp.GetNetbranchConfig())
 	testSignal(t, ctx, conn, peer, authKey, token)
 	cancelSync()
 	_, err = stream.Recv()

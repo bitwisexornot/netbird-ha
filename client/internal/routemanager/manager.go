@@ -20,30 +20,30 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/exp/maps"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	firewall "github.com/netbirdio/netbird/client/firewall/manager"
-	"github.com/netbirdio/netbird/client/iface/configurer"
-	"github.com/netbirdio/netbird/client/iface/netstack"
-	"github.com/netbirdio/netbird/client/internal/dns"
-	"github.com/netbirdio/netbird/client/internal/listener"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/peerstore"
-	"github.com/netbirdio/netbird/client/internal/routemanager/client"
-	"github.com/netbirdio/netbird/client/internal/routemanager/common"
-	"github.com/netbirdio/netbird/client/internal/routemanager/fakeip"
-	"github.com/netbirdio/netbird/client/internal/routemanager/iface"
-	"github.com/netbirdio/netbird/client/internal/routemanager/notifier"
-	"github.com/netbirdio/netbird/client/internal/routemanager/refcounter"
-	"github.com/netbirdio/netbird/client/internal/routemanager/server"
-	"github.com/netbirdio/netbird/client/internal/routemanager/systemops"
-	"github.com/netbirdio/netbird/client/internal/routemanager/vars"
-	"github.com/netbirdio/netbird/client/internal/routeselector"
-	"github.com/netbirdio/netbird/client/internal/statemanager"
-	nbnet "github.com/netbirdio/netbird/client/net"
-	nbdns "github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/route"
-	relayClient "github.com/netbirdio/netbird/shared/relay/client"
-	"github.com/netbirdio/netbird/version"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	firewall "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	"github.com/bitwisexornot/netbranch/client/iface/configurer"
+	"github.com/bitwisexornot/netbranch/client/iface/netstack"
+	"github.com/bitwisexornot/netbranch/client/internal/dns"
+	"github.com/bitwisexornot/netbranch/client/internal/listener"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/peerstore"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/client"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/common"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/fakeip"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/iface"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/notifier"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/refcounter"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/server"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/systemops"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/vars"
+	"github.com/bitwisexornot/netbranch/client/internal/routeselector"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	"github.com/bitwisexornot/netbranch/route"
+	relayClient "github.com/bitwisexornot/netbranch/shared/relay/client"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 // Manager is a route manager interface
@@ -709,7 +709,7 @@ func isRouteSupported(route *route.Route) bool {
 	// we skip this prefix management
 	if route.Network.Bits() <= vars.MinRangeBits {
 		log.Warnf("This client version: %s, doesn't support default routes, received %s, skipping this prefix",
-			version.NetbirdVersion(), route.Network)
+			version.NetbranchVersion(), route.Network)
 		return false
 	}
 	return true
@@ -917,7 +917,7 @@ func minNetID(ids []route.NetID) route.NetID {
 	return best
 }
 
-// RefreshUnderlay points NetBird's own traffic at the current physical
+// RefreshUnderlay points NetBranch's own traffic at the current physical
 // default after the network changed under a running engine.
 func (m *DefaultManager) RefreshUnderlay() error {
 	// Setup and cleanup skip the binding in these modes: there is none to
@@ -927,7 +927,7 @@ func (m *DefaultManager) RefreshUnderlay() error {
 	}
 	m.mux.Lock()
 	defer m.mux.Unlock()
-	// A refresh landing after Stop would bind NetBird's traffic again after
+	// A refresh landing after Stop would bind NetBranch's traffic again after
 	// the cleanup removed the binding, and nothing would remove it.
 	if m.stopped {
 		return nil

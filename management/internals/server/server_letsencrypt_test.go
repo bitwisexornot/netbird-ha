@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/acme/autocert"
 
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
 )
 
 func newLetsEncryptTestServer(address string) *BaseServer {

@@ -14,7 +14,7 @@ import (
 	"google.golang.org/grpc/connectivity"
 	"google.golang.org/grpc/credentials/insecure"
 
-	sigProto "github.com/netbirdio/netbird/shared/signal/proto"
+	sigProto "github.com/bitwisexornot/netbranch/shared/signal/proto"
 )
 
 type recordingNotifier struct {

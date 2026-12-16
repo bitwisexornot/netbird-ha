@@ -15,9 +15,9 @@ import (
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc"
 
-	"github.com/netbirdio/netbird/client/internal/daemonaddr"
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/daemonaddr"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 // jsonPeerIdentity is the context key under which the connecting HTTP client's
@@ -80,7 +80,7 @@ var reservedHeaderWarning sync.Once
 // jsonIncomingHeaderMatcher keeps an HTTP client from supplying the metadata the
 // gateway uses to forward its identity. grpc-gateway turns "Grpc-Metadata-<key>"
 // headers into gRPC metadata and joins them ahead of what its annotators add, so
-// without this filter a JSON client could send its own x-netbird-fwd-uid and the
+// without this filter a JSON client could send its own x-netbranch-fwd-uid and the
 // daemon would authorize that instead of the client's real identity.
 func jsonIncomingHeaderMatcher(key string) (string, bool) {
 	mapped, ok := runtime.DefaultHeaderMatcher(key)

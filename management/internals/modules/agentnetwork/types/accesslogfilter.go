@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 const (

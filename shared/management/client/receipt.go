@@ -24,9 +24,9 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/netbirdio/netbird/encryption"
-	"github.com/netbirdio/netbird/shared/auth/jwt"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/encryption"
+	"github.com/bitwisexornot/netbranch/shared/auth/jwt"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 const nativeProtocol = 2
@@ -67,7 +67,7 @@ var errRecovered = status.Error(codes.Aborted, "previous operation committed, re
 // authenticates the pending request and its owner, even after a process restart.
 func mutationMAC(key wgtypes.Key, domain string, body []byte) string {
 	derived := hmac.New(sha256.New, key[:])
-	derived.Write([]byte("netbird-ha/mutation-v2/" + domain))
+	derived.Write([]byte("netbranch/mutation-v2/" + domain))
 	subkey := derived.Sum(nil)
 	defer clear(subkey)
 	h := hmac.New(sha256.New, subkey)

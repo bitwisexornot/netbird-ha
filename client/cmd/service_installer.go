@@ -15,7 +15,7 @@ import (
 	"github.com/kardianos/service"
 	"github.com/spf13/cobra"
 
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 var ErrGetServiceStatus = fmt.Errorf("failed to get service status")
@@ -143,7 +143,7 @@ func createServiceConfigForInstall(cmd *cobra.Command) (*service.Config, error) 
 
 var installCmd = &cobra.Command{
 	Use:   "install",
-	Short: "Install NetBird service",
+	Short: "Install NetBranch service",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := setupServiceCommand(cmd); err != nil {
 			return err
@@ -174,14 +174,14 @@ var installCmd = &cobra.Command{
 			cmd.PrintErrf("Warning: failed to save service params: %v\n", err)
 		}
 
-		cmd.Println("NetBird service has been installed")
+		cmd.Println("NetBranch service has been installed")
 		return nil
 	},
 }
 
 var uninstallCmd = &cobra.Command{
 	Use:   "uninstall",
-	Short: "uninstalls NetBird service from system",
+	Short: "uninstalls NetBranch service from system",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := setupServiceCommand(cmd); err != nil {
 			return err
@@ -210,15 +210,15 @@ var uninstallCmd = &cobra.Command{
 			}
 		}
 
-		cmd.Println("NetBird service has been uninstalled")
+		cmd.Println("NetBranch service has been uninstalled")
 		return nil
 	},
 }
 
 var reconfigureCmd = &cobra.Command{
 	Use:   "reconfigure",
-	Short: "reconfigures NetBird service with new settings",
-	Long: `Reconfigures the NetBird service with new settings without manual uninstall/install.
+	Short: "reconfigures NetBranch service with new settings",
+	Long: `Reconfigures the NetBranch service with new settings without manual uninstall/install.
 This command will temporarily stop the service, update its configuration, and restart it if it was running.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := setupServiceCommand(cmd); err != nil {
@@ -248,7 +248,7 @@ This command will temporarily stop the service, update its configuration, and re
 		}
 
 		if wasRunning {
-			cmd.Println("Stopping NetBird service...")
+			cmd.Println("Stopping NetBranch service...")
 			if err := s.Stop(); err != nil {
 				cmd.Printf("Warning: failed to stop service: %v\n", err)
 			}
@@ -269,13 +269,13 @@ This command will temporarily stop the service, update its configuration, and re
 		}
 
 		if wasRunning {
-			cmd.Println("Starting NetBird service...")
+			cmd.Println("Starting NetBranch service...")
 			if err := s.Start(); err != nil {
 				return fmt.Errorf("start service after reconfigure: %w", err)
 			}
-			cmd.Println("NetBird service has been reconfigured and started")
+			cmd.Println("NetBranch service has been reconfigured and started")
 		} else {
-			cmd.Println("NetBird service has been reconfigured")
+			cmd.Println("NetBranch service has been reconfigured")
 		}
 
 		return nil
@@ -307,9 +307,9 @@ func isServiceRunning() (bool, error) {
 const (
 	networkdConf        = "/etc/systemd/networkd.conf"
 	networkdConfDir     = "/etc/systemd/networkd.conf.d"
-	networkdConfFile    = "/etc/systemd/networkd.conf.d/99-netbird.conf"
-	networkdConfContent = `# Created by NetBird to prevent systemd-networkd from removing
-# routes and policy rules managed by NetBird.
+	networkdConfFile    = "/etc/systemd/networkd.conf.d/99-netbranch.conf"
+	networkdConfContent = `# Created by NetBranch to prevent systemd-networkd from removing
+# routes and policy rules managed by NetBranch.
 
 [Network]
 ManageForeignRoutes=no
@@ -318,7 +318,7 @@ ManageForeignRoutingPolicyRules=no
 )
 
 // configureSystemdNetworkd creates a drop-in configuration file to prevent
-// systemd-networkd from removing NetBird's routes and policy rules.
+// systemd-networkd from removing NetBranch's routes and policy rules.
 func configureSystemdNetworkd() error {
 	if _, err := os.Stat(networkdConf); os.IsNotExist(err) {
 		log.Debug("systemd-networkd not in use, skipping configuration")
@@ -338,7 +338,7 @@ func configureSystemdNetworkd() error {
 	return nil
 }
 
-// cleanupSystemdNetworkd removes the NetBird systemd-networkd configuration file.
+// cleanupSystemdNetworkd removes the NetBranch systemd-networkd configuration file.
 func cleanupSystemdNetworkd() error {
 	if _, err := os.Stat(networkdConfFile); os.IsNotExist(err) {
 		return nil

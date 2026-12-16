@@ -69,14 +69,14 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
             .catch((err: unknown) => console.warn("[ThemeContext] SystemDarkMode failed", err));
 
         // Cross-window sync: a flip in the settings window reaches every window.
-        const offPrefs = Events.On("netbird:preferences:changed", (e: { data?: UIPreferences }) => {
+        const offPrefs = Events.On("netbranch:preferences:changed", (e: { data?: UIPreferences }) => {
             if (isPreference(e.data?.theme)) {
                 supersededRef.current = true;
                 setThemeState(e.data.theme);
             }
         });
         const offSystem = Events.On(
-            "netbird:system-theme:changed",
+            "netbranch:system-theme:changed",
             (e: { data?: { dark?: boolean } }) => {
                 if (typeof e.data?.dark === "boolean") setSystemDark(e.data.dark);
             },

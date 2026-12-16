@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
-	"github.com/netbirdio/netbird/proxy/internal/middleware/builtin"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin"
 )
 
 // Config is the JSON-decoded shape accepted by the factory. The

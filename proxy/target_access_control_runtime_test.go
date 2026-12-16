@@ -14,13 +14,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/metric/noop"
 
-	"github.com/netbirdio/netbird/proxy/internal/auth"
-	proxymetrics "github.com/netbirdio/netbird/proxy/internal/metrics"
-	internalproxy "github.com/netbirdio/netbird/proxy/internal/proxy"
-	"github.com/netbirdio/netbird/proxy/internal/roundtrip"
-	nbtcp "github.com/netbirdio/netbird/proxy/internal/tcp"
-	proxytypes "github.com/netbirdio/netbird/proxy/internal/types"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/proxy/internal/auth"
+	proxymetrics "github.com/bitwisexornot/netbranch/proxy/internal/metrics"
+	internalproxy "github.com/bitwisexornot/netbranch/proxy/internal/proxy"
+	"github.com/bitwisexornot/netbranch/proxy/internal/roundtrip"
+	nbtcp "github.com/bitwisexornot/netbranch/proxy/internal/tcp"
+	proxytypes "github.com/bitwisexornot/netbranch/proxy/internal/types"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 const (

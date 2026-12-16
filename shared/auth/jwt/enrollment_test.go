@@ -45,12 +45,12 @@ func TestPairedEndpoint(t *testing.T) {
 
 func TestResourceAudience(t *testing.T) {
 	for _, suffix := range []string{"a", "sales", "a123456789"} {
-		if !ValidResourceAudience("netbird-proxy-" + suffix) {
+		if !ValidResourceAudience("netbranch-proxy-" + suffix) {
 			t.Errorf("refused reader %q", suffix)
 		}
 	}
 	for _, suffix := range []string{"", "0", "docs-", "a-b", "A", "a1234567890", "sales\n"} {
-		if ValidResourceAudience("netbird-proxy-" + suffix) {
+		if ValidResourceAudience("netbranch-proxy-" + suffix) {
 			t.Errorf("accepted reader %q", suffix)
 		}
 	}

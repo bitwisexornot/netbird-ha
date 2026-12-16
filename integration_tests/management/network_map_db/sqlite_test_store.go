@@ -8,9 +8,9 @@ import (
 	"runtime"
 	"strings"
 
-	networkmap_sqlite "github.com/netbirdio/netbird/management/internals/network_map_db/sqlite"
-	nbdb "github.com/netbirdio/netbird/management/internals/shared/db"
-	gormstore "github.com/netbirdio/netbird/management/server/store"
+	networkmap_sqlite "github.com/bitwisexornot/netbranch/management/internals/network_map_db/sqlite"
+	nbdb "github.com/bitwisexornot/netbranch/management/internals/shared/db"
+	gormstore "github.com/bitwisexornot/netbranch/management/server/store"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"

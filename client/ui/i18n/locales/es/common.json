@@ -1,6 +1,6 @@
 {
     "tray.tooltip": {
-        "message": "NetBird"
+        "message": "NetBranch"
     },
     "tray.status.disconnected": {
         "message": "Desconectado"
@@ -54,7 +54,7 @@
         "message": "{count} días"
     },
     "tray.menu.open": {
-        "message": "Abrir NetBird"
+        "message": "Abrir NetBranch"
     },
     "tray.menu.connect": {
         "message": "Conectar"
@@ -108,19 +108,19 @@
         "message": "—"
     },
     "tray.menu.quit": {
-        "message": "Salir de NetBird"
+        "message": "Salir de NetBranch"
     },
     "notify.daemonOutdated.title": {
-        "message": "El servicio de NetBird está desactualizado"
+        "message": "El servicio de NetBranch está desactualizado"
     },
     "notify.daemonOutdated.body": {
-        "message": "Actualice el servicio de NetBird para usar esta aplicación."
+        "message": "Actualice el servicio de NetBranch para usar esta aplicación."
     },
     "notify.update.title": {
-        "message": "Actualización de NetBird disponible"
+        "message": "Actualización de NetBranch disponible"
     },
     "notify.update.body": {
-        "message": "NetBird {version} está disponible."
+        "message": "NetBranch {version} está disponible."
     },
     "notify.update.enforcedSuffix": {
         "message": " Su administrador requiere esta actualización."
@@ -141,19 +141,19 @@
         "message": "Error al actualizar el nodo de salida {name}"
     },
     "notify.sessionExpired.title": {
-        "message": "Sesión de NetBird expirada"
+        "message": "Sesión de NetBranch expirada"
     },
     "notify.sessionExpired.body": {
-        "message": "Su sesión de NetBird ha expirado. Inicie sesión de nuevo."
+        "message": "Su sesión de NetBranch expirado. Inicie sesión de nuevo."
     },
     "notify.sessionWarning.title": {
         "message": "La sesión expira pronto"
     },
     "notify.sessionWarning.body": {
-        "message": "Su sesión de NetBird expira en {remaining}. Haga clic en Renovar ahora para renovarla."
+        "message": "Su sesión de NetBranch expira en {remaining}. Haga clic en Renovar ahora para renovarla."
     },
     "notify.sessionWarning.bodyGeneric": {
-        "message": "Su sesión de NetBird está a punto de expirar. Haga clic en Renovar ahora para renovarla."
+        "message": "Su sesión de NetBranch está a punto de expirar. Haga clic en Renovar ahora para renovarla."
     },
     "notify.sessionWarning.extend": {
         "message": "Renovar ahora"
@@ -162,10 +162,10 @@
         "message": "Descartar"
     },
     "notify.sessionWarning.failed": {
-        "message": "Error al renovar la sesión de NetBird"
+        "message": "Error al renovar la sesión de NetBranch"
     },
     "notify.sessionWarning.successTitle": {
-        "message": "Sesión de NetBird renovada"
+        "message": "Sesión de NetBranch renovada"
     },
     "notify.sessionWarning.successBody": {
         "message": "Su sesión se ha renovado."
@@ -177,10 +177,10 @@
         "message": "El servidor envió un plazo de sesión no válido. Inicie sesión de nuevo."
     },
     "notify.mdm.policyApplied.title": {
-        "message": "Configuración de NetBird actualizada"
+        "message": "Configuración de NetBranch actualizada"
     },
     "notify.mdm.policyApplied.body": {
-        "message": "Su configuración de NetBird fue actualizada por su política de TI."
+        "message": "Su configuración de NetBranch fue actualizada por su política de TI."
     },
     "common.cancel": {
         "message": "Cancelar"
@@ -227,8 +227,8 @@
     "common.loading": {
         "message": "Cargando…"
     },
-    "common.netbird": {
-        "message": "NetBird"
+    "common.netbranch": {
+        "message": "NetBranch"
     },
     "common.noResults.title": {
         "message": "No se encontraron resultados"
@@ -240,7 +240,7 @@
         "message": "Desconectado"
     },
     "notConnected.description": {
-        "message": "Conéctese primero a NetBird para ver información detallada sobre sus peers, recursos de red y nodos de salida."
+        "message": "Conéctese primero a NetBranch para ver información detallada sobre sus peers, recursos de red y nodos de salida."
     },
     "connect.status.disconnected": {
         "message": "Desconectado"
@@ -354,7 +354,7 @@
         "message": "Introduzca un nombre de perfil, p. ej. trabajo, casa"
     },
     "profile.dialog.managementHelp": {
-        "message": "Use NetBird Cloud o su propio servidor."
+        "message": "Use NetBranch Cloud o su propio servidor."
     },
     "profile.dialog.urlUnreachable": {
         "message": "No se pudo contactar con este servidor. Compruebe la URL o añada el perfil de todos modos si está seguro de que es correcta."
@@ -378,7 +378,7 @@
         "message": "Cambiar de perfil"
     },
     "connect.toggle.label": {
-        "message": "Conmutar conexión NetBird"
+        "message": "Conmutar conexión NetBranch"
     },
     "connect.localIp.label": {
         "message": "Direcciones IP locales"
@@ -474,7 +474,7 @@
         "message": "Perfiles"
     },
     "settings.profiles.intro": {
-        "message": "Mantenga identidades de NetBird independientes en paralelo, por ejemplo cuentas de trabajo y personales, o distintos servidores de gestión. Añada, anule el registro o elimine perfiles a continuación."
+        "message": "Mantenga identidades de NetBranch independientes en paralelo, por ejemplo cuentas de trabajo y personales, o distintos servidores de gestión. Añada, anule el registro o elimine perfiles a continuación."
     },
     "settings.profiles.addProfile": {
         "message": "Añadir perfil"
@@ -486,7 +486,7 @@
         "message": "Sin perfiles"
     },
     "settings.profiles.emptyDescription": {
-        "message": "Cree un perfil para conectarse a un servidor de gestión de NetBird."
+        "message": "Cree un perfil para conectarse a un servidor de gestión de NetBranch."
     },
     "settings.error.loadTitle": {
         "message": "Error al cargar la configuración"
@@ -549,10 +549,10 @@
         "message": "Muestra notificaciones de escritorio para nuevas actualizaciones y eventos de conexión."
     },
     "settings.general.autostart.label": {
-        "message": "Iniciar la interfaz de NetBird al iniciar sesión"
+        "message": "Iniciar la interfaz de NetBranch al iniciar sesión"
     },
     "settings.general.autostart.help": {
-        "message": "Inicia la interfaz de NetBird automáticamente al iniciar sesión. Esto afecta solo a la interfaz gráfica, no al servicio en segundo plano."
+        "message": "Inicia la interfaz de NetBranch automáticamente al iniciar sesión. Esto afecta solo a la interfaz gráfica, no al servicio en segundo plano."
     },
     "settings.general.autostart.errorTitle": {
         "message": "Error al cambiar el inicio automático"
@@ -561,13 +561,13 @@
         "message": "Permanecer conectado al salir"
     },
     "settings.general.keepConnectedOnQuit.help": {
-        "message": "La conexión sigue activa en segundo plano después de cerrar NetBird. Solo se detiene cuando la desconectas tú."
+        "message": "La conexión sigue activa en segundo plano después de cerrar NetBranch. Solo se detiene cuando la desconectas tú."
     },
     "settings.general.language.label": {
         "message": "Idioma de la interfaz"
     },
     "settings.general.language.help": {
-        "message": "Elija el idioma de la interfaz de NetBird."
+        "message": "Elija el idioma de la interfaz de NetBranch."
     },
     "settings.general.language.search": {
         "message": "Buscar idioma…"
@@ -594,7 +594,7 @@
         "message": "Servidor de gestión"
     },
     "settings.general.management.help": {
-        "message": "Conéctese a NetBird Cloud o a su propio servidor de gestión autoalojado. Los cambios reconectarán el cliente."
+        "message": "Conéctese a NetBranch Cloud o a su propio servidor de gestión autoalojado. Los cambios reconectarán el cliente."
     },
     "settings.general.management.cloud": {
         "message": "Cloud"
@@ -603,16 +603,16 @@
         "message": "Autoalojado"
     },
     "settings.general.management.urlPlaceholder": {
-        "message": "https://netbird.selfhosted.com:443"
+        "message": "https://netbranch.selfhosted.com:443"
     },
     "settings.general.management.urlError": {
-        "message": "Introduzca una URL válida, p. ej., https://netbird.selfhosted.com:443"
+        "message": "Introduzca una URL válida, p. ej., https://netbranch.selfhosted.com:443"
     },
     "settings.general.management.urlUnreachable": {
         "message": "No se pudo contactar con este servidor. Compruebe la URL o guarde de todos modos si está seguro de que es correcta."
     },
     "settings.general.management.switchCloudTitle": {
-        "message": "¿Cambiar a NetBird Cloud?"
+        "message": "¿Cambiar a NetBranch Cloud?"
     },
     "settings.general.management.switchCloudMessage": {
         "message": "Esto desconecta su servidor autoalojado.\nEs posible que deba iniciar sesión de nuevo."
@@ -636,7 +636,7 @@
         "message": "Habilitar DNS"
     },
     "settings.network.dns.help": {
-        "message": "Aplica la configuración de DNS gestionada por NetBird al resolutor del host."
+        "message": "Aplica la configuración de DNS gestionada por NetBranch al resolutor del host."
     },
     "settings.network.clientRoutes.label": {
         "message": "Habilitar rutas de cliente"
@@ -654,7 +654,7 @@
         "message": "Habilitar IPv6"
     },
     "settings.network.ipv6.help": {
-        "message": "Usa direccionamiento IPv6 para la red superpuesta de NetBird."
+        "message": "Usa direccionamiento IPv6 para la red superpuesta de NetBranch."
     },
     "settings.security.section.firewall": {
         "message": "Cortafuegos"
@@ -702,7 +702,7 @@
         "message": "Habilitar el servidor SSH"
     },
     "settings.ssh.server.help": {
-        "message": "Ejecuta el servidor SSH de NetBird en este host para que otros peers puedan conectarse a él."
+        "message": "Ejecuta el servidor SSH de NetBranch en este host para que otros peers puedan conectarse a él."
     },
     "settings.ssh.root.label": {
         "message": "Permitir inicio de sesión como root"
@@ -753,7 +753,7 @@
         "message": "Habilitar el servidor VNC"
     },
     "settings.vnc.server.help": {
-        "message": "Ejecuta el servidor VNC de NetBird en este host para que los peers autorizados puedan ver o controlar su pantalla."
+        "message": "Ejecuta el servidor VNC de NetBranch en este host para que los peers autorizados puedan ver o controlar su pantalla."
     },
     "settings.vnc.approval.label": {
         "message": "Requerir aprobación de conexión"
@@ -795,7 +795,7 @@
         "message": "Clave precompartida"
     },
     "settings.advanced.psk.help": {
-        "message": "PSK de WireGuard opcional para cifrado simétrico adicional. No es lo mismo que una clave de instalación de NetBird. Solo se comunicará con peers que usen la misma clave precompartida."
+        "message": "PSK de WireGuard opcional para cifrado simétrico adicional. No es lo mismo que una clave de instalación de NetBranch. Solo se comunicará con peers que usen la misma clave precompartida."
     },
     "settings.troubleshooting.section.title": {
         "message": "Paquete de diagnóstico"
@@ -825,10 +825,10 @@
         "message": "Incluye el OS, el kernel, las interfaces de red y las tablas de enrutamiento."
     },
     "settings.troubleshooting.upload.label": {
-        "message": "Subir el paquete a los servidores de NetBird"
+        "message": "Subir el paquete a los servidores de NetBranch"
     },
     "settings.troubleshooting.upload.help": {
-        "message": "Devuelve una clave de subida para compartir con el soporte de NetBird."
+        "message": "Devuelve una clave de subida para compartir con el soporte de NetBranch."
     },
     "settings.troubleshooting.trace.label": {
         "message": "Activar registros de seguimiento"
@@ -873,7 +873,7 @@
         "message": "Paquete guardado"
     },
     "settings.troubleshooting.done.uploadedDescription": {
-        "message": "Comparta la clave de subida de abajo con el <docs>soporte de NetBird</docs>. También se guardó una copia local en su dispositivo."
+        "message": "Comparta la clave de subida de abajo con el <docs>soporte de NetBranch</docs>. También se guardó una copia local en su dispositivo."
     },
     "settings.troubleshooting.done.savedDescription": {
         "message": "Su paquete de diagnóstico se ha guardado localmente."
@@ -894,7 +894,7 @@
         "message": "Error en la subida. El paquete sigue guardado localmente."
     },
     "settings.troubleshooting.stage.reconnecting": {
-        "message": "Reconectando NetBird…"
+        "message": "Reconectando NetBranch…"
     },
     "settings.troubleshooting.stage.capturing": {
         "message": "Capturando registros de depuración"
@@ -903,16 +903,16 @@
         "message": "Generando el paquete de diagnóstico…"
     },
     "settings.troubleshooting.stage.uploading": {
-        "message": "Subiendo a NetBird…"
+        "message": "Subiendo a NetBranch…"
     },
     "settings.troubleshooting.stage.cancelling": {
         "message": "Cancelando…"
     },
     "settings.about.client": {
-        "message": "NetBird Client v{version}"
+        "message": "NetBranch Client v{version}"
     },
     "settings.about.clientName": {
-        "message": "NetBird Client"
+        "message": "NetBranch Client"
     },
     "settings.about.development": {
         "message": "[Desarrollo]"
@@ -924,7 +924,7 @@
         "message": "GUI"
     },
     "settings.about.copyright": {
-        "message": "© {year} NetBird. Todos los derechos reservados."
+        "message": "© {year} NetBranch. Todos los derechos reservados."
     },
     "settings.about.links.imprint": {
         "message": "Aviso legal"
@@ -954,7 +954,7 @@
         "message": "Comentarios"
     },
     "update.banner.message": {
-        "message": "NetBird {version} está listo para instalar."
+        "message": "NetBranch {version} está listo para instalar."
     },
     "update.banner.later": {
         "message": "Más tarde"
@@ -978,7 +978,7 @@
         "message": "Descargar"
     },
     "update.card.autoCheckInterval": {
-        "message": "NetBird busca actualizaciones en segundo plano."
+        "message": "NetBranch busca actualizaciones en segundo plano."
     },
     "update.card.changelog": {
         "message": "Registro de cambios"
@@ -990,13 +990,13 @@
         "message": "Actualización disponible"
     },
     "update.overlay.updatingVersion": {
-        "message": "Actualizando NetBird a v{version}"
+        "message": "Actualizando NetBranch a v{version}"
     },
     "update.overlay.updating": {
-        "message": "Actualizando NetBird"
+        "message": "Actualizando NetBranch"
     },
     "update.overlay.description": {
-        "message": "Hay una versión más reciente disponible y se está instalando. NetBird se reiniciará automáticamente cuando finalice la actualización."
+        "message": "Hay una versión más reciente disponible y se está instalando. NetBranch se reiniciará automáticamente cuando finalice la actualización."
     },
     "update.overlay.error.timeoutTitle": {
         "message": "La actualización está tardando demasiado"
@@ -1125,22 +1125,22 @@
         "message": "Actualizando"
     },
     "window.title.welcome": {
-        "message": "Bienvenido a NetBird"
+        "message": "Bienvenido a NetBranch"
     },
     "window.title.error": {
         "message": "Error"
     },
     "welcome.title": {
-        "message": "Busque NetBird en su bandeja del sistema"
+        "message": "Busque NetBranch en su bandeja del sistema"
     },
     "welcome.titleMac": {
-        "message": "Busque NetBird en su barra de menús"
+        "message": "Busque NetBranch en su barra de menús"
     },
     "welcome.description": {
-        "message": "NetBird reside en su bandeja del sistema. Haga clic en el icono para conectarse, cambiar de perfil o abrir la configuración."
+        "message": "NetBranch reside en su bandeja del sistema. Haga clic en el icono para conectarse, cambiar de perfil o abrir la configuración."
     },
     "welcome.descriptionMac": {
-        "message": "NetBird reside en su barra de menús. Haga clic en el icono para conectarse, cambiar de perfil o abrir la configuración."
+        "message": "NetBranch reside en su barra de menús. Haga clic en el icono para conectarse, cambiar de perfil o abrir la configuración."
     },
     "welcome.continue": {
         "message": "Continuar"
@@ -1149,13 +1149,13 @@
         "message": "Atrás"
     },
     "welcome.management.title": {
-        "message": "Configurar NetBird"
+        "message": "Configurar NetBranch"
     },
     "welcome.management.description": {
-        "message": "Haga clic en Continuar para empezar, o elija Autoalojado si tiene su propio servidor de NetBird."
+        "message": "Haga clic en Continuar para empezar, o elija Autoalojado si tiene su propio servidor de NetBranch."
     },
     "welcome.management.cloud.title": {
-        "message": "NetBird Cloud"
+        "message": "NetBranch Cloud"
     },
     "welcome.management.cloud.description": {
         "message": "Use nuestro servicio alojado. No requiere configuración."
@@ -1170,10 +1170,10 @@
         "message": "URL del servidor de gestión"
     },
     "welcome.management.urlPlaceholder": {
-        "message": "https://netbird.selfhosted.com:443"
+        "message": "https://netbranch.selfhosted.com:443"
     },
     "welcome.management.urlInvalid": {
-        "message": "Introduzca una URL válida, p. ej., https://netbird.selfhosted.com:443"
+        "message": "Introduzca una URL válida, p. ej., https://netbranch.selfhosted.com:443"
     },
     "welcome.management.urlUnreachable": {
         "message": "No se pudo contactar con este servidor. Compruebe la URL o su red y, a continuación, continúe si está seguro de que es correcta."
@@ -1250,11 +1250,11 @@
     "peers.details.domain": {
         "message": "Dominio"
     },
-    "peers.details.netbirdIp": {
-        "message": "IP de NetBird"
+    "peers.details.netbranchIp": {
+        "message": "IP de NetBranch"
     },
-    "peers.details.netbirdIpv6": {
-        "message": "IPv6 de NetBird"
+    "peers.details.netbranchIpv6": {
+        "message": "IPv6 de NetBranch"
     },
     "peers.details.publicKey": {
         "message": "Clave pública"
@@ -1389,7 +1389,7 @@
         "message": "Desconectar"
     },
     "daemon.unavailable.title": {
-        "message": "El servicio de NetBird no está en ejecución"
+        "message": "El servicio de NetBranch no está en ejecución"
     },
     "daemon.unavailable.description": {
         "message": "La aplicación se reconectará automáticamente cuando el servicio esté en ejecución."
@@ -1398,13 +1398,13 @@
         "message": "Documentación"
     },
     "daemon.accessDenied.title": {
-        "message": "Sin acceso al servicio NetBird"
+        "message": "Sin acceso al servicio NetBranch"
     },
     "daemon.accessDenied.description": {
-        "message": "Su administrador ha restringido el servicio NetBird en este dispositivo a determinados usuarios o grupos, y su cuenta no es uno de ellos. Póngase en contacto con su administrador para obtener acceso."
+        "message": "Su administrador ha restringido el servicio NetBranch en este dispositivo a determinados usuarios o grupos, y su cuenta no es uno de ellos. Póngase en contacto con su administrador para obtener acceso."
     },
     "daemon.outdated.title": {
-        "message": "NetBird Client está desactualizado"
+        "message": "NetBranch Client está desactualizado"
     },
     "daemon.outdated.description": {
         "message": "La nueva GUI no es compatible con su cliente anterior. Actualice su cliente para usar la nueva aplicación."
@@ -1431,10 +1431,10 @@
         "message": "El servidor rechazó el inicio de sesión."
     },
     "error.daemon_unreachable": {
-        "message": "El daemon de NetBird no responde. Compruebe que el servicio esté en ejecución."
+        "message": "El daemon de NetBranch no responde. Compruebe que el servicio esté en ejecución."
     },
     "error.daemon_access_denied": {
-        "message": "Su cuenta no tiene permiso para usar el servicio NetBird en este dispositivo. Póngase en contacto con su administrador para obtener acceso."
+        "message": "Su cuenta no tiene permiso para usar el servicio NetBranch en este dispositivo. Póngase en contacto con su administrador para obtener acceso."
     },
     "error.settings_locked": {
         "message": "La configuración no se puede cambiar en este dispositivo: un administrador la ha bloqueado."
@@ -1446,7 +1446,7 @@
         "message": "La operación falló."
     },
     "error.elevation_unavailable": {
-        "message": "NetBird no pudo solicitar a este sistema los privilegios necesarios. Ejecute esto en su lugar:"
+        "message": "NetBranch no pudo solicitar a este sistema los privilegios necesarios. Ejecute esto en su lugar:"
     },
     "error.elevation_failed": {
         "message": "No se pudo aplicar el cambio con privilegios elevados. Ejecute esto en su lugar:"

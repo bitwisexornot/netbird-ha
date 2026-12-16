@@ -11,20 +11,23 @@ import (
 	"github.com/gorilla/mux"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	"github.com/netbirdio/netbird/management/server/account"
-	"github.com/netbirdio/netbird/management/server/activity"
-	nbcontext "github.com/netbirdio/netbird/management/server/context"
-	"github.com/netbirdio/netbird/management/server/groups"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/permissions/modules"
-	"github.com/netbirdio/netbird/management/server/permissions/operations"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/auth"
-	"github.com/netbirdio/netbird/shared/management/http/api"
-	"github.com/netbirdio/netbird/shared/management/http/util"
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	"github.com/bitwisexornot/netbranch/management/server/account"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	"github.com/bitwisexornot/netbranch/management/server/authority"
+	nbcontext "github.com/bitwisexornot/netbranch/management/server/context"
+	"github.com/bitwisexornot/netbranch/management/server/groups"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/modules"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/operations"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/shared/management/http/util"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
+	"golang.org/x/crypto/curve25519"
 )
 
 // Handler is a handler that returns peers of the account
@@ -462,53 +465,74 @@ func (h *Handler) CreateTemporaryAccess(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	ctx, err := h.validateTemporaryAccessPermissions(r.Context(), userAuth.AccountId, userAuth.UserId)
-	if err != nil {
-		util.WriteError(ctx, err, w)
+	ctx := r.Context()
+	deny := func() { util.WriteError(ctx, status.NewPermissionDeniedError(), w) }
+	// Preserve the ordinary permission checks. Only a scoped grant can
+	// authorize this operation when broad administrative creation is absent.
+	allowed, ctx, e := h.permissionsManager.ValidateUserPermissions(ctx, userAuth.AccountId, userAuth.UserId, modules.Peers, operations.Create)
+	if e != nil {
+		deny()
 		return
 	}
-
-	var req api.PeerTemporaryAccessRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		util.WriteErrorResponse("couldn't parse JSON request", http.StatusBadRequest, w)
-		return
-	}
-
-	newPeer := &nbpeer.Peer{}
-	newPeer.FromAPITemporaryAccessRequest(&req)
-
-	parsedRules, needsVNCKey, err := parseTemporaryAccessRules(req.Rules)
-	if err != nil {
-		util.WriteError(r.Context(), err, w)
-		return
-	}
-
-	var vncSessionPubKey string
-	if needsVNCKey {
-		vncSessionPubKey, err = validateVNCSessionPubKey(req.SessionPubKey)
-		if err != nil {
-			util.WriteError(r.Context(), err, w)
+	if allowed {
+		_, ctx, e = h.permissionsManager.ValidateUserPermissions(ctx, userAuth.AccountId, userAuth.UserId, modules.Policies, operations.Create)
+		if e != nil {
+			deny()
 			return
 		}
 	}
-
-	targetPeer, err := h.accountManager.GetPeer(r.Context(), userAuth.AccountId, peerID, userAuth.UserId)
+	if !authority.DashboardUser(userAuth) {
+		deny()
+		return
+	}
+	var req api.PeerTemporaryAccessRequest
+	if nbjwt.DecodeConfigJSON(http.MaxBytesReader(w, r.Body, 4096), &req) != nil ||
+		len(req.Rules) < 1 || len(req.Rules) > 2 || len(req.Name) < 1 || len(req.Name) > 63 || !validPublicKey(req.WgPubKey) {
+		util.WriteErrorResponse("invalid temporary access request", http.StatusBadRequest, w)
+		return
+	}
+	a := authority.BrowserAccess{User: userAuth, Target: peerID}
+	for _, r := range req.Rules {
+		switch r {
+		case "netbranch-ssh", "netbranch-ssh/22":
+			if a.SSH {
+				deny()
+				return
+			}
+			a.SSH = true
+		case "netbranch-vnc", "netbranch-vnc/5900":
+			if a.SessionKey != "" || req.SessionPubKey == nil || !validPublicKey(*req.SessionPubKey) || *req.SessionPubKey == req.WgPubKey {
+				util.WriteErrorResponse("invalid session key", http.StatusBadRequest, w)
+				return
+			}
+			a.SessionKey = *req.SessionPubKey
+		default:
+			deny()
+			return
+		}
+	}
+	if a.SessionKey == "" && req.SessionPubKey != nil {
+		deny()
+		return
+	}
+	st, ok := h.accountManager.GetStore().(*store.SqlStore)
+	if !ok || !authority.HostGrant(ctx, st.GetDB(), userAuth, peerID) {
+		deny()
+		return
+	}
+	targetPeer, err := st.GetPeerByID(ctx, store.LockingStrengthNone, userAuth.AccountId, peerID)
+	if err != nil || targetPeer.Ephemeral || targetPeer.AccountID != userAuth.AccountId {
+		deny()
+		return
+	}
+	a.TargetKey = targetPeer.Key
+	newPeer := &nbpeer.Peer{}
+	newPeer.FromAPITemporaryAccessRequest(&req)
+	peer, _, _, _, err := h.accountManager.AddPeer(a.WithContext(ctx), userAuth.AccountId, "", userAuth.UserId, newPeer, true)
 	if err != nil {
-		util.WriteError(r.Context(), err, w)
+		deny()
 		return
 	}
-
-	peer, _, _, _, err := h.accountManager.AddPeer(r.Context(), userAuth.AccountId, "", userAuth.UserId, newPeer, true)
-	if err != nil {
-		util.WriteError(r.Context(), err, w)
-		return
-	}
-
-	if err := h.createTemporaryAccessPolicies(r.Context(), userAuth, peer, targetPeer, parsedRules, vncSessionPubKey); err != nil {
-		util.WriteError(r.Context(), err, w)
-		return
-	}
-
 	resp := &api.PeerTemporaryAccessResponse{
 		Id:           peer.ID,
 		Name:         peer.Name,
@@ -519,110 +543,15 @@ func (h *Handler) CreateTemporaryAccess(w http.ResponseWriter, r *http.Request) 
 	util.WriteJSONObject(r.Context(), w, resp)
 }
 
-// temporaryAccessRule holds a parsed temporary-access rule string alongside
-// the protocol and port range it resolves to.
-type temporaryAccessRule struct {
-	raw       string
-	protocol  types.PolicyRuleProtocolType
-	portRange types.RulePortRange
-}
-
-// validateTemporaryAccessPermissions enforces the Peers.Create and
-// Policies.Create permissions up front. AddPeer/SavePolicy enforce them too,
-// but the explicit gate keeps a future refactor that bypasses one of those
-// calls from silently widening the endpoint's authority. It returns the
-// context updated by the permission checks.
-func (h *Handler) validateTemporaryAccessPermissions(ctx context.Context, accountID, userID string) (context.Context, error) {
-	allowed, ctx, err := h.permissionsManager.ValidateUserPermissions(ctx, accountID, userID, modules.Peers, operations.Create)
-	if err != nil {
-		return ctx, status.NewPermissionValidationError(err)
-	} else if !allowed {
-		return ctx, status.NewPermissionDeniedError()
+// Both WireGuard and the page-local Noise key must be canonical X25519
+// public keys. The fixed scalar only checks for low-order points.
+func validPublicKey(raw string) bool {
+	pub, e := base64.StdEncoding.Strict().DecodeString(raw)
+	if e != nil || len(pub) != 32 || base64.StdEncoding.EncodeToString(pub) != raw {
+		return false
 	}
-	allowed, ctx, err = h.permissionsManager.ValidateUserPermissions(ctx, accountID, userID, modules.Policies, operations.Create)
-	if err != nil {
-		return ctx, status.NewPermissionValidationError(err)
-	} else if !allowed {
-		return ctx, status.NewPermissionDeniedError()
-	}
-	return ctx, nil
-}
-
-// parseTemporaryAccessRules parses the rule strings from the request and
-// reports whether any of them is a VNC rule, which requires a session key.
-func parseTemporaryAccessRules(rules []string) ([]temporaryAccessRule, bool, error) {
-	parsed := make([]temporaryAccessRule, 0, len(rules))
-	needsVNCKey := false
-	for _, rule := range rules {
-		protocol, portRange, err := types.ParseRuleString(rule)
-		if err != nil {
-			return nil, false, err
-		}
-		if protocol == types.PolicyRuleProtocolNetbirdVNC {
-			needsVNCKey = true
-		}
-		parsed = append(parsed, temporaryAccessRule{raw: rule, protocol: protocol, portRange: portRange})
-	}
-	return parsed, needsVNCKey, nil
-}
-
-// createTemporaryAccessPolicies creates one temporary-access policy per parsed
-// rule, allowing peer to reach targetPeer over the rule's protocol and ports.
-func (h *Handler) createTemporaryAccessPolicies(ctx context.Context, userAuth auth.UserAuth, peer, targetPeer *nbpeer.Peer, rules []temporaryAccessRule, vncSessionPubKey string) error {
-	for _, pr := range rules {
-		policy := &types.Policy{
-			AccountID:   userAuth.AccountId,
-			Description: "Temporary access policy for peer " + peer.Name,
-			Name:        "Temporary access policy for peer " + peer.Name,
-			Enabled:     true,
-			Rules: []*types.PolicyRule{{
-				Name:        "Temporary access rule",
-				Description: "Temporary access rule",
-				Enabled:     true,
-				Action:      types.PolicyTrafficActionAccept,
-				SourceResource: types.Resource{
-					Type: types.ResourceTypePeer,
-					ID:   peer.ID,
-				},
-				DestinationResource: types.Resource{
-					Type: types.ResourceTypePeer,
-					ID:   targetPeer.ID,
-				},
-				Bidirectional: false,
-				Protocol:      pr.protocol,
-				PortRanges:    []types.RulePortRange{pr.portRange},
-			}},
-		}
-		if pr.protocol == types.PolicyRuleProtocolNetbirdSSH || pr.protocol == types.PolicyRuleProtocolNetbirdVNC {
-			policy.Rules[0].AuthorizedUser = userAuth.UserId
-		}
-		if pr.protocol == types.PolicyRuleProtocolNetbirdVNC {
-			policy.Rules[0].SessionPubKey = vncSessionPubKey
-			policy.Rules[0].SessionDisplayName = h.displayNameForUser(ctx, userAuth)
-		}
-
-		if _, err := h.accountManager.SavePolicy(ctx, userAuth.AccountId, userAuth.UserId, policy, true); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// validateVNCSessionPubKey ensures the request carries a base64-encoded
-// 32-byte X25519 public key for VNC temporary access. Returns the original
-// base64 string on success.
-func validateVNCSessionPubKey(raw *string) (string, error) {
-	if raw == nil || *raw == "" {
-		return "", status.Errorf(status.InvalidArgument, "session_pub_key is required for VNC temporary access")
-	}
-	pub, err := base64.StdEncoding.DecodeString(*raw)
-	if err != nil {
-		return "", status.Errorf(status.InvalidArgument, "session_pub_key is not valid base64: %v", err)
-	}
-	if len(pub) != 32 {
-		return "", status.Errorf(status.InvalidArgument, "session_pub_key must decode to 32 bytes, got %d", len(pub))
-	}
-	return *raw, nil
+	_, e = curve25519.X25519(make([]byte, 32), pub)
+	return e == nil
 }
 
 // toAccessiblePeers resolves the twin peers in netMap back to the full account
@@ -835,31 +764,4 @@ func peerIPv6String(peer *nbpeer.Peer) *string {
 	}
 	s := peer.IPv6.String()
 	return &s
-}
-
-// displayNameForUser returns a human-readable label for the requesting
-// user suitable for a VNC approval prompt. Tries the IdP-resolved
-// UserInfo first (carries name / email management caches from the
-// identity provider) and falls through to JWT claims, then user id.
-// Errors from the lookup don't fail the request; we just degrade.
-func (h *Handler) displayNameForUser(ctx context.Context, u auth.UserAuth) string {
-	if info, err := h.accountManager.GetCurrentUserInfo(ctx, u); err == nil && info != nil {
-		switch {
-		case info.UserInfo != nil && info.UserInfo.Name != "":
-			return info.UserInfo.Name
-		case info.UserInfo != nil && info.UserInfo.Email != "":
-			return info.UserInfo.Email
-		}
-	} else if err != nil {
-		log.WithContext(ctx).Debugf("display name: GetCurrentUserInfo: %v", err)
-	}
-	switch {
-	case u.PreferredName != "":
-		return u.PreferredName
-	case u.Name != "":
-		return u.Name
-	case u.Email != "":
-		return u.Email
-	}
-	return u.UserId
 }

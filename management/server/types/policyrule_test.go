@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/management/server/testutil"
+	"github.com/bitwisexornot/netbranch/management/server/testutil"
 )
 
 func TestPolicyRuleEqual_SamePortsDifferentOrder(t *testing.T) {

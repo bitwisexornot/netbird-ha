@@ -11,16 +11,16 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
-	nbstatus "github.com/netbirdio/netbird/client/status"
-	"github.com/netbirdio/netbird/client/ui/authsession"
-	"github.com/netbirdio/netbird/client/ui/services"
+	nbstatus "github.com/bitwisexornot/netbranch/client/status"
+	"github.com/bitwisexornot/netbranch/client/ui/authsession"
+	"github.com/bitwisexornot/netbranch/client/ui/services"
 )
 
 const (
-	notifyIDSessionExpired = "netbird-session-expired"
-	notifyIDSessionWarning = "netbird-session-warning"
+	notifyIDSessionExpired = "netbranch-session-expired"
+	notifyIDSessionWarning = "netbranch-session-warning"
 
-	notifyCategorySessionWarning = "netbird-session-warning"
+	notifyCategorySessionWarning = "netbranch-session-warning"
 	notifyActionExtendNow        = "extend-now"
 	notifyActionDismiss          = "dismiss"
 

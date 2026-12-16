@@ -27,7 +27,7 @@ import "C"
 import (
 	"unsafe"
 
-	"github.com/netbirdio/netbird/client/ui/preferences"
+	"github.com/bitwisexornot/netbranch/client/ui/preferences"
 )
 
 // setWindowAppearance pins the NSWindow appearance to the forced theme, or

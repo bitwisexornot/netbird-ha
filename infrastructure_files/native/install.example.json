@@ -1,17 +1,17 @@
 {
   "schema": 1,
-  "install_root": "/opt/netbird-ha",
-  "source_dir": "/srv/netbird-ha-sources",
-  "artifact_dir": "/srv/netbird-ha-build",
-  "release": "4.0.0",
+  "install_root": "/opt/netbranch",
+  "source_dir": "/srv/netbranch-sources",
+  "artifact_dir": "/srv/netbranch-build",
+  "release": "4.1.0",
   "payloads": {
-    "bin/netbird-server": {
-      "path": "bin/netbird-server",
+    "bin/netbranch-server": {
+      "path": "bin/netbranch-server",
       "sha256": "REPLACE_WITH_SHA256_OF_BUILT_BINARY",
       "mode": "executable"
     }
   },
-  "runtime": "/etc/netbird-ha/runtime.json",
-  "postgresql": "/etc/netbird-ha/postgresql.json",
+  "runtime": "/etc/netbranch/runtime.json",
+  "postgresql": "/etc/netbranch/postgresql.json",
   "sources": ["go-redis-9.24.1.zip"]
 }

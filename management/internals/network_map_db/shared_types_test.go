@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
 )
 
 func TestRecordTypeAndRdata(t *testing.T) {

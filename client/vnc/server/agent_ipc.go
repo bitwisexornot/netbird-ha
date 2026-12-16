@@ -1,3 +1,4 @@
+// agent_ipc.go|client/vnc/server/agent_ipc.go|rev 4.1.0
 //go:build darwin || windows
 
 package server
@@ -74,13 +75,13 @@ func (s *Server) handleServiceConnection(conn net.Conn, sa sessionAgent) {
 		authedLog.Info("VNC connection rejected: auth failed")
 		return
 	}
-	if err := s.registerConnAuth(conn, header); err != nil {
+	if err := s.registerConnAuth(conn, header, sessionUserID); err != nil {
 		rejectConnection(conn, codeMessage(RejectCodeAuthForbidden, err.Error()))
 		authedLog.Warnf("VNC connection rejected: %v", err)
 		return
 	}
 
-	decision, err := s.gateApproval(conn, header)
+	decision, err := s.approveRegistered(conn, header)
 	if err != nil {
 		authedLog.Infof("VNC connection rejected: %v", err)
 		return

@@ -5,8 +5,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -481,11 +481,11 @@ func TestUpdateDebouncer_ControlConfigMessagesQueued(t *testing.T) {
 		MessageType: network_map.MessageTypeNetworkMap,
 	}
 	tokenUpdate1 := &network_map.UpdateMessage{
-		Update:      &proto.SyncResponse{NetbirdConfig: &proto.NetbirdConfig{}},
+		Update:      &proto.SyncResponse{NetbranchConfig: &proto.NetbranchConfig{}},
 		MessageType: network_map.MessageTypeControlConfig,
 	}
 	tokenUpdate2 := &network_map.UpdateMessage{
-		Update:      &proto.SyncResponse{NetbirdConfig: &proto.NetbirdConfig{}},
+		Update:      &proto.SyncResponse{NetbranchConfig: &proto.NetbranchConfig{}},
 		MessageType: network_map.MessageTypeControlConfig,
 	}
 
@@ -529,7 +529,7 @@ func TestUpdateDebouncer_MixedMessageTypes(t *testing.T) {
 		MessageType: network_map.MessageTypeNetworkMap,
 	}
 	tokenUpdate := &network_map.UpdateMessage{
-		Update:      &proto.SyncResponse{NetbirdConfig: &proto.NetbirdConfig{}},
+		Update:      &proto.SyncResponse{NetbranchConfig: &proto.NetbranchConfig{}},
 		MessageType: network_map.MessageTypeControlConfig,
 	}
 
@@ -589,7 +589,7 @@ func TestUpdateDebouncer_OrderPreservation(t *testing.T) {
 
 	// Send 1 control config
 	controlConfig := &network_map.UpdateMessage{
-		Update:      &proto.SyncResponse{NetbirdConfig: &proto.NetbirdConfig{}},
+		Update:      &proto.SyncResponse{NetbranchConfig: &proto.NetbranchConfig{}},
 		MessageType: network_map.MessageTypeControlConfig,
 	}
 	debouncer.ProcessUpdate(controlConfig)

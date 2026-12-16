@@ -5,8 +5,8 @@ import (
 	"net/netip"
 	"sync/atomic"
 
-	"github.com/netbirdio/netbird/client/firewall/uspfilter/common"
-	"github.com/netbirdio/netbird/client/iface/device"
+	"github.com/bitwisexornot/netbranch/client/firewall/uspfilter/common"
+	"github.com/bitwisexornot/netbranch/client/iface/device"
 )
 
 const (

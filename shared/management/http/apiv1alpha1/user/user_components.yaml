@@ -10,13 +10,13 @@ components:
         email:
           description: User's email address
           type: string
-          example: demo@netbird.io
+          example: demo@netbranch.io
         name:
           description: User's name from idp provider
           type: string
           example: Tom Schulz
         role:
-          description: User's NetBird account role
+          description: User's NetBranch account role
           type: string
           example: admin
         status:
@@ -94,7 +94,7 @@ components:
       type: object
       properties:
         role:
-          description: User's NetBird account role
+          description: User's NetBranch account role
           type: string
           example: admin
         auto_groups:
@@ -117,13 +117,13 @@ components:
         email:
           description: Optional service user email
           type: string
-          example: demo@netbird.io
+          example: demo@netbranch.io
         name:
           description: User's full name
           type: string
           example: Tom Schulz
         role:
-          description: User's NetBird account role
+          description: User's NetBranch account role
           type: string
           example: admin
         auto_groups:

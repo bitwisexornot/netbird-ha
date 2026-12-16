@@ -21,8 +21,8 @@ from pathlib import Path
 from urllib import error, parse, request
 
 
-MARKER = Path("/run/netbird-ha-qemu-stage01")
-CLIENT_STATE = Path("/var/lib/netbird")
+MARKER = Path("/run/netbranch-qemu-stage01")
+CLIENT_STATE = Path("/var/lib/netbranch")
 MAX_RESPONSE = 1024 * 1024
 IO_TIMEOUT = 3
 GEO_FIXTURES = {
@@ -333,7 +333,7 @@ def enroll_client(work, binary, base, setup_key, token, http, scenario="peer_enr
     daemon = [*options, "service", "run", "--config", str(work / "client.json")]
     client_log = work / f"{scenario}.log"
     with client_state_directory(work), running(daemon, client_log) as agent:
-        ready("NetBird client daemon", 20, lambda: local_status(options).get("daemonStatus"), agent, client_log)
+        ready("NetBranch client daemon", 20, lambda: local_status(options).get("daemonStatus"), agent, client_log)
         connect = [*options, "up", "--management-url", base, "--hostname", hostname,
                    "--disable-dns", "--disable-client-routes", "--disable-server-routes", "--disable-firewall"]
         if setup_key is not None:
@@ -343,8 +343,8 @@ def enroll_client(work, binary, base, setup_key, token, http, scenario="peer_enr
         finally:
             if setup_key is not None:
                 secret.unlink()
-        status = ready("NetBird management and signal sync", 30, lambda: synced(options), agent, client_log)
-        address = str(ipaddress.ip_interface(status["netbirdIp"]).ip)
+        status = ready("NetBranch management and signal sync", 30, lambda: synced(options), agent, client_log)
+        address = str(ipaddress.ip_interface(status["netbranchIp"]).ip)
 
         def registered_peer():
             peers = http.json("/api/peers", "peer-list API", token=token)
@@ -363,7 +363,7 @@ def local_status(options):
 def synced(options):
     status = local_status(options)
     if (status.get("management", {}).get("connected") and status.get("signal", {}).get("connected")
-            and status.get("netbirdIp")):
+            and status.get("netbranchIp")):
         return status
     return None
 

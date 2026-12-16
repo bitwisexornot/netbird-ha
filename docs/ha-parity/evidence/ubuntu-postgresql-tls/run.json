@@ -41,7 +41,7 @@
   "artifacts": {
     "binaries": {
       "bin/dex-tls.test": "ac6b09441a0652e0252287671b3a772fc514915dd3611b3f68a0c46a47029ba9",
-      "bin/netbird-server": "7d796994919ab2e2eca3a3ab7ea830cdf37019a0a716d3855744edbca7eafee6"
+      "bin/netbranch-server": "7d796994919ab2e2eca3a3ab7ea830cdf37019a0a716d3855744edbca7eafee6"
     },
     "bytes": 77799697,
     "sha256": "a96db25670ca475818fbb5b30c870c36b5beb97dd04dcd829e0928fae0819c1f"

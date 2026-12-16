@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { Events } from "@wailsio/runtime";
 import { useStatus } from "@/contexts/StatusContext.tsx";
 
-const EVENT_WINDOW_PAINTED = "netbird:window-painted";
+const EVENT_WINDOW_PAINTED = "netbranch:window-painted";
 
 export const ReadySignal = () => {
     const { isReady } = useStatus();

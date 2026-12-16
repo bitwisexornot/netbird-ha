@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	cProto "github.com/netbirdio/netbird/client/proto"
+	cProto "github.com/bitwisexornot/netbranch/client/proto"
 )
 
 // fakeRecorder satisfies StatusRecorder and records every call so tests

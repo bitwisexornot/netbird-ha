@@ -25,7 +25,7 @@ func TestListenerDevice(t *testing.T) {
 	if err := raw.Control(func(fd uintptr) { bound, e = unix.GetsockoptString(int(fd), unix.SOL_SOCKET, unix.SO_BINDTODEVICE) }); err != nil || e != nil || bound != "lo" {
 		t.Fatalf("device isolation failed %q", bound)
 	}
-	l.Device = "nbha-absent"
+	l.Device = "nb-absent"
 	if ln, e = l.Listen(t.Context()); e == nil {
 		ln.Close()
 		t.Fatal("missing interface fallback")

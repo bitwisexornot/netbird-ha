@@ -10,8 +10,8 @@ import (
 
 	"google.golang.org/protobuf/types/known/durationpb"
 
-	"github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 type DebugBundleParams struct {
@@ -59,7 +59,7 @@ func (s *Debug) Bundle(ctx context.Context, p DebugBundleParams) (DebugBundleRes
 		SystemInfo:     p.SystemInfo,
 		UploadURL:      p.UploadURL,
 		LogFileCount:   p.LogFileCount,
-		CliVersion:     version.NetbirdVersion(),
+		CliVersion:     version.NetbranchVersion(),
 	})
 	if err != nil {
 		return DebugBundleResult{}, s.classifier.classify(err)

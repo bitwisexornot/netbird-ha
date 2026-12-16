@@ -19,16 +19,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	nbssh "github.com/netbirdio/netbird/client/ssh"
+	nbssh "github.com/bitwisexornot/netbranch/client/ssh"
 )
 
-func dialNoAuthServer(t *testing.T, addr string, hostKey []byte) *cryptossh.Client {
+func dialSignedServer(t *testing.T, addr string, hostKey []byte) *cryptossh.Client {
 	t.Helper()
 
-	clientKey, err := nbssh.GeneratePrivateKey(nbssh.ED25519)
-	require.NoError(t, err)
-	signer, err := cryptossh.ParsePrivateKey(clientKey)
-	require.NoError(t, err)
 	hostSigner, err := cryptossh.ParsePrivateKey(hostKey)
 	require.NoError(t, err)
 	current, err := user.Current()
@@ -36,7 +32,7 @@ func dialNoAuthServer(t *testing.T, addr string, hostKey []byte) *cryptossh.Clie
 
 	client, err := cryptossh.Dial("tcp", addr, &cryptossh.ClientConfig{
 		User:            current.Username,
-		Auth:            []cryptossh.AuthMethod{cryptossh.PublicKeys(signer)},
+		Auth:            []cryptossh.AuthMethod{cryptossh.Password(fixtureFor(addr).raw)},
 		HostKeyCallback: cryptossh.FixedHostKey(hostSigner.PublicKey()),
 		Timeout:         3 * time.Second,
 	})
@@ -45,7 +41,7 @@ func dialNoAuthServer(t *testing.T, addr string, hostKey []byte) *cryptossh.Clie
 	return client
 }
 
-func startNoAuthServer(t *testing.T) (string, []byte) {
+func startSignedServer(t *testing.T) (string, []byte) {
 	t.Helper()
 
 	hostKey, err := nbssh.GeneratePrivateKey(nbssh.ED25519)
@@ -69,8 +65,8 @@ func ptyReqPayload(termLen uint32, term string) []byte {
 // A pty-req with a term length close to the uint32 maximum must be refused and must
 // not take the daemon down.
 func TestSession_MalformedPtyReqDoesNotCrashServer(t *testing.T) {
-	addr, hostKey := startNoAuthServer(t)
-	client := dialNoAuthServer(t, addr, hostKey)
+	addr, hostKey := startSignedServer(t)
+	client := dialSignedServer(t, addr, hostKey)
 
 	session, err := client.NewSession()
 	require.NoError(t, err)
@@ -81,7 +77,7 @@ func TestSession_MalformedPtyReqDoesNotCrashServer(t *testing.T) {
 	_ = session.Close()
 
 	// The server must still serve a fresh connection.
-	again := dialNoAuthServer(t, addr, hostKey)
+	again := dialSignedServer(t, addr, hostKey)
 	s2, err := again.NewSession()
 	require.NoError(t, err)
 	require.NoError(t, s2.Close())
@@ -90,8 +86,8 @@ func TestSession_MalformedPtyReqDoesNotCrashServer(t *testing.T) {
 // Env requests past the per-session cap are refused in order, and the ones before it
 // are still accepted.
 func TestSession_EnvRequestsAreCapped(t *testing.T) {
-	addr, hostKey := startNoAuthServer(t)
-	client := dialNoAuthServer(t, addr, hostKey)
+	addr, hostKey := startSignedServer(t)
+	client := dialSignedServer(t, addr, hostKey)
 
 	session, err := client.NewSession()
 	require.NoError(t, err)
@@ -120,8 +116,8 @@ func TestSession_EnvRequestsAreCapped(t *testing.T) {
 // A flood of window-change requests before the command starts must not stall the
 // session's request loop: the next request still gets its reply.
 func TestSession_WindowChangeFloodDoesNotStallRequests(t *testing.T) {
-	addr, hostKey := startNoAuthServer(t)
-	client := dialNoAuthServer(t, addr, hostKey)
+	addr, hostKey := startSignedServer(t)
+	client := dialSignedServer(t, addr, hostKey)
 
 	session, err := client.NewSession()
 	require.NoError(t, err)
@@ -149,8 +145,8 @@ func TestSession_WindowChangeFloodDoesNotStallRequests(t *testing.T) {
 }
 
 func TestSession_PerConnectionSessionLimit(t *testing.T) {
-	addr, hostKey := startNoAuthServer(t)
-	client := dialNoAuthServer(t, addr, hostKey)
+	addr, hostKey := startSignedServer(t)
+	client := dialSignedServer(t, addr, hostKey)
 
 	for i := 0; i < maxSessionsPerConn; i++ {
 		s, err := client.NewSession()
@@ -162,7 +158,7 @@ func TestSession_PerConnectionSessionLimit(t *testing.T) {
 	assert.Error(t, err, "session beyond the limit should be refused")
 
 	// The limit is per connection: another connection is unaffected.
-	other := dialNoAuthServer(t, addr, hostKey)
+	other := dialSignedServer(t, addr, hostKey)
 	s, err := other.NewSession()
 	require.NoError(t, err, "a second connection should still open sessions")
 	require.NoError(t, s.Close())
@@ -181,8 +177,8 @@ func TestSession_ResizeWhileRunningIsApplied(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("stty is not available")
 	}
-	addr, hostKey := startNoAuthServer(t)
-	client := dialNoAuthServer(t, addr, hostKey)
+	addr, hostKey := startSignedServer(t)
+	client := dialSignedServer(t, addr, hostKey)
 
 	session, err := client.NewSession()
 	require.NoError(t, err)
@@ -232,7 +228,7 @@ func TestDirectTCPIP_PerConnectionLimit(t *testing.T) {
 		}
 	}()
 
-	client := dialNoAuthServer(t, addr, hostKey)
+	client := dialSignedServer(t, addr, hostKey)
 
 	conns := make([]net.Conn, 0, maxDirectTCPIPPerConn)
 	for i := 0; i < maxDirectTCPIPPerConn; i++ {
@@ -245,7 +241,7 @@ func TestDirectTCPIP_PerConnectionLimit(t *testing.T) {
 	assert.Error(t, err, "forward beyond the limit should be refused")
 
 	// The limit is per connection: another connection is unaffected.
-	other := dialNoAuthServer(t, addr, hostKey)
+	other := dialSignedServer(t, addr, hostKey)
 	oc, err := other.Dial("tcp", target.Addr().String())
 	require.NoError(t, err, "a second connection should still open forwards")
 	require.NoError(t, oc.Close())
@@ -271,7 +267,10 @@ func TestHandshakeTimeout(t *testing.T) {
 	hostKey, err := nbssh.GeneratePrivateKey(nbssh.ED25519)
 	require.NoError(t, err)
 	srv := New(&Config{HostKeyPEM: hostKey})
-	srv.handshakeTimeout = 500 * time.Millisecond
+	// The isolated test suite can run as root. This fixture authorizes
+	// its current OS user and never starts a shell.
+	srv.SetAllowRootLogin(true)
+	srv.handshakeTimeout = 3 * time.Second
 	addr := StartTestServer(t, srv)
 	t.Cleanup(func() { require.NoError(t, srv.Stop()) })
 
@@ -280,13 +279,13 @@ func TestHandshakeTimeout(t *testing.T) {
 	t.Cleanup(func() { _ = stalled.Close() })
 
 	// The server sends its version line first; after that it waits for ours.
-	require.NoError(t, stalled.SetReadDeadline(time.Now().Add(5*time.Second)))
+	require.NoError(t, stalled.SetReadDeadline(time.Now().Add(srv.handshakeTimeout+5*time.Second)))
 	_, err = io.Copy(io.Discard, stalled)
 	var nerr net.Error
 	assert.False(t, errors.As(err, &nerr) && nerr.Timeout(), "server should close the stalled connection, not leave it open")
 
-	client := dialNoAuthServer(t, addr, hostKey)
-	time.Sleep(time.Second)
+	client := dialSignedServer(t, addr, hostKey)
+	time.Sleep(srv.handshakeTimeout + time.Second)
 	session, err := client.NewSession()
 	require.NoError(t, err, "an established connection must outlive the handshake deadline")
 	require.NoError(t, session.Close())
@@ -342,8 +341,8 @@ func TestFilterSessionRequests_RefusedRequestsStayInOrder(t *testing.T) {
 // A rejected subsystem starts no command, so nothing drains the window channel. A resize
 // after it must be refused instead of blocking the session's request loop.
 func TestSession_ResizeAfterRejectedSubsystemDoesNotStallLoop(t *testing.T) {
-	addr, hostKey := startNoAuthServer(t)
-	client := dialNoAuthServer(t, addr, hostKey)
+	addr, hostKey := startSignedServer(t)
+	client := dialSignedServer(t, addr, hostKey)
 
 	session, err := client.NewSession()
 	require.NoError(t, err)
@@ -374,7 +373,7 @@ func TestSession_ResizeAfterRejectedSubsystemDoesNotStallLoop(t *testing.T) {
 // A resize that reaches the loop while the command handler never reads window changes
 // (sftp) must not leave the loop goroutine behind once the handler returns.
 func TestSession_ResizeDuringSFTPDoesNotLeakRequestLoop(t *testing.T) {
-	addr, hostKey := startNoAuthServer(t)
+	addr, hostKey := startSignedServer(t)
 	loops := func() int {
 		buf := make([]byte, 1<<22)
 		return strings.Count(string(buf[:runtime.Stack(buf, true)]), "ssh.(*session).handleRequests")
@@ -383,7 +382,7 @@ func TestSession_ResizeDuringSFTPDoesNotLeakRequestLoop(t *testing.T) {
 
 	winch := cryptossh.Marshal(struct{ Columns, Rows, Width, Height uint32 }{100, 40, 0, 0})
 	for i := 0; i < 10; i++ {
-		client := dialNoAuthServer(t, addr, hostKey)
+		client := dialSignedServer(t, addr, hostKey)
 		session, err := client.NewSession()
 		require.NoError(t, err)
 		require.NoError(t, session.RequestPty("xterm", 24, 80, cryptossh.TerminalModes{}))

@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	nbnet "github.com/netbirdio/netbird/client/net"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
 // The sender sockets must stay unmarked: a NAT rule matching on fwmark that

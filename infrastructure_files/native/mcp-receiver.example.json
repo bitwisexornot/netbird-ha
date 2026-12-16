@@ -1,11 +1,11 @@
 {
-  "trust": "/etc/netbird-ha/mcp-delivery/trust.json",
+  "trust": "/etc/netbranch/mcp-delivery/trust.json",
   "catalog": "REPLACE_WITH_COMPILED_CATALOG_SHA256",
   "arm": "A",
   "listen": "10.10.20.11:14444",
   "host": "state-a.example:14444",
-  "ca": "/etc/netbird-ha/mcp-delivery/sender-ca.pem",
-  "certificate": "/etc/netbird-ha/mcp-delivery/receiver.pem",
-  "privateKey": "/etc/netbird-ha/mcp-delivery/receiver.key",
+  "ca": "/etc/netbranch/mcp-delivery/sender-ca.pem",
+  "certificate": "/etc/netbranch/mcp-delivery/receiver.pem",
+  "privateKey": "/etc/netbranch/mcp-delivery/receiver.key",
   "senderSHA256": "REPLACE_WITH_STATE_SENDER_DER_SHA256"
 }

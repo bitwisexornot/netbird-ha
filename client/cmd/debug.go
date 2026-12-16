@@ -12,15 +12,15 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/durationpb"
 
-	"github.com/netbirdio/netbird/client/internal"
-	"github.com/netbirdio/netbird/client/internal/debug"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/client/server"
-	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/upload-server/types"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/client/internal"
+	"github.com/bitwisexornot/netbranch/client/internal/debug"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/client/server"
+	mgmProto "github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/upload-server/types"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 const (
@@ -39,12 +39,12 @@ var (
 var debugCmd = &cobra.Command{
 	Use:   "debug",
 	Short: "Debugging commands",
-	Long:  "Commands for debugging and logging within the NetBird daemon.",
+	Long:  "Commands for debugging and logging within the NetBranch daemon.",
 }
 
 var debugBundleCmd = &cobra.Command{
 	Use:     "bundle",
-	Example: "  netbird debug bundle",
+	Example: "  netbranch debug bundle",
 	Short:   "Create a debug bundle",
 	Long:    "Generates a compressed archive of the daemon's logs and status for debugging purposes.",
 	RunE:    debugBundle,
@@ -52,8 +52,8 @@ var debugBundleCmd = &cobra.Command{
 
 var logCmd = &cobra.Command{
 	Use:   "log",
-	Short: "Manage logging for the NetBird daemon",
-	Long:  `Commands to manage logging settings for the NetBird daemon, including ICE, gRPC, and general log levels.`,
+	Short: "Manage logging for the NetBranch daemon",
+	Long:  `Commands to manage logging settings for the NetBranch daemon, including ICE, gRPC, and general log levels.`,
 }
 
 var logLevelCmd = &cobra.Command{
@@ -76,7 +76,7 @@ var forCmd = &cobra.Command{
 	Use:     "for <time>",
 	Short:   "Run debug logs for a specified duration and create a debug bundle",
 	Long:    `Sets the logging level to trace, runs for the specified duration, and then generates a debug bundle.`,
-	Example: "  netbird debug for 5m",
+	Example: "  netbranch debug for 5m",
 	Args:    cobra.ExactArgs(1),
 	RunE:    runForDuration,
 }
@@ -85,20 +85,20 @@ var persistenceCmd = &cobra.Command{
 	Use:     "persistence [on|off]",
 	Short:   "Set sync response memory persistence",
 	Long:    `Configure whether the latest sync response should persist in memory. When enabled, the last known sync response will be kept in memory.`,
-	Example: "  netbird debug persistence on",
+	Example: "  netbranch debug persistence on",
 	Args:    cobra.ExactArgs(1),
 	RunE:    setSyncResponsePersistence,
 }
 
 var debugConfigCmd = &cobra.Command{
 	Use:     "config",
-	Example: "  netbird debug config",
+	Example: "  netbranch debug config",
 	Short:   "Dump the effective configuration",
 	Long:    "Prints the daemon's resolved configuration (after applying defaults, file, env, CLI input, and MDM policy overrides) as JSON. Includes the list of MDM-managed fields.",
 	RunE:    debugConfigDump,
 }
 
-// debugConfigDump implements `netbird debug config`. It resolves the
+// debugConfigDump implements `netbranch debug config`. It resolves the
 // active profile, queries the daemon for the effective configuration
 // via GetConfig, and prints the resulting GetConfigResponse as JSON
 // (via protojson with EmitUnpopulated=true so the output is stable
@@ -179,7 +179,7 @@ func debugBundle(cmd *cobra.Command, _ []string) error {
 		AnonymizeLevel: anonymizeLevel.String(),
 		SystemInfo:     systemInfoFlag,
 		LogFileCount:   logFileCount,
-		CliVersion:     version.NetbirdVersion(),
+		CliVersion:     version.NetbranchVersion(),
 	}
 	if uploadBundleFlag {
 		request.UploadURL = uploadBundleURLFlag
@@ -271,7 +271,7 @@ func runForDuration(cmd *cobra.Command, args []string) error {
 		if _, err := client.Up(cmd.Context(), &proto.UpRequest{}); err != nil {
 			cmd.PrintErrf("Failed to bring service up: %v\n", status.Convert(err).Message())
 		} else {
-			cmd.Println("netbird up")
+			cmd.Println("netbranch up")
 			time.Sleep(time.Second * 10)
 		}
 	}
@@ -297,8 +297,8 @@ func runForDuration(cmd *cobra.Command, args []string) error {
 	cpuProfilingStarted := false
 	if _, err := client.StartCPUProfile(cmd.Context(), &proto.StartCPUProfileRequest{}); err != nil {
 		if msg := status.Convert(err).Message(); strings.Contains(msg, "already in progress") {
-			cmd.PrintErrln("CPU profiling is already running (started with `netbird debug cpu start`). " +
-				"It is left running and is included in a bundle created after `netbird debug cpu stop`.")
+			cmd.PrintErrln("CPU profiling is already running (started with `netbranch debug cpu start`). " +
+				"It is left running and is included in a bundle created after `netbranch debug cpu stop`.")
 		} else {
 			cmd.PrintErrf("Failed to start CPU profiling: %v\n", msg)
 		}
@@ -372,7 +372,7 @@ func runForDuration(cmd *cobra.Command, args []string) error {
 		AnonymizeLevel: anonymizeLevel.String(),
 		SystemInfo:     systemInfoFlag,
 		LogFileCount:   logFileCount,
-		CliVersion:     version.NetbirdVersion(),
+		CliVersion:     version.NetbranchVersion(),
 	}
 	if uploadBundleFlag {
 		request.UploadURL = uploadBundleURLFlag
@@ -387,7 +387,7 @@ func runForDuration(cmd *cobra.Command, args []string) error {
 		if _, err := client.Up(cmd.Context(), &proto.UpRequest{}); err != nil {
 			cmd.PrintErrf("Failed to restore service up state: %v\n", status.Convert(err).Message())
 		} else {
-			cmd.Println("netbird up (restored)")
+			cmd.Println("netbranch up (restored)")
 		}
 	}
 
@@ -395,7 +395,7 @@ func runForDuration(cmd *cobra.Command, args []string) error {
 		if _, err := client.Down(cmd.Context(), &proto.DownRequest{}); err != nil {
 			cmd.PrintErrf("Failed to restore service down state: %v\n", status.Convert(err).Message())
 		} else {
-			cmd.Println("netbird down")
+			cmd.Println("netbranch down")
 		}
 	}
 
@@ -469,7 +469,7 @@ func restartDaemon(cmd *cobra.Command, client proto.DaemonServiceClient, stateWa
 		cmd.PrintErrf("Failed to bring service down: %v\n", status.Convert(err).Message())
 	} else {
 		needsRestoreUp = !stateWasDown
-		cmd.Println("netbird down")
+		cmd.Println("netbranch down")
 	}
 
 	time.Sleep(1 * time.Second)
@@ -481,7 +481,7 @@ func restartDaemon(cmd *cobra.Command, client proto.DaemonServiceClient, stateWa
 		cmd.PrintErrf("Failed to bring service up: %v\n", status.Convert(err).Message())
 	} else {
 		needsRestoreUp = false
-		cmd.Println("netbird up")
+		cmd.Println("netbranch up")
 	}
 
 	time.Sleep(3 * time.Second)
@@ -549,7 +549,7 @@ func generateDebugBundle(config *profilemanager.Config, recorder *peer.Status, c
 			SyncResponse:   syncResponse,
 			LogPath:        logFilePath,
 			CPUProfile:     nil,
-			DaemonVersion:  version.NetbirdVersion(), // acting as daemon
+			DaemonVersion:  version.NetbranchVersion(), // acting as daemon
 		},
 		debug.BundleConfig{
 			IncludeSystemInfo: true,

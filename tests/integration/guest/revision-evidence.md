@@ -1,3 +1,5 @@
+> Historical result only. Reproduction tools for retired conversions are excluded. Use the [current fresh-site procedure](../../../docs/COMMISSIONING.md).
+
 <!-- revision-evidence.md|tests/integration/guest/revision-evidence.md|rev 1.0.0 -->
 
 # Debian 13 application and migration evidence
@@ -6,7 +8,7 @@ Rerun the [guest procedure](revision.md) from the same source revision. This rec
 
 ## Execution boundary
 
-On December 15, 2026, an isolated full-system QEMU 10.0.13 run used the Debian 13.8 amd64 generic cloud image, Linux `6.12.121+deb13-cloud-amd64`, TCG, q35 and two virtual CPUs. Package installation started at 2,688 MiB. Initial application checks ran after reopening that guest's disposable overlay at 1,536 MiB with a file-backed memory backend. The final server campaign used a separate clean overlay with 1,152 MiB of private RAM, a newly generated test trust root and independently provisioned databases. The virtual RTC followed host UTC. The guest had no external NTP synchronization. The only forwarded endpoint was guest SSH bound on host loopback. Application, test publisher, database and Redis traffic stayed on guest loopback. The operator was the test account `netbirdlab` with passwordless sudo inside this guest. The guest guard checked virtualization and the root-owned runner marker.
+On December 15, 2026, an isolated full-system QEMU 10.0.13 run used the Debian 13.8 amd64 generic cloud image, Linux `6.12.121+deb13-cloud-amd64`, TCG, q35 and two virtual CPUs. Package installation started at 2,688 MiB. Initial application checks ran after reopening that guest's disposable overlay at 1,536 MiB with a file-backed memory backend. The final server campaign used a separate clean overlay with 1,152 MiB of private RAM, a newly generated test trust root and independently provisioned databases. The virtual RTC followed host UTC. The guest had no external NTP synchronization. The only forwarded endpoint was guest SSH bound on host loopback. Application, test publisher, database and Redis traffic stayed on guest loopback. The operator was the test account `netbranchlab` with passwordless sudo inside this guest. The guest guard checked virtualization and the root-owned runner marker.
 
 All application and test execution took place in QEMU. Host work covered source and package acquisition, compilation, image and seed preparation, SSH orchestration, and evidence collection. The Redis build used the locked 8.12.2 release, server target, TLS enabled, libc allocation, `OPTIMIZATION=-O2` and up to two make jobs. The bundled histogram, floating-point conversion and compressed bitmap dependencies were rebuilt with explicit `-O2` before the final link. This fixture uses a password-protected loopback Redis connection. It does not qualify a network Redis TLS deployment.
 
@@ -20,8 +22,8 @@ All application and test execution took place in QEMU. Host work covered source 
 | go-redis-9.24.1.zip | `e5ff9c4c5461eae0306a1299c9df8f47aa87d330762d2d29fcbc4c03fe9e830b` |
 | redis-full-8.12.2.tar.gz | `29541480b7c953f555e18f0405fa3444a4df60e0140fcbfb7064d151b528d29a` |
 | Running redis-server | `6e1af1a0ca55c80426d73b8fa01dd8a4d4a97589478fb24daf02ab480d0c1cd2` |
-| Combined netbird-server before private route hardening | `ca0ab3ddd7a66e6a73076b20b5923a14908cc28d9c9f53a573fbb83ef853e410` |
-| Combined netbird-server with private route hardening | `87c27d477ede3f7072f7a49c99317a7bca35b6deb6afbf7d038051ea2c1da055` |
+| Combined netbranch-server before private route hardening | `ca0ab3ddd7a66e6a73076b20b5923a14908cc28d9c9f53a573fbb83ef853e410` |
+| Combined netbranch-server with private route hardening | `87c27d477ede3f7072f7a49c99317a7bca35b6deb6afbf7d038051ea2c1da055` |
 | authority test executable | `f2e8d62838cc757ddb766938183054e2dae60e68fc21c23969854997a61a8239` |
 | principal-migrate | `3cd650a70429dd2e2c84efb8a2ab304e565f4c2aea9082461fc51e611fe7300b` |
 | identity-cutover | `889b5ee3b6d53544064d696a0a5b0986ca5c5e748c15472970ecc63f5ad02a9e` |

@@ -9,9 +9,9 @@ import (
 	"github.com/quic-go/quic-go"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/relay/protocol"
-	relaylistener "github.com/netbirdio/netbird/relay/server/listener"
-	nbRelay "github.com/netbirdio/netbird/shared/relay"
+	"github.com/bitwisexornot/netbranch/relay/protocol"
+	relaylistener "github.com/bitwisexornot/netbranch/relay/server/listener"
+	nbRelay "github.com/bitwisexornot/netbranch/shared/relay"
 )
 
 const Proto protocol.Protocol = "quic"

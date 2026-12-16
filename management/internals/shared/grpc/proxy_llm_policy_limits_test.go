@@ -10,8 +10,8 @@ import (
 	"google.golang.org/grpc/codes"
 	grpcstatus "google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // fakeAgentNetworkLimits records the PolicySelectionInput it was invoked with

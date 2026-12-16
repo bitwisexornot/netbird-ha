@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/shared/relay"
-	"github.com/netbirdio/netbird/shared/relay/messages"
+	"github.com/bitwisexornot/netbranch/shared/relay"
+	"github.com/bitwisexornot/netbranch/shared/relay/messages"
 )
 
 func TestServer_FutureClientOverWebSocket(t *testing.T) {

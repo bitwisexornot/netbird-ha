@@ -3,7 +3,7 @@
 package dns
 
 import (
-	"github.com/netbirdio/netbird/client/configs"
+	"github.com/bitwisexornot/netbranch/client/configs"
 	"os"
 	"path/filepath"
 )

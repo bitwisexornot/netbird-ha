@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/netbirdio/netbird/shared/distributed"
+	"github.com/bitwisexornot/netbranch/shared/distributed"
 	"gopkg.in/yaml.v3"
 )
 

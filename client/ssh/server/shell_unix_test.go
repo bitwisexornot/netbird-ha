@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/internal/getent"
+	"github.com/bitwisexornot/netbranch/client/internal/getent"
 )
 
 // TestGetShellFromPasswd_CurrentUser verifies that getShellFromPasswd correctly

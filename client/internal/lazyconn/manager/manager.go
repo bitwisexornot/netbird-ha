@@ -7,12 +7,12 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/lazyconn"
-	"github.com/netbirdio/netbird/client/internal/lazyconn/activity"
-	"github.com/netbirdio/netbird/client/internal/lazyconn/inactivity"
-	peerid "github.com/netbirdio/netbird/client/internal/peer/id"
-	"github.com/netbirdio/netbird/client/internal/peerstore"
-	"github.com/netbirdio/netbird/route"
+	"github.com/bitwisexornot/netbranch/client/internal/lazyconn"
+	"github.com/bitwisexornot/netbranch/client/internal/lazyconn/activity"
+	"github.com/bitwisexornot/netbranch/client/internal/lazyconn/inactivity"
+	peerid "github.com/bitwisexornot/netbranch/client/internal/peer/id"
+	"github.com/bitwisexornot/netbranch/client/internal/peerstore"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 const (

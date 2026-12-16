@@ -11,7 +11,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/shared/management/certposture"
+	"github.com/bitwisexornot/netbranch/shared/management/certposture"
 )
 
 const (

@@ -17,15 +17,15 @@ import (
 
 	"golang.org/x/exp/maps"
 
-	"github.com/netbirdio/netbird/client/anonymize"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	probeRelay "github.com/netbirdio/netbird/client/internal/relay"
-	"github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/shared/management/domain"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/client/anonymize"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	probeRelay "github.com/bitwisexornot/netbranch/client/internal/relay"
+	"github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
-// DaemonStatus represents the current state of the NetBird daemon.
+// DaemonStatus represents the current state of the NetBranch daemon.
 // These values mirror internal.StatusType but are defined here to avoid an import cycle.
 type DaemonStatus string
 
@@ -66,8 +66,8 @@ type ConvertOptions struct {
 
 type PeerStateDetailOutput struct {
 	FQDN                   string           `json:"fqdn" yaml:"fqdn"`
-	IP                     string           `json:"netbirdIp" yaml:"netbirdIp"`
-	IPv6                   string           `json:"netbirdIpv6,omitempty" yaml:"netbirdIpv6,omitempty"`
+	IP                     string           `json:"netbranchIp" yaml:"netbranchIp"`
+	IPv6                   string           `json:"netbranchIpv6,omitempty" yaml:"netbranchIpv6,omitempty"`
 	PubKey                 string           `json:"publicKey" yaml:"publicKey"`
 	Status                 string           `json:"status" yaml:"status"`
 	LastStatusUpdate       time.Time        `json:"lastStatusUpdate" yaml:"lastStatusUpdate"`
@@ -160,8 +160,8 @@ type OutputOverview struct {
 	ManagementState       ManagementStateOutput      `json:"management" yaml:"management"`
 	SignalState           SignalStateOutput          `json:"signal" yaml:"signal"`
 	Relays                RelayStateOutput           `json:"relays" yaml:"relays"`
-	IP                    string                     `json:"netbirdIp" yaml:"netbirdIp"`
-	IPv6                  string                     `json:"netbirdIpv6,omitempty" yaml:"netbirdIpv6,omitempty"`
+	IP                    string                     `json:"netbranchIp" yaml:"netbranchIp"`
+	IPv6                  string                     `json:"netbranchIpv6,omitempty" yaml:"netbranchIpv6,omitempty"`
 	PubKey                string                     `json:"publicKey" yaml:"publicKey"`
 	KernelInterface       bool                       `json:"usesKernelInterface" yaml:"usesKernelInterface"`
 	WgPort                int                        `json:"wireguardPort" yaml:"wireguardPort"`
@@ -207,7 +207,7 @@ func ConvertToStatusOutputOverview(pbFullStatus *proto.FullStatus, opts ConvertO
 
 	overview := OutputOverview{
 		Peers:                 peersOverview,
-		CliVersion:            version.NetbirdVersion(),
+		CliVersion:            version.NetbranchVersion(),
 		DaemonVersion:         opts.DaemonVersion,
 		DaemonStatus:          opts.DaemonStatus,
 		ManagementState:       managementOverview,
@@ -458,7 +458,7 @@ func (o *OutputOverview) GeneralSummary(showURL bool, showRelays bool, showNameS
 
 	ipv6Line := ""
 	if o.IPv6 != "" {
-		ipv6Line = fmt.Sprintf("NetBird IPv6: %s\n", o.IPv6)
+		ipv6Line = fmt.Sprintf("NetBranch IPv6: %s\n", o.IPv6)
 	}
 
 	relaysString := o.relaysSummary(showRelays)
@@ -517,7 +517,7 @@ func (o *OutputOverview) GeneralSummary(showURL bool, showRelays bool, showNameS
 			"Relays: %s\n"+
 			"Nameservers: %s\n"+
 			"FQDN: %s\n"+
-			"NetBird IP: %s\n"+
+			"NetBranch IP: %s\n"+
 			"%s"+
 			"Interface type: %s\n"+
 			"Wireguard port: %s\n"+
@@ -710,7 +710,7 @@ func (o *OutputOverview) versionSummary() (string, string, string) {
 		daemonVersion = o.DaemonVersion
 	}
 
-	cliVersion := version.NetbirdVersion()
+	cliVersion := version.NetbranchVersion()
 	if o.CliVersion != "" {
 		cliVersion = o.CliVersion
 	}
@@ -905,12 +905,12 @@ func parsePeers(peers PeersStateOutput, rosenpassEnabled, rosenpassPermissive, m
 
 		ipv6Line := ""
 		if peerState.IPv6 != "" {
-			ipv6Line = fmt.Sprintf("  NetBird IPv6: %s\n", peerState.IPv6)
+			ipv6Line = fmt.Sprintf("  NetBranch IPv6: %s\n", peerState.IPv6)
 		}
 
 		peerString := fmt.Sprintf(
 			"\n %s:\n"+
-				"  NetBird IP: %s\n"+
+				"  NetBranch IP: %s\n"+
 				"%s"+
 				"  Public key: %s\n"+
 				"  Status: %s\n"+

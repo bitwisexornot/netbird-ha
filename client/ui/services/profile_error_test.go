@@ -13,8 +13,8 @@ import (
 	"google.golang.org/grpc/codes"
 	gstatus "google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 // stubProfileDaemon refuses SwitchProfile the way the daemon refuses a caller
@@ -34,13 +34,13 @@ func (d *stubProfileDaemon) SwitchProfile(_ context.Context, _ *proto.SwitchProf
 func sessionHeldRefusal(t *testing.T) error {
 	t.Helper()
 
-	st, err := gstatus.New(codes.PermissionDenied, sessionHeldSummaryText+"\n\nsudo netbird down").
+	st, err := gstatus.New(codes.PermissionDenied, sessionHeldSummaryText+"\n\nsudo netbranch down").
 		WithDetails(&errdetails.ErrorInfo{
 			Reason: ipcauth.ErrorReasonSessionHeld,
 			Domain: ipcauth.ErrorDomain,
 			Metadata: map[string]string{
 				ipcauth.ErrorMetaSummary: sessionHeldSummaryText,
-				ipcauth.ErrorMetaCommand: "sudo netbird down",
+				ipcauth.ErrorMetaCommand: "sudo netbranch down",
 			},
 		})
 	require.NoError(t, err, "build the refusal detail")
@@ -65,7 +65,7 @@ func TestProfilesSwitchClassifiesRefusal(t *testing.T) {
 	require.True(t, ok, "Switch must return the classified error, got %T", err)
 	assert.Equal(t, "session_held", clientErr.Code, "the refusal reason decides the code")
 	assert.Equal(t, sessionHeldSummaryText, clientErr.Long, "the daemon's sentence is the detail")
-	assert.Equal(t, "sudo netbird down", clientErr.Command, "the suggested command survives")
+	assert.Equal(t, "sudo netbranch down", clientErr.Command, "the suggested command survives")
 }
 
 // The switcher used to wrap this in fmt.Errorf, which left the Wails binding
@@ -79,7 +79,7 @@ func TestProfileSwitcherReturnsClassifiedRefusal(t *testing.T) {
 	clientErr, ok := err.(*ClientError)
 	require.True(t, ok, "the switcher must pass the classified error through, got %T", err)
 	assert.Equal(t, "session_held", clientErr.Code, "the refusal reason decides the code")
-	assert.Equal(t, "sudo netbird down", clientErr.Command, "the suggested command survives")
+	assert.Equal(t, "sudo netbranch down", clientErr.Command, "the suggested command survives")
 	assert.Equal(t, "error.session_held", err.Error(),
 		"no wrapping prefix and no gRPC dump in front of the headline")
 }

@@ -10,16 +10,16 @@ import (
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc"
 
-	"github.com/netbirdio/netbird/proxy/internal/auth"
-	"github.com/netbirdio/netbird/proxy/internal/conntrack"
-	"github.com/netbirdio/netbird/proxy/internal/crowdsec"
-	proxymetrics "github.com/netbirdio/netbird/proxy/internal/metrics"
-	"github.com/netbirdio/netbird/proxy/internal/proxy"
-	"github.com/netbirdio/netbird/proxy/internal/roundtrip"
-	nbtcp "github.com/netbirdio/netbird/proxy/internal/tcp"
-	"github.com/netbirdio/netbird/proxy/internal/types"
-	udprelay "github.com/netbirdio/netbird/proxy/internal/udp"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/proxy/internal/auth"
+	"github.com/bitwisexornot/netbranch/proxy/internal/conntrack"
+	"github.com/bitwisexornot/netbranch/proxy/internal/crowdsec"
+	proxymetrics "github.com/bitwisexornot/netbranch/proxy/internal/metrics"
+	"github.com/bitwisexornot/netbranch/proxy/internal/proxy"
+	"github.com/bitwisexornot/netbranch/proxy/internal/roundtrip"
+	nbtcp "github.com/bitwisexornot/netbranch/proxy/internal/tcp"
+	"github.com/bitwisexornot/netbranch/proxy/internal/types"
+	udprelay "github.com/bitwisexornot/netbranch/proxy/internal/udp"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 
 	"go.opentelemetry.io/otel/metric/noop"
 )
@@ -73,7 +73,7 @@ func benchServerWithLatency(b *testing.B, createPeerDelay, statusDelay time.Dura
 		statusUpdateDelay: statusDelay,
 	}
 
-	nb := roundtrip.NewNetBird(b.Context(), "bench-proxy", "bench.test",
+	nb := roundtrip.NewNetBranch(b.Context(), "bench-proxy", "bench.test",
 		roundtrip.ClientConfig{MgmtAddr: "http://bench.test:9999"},
 		logger, nil, mgmtClient)
 
@@ -84,7 +84,7 @@ func benchServerWithLatency(b *testing.B, createPeerDelay, statusDelay time.Dura
 	return &Server{
 		Logger:           logger,
 		mgmtClient:       mgmtClient,
-		netbird:          nb,
+		netbranch:          nb,
 		proxy:            proxy.NewReverseProxy(nil, "auto", nil, logger),
 		auth:             auth.NewMiddleware(logger, nil, nil),
 		mainRouter:       mainRouter,

@@ -1,5 +1,5 @@
 // Package llm_identity_inject implements the SlotOnRequest middleware
-// that stamps the caller's NetBird identity onto upstream LLM-gateway
+// that stamps the caller's NetBranch identity onto upstream LLM-gateway
 // requests. It runs after llm_router (which resolves the provider) and
 // looks up the resolved provider id against a per-account injection
 // table built by the synthesiser from the catalog's IdentityInjection
@@ -28,7 +28,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
 )
 
 // ID is the registry identifier for this middleware.
@@ -37,7 +37,7 @@ const ID = "llm_identity_inject"
 // Version is reported via Middleware.Version().
 const Version = "1.0.0"
 
-// Middleware stamps NetBird identity onto upstream requests for the
+// Middleware stamps NetBranch identity onto upstream requests for the
 // configured set of resolved providers.
 type Middleware struct {
 	cfg  Config

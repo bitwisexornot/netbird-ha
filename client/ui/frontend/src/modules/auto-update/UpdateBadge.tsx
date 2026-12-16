@@ -18,10 +18,10 @@ export const UpdateBadge = forwardRef<HTMLDivElement, Props>(function UpdateBadg
         >
             <span
                 className={
-                    "pointer-events-none absolute inline-flex h-[15px] w-[15px] animate-ping rounded-full bg-netbird opacity-20"
+                    "pointer-events-none absolute inline-flex h-[15px] w-[15px] animate-ping rounded-full bg-netbranch opacity-20"
                 }
             />
-            <ArrowUpCircleIcon size={size} className={"text-netbird"} />
+            <ArrowUpCircleIcon size={size} className={"text-netbranch"} />
         </div>
     );
 });

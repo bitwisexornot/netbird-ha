@@ -8,7 +8,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/metric/noop"
 
-	"github.com/netbirdio/netbird/proxy/internal/llm"
+	"github.com/bitwisexornot/netbranch/proxy/internal/llm"
 )
 
 // Token kinds reported on proxy.llm.tokens_total{kind=...}. The kinds

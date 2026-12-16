@@ -1,4 +1,4 @@
-# portal_smoke.py|infrastructure_files/native/dashboard/portal_smoke.py|rev 2.1.0
+# portal_smoke.py|infrastructure_files/native/dashboard/portal_smoke.py|rev 4.1.0
 
 """Exercise the real gateway and static SPA against isolated TLS test doubles in Debian QEMU."""
 
@@ -51,7 +51,7 @@ def wait(predicate, label, seconds=60):
 
 
 def token():
-    claims = json.dumps({"sub": "test", "aud": "netbird-dashboard", "exp": int(time.time()) + 120,
+    claims = json.dumps({"sub": "test", "aud": "netbranch-dashboard", "exp": int(time.time()) + 120,
                          "jti": secrets.token_hex(8)}).encode()
     return "test." + base64.urlsafe_b64encode(claims).decode().rstrip("=") + ".test"
 
@@ -184,6 +184,7 @@ def serve(stack, tmp, args, certificates=None):
         stack.callback(srv.shutdown)
     dashboard = tmp / "dashboard.json"
     dashboard.write_text(json.dumps({"publicOrigin": ORIGIN}))
+    dashboard.chmod(0o600)
     guard = tmp / "guard.json"
     endpoint = {"serverName": HOST, "ca": str(trust)}
     guard.write_text(json.dumps({
@@ -232,11 +233,15 @@ def gateway_checks(cert):
     Fixture.stale = True
     require(send("/.well-known/jwks.json")[0] == 503, "cached publication accepted")
     Fixture.stale = False
-    for path in ("/private/v1/decide", "/private/v1/poll", "/nb-auth", "/nb-silent-auth", "/oauth2", "/api/mcp", "/session/admission",
-                 "/session?x=y", "/session/", "/session/token", "/setup", "/invite", "/peer/ssh",
+    for path in ("/private/decide", "/private/poll", "/nb-auth", "/nb-silent-auth", "/oauth2", "/api/mcp", "/session/admission",
+                 "/session?x=y", "/session/", "/session/token", "/setup", "/invite", "/peer/rdp", "/peer/ssh/other", "/other.wasm",
                  "/.well-known/openid-configuration", "/management.ProxyService/Connect",
                  "/%73ession", "//session", "/other/../session", "/session%2ftoken"):
         require(send(path)[0] >= 400, "unexpected route")
+    for page in ("/peer/ssh", "/peer/vnc"):
+        status, headers, html = send(page)
+        require(status == 200 and b'integrity="sha384-' in html and
+                "'wasm-unsafe-eval'" in headers["Content-Security-Policy"], "host page unavailable")
     body = json.dumps({"username": USER, "password": SECRET, "totp": CODE}).encode()
     for headers, extra in (({**LOGIN, "Origin": "https://other.example"}, []),
                            ({**LOGIN, "Authorization": "Bearer x.y.z"}, []),
@@ -284,7 +289,7 @@ def check_routes(tmp):
         pass
     else:
         raise RuntimeError("plaintext remote management accepted")
-    cfg["backend_tls"] = dict(ca_file="/etc/netbird-ha/ca.pem", management="management.example",
+    cfg["backend_tls"] = dict(ca_file="/etc/netbranch/ca.pem", management="management.example",
                               signal="signal.example", relay="relay.example")
     routes = json.loads(edge.render_config(cfg, tmp)[edge.ROUTES_FILE])
     service = routes["http"]["services"]["management-grpc"]["loadBalancer"]
@@ -293,7 +298,7 @@ def check_routes(tmp):
     print("PASS edge rendering, plaintext refusal, verified backend transport and single relay")
 
 
-def browser_checks(stack, tmp, cert):
+def browser_checks(stack, tmp, cert, chrome=None):
     # Pin just the disposable test certificate, never disable CA checks globally.
     public = subprocess.check_output(["openssl", "x509", "-pubkey", "-noout", "-in", cert])
     der = subprocess.check_output(["openssl", "pkey", "-pubin", "-outform", "DER"], input=public)
@@ -313,6 +318,8 @@ def browser_checks(stack, tmp, cert):
              "--host-resolver-rules=MAP " + HOST + " 127.0.0.1",
              "--ignore-certificate-errors-spki-list=" + pin]
     caps = {"browserName": "chrome", "goog:chromeOptions": {"args": flags}}
+    if chrome:
+        caps["goog:chromeOptions"]["binary"] = str(chrome.resolve(strict=True))
     browser = webdriver("/session", {"capabilities": {"alwaysMatch": caps}})
     session = "/session/" + browser["sessionId"]
     stack.callback(get, "127.0.0.1", 19444, session, "DELETE")
@@ -377,6 +384,7 @@ def main():
     parser.add_argument("--site", type=Path, required=True)
     parser.add_argument("--guard", type=Path, required=True)
     parser.add_argument("--browser", action="store_true")
+    parser.add_argument("--chrome-bin", type=Path, help="pinned Chromium executable")
     args = parser.parse_args()
     require(subprocess.check_output(["systemd-detect-virt", "--vm"]).strip() in (b"qemu", b"kvm")
             and 'VERSION_CODENAME=trixie' in Path("/etc/os-release").read_text(), "requires Trixie QEMU")
@@ -387,7 +395,7 @@ def main():
         check_routes(tmp)
         cert = serve(stack, tmp, args)
         if args.browser:
-            browser_checks(stack, tmp, cert)
+            browser_checks(stack, tmp, cert, args.chrome_bin)
         else:
             gateway_checks(cert)
         require(not Fixture.violations, "unexpected upstream metadata or routing")

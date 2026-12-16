@@ -7,20 +7,20 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/controller"
-	networkmapdb "github.com/netbirdio/netbird/management/internals/network_map_db"
-	networkmapdbfactory "github.com/netbirdio/netbird/management/internals/network_map_db/factory"
-	"github.com/netbirdio/netbird/management/server/integrations/integrated_validator/validator"
-	"github.com/netbirdio/netbird/management/server/settings"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/networkmap"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/controller"
+	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
+	networkmapdbfactory "github.com/bitwisexornot/netbranch/management/internals/network_map_db/factory"
+	"github.com/bitwisexornot/netbranch/management/server/integrations/integrated_validator/validator"
+	"github.com/bitwisexornot/netbranch/management/server/settings"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap"
 )
 
-const storeDNSDomain = "netbird.selfhosted"
+const storeDNSDomain = "netbranch.selfhosted"
 
 // StoreNetworkMap saves a copy of account to a fresh test store of the engine
-// NETBIRD_STORE_ENGINE selects, reads it back through the network-map store
+// NETBRANCH_STORE_ENGINE selects, reads it back through the network-map store
 // and returns peerID's network map as the controller computes it for a sync.
 // Every peer is validated. Like applyFixtureDefaults, the copy gets the
 // account ID, network, peer keys and DNS labels the schema requires and the

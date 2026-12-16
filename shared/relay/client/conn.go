@@ -5,7 +5,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/netbirdio/netbird/shared/relay/messages"
+	"github.com/bitwisexornot/netbranch/shared/relay/messages"
 )
 
 // Conn represent a connection to a relayed remote peer.

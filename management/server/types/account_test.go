@@ -11,15 +11,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	resourceTypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
-	routerTypes "github.com/netbirdio/netbird/management/server/networks/routers/types"
-	networkTypes "github.com/netbirdio/netbird/management/server/networks/types"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/route"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	resourceTypes "github.com/bitwisexornot/netbranch/management/server/networks/resources/types"
+	routerTypes "github.com/bitwisexornot/netbranch/management/server/networks/routers/types"
+	networkTypes "github.com/bitwisexornot/netbranch/management/server/networks/types"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/route"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func setupTestAccount() *Account {
@@ -896,7 +896,7 @@ func TestInjectPrivateServicePolicies_ProxyPeerGetsInboundRule(t *testing.T) {
 				IP:        proxyPeerIP,
 				ProxyMeta: nbpeer.ProxyMeta{
 					Embedded: true,
-					Cluster:  "eu.proxy.netbird.io",
+					Cluster:  "eu.proxy.netbranch.io",
 				},
 			},
 		},
@@ -912,15 +912,15 @@ func TestInjectPrivateServicePolicies_ProxyPeerGetsInboundRule(t *testing.T) {
 				ID:           "svc-1",
 				AccountID:    "acct-1",
 				Name:         "myapp",
-				Domain:       "myapp.eu.proxy.netbird.io",
-				ProxyCluster: "eu.proxy.netbird.io",
+				Domain:       "myapp.eu.proxy.netbranch.io",
+				ProxyCluster: "eu.proxy.netbranch.io",
 				Enabled:      true,
 				Private:      true,
 				Mode:         service.ModeHTTP,
 				AccessGroups: []string{"grp-admins"},
 				Targets: []*service.Target{
 					{
-						TargetId:   "eu.proxy.netbird.io",
+						TargetId:   "eu.proxy.netbranch.io",
 						TargetType: service.TargetTypeCluster,
 						Protocol:   "http",
 						Host:       "127.0.0.1",
@@ -1001,7 +1001,7 @@ func privateServiceTestAccount(t *testing.T) *Account {
 				IP:        netip.MustParseAddr("100.64.0.99"),
 				ProxyMeta: nbpeer.ProxyMeta{
 					Embedded: true,
-					Cluster:  "eu.proxy.netbird.io",
+					Cluster:  "eu.proxy.netbranch.io",
 				},
 			},
 		},
@@ -1017,15 +1017,15 @@ func privateServiceTestAccount(t *testing.T) *Account {
 				ID:           "svc-1",
 				AccountID:    "acct-1",
 				Name:         "myapp",
-				Domain:       "myapp.eu.proxy.netbird.io",
-				ProxyCluster: "eu.proxy.netbird.io",
+				Domain:       "myapp.eu.proxy.netbranch.io",
+				ProxyCluster: "eu.proxy.netbranch.io",
 				Enabled:      true,
 				Private:      true,
 				Mode:         service.ModeHTTP,
 				AccessGroups: []string{"grp-admins"},
 				Targets: []*service.Target{
 					{
-						TargetId:   "eu.proxy.netbird.io",
+						TargetId:   "eu.proxy.netbranch.io",
 						TargetType: service.TargetTypeCluster,
 						Protocol:   "http",
 						Host:       "127.0.0.1",

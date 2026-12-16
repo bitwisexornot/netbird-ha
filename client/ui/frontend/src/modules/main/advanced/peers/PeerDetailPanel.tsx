@@ -298,7 +298,7 @@ const PeerDetails = ({ peer, now }: { peer: PeerStatus; now: number }) => {
 
     return (
         <ul className={"flex flex-col divide-y divide-nb-gray-920"}>
-            <Row icon={MapPinIcon} label={t("peers.details.netbirdIp")}>
+            <Row icon={MapPinIcon} label={t("peers.details.netbranchIp")}>
                 {peer.ip ? (
                     <CopyToClipboard
                         message={peer.ip}
@@ -313,7 +313,7 @@ const PeerDetails = ({ peer, now }: { peer: PeerStatus; now: number }) => {
                 )}
             </Row>
             {peer.ipv6 && (
-                <Row icon={MapPinIcon} label={t("peers.details.netbirdIpv6")}>
+                <Row icon={MapPinIcon} label={t("peers.details.netbranchIpv6")}>
                     <CopyToClipboard
                         message={peer.ipv6}
                         alwaysShowIcon
@@ -372,7 +372,7 @@ const PeerDetails = ({ peer, now }: { peer: PeerStatus; now: number }) => {
                             <ArrowUpIcon
                                 size={13}
                                 aria-hidden={"true"}
-                                className={"text-netbird"}
+                                className={"text-netbranch"}
                             />
                             <span className={"sr-only"}>{t("peers.details.bytesSent")}:</span>
                             <span className={"tabular-nums"}>{formatBytes(peer.bytesTx)}</span>

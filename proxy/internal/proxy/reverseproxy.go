@@ -16,13 +16,13 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/proxy/auth"
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
-	"github.com/netbirdio/netbird/proxy/internal/middleware/bodytap"
-	"github.com/netbirdio/netbird/proxy/internal/roundtrip"
-	"github.com/netbirdio/netbird/proxy/internal/types"
-	"github.com/netbirdio/netbird/proxy/web"
-	"github.com/netbirdio/netbird/trustedproxy"
+	"github.com/bitwisexornot/netbranch/proxy/auth"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware/bodytap"
+	"github.com/bitwisexornot/netbranch/proxy/internal/roundtrip"
+	"github.com/bitwisexornot/netbranch/proxy/internal/types"
+	"github.com/bitwisexornot/netbranch/proxy/web"
+	"github.com/bitwisexornot/netbranch/trustedproxy"
 )
 
 type ReverseProxy struct {
@@ -58,7 +58,7 @@ func WithMiddlewareManager(m *middleware.Manager) Option {
 	}
 }
 
-// NewReverseProxy configures a new NetBird ReverseProxy.
+// NewReverseProxy configures a new NetBranch ReverseProxy.
 // This is a wrapper around an httputil.ReverseProxy set
 // to dynamically route requests based on internal mapping
 // between requested URLs and targets.
@@ -638,7 +638,7 @@ func (p *ReverseProxy) rewriteFunc(target *url.URL, matchedPath string, passHost
 			r.Out.Header.Set(k, v)
 		}
 
-		stampNetBirdIdentity(r)
+		stampNetBranchIdentity(r)
 
 		clientIP := trustedproxy.ExtractHostIP(r.In.RemoteAddr)
 
@@ -864,7 +864,7 @@ func classifyProxyError(err error) (title, message string, code int, status web.
 	case errors.Is(err, roundtrip.ErrNoPeerConnection),
 		errors.Is(err, roundtrip.ErrClientStartFailed):
 		return "Proxy Not Connected",
-			"The proxy is not connected to the NetBird network. Please try again later or contact your administrator.",
+			"The proxy is not connected to the NetBranch network. Please try again later or contact your administrator.",
 			http.StatusBadGateway,
 			web.ErrorStatus{Proxy: false, Destination: false}
 
@@ -888,7 +888,7 @@ func classifyProxyError(err error) (title, message string, code int, status web.
 
 	case isHostUnreachable(err):
 		return "Peer Not Connected",
-			"The connection to the peer could not be established. Please ensure the peer is running and connected to the NetBird network.",
+			"The connection to the peer could not be established. Please ensure the peer is running and connected to the NetBranch network.",
 			http.StatusBadGateway,
 			web.ErrorStatus{Proxy: true, Destination: false}
 	}
@@ -934,17 +934,17 @@ func opErrorContains(err error, substr string) bool {
 }
 
 const (
-	// headerNetBirdUser carries the authenticated user's display identity
+	// headerNetBranchUser carries the authenticated user's display identity
 	// (email when the peer is attached to a user, else peer name) onto
 	// upstream requests. Stripped from inbound requests before stamping
 	// so a client can't spoof identity by setting the header themselves.
-	headerNetBirdUser = "X-NetBird-User"
-	// headerNetBirdGroups carries the user's group display names as a
+	headerNetBranchUser = "X-NetBranch-User"
+	// headerNetBranchGroups carries the user's group display names as a
 	// comma-separated list. Falls back to group IDs at positions where a
 	// name wasn't available at session-mint time. Labels containing a
 	// comma or any non-printable byte are dropped at stamp time so the
 	// list is unambiguously splittable by consumers.
-	headerNetBirdGroups = "X-NetBird-Groups"
+	headerNetBranchGroups = "X-NetBranch-Groups"
 
 	// observabilityPhaseTimeout bounds the detached response/terminal
 	// metering phase. It runs after the client connection (and its context)
@@ -972,20 +972,20 @@ func isHeaderValueSafe(v string) bool {
 	return true
 }
 
-// stampNetBirdIdentity injects authenticated identity onto outbound
-// requests as X-NetBird-User and X-NetBird-Groups. Always strips any
+// stampNetBranchIdentity injects authenticated identity onto outbound
+// requests as X-NetBranch-User and X-NetBranch-Groups. Always strips any
 // client-sent values first (anti-spoof). Skips when the request didn't
 // carry CapturedData (early-path errors, internal endpoints).
-func stampNetBirdIdentity(r *httputil.ProxyRequest) {
-	r.Out.Header.Del(headerNetBirdUser)
-	r.Out.Header.Del(headerNetBirdGroups)
+func stampNetBranchIdentity(r *httputil.ProxyRequest) {
+	r.Out.Header.Del(headerNetBranchUser)
+	r.Out.Header.Del(headerNetBranchGroups)
 
 	cd := CapturedDataFromContext(r.In.Context())
 	if cd == nil {
 		return
 	}
 	if email := cd.GetUserEmail(); isHeaderValueSafe(email) {
-		r.Out.Header.Set(headerNetBirdUser, email)
+		r.Out.Header.Set(headerNetBranchUser, email)
 	}
 	groupIDs := cd.GetUserGroups()
 	if len(groupIDs) == 0 {
@@ -1004,6 +1004,6 @@ func stampNetBirdIdentity(r *httputil.ProxyRequest) {
 		labels = append(labels, label)
 	}
 	if len(labels) > 0 {
-		r.Out.Header.Set(headerNetBirdGroups, strings.Join(labels, ","))
+		r.Out.Header.Set(headerNetBranchGroups, strings.Join(labels, ","))
 	}
 }

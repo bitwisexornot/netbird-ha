@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	cryptossh "golang.org/x/crypto/ssh"
 
-	"github.com/netbirdio/netbird/client/ssh"
+	"github.com/bitwisexornot/netbranch/client/ssh"
 )
 
 // TestSSHServer_SFTPRefusedForNologinAccount verifies that an account the host has closed to
@@ -46,9 +46,6 @@ func TestSSHServer_SFTPRefusedForNologinAccount(t *testing.T) {
 	hostKey, err := ssh.GeneratePrivateKey(ssh.ED25519)
 	require.NoError(t, err)
 
-	clientPrivKey, err := ssh.GeneratePrivateKey(ssh.ED25519)
-	require.NoError(t, err)
-
 	server := New(&Config{HostKeyPEM: hostKey})
 	server.SetAllowSFTP(true)
 
@@ -57,13 +54,10 @@ func TestSSHServer_SFTPRefusedForNologinAccount(t *testing.T) {
 		require.NoError(t, server.Stop())
 	}()
 
-	signer, err := cryptossh.ParsePrivateKey(clientPrivKey)
-	require.NoError(t, err)
-
 	dial := func(username string) (*cryptossh.Client, error) {
 		return cryptossh.Dial("tcp", serverAddr, &cryptossh.ClientConfig{
 			User:            username,
-			Auth:            []cryptossh.AuthMethod{cryptossh.PublicKeys(signer)},
+			Auth:            []cryptossh.AuthMethod{cryptossh.Password(fixtureFor(serverAddr).raw)},
 			HostKeyCallback: cryptossh.InsecureIgnoreHostKey(), //nolint:gosec
 			Timeout:         5 * time.Second,
 		})

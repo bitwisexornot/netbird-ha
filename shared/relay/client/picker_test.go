@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	relayAuth "github.com/netbirdio/netbird/shared/relay/auth/hmac"
+	relayAuth "github.com/bitwisexornot/netbranch/shared/relay/auth/hmac"
 )
 
 func TestServerPicker_UnavailableServers(t *testing.T) {

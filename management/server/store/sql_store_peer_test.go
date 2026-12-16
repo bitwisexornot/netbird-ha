@@ -18,12 +18,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/netbirdio/netbird/management/internals/shared/db"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/management/server/util"
-	"github.com/netbirdio/netbird/shared/management/status"
-	"github.com/netbirdio/netbird/shared/testing_helpers"
+	"github.com/bitwisexornot/netbranch/management/internals/shared/db"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/management/server/util"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
+	"github.com/bitwisexornot/netbranch/shared/testing_helpers"
 )
 
 // TestSqlStore_GetPeerByIP_NotFound pins the not-found semantics the
@@ -165,7 +165,7 @@ func TestSqlStore_SavePeerStatus(t *testing.T) {
 }
 
 func TestSqlite_GetTakenIPs(t *testing.T) {
-	t.Setenv("NETBIRD_STORE_ENGINE", string(types.SqliteStoreEngine))
+	t.Setenv("NETBRANCH_STORE_ENGINE", string(types.SqliteStoreEngine))
 	store, cleanup, err := NewTestStoreFromSQL(context.Background(), "../testdata/extended-store.sql", t.TempDir())
 	defer cleanup()
 	if err != nil {
@@ -889,7 +889,7 @@ func TestSqlStore_ApproveAccountPeers(t *testing.T) {
 			{
 				ID:        "peer1",
 				AccountID: accountID,
-				DNSLabel:  "peer1.netbird.cloud",
+				DNSLabel:  "peer1.netbranch.cloud",
 				Key:       "peer1-key",
 				IP:        netip.MustParseAddr("100.64.0.1"),
 				IPv6:      netip.MustParseAddr("fd00::1"),
@@ -901,7 +901,7 @@ func TestSqlStore_ApproveAccountPeers(t *testing.T) {
 			{
 				ID:        "peer2",
 				AccountID: accountID,
-				DNSLabel:  "peer2.netbird.cloud",
+				DNSLabel:  "peer2.netbranch.cloud",
 				Key:       "peer2-key",
 				IP:        netip.MustParseAddr("100.64.0.2"),
 				IPv6:      netip.MustParseAddr("fd00::2"),
@@ -913,7 +913,7 @@ func TestSqlStore_ApproveAccountPeers(t *testing.T) {
 			{
 				ID:        "peer3",
 				AccountID: accountID,
-				DNSLabel:  "peer3.netbird.cloud",
+				DNSLabel:  "peer3.netbranch.cloud",
 				Key:       "peer3-key",
 				IP:        netip.MustParseAddr("100.64.0.3"),
 				IPv6:      netip.MustParseAddr("fd00::3"),
@@ -1570,7 +1570,7 @@ func TestSqlStore_ReRegisterPeers(t *testing.T) {
 }
 
 func TestPostgresTestStoreCopiesLivenessTables(t *testing.T) {
-	if engine := os.Getenv("NETBIRD_STORE_ENGINE"); engine != "" && engine != string(types.PostgresStoreEngine) {
+	if engine := os.Getenv("NETBRANCH_STORE_ENGINE"); engine != "" && engine != string(types.PostgresStoreEngine) {
 		t.Skip("exercises the copy into the postgres test store")
 	}
 	ctx := context.Background()

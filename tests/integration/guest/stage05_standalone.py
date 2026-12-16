@@ -28,7 +28,7 @@ def provision_databases(work, unprivileged, original_dsn):
     payload = work / "payload"
     pg = payload / PG_ROOT
     libraries = f"{pg / 'lib'}:{payload / 'usr/lib/x86_64-linux-gnu'}"
-    create = " ".join(f"CREATE DATABASE {name} OWNER netbird_test;" for name in DATABASES)
+    create = " ".join(f"CREATE DATABASE {name} OWNER netbranch_test;" for name in DATABASES)
     arguments = [*unprivileged, "env", f"LD_LIBRARY_PATH={libraries}", str(pg / "bin/psql"),
                  "-X", "-h", str(work / "postgres-sockets"), "-p", str(POSTGRES_PORT),
                  "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1"]
@@ -66,7 +66,7 @@ def run(configuration):
     artifacts = load_artifacts(configuration)
     require_free_ports(artifacts)
     source = configuration.resolve().parent
-    binary = local_file(source, "bin/netbird-management")
+    binary = local_file(source, "bin/netbranch-management")
     if not os.access(binary, os.X_OK):
         raise LabError("the standalone Management executable is unavailable")
     identity = pwd.getpwnam("nobody")
@@ -82,7 +82,7 @@ def run(configuration):
                        "--datadir", str(work / "management-data"),
                        "--port", str(PORT), "--metrics-port", str(METRICS_PORT),
                        "--disable-anonymous-metrics", "--disable-geolite-update=true",
-                       "--single-account-mode-domain", "netbird.selfhosted", "--log-file", "console"]
+                       "--single-account-mode-domain", "netbranch.selfhosted", "--log-file", "console"]
             initial_log = work / "standalone-first.log"
             with running(command, initial_log) as process:
                 http = wait_standalone(process, initial_log, base)

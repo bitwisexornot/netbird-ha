@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "install_root": "/opt/netbird-ha",
+  "install_root": "/opt/netbranch",
   "edge": {
     "hostname": "console.example",
     "listen": {
@@ -9,8 +9,8 @@
     },
     "readiness_port": 18081,
     "tls": {
-      "certificate": "/etc/netbird-ha/certs/fullchain.pem",
-      "key": "/etc/netbird-ha/certs/private.pem"
+      "certificate": "/etc/netbranch/certs/fullchain.pem",
+      "key": "/etc/netbranch/certs/private.pem"
     },
     "combined": [
       "127.0.0.1:18080"

@@ -13,7 +13,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/term"
 
-	nbssh "github.com/netbirdio/netbird/client/ssh"
+	nbssh "github.com/bitwisexornot/netbranch/client/ssh"
 )
 
 func (c *Client) setupTerminalMode(ctx context.Context, session *ssh.Session) error {

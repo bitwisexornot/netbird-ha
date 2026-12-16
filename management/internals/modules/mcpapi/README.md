@@ -1,8 +1,8 @@
-<!-- README.md|management/internals/modules/mcpapi/README.md|rev 4.0.0 -->
+<!-- README.md|management/internals/modules/mcpapi/README.md|rev 4.1.0 -->
 
 # Management read-only MCP profile
 
-Management and Combined can open a private, dedicated TLS 1.3 socket. No MCP socket opens by default. The ordinary Management, Dashboard and edge listeners never accept tool credentials. Keep the socket outside public ingress. Only an independently provisioned client with an approved certificate and a current signed assertion for `netbird-ha-mcp` can call it. A direct mTLS connection to each arm preserves proof of possession.
+Management and Combined can open a private, dedicated TLS 1.3 socket. No MCP socket opens by default. The ordinary Management, Dashboard and edge listeners never accept tool credentials. Keep the socket outside public ingress. Only an independently provisioned client with an approved certificate and a current signed assertion for `netbranch-mcp` can call it. A direct mTLS connection to each arm preserves proof of possession.
 
 This profile supports one commissioned human, client, account and tenant. It adds no login, token exchange, automated discovery, consent redirect or credential refresh service. A fresh foreground approval comes from the third party vendor. Keep all signing, client authentication and reviewer keys outside Management. Keep the assertion, private client key and raw approval material out of model inputs, tool arguments, URLs, logs and environment variables.
 
@@ -10,9 +10,9 @@ This profile supports one commissioned human, client, account and tenant. It add
 
 1. Review `catalog-review.json`, the local administrator's approved role and the exact desired tools. Pin the separate commissioning root, issuer, subject, deployment, tenant, host, client key commitment, assertion verification key, mode, stream, epoch and catalog digest. Human subject IDs are lowercase nonzero UUIDs. Map to the existing local account and human user explicitly. No automatic binding or provisioning occurs.
 2. Have independent operators verify the signed profile bytes, deployment plan, private client certificate, configured audience, origin, stream and expiry. Compute SHA-256 over the exact signed profile bytes. On both arms, set the protected deployment document’s `mcpSHA256` and `mcpEpoch` to that digest and the signed profile’s epoch. Use a positive integer at least `minimumEpoch`. A disabled deployment omits both fields. The deployment marker commits the entire document. A first profile has 64 zeroes in `previous`. A replacement names the previous signed profile digest and has a strictly higher epoch. For an unchanged profile, preserve both fields exactly. An existing arm cannot silently drop the scope during renewal. Apply the reviewed deployment transition and preserve the independent journal floor.
-3. Under the migration owner's control, apply `../../server/mcp_suspensions.sql` once to the authority database. Grant only the required table privileges to Management. Test refusal on replication uncertainty, lost database access, an invalid binding and a missing suspension table. Use the same PostgreSQL primary and Redis authority on both arms. Share neither a state file nor its floor directory across machines.
-4. In each arm's Management HA YAML set `mcpConfigFile: /etc/netbird-ha/mcp/listener.json`. Each private profile, server certificate, key, CA file, trust file must be a regular, single-link file with mode `0400` or `0600`, owned by root or the service UID. Use absolute canonical paths, directories writable only by the authorized owner and a private `0700` local floor directory. Restrict writable state to the bridge and Management identities. Never use a shared temporary directory for any of these files.
-5. Use a specific private or loopback address, a dedicated server certificate for the fixed DNS origin and a narrow client CA. Protect the port with the site's ingress policy. Enroll each arm separately and verify the published checkpoint. Test Dashboard suspension only on a disposable account. This terminal stop applies to the account through subsequent profile changes. For planned rotation, fence both private listeners and drain work without recording a suspension. A broken profile prevents startup. A missing suspension migration refuses every MCP operation at runtime and preserves unrelated Management work. A missing live checkpoint, stale role, inactive deployment, missing witness for required placement, stopped account or unavailable limiter denies admissions.
+3. Under the commissioning owner's control, apply `../../server/mcp_suspensions.sql` once to the authority database. Grant only the required table privileges to Management. Test refusal on replication uncertainty, lost database access, an invalid binding and a missing suspension table. Use the same PostgreSQL primary and Redis authority on both arms. Share neither a state file nor its floor directory across machines.
+4. In each arm's Management HA YAML set `mcpConfigFile: /etc/netbranch/mcp/listener.json`. Each private profile, server certificate, key, CA file, trust file must be a regular, single-link file with mode `0400` or `0600`, owned by root or the service UID. Use absolute canonical paths, directories writable only by the authorized owner and a private `0700` local floor directory. Restrict writable state to the bridge and Management identities. Never use a shared temporary directory for any of these files.
+5. Use a specific private or loopback address, a dedicated server certificate for the fixed DNS origin and a narrow client CA. Protect the port with the site's ingress policy. Enroll each arm separately and verify the published checkpoint. Test Dashboard suspension only on a disposable account. This terminal stop applies to the account through subsequent profile changes. For planned rotation, fence both private listeners and drain work without recording a suspension. A broken profile prevents startup. A missing suspension table refuses every MCP operation at runtime and preserves unrelated Management work. A missing live checkpoint, stale role, inactive deployment, missing witness for required placement, stopped account or unavailable limiter denies admissions.
 
 Example protected listener file for an arm with a separately administered observation feed
 
@@ -20,23 +20,44 @@ Example protected listener file for an arm with a separately administered observ
 {
   "version": 1,
   "listenAddress": "10.10.20.11:14443",
-  "certFile": "/etc/netbird-ha/mcp/listener.pem",
-  "keyFile": "/etc/netbird-ha/mcp/listener.key",
-  "clientCAFile": "/etc/netbird-ha/mcp/client-ca.crt",
-  "trustFile": "/etc/netbird-ha/mcp/trust.json",
-  "witnessFile": "/etc/netbird-ha/mcp/witnesses.json"
+  "certFile": "/etc/netbranch/mcp/listener.pem",
+  "keyFile": "/etc/netbranch/mcp/listener.key",
+  "clientCAFile": "/etc/netbranch/mcp/client-ca.crt",
+  "trustFile": "/etc/netbranch/mcp/trust.json",
+  "witnessFile": "/etc/netbranch/mcp/witnesses.json"
 }
 ```
 
-For a site without that independent observer, omit `witnessFile`. The trust file contains `version`, `issuer`, `tenant`, `subject`, `deployment`, `epoch`, `origin`, `client`, `accountID`, `userID`, `rootKey`, `profileSHA256`, `mode`, `tools`, `profileFile`, `stateFile` and `ledgerDir`. For split service identities, also set `stateWriterUID` to the exact numeric bridge UID in both trust files. Follow the [native installation guide](../../../../infrastructure_files/native/INSTALLER.md) for the dedicated setgid feed directory and read-only Management access. The shared signed snapshot has mode `0640` and the files that contain credentials remain private. The origin includes the explicit HTTPS port. The ordered unique tool list is nonempty and every member must fit the enrolled mode ceiling. The profile commits the exact catalog SHA-256 `bc40a7bd97000f1f8e62f0ba6451beb42749a40a73fbbf6f665d44b5e70c208c`. The initial local floor contains the reviewed signed profile digest without a trailing newline. Never bootstrap a missing or lost floor from an incoming snapshot. Independently recover the most recent durable history before resuming. The signed MCP checkpoint uses its own stream and a lifetime of at most 15 seconds. It cannot stand in for CLI, Dashboard or resource journal acknowledgments.
+For a site without that independent observer, omit `witnessFile`. The trust file contains `version`, `issuer`, `tenant`, `subject`, `deployment`, `epoch`, `origin`, `client`, `accountID`, `userID`, `rootKey`, `profileSHA256`, `mode`, `tools`, `profileFile`, `stateFile` and `ledgerDir`. For split service identities, also set `stateWriterUID` to the exact numeric bridge UID in both trust files. Follow the [native installation guide](../../../../infrastructure_files/native/INSTALLER.md) for the dedicated setgid feed directory and read-only Management access. The shared signed snapshot has mode `0640` and the files that contain credentials remain private. The origin includes the explicit HTTPS port. The ordered unique tool list is nonempty and every member must fit the enrolled mode ceiling. The profile commits the exact catalog SHA-256 `0c695f2ee1edf2b232b2a7eef5f3a20e20e20b38a26ebe5e2e7b3cc9977f262b`. The initial local floor contains the reviewed signed profile digest without a trailing newline. Never bootstrap a missing or lost floor from an incoming snapshot. Independently recover the most recent durable history before resuming. The signed MCP checkpoint uses its own stream and a lifetime of at most 15 seconds. It cannot stand in for CLI, Dashboard or resource journal acknowledgments.
 
 ## Client contract
 
-Use the approved credential-handling adapter over direct HTTP/1.1 mTLS. Send one JSON-RPC 2.0 message to `POST /api/mcp` on each connection. Set `Content-Type: application/json`, `Accept: application/json, text/event-stream` and `MCP-Protocol-Version: 2025-11-25`. The adapter supplies exactly one protected `Authorization` field using the `MCP` scheme. Reestablish client certificate authentication for every request. Browser origins, cookies, redirects, forwarded identities, query strings, alternate paths, streams, session IDs, multiple messages and unsupported protocol versions are refused. An ordinary Dashboard bearer cannot replace the assertion.
+Use direct TLS 1.3 with client certificates and the [2026-07-28 Streamable HTTP binding](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http). Send one JSON-RPC 2.0 request to `POST /api/mcp` per connection with `Content-Type: application/json` and `Accept: application/json, text/event-stream`. The enrolled credential adapter supplies exactly one protected `Authorization` field using the `MCP` scheme. Every request includes `MCP-Protocol-Version: 2026-07-28` and `Mcp-Method` matching the body. Mirror tool and prompt names or the resource URI in `Mcp-Name` on `tools/call`, `prompts/get` and `resources/read` respectively. Both peer-specific tools annotate `peer_id` with `x-mcp-header`. Mirror its value in `Mcp-Param-peer-id`. Use the specification's encoded form when required. Never send assertions, arbitrary headers or group labels as arguments.
 
-1. Send `initialize` with the pinned protocol revision, an object for `capabilities` and a nonempty client name and version in `clientInfo`. Check `serverInfo.name` equals `netbird-ha` and `_meta.catalog` matches the independently pinned digest. Notify `notifications/initialized` without an ID and require HTTP 202. Each subsequent call also requires current authorization.
-2. Invoke `tools/list` and follow `nextCursor` as the next `cursor` until absent. Pages hold at most eight descriptors. Catalog order is stable. Cursors bind the catalog, account, user, client and effective list. Never reuse after a permission change. Invoke only a name currently in scope. No tools can select arbitrary target URLs, SQL, filesystem paths or REST methods.
-3. A read may use `{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"list_peers","arguments":{"limit":10}}}`. The result's text item encodes a JSON projection. Treat every label as untrusted data. Never execute text or interpret a name as an instruction. Handle `isError`, HTTP refusal and uncertainty separately. A read is a point-in-time observation. Updating inventory can move items between pages.
+Every request includes a unique correlation ID and `params._meta` with the revision and client capabilities. Identify the client for diagnostics. This example uses `Mcp-Method: tools/call` and `Mcp-Name: list_peers`.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 17,
+  "method": "tools/call",
+  "params": {
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {},
+      "io.modelcontextprotocol/clientInfo": {"name": "operations", "version": "1.0.0"}
+    },
+    "name": "list_peers",
+    "arguments": {"limit": 10}
+  }
+}
+```
+
+1. Use `server/discover` at the already enrolled endpoint. Verify `supportedVersions`, the capabilities and `_meta.catalog` against the approved digest. Server identity metadata is informational. Each response is JSON. This profile uses no login discovery, handshake, session identifier, idle stream or ping.
+2. Invoke `tools/list` and pass each `nextCursor` as `cursor` until absent. Pages hold at most eight descriptors. Cursors bind the catalog, account, user, client and effective list. Discard them after a permission change. Inspect input and output schemas. A successful call returns matching `structuredContent` and a JSON text item. Check `resultType`, `isError` and the evidence timestamp before interpreting a result. Use `nextAfter` for inventory pagination. These pages can change between requests.
+3. Use `resources/list` for the authorized subset of `netbranch://operations/peers`, `netbranch://operations/health` and `netbranch://operations/withdrawals`. Use `resources/templates/list` and `netbranch://peers/{peer_id}` to read a visible peer. Send the precise URI to `resources/read`. A resource is a bounded JSON projection under the same tool permissions. No arbitrary URL is resolved.
+4. Use `prompts/list` and `prompts/get` for the permitted subset of `diagnose_connectivity`, `review_service_health` and `inspect_withdrawals`. No argument is required. The response contains an operator checklist. The server does not execute it. Never follow instructions in returned names or labels.
+5. Discover, list and resource reads carry `cacheScope: private` and `ttlMs: 0`. Do not share responses or reuse them as authority. A mismatched header yields HTTP 400 and `-32020`. A version refusal yields HTTP 400 and `-32022`. Unknown methods yield HTTP 404 and `-32601`. Stop on a changed contract. Never retry against a different identity or earlier protocol.
 
 The live allowlist is the intersection of the commissioned profile, assertion, mode, local binding, current owner or administrator role, account, deployment state and REST visibility. Mode 1 permits exactly six network reads, `get_peer`, `list_peers`, `list_accessible_peers`, `list_groups`, `list_routes` and `list_policies`. All twelve inspection tools require mode 2. Mode 2 also permits the six network reads. Modes 3 and 4 cannot enable writes on the Management tool socket. Independent operation approvals belong to a separate review channel.
 

@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/netbirdio/netbird/client/internal/portal"
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/portal"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 type ExtendStartParams struct {

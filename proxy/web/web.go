@@ -11,12 +11,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/netbirdio/netbird/proxy/auth"
+	"github.com/bitwisexornot/netbranch/proxy/auth"
 )
 
 // PathPrefix is the unique URL prefix for serving the proxy's own web assets.
 // Using a distinctive prefix prevents collisions with backend application routes.
-const PathPrefix = "/__netbird__"
+const PathPrefix = "/__netbranch__"
 
 //go:embed dist/*
 var files embed.FS

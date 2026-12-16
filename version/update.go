@@ -14,9 +14,9 @@ const (
 	fetchPeriod = 30 * time.Minute
 )
 
-var (
-	versionURL = "https://pkgs.netbird.io/releases/latest/version"
-)
+// Empty in the distributed application. Only isolated tests assign a
+// loopback origin. No polling, DNS or network traffic ships enabled.
+var versionURL string
 
 // Update fetch the version info periodically and notify the onUpdateListener in case the UI version or the
 // daemon version are deprecated
@@ -108,7 +108,7 @@ func (u *Update) LatestVersion() *goversion.Version {
 }
 
 func (u *Update) StartFetcher() {
-	if u.fetchTicker != nil {
+	if versionURL == "" || u.fetchTicker != nil {
 		return
 	}
 	u.fetchTicker = time.NewTicker(fetchPeriod)
@@ -130,6 +130,9 @@ func (u *Update) StartFetcher() {
 }
 
 func (u *Update) fetchVersion() bool {
+	if versionURL == "" {
+		return false
+	}
 	log.Debugf("fetching version info from %s", versionURL)
 
 	req, err := http.NewRequest("GET", versionURL, nil)

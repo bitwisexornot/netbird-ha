@@ -122,7 +122,7 @@ func (g *guardedSessionChannel) closeChannel() {
 // loop answers unknown request types with a failure reply, so a refused request is
 // answered by the loop itself and in its position among the replies, which the
 // protocol requires since replies carry no request identifier.
-const refusedRequestType = "refused@netbird.io"
+const refusedRequestType = "refused@netbranch.io"
 
 // requestFilter passes session channel requests to the session loop while keeping
 // what the loop can accumulate or block on bounded:

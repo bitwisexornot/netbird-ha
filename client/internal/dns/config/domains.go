@@ -10,8 +10,8 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/shared/management/domain"
-	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
+	mgmProto "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 var (
@@ -20,7 +20,7 @@ var (
 	ErrIPNotAllowed = errors.New("IP address not allowed")
 )
 
-// ServerDomains represents the management server domains extracted from NetBird configuration
+// ServerDomains represents the management server domains extracted from NetBranch configuration
 type ServerDomains struct {
 	Signal domain.Domain
 	Relay  []domain.Domain
@@ -29,8 +29,8 @@ type ServerDomains struct {
 	Turns  []domain.Domain
 }
 
-// ExtractFromNetbirdConfig extracts domain information from NetBird protobuf configuration
-func ExtractFromNetbirdConfig(config *mgmProto.NetbirdConfig) ServerDomains {
+// ExtractFromNetbranchConfig extracts domain information from NetBranch protobuf configuration
+func ExtractFromNetbranchConfig(config *mgmProto.NetbranchConfig) ServerDomains {
 	if config == nil {
 		return ServerDomains{}
 	}
@@ -154,32 +154,32 @@ func extractMultipleDomains(urls []string, serviceType string) []domain.Domain {
 	return domains
 }
 
-// extractSignalDomain extracts the signal domain from NetBird configuration.
-func extractSignalDomain(config *mgmProto.NetbirdConfig) domain.Domain {
+// extractSignalDomain extracts the signal domain from NetBranch configuration.
+func extractSignalDomain(config *mgmProto.NetbranchConfig) domain.Domain {
 	if config.Signal != nil {
 		return extractSingleDomain(config.Signal.Uri, "signal")
 	}
 	return ""
 }
 
-// extractRelayDomains extracts relay server domains from NetBird configuration.
-func extractRelayDomains(config *mgmProto.NetbirdConfig) []domain.Domain {
+// extractRelayDomains extracts relay server domains from NetBranch configuration.
+func extractRelayDomains(config *mgmProto.NetbranchConfig) []domain.Domain {
 	if config.Relay != nil {
 		return extractMultipleDomains(config.Relay.Urls, "relay")
 	}
 	return nil
 }
 
-// extractFlowDomain extracts the traffic flow domain from NetBird configuration.
-func extractFlowDomain(config *mgmProto.NetbirdConfig) domain.Domain {
+// extractFlowDomain extracts the traffic flow domain from NetBranch configuration.
+func extractFlowDomain(config *mgmProto.NetbranchConfig) domain.Domain {
 	if config.Flow != nil {
 		return extractSingleDomain(config.Flow.Url, "flow")
 	}
 	return ""
 }
 
-// extractStunDomains extracts STUN server domains from NetBird configuration.
-func extractStunDomains(config *mgmProto.NetbirdConfig) []domain.Domain {
+// extractStunDomains extracts STUN server domains from NetBranch configuration.
+func extractStunDomains(config *mgmProto.NetbranchConfig) []domain.Domain {
 	var urls []string
 	for _, stun := range config.Stuns {
 		if stun != nil && stun.Uri != "" {
@@ -189,8 +189,8 @@ func extractStunDomains(config *mgmProto.NetbirdConfig) []domain.Domain {
 	return extractMultipleDomains(urls, "STUN")
 }
 
-// extractTurnDomains extracts TURN server domains from NetBird configuration.
-func extractTurnDomains(config *mgmProto.NetbirdConfig) []domain.Domain {
+// extractTurnDomains extracts TURN server domains from NetBranch configuration.
+func extractTurnDomains(config *mgmProto.NetbranchConfig) []domain.Domain {
 	var urls []string
 	for _, turn := range config.Turns {
 		if turn != nil && turn.HostConfig != nil && turn.HostConfig.Uri != "" {

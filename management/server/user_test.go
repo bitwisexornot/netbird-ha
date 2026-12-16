@@ -11,28 +11,28 @@ import (
 	"go.uber.org/mock/gomock"
 	"golang.org/x/exp/maps"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	nbcache "github.com/netbirdio/netbird/management/server/cache"
-	nbcontext "github.com/netbirdio/netbird/management/server/context"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/permissions/modules"
-	"github.com/netbirdio/netbird/management/server/permissions/roles"
-	"github.com/netbirdio/netbird/management/server/users"
-	"github.com/netbirdio/netbird/management/server/util"
-	"github.com/netbirdio/netbird/shared/auth"
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	nbcache "github.com/bitwisexornot/netbranch/management/server/cache"
+	nbcontext "github.com/bitwisexornot/netbranch/management/server/context"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/modules"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/roles"
+	"github.com/bitwisexornot/netbranch/management/server/users"
+	"github.com/bitwisexornot/netbranch/management/server/util"
+	"github.com/bitwisexornot/netbranch/shared/auth"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/management/server/activity"
-	"github.com/netbirdio/netbird/management/server/idp"
-	"github.com/netbirdio/netbird/shared/management/integration_reference"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	"github.com/bitwisexornot/netbranch/management/server/idp"
+	"github.com/bitwisexornot/netbranch/shared/management/integration_reference"
 )
 
 const (
@@ -1459,7 +1459,7 @@ func TestDefaultAccountManager_SaveUser(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 
 			// create an account and an admin user
-			account, err := manager.GetOrCreateAccountByUser(context.Background(), auth.UserAuth{UserId: ownerUserID, Domain: "netbird.io"})
+			account, err := manager.GetOrCreateAccountByUser(context.Background(), auth.UserAuth{UserId: ownerUserID, Domain: "netbranch.io"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1686,7 +1686,7 @@ func setupSSHAuthorizedUserTest(t *testing.T, sshUser *types.User, authorize fun
 		Enabled:      true,
 		Sources:      []string{"sshSources"},
 		Destinations: []string{"sshDestinations"},
-		Protocol:     types.PolicyRuleProtocolNetbirdSSH,
+		Protocol:     types.PolicyRuleProtocolNetbranchSSH,
 		Action:       types.PolicyTrafficActionAccept,
 	}
 	authorize(rule, sshUser.Id)

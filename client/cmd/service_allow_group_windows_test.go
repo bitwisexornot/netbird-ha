@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/windows"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
 )
 
 // accountName returns the name the local system knows a SID by.
@@ -87,10 +87,10 @@ func TestCheckAllowGroupSet_AcceptsAny(t *testing.T) {
 // against one cannot be applied and must stop the daemon rather than leave the
 // socket open to every local process.
 func TestApplySocketAccess_UnixSocketCannotBeRestricted(t *testing.T) {
-	assert.NoError(t, applySocketAccess(`C:\ProgramData\Netbird\netbird.sock`, nil),
+	assert.NoError(t, applySocketAccess(`C:\ProgramData\Netbranch\netbranch.sock`, nil),
 		"an unrestricted unix socket is the historical behaviour and stays allowed")
 
-	err := applySocketAccess(`C:\ProgramData\Netbird\netbird.sock`, []string{testAllowGroupPrincipal})
+	err := applySocketAccess(`C:\ProgramData\Netbranch\netbranch.sock`, []string{testAllowGroupPrincipal})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "npipe://", "the error should name the transport that can carry the restriction")
 }
@@ -124,7 +124,7 @@ func TestAllowedPipeSDDL(t *testing.T) {
 // needs a second account and a connect attempt, so it is covered by the
 // allowedPipeSDDL assertions above plus manual testing.
 func TestListenNamedPipe_RestrictedDescriptor(t *testing.T) {
-	listener, path, err := listenNamedPipe("netbird-test-"+t.Name(), []string{"sid:" + sidAdministrators})
+	listener, path, err := listenNamedPipe("netbranch-test-"+t.Name(), []string{"sid:" + sidAdministrators})
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, listener.Close()) })
 	assert.NotEmpty(t, path)

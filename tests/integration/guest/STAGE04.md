@@ -9,7 +9,7 @@ The harness forwards only its existing per-guest host SSH ports. The disposable 
 
 | Artifact path in the guest input tree | Content |
 | --- | --- |
-| `bin/netbird-signal` and `bin/netbird-server` | Current standalone and combined host-built Linux amd64 executables |
+| `bin/netbranch-signal` and `bin/netbranch-server` | Current standalone and combined host-built Linux amd64 executables |
 | `bin/stage04-signal.test` | Host-compiled integration probe |
 | `bin/redis-server` | Redis 8.12.2 built from its [pinned source](../../../infrastructure_files/native/sources.lock.json) |
 | `guest/stage01.py` and `guest/stage04_signal.py` | Guest guard, evidence helpers, and fixture |
@@ -25,9 +25,9 @@ go126=/absolute/path/to/go1.26.10/bin/go
 gcc=/usr/bin/gcc
 mkdir -p "$artifacts/bin" "$artifacts/guest"
 env GOTOOLCHAIN=local CGO_ENABLED=1 CC="$gcc" CGO_CFLAGS=-O1 \
-  "$go126" build -mod=readonly -p 8 -o "$artifacts/bin/netbird-signal" ./signal
+  "$go126" build -mod=readonly -p 8 -o "$artifacts/bin/netbranch-signal" ./signal
 env GOTOOLCHAIN=local CGO_ENABLED=1 CC="$gcc" CGO_CFLAGS=-O1 \
-  "$go126" build -mod=readonly -p 8 -o "$artifacts/bin/netbird-server" ./combined
+  "$go126" build -mod=readonly -p 8 -o "$artifacts/bin/netbranch-server" ./combined
 env GOTOOLCHAIN=local CGO_ENABLED=1 CC="$gcc" CGO_CFLAGS=-O1 \
   "$go126" test -c -mod=readonly -p 8 -tags=stage04_signal \
   -o "$artifacts/bin/stage04-signal.test" ./tests/integration/guest/signalha

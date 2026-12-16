@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	resourceTypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
-	"github.com/netbirdio/netbird/shared/management/status"
+	resourceTypes "github.com/bitwisexornot/netbranch/management/server/networks/resources/types"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 func TestSqlStore_GetNetworkResourcesByNetID(t *testing.T) {

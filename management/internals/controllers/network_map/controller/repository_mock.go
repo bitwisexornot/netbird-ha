@@ -13,9 +13,9 @@ import (
 	context "context"
 	reflect "reflect"
 
-	service "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	peer "github.com/netbirdio/netbird/management/server/peer"
-	types "github.com/netbirdio/netbird/management/server/types"
+	service "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	peer "github.com/bitwisexornot/netbranch/management/server/peer"
+	types "github.com/bitwisexornot/netbranch/management/server/types"
 	gomock "go.uber.org/mock/gomock"
 )
 

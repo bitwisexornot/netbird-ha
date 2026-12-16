@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 // TestProvider_SkipTLSVerification_RoundTrip covers the request→provider→
@@ -84,7 +84,7 @@ func TestProvider_MetadataDisabled_RoundTrip(t *testing.T) {
 // (e.g. the Terraform provider) never observe a value other than the one
 // they wrote.
 func TestProvider_IdentityHeaders_AlwaysOnWire(t *testing.T) {
-	set := "x-bf-dim-netbird_user_id"
+	set := "x-bf-dim-netbranch_user_id"
 	empty := ""
 
 	base := func() *api.AgentNetworkProviderRequest {

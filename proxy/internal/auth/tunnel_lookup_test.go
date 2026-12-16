@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 
-	"github.com/netbirdio/netbird/proxy/internal/proxy"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/proxy/internal/proxy"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // stubSessionValidator records ValidateTunnelPeer calls and returns the
@@ -137,7 +137,7 @@ func TestForwardWithTunnelPeer_LocalLookupKnownPeerStillRPCs(t *testing.T) {
 	knownIP := netip.MustParseAddr("100.64.0.10")
 	lookup := TunnelLookupFunc(func(ip netip.Addr) (PeerIdentity, bool) {
 		if ip == knownIP {
-			return PeerIdentity{PubKey: "pk", TunnelIP: ip, FQDN: "peer.netbird.cloud"}, true
+			return PeerIdentity{PubKey: "pk", TunnelIP: ip, FQDN: "peer.netbranch.cloud"}, true
 		}
 		return PeerIdentity{}, false
 	})

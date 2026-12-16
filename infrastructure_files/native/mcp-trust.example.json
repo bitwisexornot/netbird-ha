@@ -13,8 +13,8 @@
   "profileSHA256": "REPLACE_WITH_SIGNED_PROFILE_SHA256",
   "mode": 1,
   "tools": ["list_peers"],
-  "profileFile": "/etc/netbird-ha/mcp/profile.signed",
-  "stateFile": "/var/lib/netbird-ha-mcp/feed/state",
+  "profileFile": "/etc/netbranch/mcp/profile.signed",
+  "stateFile": "/var/lib/netbranch-mcp/feed/state",
   "stateWriterUID": 1740,
-  "ledgerDir": "/opt/netbird-ha/service-state/netbird/mcp-ledger"
+  "ledgerDir": "/opt/netbranch/service-state/netbranch/mcp-ledger"
 }

@@ -177,7 +177,7 @@ const DropdownMenuRadioItem = React.forwardRef<
             className={"ms-auto flex w-4 shrink-0 items-center justify-center"}
         >
             <DropdownMenuPrimitive.ItemIndicator>
-                <Check size={14} className={"text-netbird"} />
+                <Check size={14} className={"text-netbranch"} />
             </DropdownMenuPrimitive.ItemIndicator>
         </span>
     </DropdownMenuPrimitive.RadioItem>

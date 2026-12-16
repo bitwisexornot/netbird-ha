@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/internal/routeselector"
-	"github.com/netbirdio/netbird/route"
+	"github.com/bitwisexornot/netbranch/client/internal/routeselector"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 func exitNodeRoutes(netID route.NetID, skipAutoApply bool) route.HAMap {

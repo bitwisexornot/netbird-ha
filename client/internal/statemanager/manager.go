@@ -12,7 +12,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/exp/maps"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
 )
 
 const (

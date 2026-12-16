@@ -18,9 +18,9 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/getent"
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/internal/getent"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 // EnvDisableDefaultProfileClaim turns off the console-user claim of an unowned
@@ -102,19 +102,19 @@ func (e *ErrAmbiguousHandle) Error() string {
 
 func init() {
 
-	DefaultConfigPathDir = "/var/lib/netbird/"
-	oldDefaultConfigPathDir = "/etc/netbird/"
+	DefaultConfigPathDir = "/var/lib/netbranch/"
+	oldDefaultConfigPathDir = "/etc/netbranch/"
 
 	if stateDir := os.Getenv("NB_STATE_DIR"); stateDir != "" {
 		DefaultConfigPathDir = stateDir
 	} else {
 		switch runtime.GOOS {
 		case "windows":
-			oldDefaultConfigPathDir = filepath.Join(os.Getenv("PROGRAMDATA"), "Netbird")
+			oldDefaultConfigPathDir = filepath.Join(os.Getenv("PROGRAMDATA"), "Netbranch")
 			DefaultConfigPathDir = oldDefaultConfigPathDir
 
 		case "freebsd":
-			oldDefaultConfigPathDir = "/var/db/netbird/"
+			oldDefaultConfigPathDir = "/var/db/netbranch/"
 			DefaultConfigPathDir = oldDefaultConfigPathDir
 		}
 	}
@@ -935,7 +935,7 @@ func (s *ServiceManager) getProfilesFromDirectory(dir profileDir) ([]Profile, er
 //
 // The ID is given rather than taken from the filename. Every profile but one is
 // named after its ID; the default profile's file is named by the platform, and
-// the mobile bindings call it netbird.cfg.
+// the mobile bindings call it netbranch.cfg.
 //
 // IsActive is left to the caller: it depends on which profile the daemon is on
 // rather than on the file, and a caller listing many profiles already knows it.

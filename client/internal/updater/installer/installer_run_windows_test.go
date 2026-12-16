@@ -92,7 +92,7 @@ func TestProcessIDsByNameAndTerminate(t *testing.T) {
 }
 
 func TestProcessIDsByNameNoMatch(t *testing.T) {
-	pids, err := processIDsByName("netbird-nonexistent-process.exe")
+	pids, err := processIDsByName("netbranch-nonexistent-process.exe")
 	if err != nil {
 		t.Fatalf("processIDsByName: %v", err)
 	}

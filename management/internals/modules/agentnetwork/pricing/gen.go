@@ -10,7 +10,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork/pricing"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/pricing"
 )
 
 func main() {

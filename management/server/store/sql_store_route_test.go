@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	nbroute "github.com/netbirdio/netbird/route"
-	"github.com/netbirdio/netbird/shared/management/status"
+	nbroute "github.com/bitwisexornot/netbranch/route"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 func TestSqlStore_GetAccountRoutes(t *testing.T) {

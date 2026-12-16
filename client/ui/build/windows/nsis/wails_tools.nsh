@@ -5,13 +5,13 @@
 !include "FileFunc.nsh"
 
 !ifndef INFO_PROJECTNAME
-    !define INFO_PROJECTNAME "netbird-ui"
+    !define INFO_PROJECTNAME "netbranch-ui"
 !endif
 !ifndef INFO_COMPANYNAME
-    !define INFO_COMPANYNAME "NetBird"
+    !define INFO_COMPANYNAME "NetBranch"
 !endif
 !ifndef INFO_PRODUCTNAME
-    !define INFO_PRODUCTNAME "NetBird"
+    !define INFO_PRODUCTNAME "NetBranch"
 !endif
 !ifndef INFO_PRODUCTVERSION
     !define INFO_PRODUCTVERSION "0.0.1"

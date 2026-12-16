@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/gorilla/mux"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
-	"github.com/netbirdio/netbird/management/server/mcptrust"
-	"github.com/netbirdio/netbird/shared/auth"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/mcptrust"
+	"github.com/bitwisexornot/netbranch/shared/auth"
 )
 
 // An internal capability exists only during replay against the pinned GET.

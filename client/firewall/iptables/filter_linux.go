@@ -12,10 +12,10 @@ import (
 	"github.com/hashicorp/go-multierror"
 	log "github.com/sirupsen/logrus"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	firewall "github.com/netbirdio/netbird/client/firewall/manager"
-	nbid "github.com/netbirdio/netbird/client/internal/acl/id"
-	nbnet "github.com/netbirdio/netbird/client/net"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	firewall "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	nbid "github.com/bitwisexornot/netbranch/client/internal/acl/id"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
 // AddFilterRule installs a packet-filtering rule. With destination

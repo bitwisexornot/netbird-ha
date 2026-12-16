@@ -76,7 +76,7 @@ components:
               type: boolean
               example: true
             last_seen:
-              description: Last time peer connected to Netbird's management service
+              description: Last time peer connected to Netbranch's management service
               type: string
               format: date-time
               example: "2023-05-05T10:05:26.420578Z"
@@ -118,9 +118,9 @@ components:
               type: string
               example: 0.14.0
             dns_label:
-              description: Peer's DNS label is the parsed peer name for domain resolution. It is used to form an FQDN by appending the account's domain to the peer label. e.g. peer-dns-label.netbird.cloud
+              description: Peer's DNS label is the parsed peer name for domain resolution. It is used to form an FQDN by appending the account's domain to the peer label. e.g. peer-dns-label.netbranch.cloud
               type: string
-              example: stage-host-1.netbird.cloud
+              example: stage-host-1.netbranch.cloud
             login_expiration_enabled:
               description: Indicates whether peer login expiration has been enabled or not
               type: boolean

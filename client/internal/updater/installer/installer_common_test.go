@@ -15,7 +15,7 @@ func TestCleanUpInstallerFiles(t *testing.T) {
 
 	installers := make([]string, 0, len(binaryExtensions))
 	for _, ext := range binaryExtensions {
-		installers = append(installers, "netbird_installer."+ext)
+		installers = append(installers, "netbranch_installer."+ext)
 	}
 
 	kept := []string{"installer.log", "result.json"}

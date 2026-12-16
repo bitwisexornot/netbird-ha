@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/netbirdio/netbird/proxy/internal/llm/pricing"
-	"github.com/netbirdio/netbird/proxy/internal/middleware"
-	"github.com/netbirdio/netbird/proxy/internal/middleware/builtin"
+	"github.com/bitwisexornot/netbranch/proxy/internal/llm/pricing"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware"
+	"github.com/bitwisexornot/netbranch/proxy/internal/middleware/builtin"
 )
 
 // Config is the on-wire configuration for the middleware, synthesized by

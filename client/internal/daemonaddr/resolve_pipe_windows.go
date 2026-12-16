@@ -29,14 +29,14 @@ const probeTimeout = 300 * time.Millisecond
 // privileged operations.
 //
 // Only the pipe address is resolved. A custom address is left alone, though passing
-// --daemon-addr npipe://netbird explicitly is indistinguishable from the default
+// --daemon-addr npipe://netbranch explicitly is indistinguishable from the default
 // here, so it is treated the same way.
 func ResolveDaemonAddr(addr string) string {
 	if addr != WindowsPipeAddr {
 		return addr
 	}
 
-	for _, path := range PipePaths("netbird") {
+	for _, path := range PipePaths("netbranch") {
 		if pipeAvailable(path) {
 			return addr
 		}
@@ -44,7 +44,7 @@ func ResolveDaemonAddr(addr string) string {
 
 	if tcpAvailable(legacyWindowsAddr) {
 		log.Warnf("the daemon is not serving %s, but something is listening on the legacy %s. "+
-			"Restart the NetBird service so it serves the pipe. That address is not used automatically: "+
+			"Restart the NetBranch service so it serves the pipe. That address is not used automatically: "+
 			"any local user can bind it and it carries no caller identity, so pass --daemon-addr %s "+
 			"explicitly if you accept that",
 			WindowsPipeAddr, legacyWindowsAddr, legacyWindowsAddr)

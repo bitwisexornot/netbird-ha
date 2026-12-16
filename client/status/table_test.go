@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 	protobuf "google.golang.org/protobuf/proto"
 
-	"github.com/netbirdio/netbird/client/anonymize"
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/anonymize"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 func TestPeersTable(t *testing.T) {
@@ -19,7 +19,7 @@ func TestPeersTable(t *testing.T) {
 		Connected: 1,
 		Details: []PeerStateDetailOutput{
 			{
-				FQDN:             "web-01.netbird.cloud",
+				FQDN:             "web-01.netbranch.cloud",
 				IP:               "100.64.0.12",
 				PubKey:           "k3Vx9pQ2abcdefghijklmnopqrstuvwxyz0123456789=",
 				Status:           "Connected",
@@ -29,7 +29,7 @@ func TestPeersTable(t *testing.T) {
 				TransferSent:     2048,
 			},
 			{
-				FQDN:   "old-nas.netbird.cloud",
+				FQDN:   "old-nas.netbranch.cloud",
 				IP:     "100.64.0.77",
 				Status: "Idle",
 			},
@@ -158,7 +158,7 @@ func TestPeersTable_Anonymized(t *testing.T) {
 }
 
 func TestShortName(t *testing.T) {
-	assert.Equal(t, "web-01", shortName("web-01.netbird.cloud"))
+	assert.Equal(t, "web-01", shortName("web-01.netbranch.cloud"))
 	assert.Equal(t, "web-01", shortName("web-01"))
 	assert.Equal(t, "-", shortName(""))
 }

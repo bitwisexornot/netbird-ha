@@ -24,7 +24,7 @@ def allocation():
                   not_before=now - 90, expires=now + 1800, topology="isolated-guests", arms={})
     for i, label in enumerate("AB"):
         first = f"172.20.{i}"
-        own = dict(guest=identifier(), machine=uuid.uuid4().hex, namespace=35, firewall="netbird", dns_owner="one",
+        own = dict(guest=identifier(), machine=uuid.uuid4().hex, namespace=35, firewall="netbranch", dns_owner="one",
                    interfaces=["ens9", "wt0"], tables=[7120], priorities=[105, 110],
                    marks=[{"value": 0x1bd00, "mask": 0xffffff00}], zones=["peer.example.org"], dhcp=[],
                    networks=[str(x) for x in p.POOLS], routes=[])
@@ -33,14 +33,14 @@ def allocation():
                      zones=["inner.example.org"], dhcp=[], networks=[first + ".0/24"], routes=[])
         endpoints = []
         for j, role in enumerate(["edge", "gateway", "gateway-management", "maintenance", "readiness", "authority"]):
-            endpoints.append(dict(owner="netbird" if not j else "peer", role=role, interface="ens8" if j else "wt0",
+            endpoints.append(dict(owner="netbranch" if not j else "peer", role=role, interface="ens8" if j else "wt0",
                                   namespace=36 if j else 35, uid=490, protocol="tcp",
                                   address=first + ".2" if j else "100.66.0.1", dual=False, first=5550+j,
                                   last=5550+j, advertised="", advertised_first=0))
         paths = [dict(role=r, interface="ens8", source=first+".10", destination=first+".11", protocol="tcp",
                       port=443, mark=0, table=254, next_hop="") for r in sorted(p.REQUIRED)]
         arm = dict(station="station-"+label.lower(), station_uuid=identifier(), physical=identifier(),
-                   peer=other, netbird=own, paths=paths, sockets=endpoints, destinations=[first+".0/24"],
+                   peer=other, netbranch=own, paths=paths, sockets=endpoints, destinations=[first+".0/24"],
                    tools={k: "b"*64 for k in "ip ss nft firewall decoder".split()})
         for key in "site_profile resolver firewall cold_inventory inventory refresh integration".split():
             arm[key+"_sha256"] = "a"*64
@@ -71,11 +71,11 @@ class Placement(unittest.TestCase):
         with self.assertRaises(p.Refusal):
             p.validate(original, original["expires"])
         invalid = [
-            lambda d: d["netbird"]["routes"].append("10.64.0.0/24"),
-            lambda d: d["netbird"]["routes"].append("10.255.12.0/24"),
-            lambda d: d["netbird"]["routes"].append("10.240.0.1/32"),
-            lambda d: d["netbird"]["routes"].append("0.0.0.0/0"),
-            lambda d: d["peer"].update(guest=d["netbird"]["guest"]),
+            lambda d: d["netbranch"]["routes"].append("10.64.0.0/24"),
+            lambda d: d["netbranch"]["routes"].append("10.255.12.0/24"),
+            lambda d: d["netbranch"]["routes"].append("10.240.0.1/32"),
+            lambda d: d["netbranch"]["routes"].append("0.0.0.0/0"),
+            lambda d: d["peer"].update(guest=d["netbranch"]["guest"]),
             lambda d: d["peer"]["zones"].append("test.peer.example.org"),
             lambda d: d["peer"]["marks"].append(dict(value=0x1bd00, mask=0xffffff00)),
             lambda d: d["sockets"][0].update(namespace=36),

@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	cryptossh "golang.org/x/crypto/ssh"
 
-	"github.com/netbirdio/netbird/client/ssh/testutil"
+	"github.com/bitwisexornot/netbranch/client/ssh/testutil"
 )
 
 func TestSSHClient_CommandExecution(t *testing.T) {

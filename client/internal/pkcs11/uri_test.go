@@ -20,15 +20,15 @@ func TestParseURI(t *testing.T) {
 	}{
 		{
 			name:       "token with module path and pin value",
-			raw:        "pkcs11:token=netbird?module-path=" + absModule("libtpm2_pkcs11.so") + "&pin-value=1234",
-			wantToken:  "netbird",
+			raw:        "pkcs11:token=netbranch?module-path=" + absModule("libtpm2_pkcs11.so") + "&pin-value=1234",
+			wantToken:  "netbranch",
 			wantModule: absModule("libtpm2_pkcs11.so"),
 			wantPIN:    []byte("1234"),
 		},
 		{
 			name:       "module name becomes a library file",
-			raw:        "pkcs11:token=netbird?module-name=tpm2_pkcs11",
-			wantToken:  "netbird",
+			raw:        "pkcs11:token=netbranch?module-name=tpm2_pkcs11",
+			wantToken:  "netbranch",
 			wantModule: "libtpm2_pkcs11.so",
 		},
 		{
@@ -70,10 +70,10 @@ func TestParseURI_Rejections(t *testing.T) {
 		"bad percent encoding": "pkcs11:token=%zz",
 		// RFC 7512 2.3: an unrecognized path attribute matches nothing. Ignoring it
 		// instead would let the token listed first answer for the one serial names.
-		"unsupported serial":       "pkcs11:token=netbird;serial=1234",
-		"unsupported model":        "pkcs11:model=SoftHSM%20v2;token=netbird",
-		"object selector":          "pkcs11:token=netbird;object=device",
-		"vendor path attribute":    "pkcs11:token=netbird;vendor-slot=2",
+		"unsupported serial":       "pkcs11:token=netbranch;serial=1234",
+		"unsupported model":        "pkcs11:model=SoftHSM%20v2;token=netbranch",
+		"object selector":          "pkcs11:token=netbranch;object=device",
+		"vendor path attribute":    "pkcs11:token=netbranch;vendor-slot=2",
 		"duplicate token":          "pkcs11:token=a;token=b",
 		"duplicate module-path":    "pkcs11:token=a?module-path=" + absModule("a.so") + "&module-path=" + absModule("b.so"),
 		"duplicate pin-value":      "pkcs11:token=a?pin-value=1&pin-value=2",
@@ -97,10 +97,10 @@ func TestParseURI_Rejections(t *testing.T) {
 
 // TestParseURI_SchemeIsCaseInsensitive: RFC 3986 section 3.1 makes schemes case-insensitive.
 func TestParseURI_SchemeIsCaseInsensitive(t *testing.T) {
-	for _, raw := range []string{"PKCS11:token=netbird", "Pkcs11:token=netbird"} {
+	for _, raw := range []string{"PKCS11:token=netbranch", "Pkcs11:token=netbranch"} {
 		uri, err := ParseURI(raw)
 		require.NoError(t, err, raw)
-		assert.Equal(t, "netbird", uri.Token, raw)
+		assert.Equal(t, "netbranch", uri.Token, raw)
 	}
 }
 
@@ -112,7 +112,7 @@ func TestURI_PINFromLocalhostFileURI(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte("secret\n"), 0o600))
 
 	for _, host := range []string{"localhost", "LocalHost"} {
-		uri, err := ParseURI("pkcs11:token=netbird?pin-source=file://" + host + path)
+		uri, err := ParseURI("pkcs11:token=netbranch?pin-source=file://" + host + path)
 		require.NoError(t, err, host)
 		pin, err := uri.PIN()
 		require.NoError(t, err, host)
@@ -125,7 +125,7 @@ func TestURI_PINFromFile(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte("secret\n"), 0o600))
 
 	for _, source := range []string{path, "file:" + path, "file://" + path} {
-		uri, err := ParseURI("pkcs11:token=netbird?pin-source=" + source)
+		uri, err := ParseURI("pkcs11:token=netbranch?pin-source=" + source)
 		require.NoError(t, err)
 		pin, err := uri.PIN()
 		require.NoError(t, err)
@@ -155,12 +155,12 @@ func TestPinSourcePath(t *testing.T) {
 		value string
 		want  string
 	}{
-		{"/etc/netbird/pkcs11.pin", "/etc/netbird/pkcs11.pin"},
-		{"file:/etc/netbird/pkcs11.pin", "/etc/netbird/pkcs11.pin"},
-		{"file:///etc/netbird/pkcs11.pin", "/etc/netbird/pkcs11.pin"},
-		{"FILE:///etc/netbird/pkcs11.pin", "/etc/netbird/pkcs11.pin"},
-		{"file://localhost/etc/netbird/pkcs11.pin", "/etc/netbird/pkcs11.pin"},
-		{"file://LocalHost/etc/netbird/pkcs11.pin", "/etc/netbird/pkcs11.pin"},
+		{"/etc/netbranch/pkcs11.pin", "/etc/netbranch/pkcs11.pin"},
+		{"file:/etc/netbranch/pkcs11.pin", "/etc/netbranch/pkcs11.pin"},
+		{"file:///etc/netbranch/pkcs11.pin", "/etc/netbranch/pkcs11.pin"},
+		{"FILE:///etc/netbranch/pkcs11.pin", "/etc/netbranch/pkcs11.pin"},
+		{"file://localhost/etc/netbranch/pkcs11.pin", "/etc/netbranch/pkcs11.pin"},
+		{"file://LocalHost/etc/netbranch/pkcs11.pin", "/etc/netbranch/pkcs11.pin"},
 	}
 	for _, tt := range tests {
 		got, err := pinSourcePath(tt.value)

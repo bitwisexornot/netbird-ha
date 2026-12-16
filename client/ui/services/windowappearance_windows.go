@@ -5,7 +5,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/w32"
 
-	"github.com/netbirdio/netbird/client/ui/preferences"
+	"github.com/bitwisexornot/netbranch/client/ui/preferences"
 )
 
 // setWindowAppearance re-themes a live window's chrome; Wails only does this

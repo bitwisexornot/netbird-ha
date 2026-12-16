@@ -14,28 +14,28 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
-	"github.com/netbirdio/netbird/client/mdm"
-	"github.com/netbirdio/netbird/client/ui/authsession"
-	"github.com/netbirdio/netbird/client/ui/i18n"
-	"github.com/netbirdio/netbird/client/ui/preferences"
-	"github.com/netbirdio/netbird/client/ui/services"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/client/mdm"
+	"github.com/bitwisexornot/netbranch/client/ui/authsession"
+	"github.com/bitwisexornot/netbranch/client/ui/i18n"
+	"github.com/bitwisexornot/netbranch/client/ui/preferences"
+	"github.com/bitwisexornot/netbranch/client/ui/services"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 // Notification IDs are OS dedup keys that coalesce duplicate toasts;
 // statusError is a tray-only sentinel for the error-icon state.
 const (
-	notifyIDUpdatePrefix = "netbird-update-"
-	notifyIDEvent        = "netbird-event-"
-	notifyIDTrayError    = "netbird-tray-error"
-	notifyIDMDMPolicy    = "netbird-mdm-policy"
+	notifyIDUpdatePrefix = "netbranch-update-"
+	notifyIDEvent        = "netbranch-event-"
+	notifyIDTrayError    = "netbranch-tray-error"
+	notifyIDMDMPolicy    = "netbranch-mdm-policy"
 
 	statusError = "Error"
 
 	quitDownTimeout = 5 * time.Second
 
-	urlGitHubRepo = "https://github.com/netbirdio/netbird"
-	urlDocs       = "https://docs.netbird.io"
+	urlGitHubRepo = "https://github.com/bitwisexornot/netbranch"
+	urlDocs       = "https://docs.netbranch.io"
 )
 
 // TrayServices bundles the services the tray menu needs, grouped so NewTray
@@ -489,7 +489,7 @@ func (t *Tray) buildMenu() *application.Menu {
 		t.svc.WindowManager.OpenSettings("troubleshooting")
 	})
 	about.AddSeparator()
-	about.Add(t.loc.T("tray.menu.guiVersion", "version", version.NetbirdVersion())).SetEnabled(false)
+	about.Add(t.loc.T("tray.menu.guiVersion", "version", version.NetbranchVersion())).SetEnabled(false)
 	t.daemonVersionItem = about.Add(t.loc.T("tray.menu.daemonVersion", "version", t.loc.T("tray.menu.versionUnknown"))).SetEnabled(false)
 	// trayUpdater rewrites the label between downloadLatest (opt-in) and
 	// installVersion (enforced) and drives the click.

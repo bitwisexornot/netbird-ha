@@ -28,7 +28,7 @@ func (m Method) String() string {
 const (
 	SessionCookieName    = "nb_session"
 	DefaultSessionExpiry = 24 * time.Hour
-	SessionJWTIssuer     = "netbird-management"
+	SessionJWTIssuer     = "netbranch-management"
 )
 
 // Query parameters used by retired management clients. The

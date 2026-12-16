@@ -3,7 +3,7 @@
   "readiness_timeout_seconds": 30,
   "services": [
     {
-      "unit": "netbird-ha-traefik.service",
+      "unit": "netbranch-traefik.service",
       "ports": [
         {"address": "127.0.0.1", "port": 18443, "protocol": "tcp"},
         {"address": "127.0.0.1", "port": 18081, "protocol": "tcp"}

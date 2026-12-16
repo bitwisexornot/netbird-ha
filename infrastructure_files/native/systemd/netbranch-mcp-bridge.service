@@ -1,0 +1,32 @@
+# netbranch-mcp-bridge.service|infrastructure_files/native/systemd/netbranch-mcp-bridge.service|rev 3.0.0
+[Unit]
+Description=NetBranch private checkpoint receiver
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=nb-mcp
+Group=nb-mcp
+SupplementaryGroups=nb-delivery
+UMask=0027
+ExecStart=/opt/netbranch/current/bin/mcp-bridge serve /etc/netbranch/mcp-delivery/receiver.json
+WorkingDirectory=/var/lib/netbranch-mcp/ledger
+ReadWritePaths=/var/lib/netbranch-mcp/ledger /var/lib/netbranch-mcp/feed
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=true
+CapabilityBoundingSet=
+LimitCORE=0
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

@@ -5,8 +5,8 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/netbirdio/netbird/upload-server/server"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/upload-server/server"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 func main() {

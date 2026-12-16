@@ -9,8 +9,8 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/header"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 
-	nblog "github.com/netbirdio/netbird/client/firewall/uspfilter/log"
-	"github.com/netbirdio/netbird/client/iface/wgbackend"
+	nblog "github.com/bitwisexornot/netbranch/client/firewall/uspfilter/log"
+	"github.com/bitwisexornot/netbranch/client/iface/wgbackend"
 )
 
 // PacketCapture captures raw packets for debugging. Implementations must be

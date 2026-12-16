@@ -10,9 +10,9 @@ import (
 
 	"github.com/miekg/dns"
 
-	nbdns "github.com/netbirdio/netbird/client/internal/dns"
+	nbdns "github.com/bitwisexornot/netbranch/client/internal/dns"
 
-	"github.com/netbirdio/netbird/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
 )
 
 const dialTimeout = 10 * time.Second

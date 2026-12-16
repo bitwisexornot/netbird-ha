@@ -28,55 +28,55 @@ import (
 	"go.uber.org/mock/gomock"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/controller"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/update_channel"
-	"github.com/netbirdio/netbird/management/internals/controllers/peerliveness"
-	"github.com/netbirdio/netbird/management/internals/controllers/peerliveness/peerlivenesstest"
-	"github.com/netbirdio/netbird/management/internals/modules/peers"
-	ephemeral_manager "github.com/netbirdio/netbird/management/internals/modules/peers/ephemeral/manager"
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/domain"
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
-	proxymanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy/manager"
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	reverseproxymanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service/manager"
-	"github.com/netbirdio/netbird/management/internals/modules/zones"
-	networkmapdb "github.com/netbirdio/netbird/management/internals/network_map_db"
-	networkmapdbfactory "github.com/netbirdio/netbird/management/internals/network_map_db/factory"
-	networkmap_sqlite "github.com/netbirdio/netbird/management/internals/network_map_db/sqlite"
-	"github.com/netbirdio/netbird/management/internals/server/config"
-	nbgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
-	nbAccount "github.com/netbirdio/netbird/management/server/account"
-	"github.com/netbirdio/netbird/management/server/activity"
-	"github.com/netbirdio/netbird/management/server/cache"
-	"github.com/netbirdio/netbird/management/server/http/testing/testing_tools"
-	"github.com/netbirdio/netbird/management/server/idp"
-	"github.com/netbirdio/netbird/management/server/job"
-	resourceTypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
-	routerTypes "github.com/netbirdio/netbird/management/server/networks/routers/types"
-	networkTypes "github.com/netbirdio/netbird/management/server/networks/types"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/posture"
-	"github.com/netbirdio/netbird/management/server/settings"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/telemetry"
-	"github.com/netbirdio/netbird/management/server/testutil"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/management/server/util"
-	"github.com/netbirdio/netbird/route"
-	"github.com/netbirdio/netbird/shared/auth"
-	"github.com/netbirdio/netbird/shared/management/status"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/controller"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/update_channel"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/peerliveness"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/peerliveness/peerlivenesstest"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/peers"
+	ephemeral_manager "github.com/bitwisexornot/netbranch/management/internals/modules/peers/ephemeral/manager"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/domain"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
+	proxymanager "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy/manager"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	reverseproxymanager "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service/manager"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/zones"
+	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
+	networkmapdbfactory "github.com/bitwisexornot/netbranch/management/internals/network_map_db/factory"
+	networkmap_sqlite "github.com/bitwisexornot/netbranch/management/internals/network_map_db/sqlite"
+	"github.com/bitwisexornot/netbranch/management/internals/server/config"
+	nbgrpc "github.com/bitwisexornot/netbranch/management/internals/shared/grpc"
+	nbAccount "github.com/bitwisexornot/netbranch/management/server/account"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	"github.com/bitwisexornot/netbranch/management/server/cache"
+	"github.com/bitwisexornot/netbranch/management/server/http/testing/testing_tools"
+	"github.com/bitwisexornot/netbranch/management/server/idp"
+	"github.com/bitwisexornot/netbranch/management/server/job"
+	resourceTypes "github.com/bitwisexornot/netbranch/management/server/networks/resources/types"
+	routerTypes "github.com/bitwisexornot/netbranch/management/server/networks/routers/types"
+	networkTypes "github.com/bitwisexornot/netbranch/management/server/networks/types"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/posture"
+	"github.com/bitwisexornot/netbranch/management/server/settings"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/management/server/testutil"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/management/server/util"
+	"github.com/bitwisexornot/netbranch/route"
+	"github.com/bitwisexornot/netbranch/shared/auth"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 func verifyCanAddPeerToAccount(t *testing.T, manager nbAccount.Manager, account *types.Account, userID string) {
 	t.Helper()
 	peer := &nbpeer.Peer{
 		Key:  "BhRPtynAAYRDy08+q4HTMsos8fs4plTP4NOSh7C1ry8=",
-		Name: "test-host@netbird.io",
+		Name: "test-host@netbranch.io",
 		Meta: nbpeer.PeerSystemMeta{
-			Hostname:  "test-host@netbird.io",
+			Hostname:  "test-host@netbranch.io",
 			GoOS:      "linux",
 			Kernel:    "Linux",
 			Core:      "21.04",
@@ -400,13 +400,13 @@ func TestAccount_GetPeerNetworkMap(t *testing.T) {
 	network := &types.Network{
 		Identifier: "network",
 		Net:        net.IPNet{IP: netIP, Mask: netMask},
-		Dns:        "netbird.selfhosted",
+		Dns:        "netbranch.selfhosted",
 		Serial:     0,
 		Mu:         sync.Mutex{},
 	}
 
 	for _, testCase := range tt {
-		account := newAccountWithId(context.Background(), "account-1", userID, "netbird.io", "", "", false)
+		account := newAccountWithId(context.Background(), "account-1", userID, "netbranch.io", "", "", false)
 		account.UpdateSettings(&testCase.accountSettings)
 		account.Network = network
 		account.Peers = testCase.peers
@@ -420,7 +420,7 @@ func TestAccount_GetPeerNetworkMap(t *testing.T) {
 			validatedPeers[p] = struct{}{}
 		}
 
-		customZone := account.GetPeersCustomZone(context.Background(), "netbird.io")
+		customZone := account.GetPeersCustomZone(context.Background(), "netbranch.io")
 		networkMap := account.GetPeerNetworkMapFromComponents(context.Background(), testCase.peerID, customZone, nil, validatedPeers, account.GetResourcePoliciesMap(), account.GetResourceRoutersMap(), nil, account.GetActiveGroupUsers())
 		assert.Len(t, networkMap.Peers, len(testCase.expectedPeers))
 		assert.Len(t, networkMap.OfflinePeers, len(testCase.expectedOfflinePeers))
@@ -428,7 +428,7 @@ func TestAccount_GetPeerNetworkMap(t *testing.T) {
 }
 
 func TestNewAccount(t *testing.T) {
-	domain := "netbird.io"
+	domain := "netbranch.io"
 	userId := "account_creator"
 	accountID := "account_id"
 	account := newAccountWithId(context.Background(), accountID, userId, domain, "", "", false)
@@ -1109,7 +1109,7 @@ func TestAccountManager_AddPeer(t *testing.T) {
 	manager, _ := createManagerWithNetworkMapStore(t)
 
 	userID := "testingUser"
-	account, err := createAccount(manager, "test_account", userID, "netbird.cloud")
+	account, err := createAccount(manager, "test_account", userID, "netbranch.cloud")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1174,7 +1174,7 @@ func TestAccountManager_AddPeer(t *testing.T) {
 func TestAccountManager_AddPeerWithUserID(t *testing.T) {
 	manager, _ := createManagerWithNetworkMapStore(t)
 
-	account, err := manager.GetOrCreateAccountByUser(context.Background(), auth.UserAuth{UserId: userID, Domain: "netbird.cloud"})
+	account, err := manager.GetOrCreateAccountByUser(context.Background(), auth.UserAuth{UserId: userID, Domain: "netbranch.cloud"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1531,7 +1531,7 @@ func testAccountManager_NetworkUpdates_DeleteGroup(t *testing.T) {
 func TestAccountManager_DeletePeer(t *testing.T) {
 	manager, _ := createManagerWithNetworkMapStore(t)
 
-	account, err := createAccount(manager, "test_account", userID, "netbird.cloud")
+	account, err := createAccount(manager, "test_account", userID, "netbranch.cloud")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1611,7 +1611,7 @@ func TestAccountManager_DeletePeer_ForgetsPeerConnection(t *testing.T) {
 	recorder := &deletionRecorder{Controller: manager.peerLiveness}
 	manager.peerLiveness = recorder
 
-	account, err := createAccount(manager, "test_account", userID, "netbird.cloud")
+	account, err := createAccount(manager, "test_account", userID, "netbranch.cloud")
 	require.NoError(t, err)
 	setupKey, err := manager.seedSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
 	require.NoError(t, err)
@@ -1635,7 +1635,7 @@ func TestDeletePeers_ForgetsPeerConnectionOnlyAfterCommit(t *testing.T) {
 	recorder := &deletionRecorder{Controller: manager.peerLiveness}
 	manager.peerLiveness = recorder
 
-	account, err := createAccount(manager, "test_account", userID, "netbird.cloud")
+	account, err := createAccount(manager, "test_account", userID, "netbranch.cloud")
 	require.NoError(t, err)
 	setupKey, err := manager.seedSetupKey(context.Background(), account.Id, "test-key", types.SetupKeyReusable, time.Hour, nil, 999, userID, false, false)
 	require.NoError(t, err)
@@ -3535,7 +3535,7 @@ func TestAccount_GetNextInactivePeerExpiration(t *testing.T) {
 
 func TestAccount_SetJWTGroups(t *testing.T) {
 	testutil.RequirePostgresFixture(t)
-	t.Setenv("NETBIRD_STORE_ENGINE", "postgres")
+	t.Setenv("NETBRANCH_STORE_ENGINE", "postgres")
 	manager, _ := createManagerWithNetworkMapStore(t)
 
 	// create a new account
@@ -3827,7 +3827,7 @@ func TestAccount_UserGroupsRemoveFromPeers(t *testing.T) {
 func createManagerWithNetworkMapStore(t testing.TB) (*DefaultAccountManager, *update_channel.PeersUpdateManager) {
 	t.Helper()
 
-	if engine := os.Getenv("NETBIRD_STORE_ENGINE"); engine != "" && !strings.EqualFold(engine, string(types.SqliteStoreEngine)) {
+	if engine := os.Getenv("NETBRANCH_STORE_ENGINE"); engine != "" && !strings.EqualFold(engine, string(types.SqliteStoreEngine)) {
 		t.Skipf("network map store test needs the sqlite engine, got %s", engine)
 	}
 
@@ -3946,7 +3946,7 @@ func buildTestManager(t testing.TB, store store.Store, nmdataStore *networkmapdb
 	updateManager := update_channel.NewPeersUpdateManager(metrics)
 	requestBuffer := NewAccountRequestBuffer(ctx, store)
 
-	networkMapController := controller.NewController(ctx, store, metrics, updateManager, requestBuffer, MockIntegratedValidator{}, settingsMockManager, "netbird.cloud", ephemeral_manager.NewEphemeralManager(store, peers.NewManager(store, permissionsManager, peerLiveness)), &config.Config{}, nmdataStore)
+	networkMapController := controller.NewController(ctx, store, metrics, updateManager, requestBuffer, MockIntegratedValidator{}, settingsMockManager, "netbranch.cloud", ephemeral_manager.NewEphemeralManager(store, peers.NewManager(store, permissionsManager, peerLiveness)), &config.Config{}, nmdataStore)
 	manager, err := BuildManager(ctx, &config.Config{}, store, networkMapController, job.NewJobManager(nil, store, peersManager), nil, "", eventStore, nil, false, MockIntegratedValidator{}, metrics, settingsMockManager, permissionsManager, false, cacheStore, peerLiveness)
 	if err != nil {
 		return nil, nil, err
@@ -4334,7 +4334,7 @@ func TestMain(m *testing.M) {
 
 	if exitCode == 0 && os.Getenv("CI") == "true" {
 		runID := os.Getenv("GITHUB_RUN_ID")
-		storeEngine := os.Getenv("NETBIRD_STORE_ENGINE")
+		storeEngine := os.Getenv("NETBRANCH_STORE_ENGINE")
 		err := push.New("http://localhost:9091", "account_manager_benchmark").
 			Collector(testing_tools.BenchmarkDuration).
 			Grouping("ci_run", runID).
@@ -4997,7 +4997,7 @@ func TestDefaultAccountManager_UpdatePeerIP_ReloadsTargetingServices(t *testing.
 		originalController := manager.networkMapController
 		t.Cleanup(func() { manager.networkMapController = originalController })
 		networkMapController := network_map.NewMockController(ctrl)
-		networkMapController.EXPECT().GetDNSDomain(gomock.Any()).Return("netbird.cloud").AnyTimes()
+		networkMapController.EXPECT().GetDNSDomain(gomock.Any()).Return("netbranch.cloud").AnyTimes()
 		networkMapController.EXPECT().OnPeersUpdated(gomock.Any(), accountID, []string{peer.ID}, gomock.Any()).Return(errors.New("notify failed"))
 		manager.networkMapController = networkMapController
 

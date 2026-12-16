@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/durationpb"
 
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 // TestSetConfig_AllFieldsSaved ensures that all fields in SetConfigRequest are properly saved to the config.
@@ -40,7 +40,7 @@ func TestSetConfig_AllFieldsSaved(t *testing.T) {
 
 	ic := profilemanager.ConfigInput{
 		ConfigPath:    filepath.Join(tempDir, profName+".json"),
-		ManagementURL: "https://api.netbird.io:443",
+		ManagementURL: "https://api.netbranch.invalid:443",
 	}
 	_, err = profilemanager.UpdateOrCreateConfig(ic)
 	require.NoError(t, err)
@@ -93,8 +93,8 @@ func TestSetConfig_AllFieldsSaved(t *testing.T) {
 	req := &proto.SetConfigRequest{
 		ProfileName:          profName,
 		Username:             currUser.Username,
-		ManagementUrl:        "https://new-api.netbird.io:443",
-		AdminURL:             "https://new-admin.netbird.io",
+		ManagementUrl:        "https://new-api.netbranch.io:443",
+		AdminURL:             "https://new-admin.netbranch.io",
 		RosenpassEnabled:     &rosenpassEnabled,
 		RosenpassPermissive:  &rosenpassPermissive,
 		ServerSSHAllowed:     &serverSSHAllowed,
@@ -143,11 +143,11 @@ func TestSetConfig_AllFieldsSaved(t *testing.T) {
 	cfg, err := profilemanager.GetExistingConfig(cfgPath)
 	require.NoError(t, err)
 
-	require.Equal(t, "https://new-api.netbird.io:443", cfg.ManagementURL.String())
+	require.Equal(t, "https://new-api.netbranch.io:443", cfg.ManagementURL.String())
 	// Older clients still send the deprecated admin URL; it must be ignored.
 	raw, err := os.ReadFile(cfgPath)
 	require.NoError(t, err)
-	require.NotContains(t, string(raw), "new-admin.netbird.io", "deprecated AdminURL must not be persisted")
+	require.NotContains(t, string(raw), "new-admin.netbranch.io", "deprecated AdminURL must not be persisted")
 	require.Equal(t, rosenpassEnabled, cfg.RosenpassEnabled)
 	require.Equal(t, rosenpassPermissive, cfg.RosenpassPermissive)
 	require.NotNil(t, cfg.ServerSSHAllowed)

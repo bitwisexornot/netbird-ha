@@ -1,4 +1,4 @@
-// journal.go|proxy/backend/journal.go|rev 4.0.0
+// journal.go|proxy/backend/journal.go|rev 4.1.0
 
 // Package backend provides a receipt journal for an independently authorized
 // HTTP application and an optional outbox for a second transactional service.
@@ -18,8 +18,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/resourcegate"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/resourcegate"
 )
 
 // Schema is the application owner migration for a new dedicated schema.
@@ -27,7 +27,7 @@ import (
 //go:embed schema.sql
 var Schema string
 
-const StatusPath = "/.well-known/netbird-outcome/v1"
+const StatusPath = "/.well-known/netbranch-outcome"
 
 var ErrUnavailable = errors.New("application operation unresolved")
 
@@ -66,10 +66,10 @@ func one(r *http.Request, name string) string {
 // All business effects and privilege checks must use the supplied transaction.
 // For a 4xx refusal any application writes are rolled back to a savepoint.
 func (j Journal) Apply(r *http.Request, effect func(context.Context, *sql.Tx) (int, error)) (Outcome, error) {
-	op := one(r, "X-NetBird-Backend-Operation")
-	id := one(r, "X-NetBird-Operation-ID")
-	digest := one(r, "X-NetBird-Intent")
-	raw := one(r, "X-NetBird-Expires-Ms")
+	op := one(r, "X-NetBranch-Backend-Operation")
+	id := one(r, "X-NetBranch-Operation-ID")
+	digest := one(r, "X-NetBranch-Intent")
+	raw := one(r, "X-NetBranch-Expires-Ms")
 	cutoff, err := strconv.ParseInt(raw, 10, 64)
 	now := time.Now().UnixMilli()
 	if !j.trusted(r) || !deployment.ID(id) || op != resourcegate.BackendOperation(j.Deployment, j.Resource, id) ||
@@ -120,7 +120,7 @@ func (j Journal) Apply(r *http.Request, effect func(context.Context, *sql.Tx) (i
 	}
 	receiptID := uuid.NewString()
 	prefix := receiptID + "." + result + "." + strconv.Itoa(status)
-	msg := "netbird-ha/application-receipt/1\n" + op + "\n" + digest + "\n" + prefix + "\n"
+	msg := "netbranch/application-receipt/1\n" + op + "\n" + digest + "\n" + prefix + "\n"
 	receipt := prefix + "." + base64.RawURLEncoding.EncodeToString(ed25519.Sign(j.Key, []byte(msg)))
 	res, err := tx.ExecContext(ctx, `INSERT INTO nb_application.outcomes(operation,deployment,resource,management_operation,intent,caller,receipt_id,receipt)
      SELECT $1,$2,$3,$4,$5,$6,$7,$8 WHERE clock_timestamp()<to_timestamp($9::double precision/1000)`, op, j.Deployment, j.Resource, id, digest, j.GatewaySHA256, receiptID, receipt, cutoff)
@@ -137,8 +137,8 @@ func (j Journal) Apply(r *http.Request, effect func(context.Context, *sql.Tx) (i
 // channel. The response never contains the original application payload.
 func (j Journal) ServeStatus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	op := one(r, "X-NetBird-Backend-Operation")
-	digest := one(r, "X-NetBird-Intent")
+	op := one(r, "X-NetBranch-Backend-Operation")
+	digest := one(r, "X-NetBranch-Intent")
 	if !j.trusted(r) || !deployment.ID(op) || !deployment.ValidHash(digest) ||
 		r.Method != "GET" || r.RequestURI != StatusPath || r.ContentLength != 0 ||
 		len(r.TransferEncoding) > 0 || len(r.Trailer) > 0 || len(r.Header.Values("Authorization")) != 0 ||
@@ -156,6 +156,6 @@ func (j Journal) ServeStatus(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	w.Header().Set("X-NetBird-Receipt", receipt)
+	w.Header().Set("X-NetBranch-Receipt", receipt)
 	w.WriteHeader(http.StatusNoContent)
 }

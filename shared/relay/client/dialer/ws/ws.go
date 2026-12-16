@@ -13,9 +13,9 @@ import (
 	"github.com/coder/websocket"
 	log "github.com/sirupsen/logrus"
 
-	nbnet "github.com/netbirdio/netbird/client/net"
-	"github.com/netbirdio/netbird/shared/relay"
-	"github.com/netbirdio/netbird/util/embeddedroots"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
+	"github.com/bitwisexornot/netbranch/shared/relay"
+	"github.com/bitwisexornot/netbranch/util/embeddedroots"
 )
 
 type Dialer struct {

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/netbirdio/netbird/client/firewall/manager"
+	"github.com/bitwisexornot/netbranch/client/firewall/manager"
 )
 
 // RuleID aliases manager.RuleID so existing nbid.RuleID references

@@ -12,23 +12,23 @@ import (
 	"go.opentelemetry.io/otel/metric/noop"
 	"go.uber.org/mock/gomock"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
-	proxymanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy/manager"
-	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	nbgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
-	"github.com/netbirdio/netbird/management/server/account"
-	"github.com/netbirdio/netbird/management/server/activity"
-	nbcache "github.com/netbirdio/netbird/management/server/cache"
-	"github.com/netbirdio/netbird/management/server/mock_server"
-	resourcetypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/permissions/modules"
-	"github.com/netbirdio/netbird/management/server/permissions/operations"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/shared/management/status"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
+	proxymanager "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy/manager"
+	rpservice "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	nbgrpc "github.com/bitwisexornot/netbranch/management/internals/shared/grpc"
+	"github.com/bitwisexornot/netbranch/management/server/account"
+	"github.com/bitwisexornot/netbranch/management/server/activity"
+	nbcache "github.com/bitwisexornot/netbranch/management/server/cache"
+	"github.com/bitwisexornot/netbranch/management/server/mock_server"
+	resourcetypes "github.com/bitwisexornot/netbranch/management/server/networks/resources/types"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/modules"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/operations"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 func testCacheStore(t *testing.T) nbcache.Store {
@@ -760,7 +760,7 @@ func setupIntegrationTest(t *testing.T) (*Manager, store.Store) {
 		permissionsManager: permsMgr,
 		proxyController:    proxyController,
 		clusterDeriver: &testClusterDeriver{
-			domains: []string{"test.netbird.io"},
+			domains: []string{"test.netbranch.io"},
 		},
 	}
 	mgr.exposeReaper = &exposeReaper{manager: mgr}
@@ -854,7 +854,7 @@ func TestCreateServiceFromPeer(t *testing.T) {
 		resp, err := mgr.CreateServiceFromPeer(ctx, testAccountID, testPeerID, req)
 		require.NoError(t, err)
 		assert.NotEmpty(t, resp.ServiceName, "service name should be generated")
-		assert.Contains(t, resp.Domain, "test.netbird.io", "domain should use cluster domain")
+		assert.Contains(t, resp.Domain, "test.netbranch.io", "domain should use cluster domain")
 		assert.NotEmpty(t, resp.ServiceURL, "service URL should be set")
 
 		// Verify service is persisted in store
@@ -1396,36 +1396,36 @@ func TestValidateSubdomainRequirement(t *testing.T) {
 	}{
 		{
 			name:             "subdomain present, require_subdomain true",
-			domain:           "app.eu1.proxy.netbird.io",
-			cluster:          "eu1.proxy.netbird.io",
+			domain:           "app.eu1.proxy.netbranch.io",
+			cluster:          "eu1.proxy.netbranch.io",
 			requireSubdomain: ptrBool(true),
 			wantErr:          false,
 		},
 		{
 			name:             "bare cluster domain, require_subdomain true",
-			domain:           "eu1.proxy.netbird.io",
-			cluster:          "eu1.proxy.netbird.io",
+			domain:           "eu1.proxy.netbranch.io",
+			cluster:          "eu1.proxy.netbranch.io",
 			requireSubdomain: ptrBool(true),
 			wantErr:          true,
 		},
 		{
 			name:             "bare cluster domain, require_subdomain false",
-			domain:           "eu1.proxy.netbird.io",
-			cluster:          "eu1.proxy.netbird.io",
+			domain:           "eu1.proxy.netbranch.io",
+			cluster:          "eu1.proxy.netbranch.io",
 			requireSubdomain: ptrBool(false),
 			wantErr:          false,
 		},
 		{
 			name:             "bare cluster domain, require_subdomain nil (default)",
-			domain:           "eu1.proxy.netbird.io",
-			cluster:          "eu1.proxy.netbird.io",
+			domain:           "eu1.proxy.netbranch.io",
+			cluster:          "eu1.proxy.netbranch.io",
 			requireSubdomain: nil,
 			wantErr:          false,
 		},
 		{
 			name:             "custom domain apex is not the cluster",
 			domain:           "example.com",
-			cluster:          "eu1.proxy.netbird.io",
+			cluster:          "eu1.proxy.netbranch.io",
 			requireSubdomain: ptrBool(true),
 			wantErr:          false,
 		},
@@ -1459,7 +1459,7 @@ func TestValidateTargetReferences_ClusterTargetSkipsLookup(t *testing.T) {
 	// No peer or resource lookups must be issued for cluster targets.
 	targets := []*rpservice.Target{
 		{
-			TargetId:   "eu.proxy.netbird.io",
+			TargetId:   "eu.proxy.netbranch.io",
 			TargetType: rpservice.TargetTypeCluster,
 			Options:    rpservice.TargetOptions{DirectUpstream: true},
 		},
@@ -1470,7 +1470,7 @@ func TestValidateTargetReferences_ClusterTargetSkipsLookup(t *testing.T) {
 // TestValidateTargetReferences_ClusterTargetRequiresDirectUpstream pins the
 // store-side check that cluster targets must opt into the host-stack dial
 // path. Without DirectUpstream the proxy would route this target through
-// the embedded NetBird client and fail on every request.
+// the embedded NetBranch client and fail on every request.
 func TestValidateTargetReferences_ClusterTargetRequiresDirectUpstream(t *testing.T) {
 	ctx := context.Background()
 	ctrl := gomock.NewController(t)
@@ -1479,7 +1479,7 @@ func TestValidateTargetReferences_ClusterTargetRequiresDirectUpstream(t *testing
 
 	targets := []*rpservice.Target{
 		{
-			TargetId:   "eu.proxy.netbird.io",
+			TargetId:   "eu.proxy.netbranch.io",
 			TargetType: rpservice.TargetTypeCluster,
 			Host:       "backend.lan",
 		},
@@ -1502,7 +1502,7 @@ func TestReplaceHostByLookup_SkipsClusterTarget(t *testing.T) {
 		AccountID: accountID,
 		Targets: []*rpservice.Target{
 			{
-				TargetId:   "eu.proxy.netbird.io",
+				TargetId:   "eu.proxy.netbranch.io",
 				TargetType: rpservice.TargetTypeCluster,
 				Host:       "127.0.0.1",
 			},
@@ -1566,7 +1566,7 @@ func TestReloadAllServicesForAccount_SkipsServiceOnLookupFailure(t *testing.T) {
 	svc := &rpservice.Service{
 		ID:           "svc-1",
 		AccountID:    accountID,
-		ProxyCluster: "eu.proxy.netbird.io",
+		ProxyCluster: "eu.proxy.netbranch.io",
 		Targets:      []*rpservice.Target{{TargetId: "peer-1", TargetType: rpservice.TargetTypePeer, Protocol: "http", Port: 8080, Enabled: true}},
 	}
 
@@ -1593,13 +1593,13 @@ func TestReloadAllServicesForAccount_ContinuesAfterFailedService(t *testing.T) {
 	broken := &rpservice.Service{
 		ID:           "svc-broken",
 		AccountID:    accountID,
-		ProxyCluster: "eu.proxy.netbird.io",
+		ProxyCluster: "eu.proxy.netbranch.io",
 		Targets:      []*rpservice.Target{{TargetId: "x", TargetType: "unknown"}},
 	}
 	healthy := &rpservice.Service{
 		ID:           "svc-healthy",
 		AccountID:    accountID,
-		ProxyCluster: "eu.proxy.netbird.io",
+		ProxyCluster: "eu.proxy.netbranch.io",
 		Targets:      []*rpservice.Target{{TargetId: "peer-1", TargetType: rpservice.TargetTypePeer, Host: "100.64.0.1", Protocol: "http", Port: 8080, Enabled: true}},
 	}
 
@@ -1607,7 +1607,7 @@ func TestReloadAllServicesForAccount_ContinuesAfterFailedService(t *testing.T) {
 	mockStore.EXPECT().GetPeerByID(ctx, store.LockingStrengthNone, accountID, "peer-1").
 		Return(&nbpeer.Peer{ID: "peer-1", IP: netip.MustParseAddr("100.70.0.9")}, nil)
 	proxyController.EXPECT().GetOIDCValidationConfig().Return(proxy.OIDCValidationConfig{})
-	proxyController.EXPECT().SendServiceUpdateToCluster(ctx, accountID, gomock.Any(), "eu.proxy.netbird.io").
+	proxyController.EXPECT().SendServiceUpdateToCluster(ctx, accountID, gomock.Any(), "eu.proxy.netbranch.io").
 		Do(func(_ context.Context, _ string, mapping *proto.ProxyMapping, _ string) {
 			assert.Equal(t, "svc-healthy", mapping.GetId())
 			require.Len(t, mapping.GetPath(), 1)
@@ -1627,7 +1627,7 @@ func TestServiceWrites_IncrementNetworkSerial(t *testing.T) {
 	mgr, testStore, _ := setupL4Test(t, nil)
 
 	created, err := mgr.CreateService(ctx, testAccountID, testUserID, &rpservice.Service{
-		Name: "serial", Domain: "serial.test.netbird.io", Mode: rpservice.ModeHTTP, Enabled: true,
+		Name: "serial", Domain: "serial.test.netbranch.io", Mode: rpservice.ModeHTTP, Enabled: true,
 		Targets: []*rpservice.Target{{
 			AccountID: testAccountID, TargetId: testPeerID,
 			TargetType: rpservice.TargetTypePeer, Protocol: "http", Port: 8080, Enabled: true,
@@ -1674,7 +1674,7 @@ func TestServiceMetaReports_WriteChanges(t *testing.T) {
 	mgr, testStore, _ := setupL4Test(t, nil)
 
 	created, err := mgr.CreateService(ctx, testAccountID, testUserID, &rpservice.Service{
-		Name: "meta", Domain: "meta.test.netbird.io", Mode: rpservice.ModeHTTP, Enabled: true,
+		Name: "meta", Domain: "meta.test.netbranch.io", Mode: rpservice.ModeHTTP, Enabled: true,
 		Targets: []*rpservice.Target{{
 			AccountID: testAccountID, TargetId: testPeerID,
 			TargetType: rpservice.TargetTypePeer, Protocol: "http", Port: 8080, Enabled: true,

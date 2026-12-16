@@ -1,25 +1,29 @@
-// endpoint.go|management/internals/shared/grpc/endpoint.go|rev 4.0.0
+// endpoint.go|management/internals/shared/grpc/endpoint.go|rev 4.1.0
 package grpc
 
 import (
 	"context"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
 	pb "google.golang.org/protobuf/proto"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/auth"
-	"github.com/netbirdio/netbird/management/server/authority"
-	"github.com/netbirdio/netbird/shared/management/endpoint"
-	sharedgrpc "github.com/netbirdio/netbird/shared/management/grpc"
-	"github.com/netbirdio/netbird/shared/management/networkmap"
-	rpc "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/server/auth"
+	"github.com/bitwisexornot/netbranch/management/server/authority"
+	"github.com/bitwisexornot/netbranch/shared/management/endpoint"
+	sharedgrpc "github.com/bitwisexornot/netbranch/shared/management/grpc"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap"
+	rpc "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // endpointSession is owned by one authenticated Sync stream. The writer
 // accepts the acknowledgment on either replica over encrypted SyncMeta.
 type endpointSession struct {
 	disabled bool
+	unsent   bool
+	browser  bool
+	identity *nbjwt.Profile
 	store    *authority.Store
 	hello    *rpc.EndpointHello
 	frame    *rpc.EndpointFrame
@@ -82,14 +86,25 @@ func materializeEndpoint(ctx context.Context, key string, m *rpc.SyncResponse, s
 }
 
 func (p *endpointSession) issue(ctx context.Context, key string, m *rpc.SyncResponse) error {
-	if p == nil || p.disabled {
+	if p == nil {
+		return nil
+	}
+	if p.browser {
+		if p.identity == nil || browserOrigin(*p.identity, m.NetbranchConfig) != nil {
+			return deniedPeer()
+		}
+	}
+	if p.disabled {
+		if serial, has := mapRevision(m); has && p.identity != nil {
+			return p.hostMap(ctx, key, m, serial)
+		}
 		return nil
 	}
 	hosts, digest := p.hosts, p.digest
 	serial, has := mapRevision(m)
 	switch {
 	case has:
-		if err := materializeEndpoint(ctx, key, m, serial); err != nil {
+		if err := p.hostMap(ctx, key, m, serial); err != nil {
 			return err
 		}
 		var e error
@@ -103,12 +118,18 @@ func (p *endpointSession) issue(ctx context.Context, key string, m *rpc.SyncResp
 	default:
 		serial = p.frame.Serial
 	}
-	if p.frame != nil && p.store.WaitEndpoint(ctx, key, p.frame) != nil {
+	offer := p.store.OfferEndpoint
+	if p.unsent {
+		if !has || serial <= p.frame.Serial {
+			return errStaleMap
+		}
+		offer = p.store.ReplaceUnsentEndpoint
+	} else if p.frame != nil && p.store.WaitEndpoint(ctx, key, p.frame) != nil {
 		return deniedPeer()
 	}
 	query, cancel := context.WithTimeout(ctx, syncSessionCheckTimeout)
 	defer cancel()
-	frame, e := p.store.OfferEndpoint(query, key, p.hello, p.frame, serial, digest, hosts, m.PolicyExpiresAt)
+	frame, e := offer(query, key, p.hello, p.frame, serial, digest, hosts, m.PolicyExpiresAt)
 	if e == authority.ErrStaleMap {
 		return errStaleMap
 	}
@@ -117,6 +138,7 @@ func (p *endpointSession) issue(ctx context.Context, key string, m *rpc.SyncResp
 	}
 	p.hosts, p.digest = hosts, digest
 	p.frame = frame
+	p.unsent = false
 	m.Endpoint = frame
 	return nil
 }

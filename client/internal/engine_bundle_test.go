@@ -16,7 +16,7 @@ func TestValidateBundleUploadURL(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "empty falls back to default", raw: ""},
-		{name: "https with host", raw: "https://upload.debug.netbird.io/upload"},
+		{name: "https with host", raw: "https://upload.debug.netbranch.invalid/upload"},
 		{name: "https self-hosted host", raw: "https://upload.example.com"},
 		{name: "plaintext rejected", raw: "http://upload.example.com", wantErr: true},
 		{name: "missing host rejected", raw: "https:///upload", wantErr: true},

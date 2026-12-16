@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	icemaker "github.com/netbirdio/netbird/client/internal/peer/ice"
+	icemaker "github.com/bitwisexornot/netbranch/client/internal/peer/ice"
 )
 
 func TestWorkerICE_RemoteRestartPreservesAdvertisedSession(t *testing.T) {

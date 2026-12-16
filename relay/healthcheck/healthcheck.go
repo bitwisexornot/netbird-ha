@@ -1,7 +1,9 @@
+// healthcheck.go|relay/healthcheck/healthcheck.go|rev 4.1.0
 package healthcheck
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"net"
@@ -13,9 +15,9 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/relay/protocol"
-	"github.com/netbirdio/netbird/relay/server"
-	"github.com/netbirdio/netbird/relay/server/listener/ws"
+	"github.com/bitwisexornot/netbranch/relay/protocol"
+	"github.com/bitwisexornot/netbranch/relay/server"
+	"github.com/bitwisexornot/netbranch/relay/server/listener/ws"
 )
 
 const (
@@ -40,6 +42,7 @@ type HealthStatus struct {
 }
 
 type Config struct {
+	TLSConfig      *tls.Config
 	ListenAddress  string
 	ServiceChecker ServiceChecker
 }
@@ -70,6 +73,12 @@ func NewServer(config Config) (*Server, error) {
 		},
 	}
 
+	if config.TLSConfig != nil {
+		cfg := config.TLSConfig.Clone()
+		cfg.MinVersion = tls.VersionTLS13
+		cfg.NextProtos = []string{"http/1.1"}
+		server.httpServer.TLSConfig = cfg
+	}
 	mux.HandleFunc(path, server.handleHealthcheck)
 	mux.HandleFunc("GET /ready", server.handleReadiness)
 	return server, nil
@@ -88,6 +97,9 @@ func (s *Server) handleReadiness(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) ListenAndServe() error {
 	log.Infof("starting healthcheck server on: http://%s%s", dialAddress(s.config.ListenAddress), path)
+	if s.httpServer.TLSConfig != nil {
+		return s.httpServer.ListenAndServeTLS("", "")
+	}
 	return s.httpServer.ListenAndServe()
 }
 

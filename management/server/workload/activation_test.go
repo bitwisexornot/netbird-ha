@@ -1,4 +1,4 @@
-// activation_test.go|management/server/workload/activation_test.go|rev 4.0.0
+// activation_test.go|management/server/workload/activation_test.go|rev 4.1.0
 package workload
 
 import (
@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 )
 
 func TestReviewCustody(t *testing.T) {
@@ -52,14 +52,14 @@ func TestReviewCustody(t *testing.T) {
 	acct := uid()
 	b := boundary{Contract: boundaryVersion, Pair: "pair", Generation: uid(), Revision: 4, Archive: e.Archive,
 		Files:  pins("identity.json dashboard.json portalguard.json traefik.yml traefik.routes.yml"),
-		Policy: map[string]any{"authentication": "user-only", "machineEnrollment": false, "setupEnrollment": false, "patAuthentication": true, "workloadCredentials": "service-identity-only", "nativeRenewal": "fresh-interactive", "browserSSH": false, "browserRDP": false, "browserVNC": false, "interactiveProxy": false, "privateProxy": "live-management-per-request", "reuseDecision": false, "decisionTimeoutSeconds": 5},
-		Issuer: map[string]string{"issuer": p.Issuer, "tenant": p.Tenant, "orgId": p.OrganizationID, "cliAudience": audience, "dashboardAudience": "netbird-dashboard",
+		Policy: map[string]any{"authentication": "user-only", "machineEnrollment": false, "setupEnrollment": false, "patAuthentication": true, "workloadCredentials": "service-identity-only", "nativeRenewal": "fresh-interactive", "browserSSH": true, "browserRDP": false, "browserVNC": true, "interactiveProxy": false, "privateProxy": "live-management-per-request", "reuseDecision": false, "decisionTimeoutSeconds": 5},
+		Issuer: map[string]string{"issuer": p.Issuer, "tenant": p.Tenant, "orgId": p.OrganizationID, "cliAudience": audience, "dashboardAudience": "netbranch-dashboard",
 			"cliAddress": "10.0.0.1:443", "dashboardAddress": "10.0.0.2:443", "clientOrigin": "https://cli.test", "dashboardOrigin": "https://portal.test", "cliLeafSha256": key(), "dashboardLeafSha256": key()},
 		Evidence:   pins("managementBinary managementConfiguration portalguardBinary proxyBinary nativeClient authenticationRefusals nativeRenewal browserRefusals privateProxyDecisions managementPreflight eventsPreflight dashboardProfile cliProfile"),
 		Activation: activation{protocol, p.DeploymentID, p.CLIStream, 1, time.Now().Unix() + 300, map[string]scope{}, pins("N3")}}
-	b.Migration.Plan = key()
-	b.Migration.Reviewed = b.Migration.Plan
-	b.Migration.Owner = uid()
+	b.Commissioning.Plan = key()
+	b.Commissioning.Reviewed = b.Commissioning.Plan
+	b.Commissioning.Owner = uid()
 	b.Release = write(e.ReleaseFile, releaseVersion, release{releaseVersion, b.Pair, b.Generation, b.Revision, time.Now().Unix() + 310, b.Archive, b.Evidence["managementBinary"], b.Evidence["portalguardBinary"], b.Evidence["proxyBinary"], b.Evidence["nativeClient"]})
 	for _, arm := range []string{"A", "B"} {
 		b.Arm = arm
@@ -85,7 +85,7 @@ func TestReviewCustody(t *testing.T) {
 	must(t, er)
 	var rs release
 	must(t, transport.Decode(data, &rs))
-	assert(t, signed(e.ReleaseFile, releaseVersion, data, map[string]string{"release": e.ReleaseKey, "migration": e.ReviewKeys["migration"]}, []string{"release", "migration"}))
+	assert(t, signed(e.ReleaseFile, releaseVersion, data, map[string]string{"release": e.ReleaseKey, "commissioning": e.ReviewKeys["commissioning"]}, []string{"release", "commissioning"}))
 	seen := map[string]bool{}
 	docs := map[string]boundary{}
 	for _, arm := range []string{"A", "B"} {

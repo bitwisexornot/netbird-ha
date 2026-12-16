@@ -1,4 +1,4 @@
-// grant_deadlines_test.go|management/server/authority/grant_deadlines_test.go|rev 4.0.0
+// grant_deadlines_test.go|management/server/authority/grant_deadlines_test.go|rev 4.1.0
 package authority
 
 import (
@@ -7,8 +7,8 @@ import (
 	_ "embed"
 	"testing"
 
-	"github.com/netbirdio/netbird/shared/management/endpoint"
-	rpc "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/endpoint"
+	rpc "github.com/bitwisexornot/netbranch/shared/management/proto"
 	"gorm.io/gorm"
 )
 
@@ -92,6 +92,36 @@ func exerciseEndpoint(t *testing.T, s *Store, db *gorm.DB, keys []string, horizo
 		}
 		if s.WaitEndpoint(ctx, observer, f) == nil {
 			t.Fatal("superseded frame accepted")
+		}
+		if e := db.Exec("UPDATE accounts SET network_serial=79 WHERE id='account'").Error; e != nil {
+			t.Fatal(e)
+		}
+		snapshot.Serial = 79
+		digest = endpoint.Digest(snapshot)
+		replace := func() (*rpc.EndpointFrame, error) {
+			return s.ReplaceUnsentEndpoint(ctx, observer, hello, next, snapshot.Serial, digest, hosts, horizon)
+		}
+		newer, e := replace()
+		if e != nil || newer.Sequence != next.Sequence || newer.Serial != 79 || bytes.Equal(newer.Challenge, next.Challenge) || newer.Grants[0].Expires != 0 {
+			t.Fatalf("replacement lost sequence, scope or fresh challenge: %v", e)
+		}
+		if _, e = replace(); e == nil {
+			t.Fatal("superseded offer replaced twice")
+		}
+		if e = s.AcknowledgeEndpoint(ctx, observer, &rpc.EndpointReceipt{Challenge: next.Challenge, FrameDigest: endpoint.Digest(next), InstalledMap: next.MapDigest}); e == nil {
+			t.Fatal("replaced offer accepted")
+		}
+		if e = s.AcknowledgeEndpoint(ctx, observer, &rpc.EndpointReceipt{Challenge: newer.Challenge, FrameDigest: endpoint.Digest(newer), InstalledMap: newer.MapDigest}); e != nil {
+			t.Fatal("replacement not acknowledged", e)
+		}
+		if e := db.Exec("UPDATE accounts SET network_serial=80 WHERE id='account'").Error; e != nil {
+			t.Fatal(e)
+		}
+		next = newer
+		snapshot.Serial = 80
+		digest = endpoint.Digest(snapshot)
+		if _, e = replace(); e == nil {
+			t.Fatal("acknowledged offer replaced")
 		}
 		t.Log("current observer retained a zero grant after targeted peer withdrawal, one-use receipt, changed map and wrong recipient refusal")
 	}

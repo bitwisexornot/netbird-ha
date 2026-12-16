@@ -1,5 +1,5 @@
 -- writer_isolation.sql|management/tools/issuer-sync/writer_isolation.sql|rev 2.1.0
--- Apply once as the owner after access.sql or access_upgrade.sql. Enroll
+-- Apply once as the owner after access.sql. Enroll
 -- dedicated service logins before starting any reader. NOLOGIN group roles
 -- carry only table privileges, never an assignment to a stream.
 BEGIN;
@@ -23,12 +23,12 @@ CREATE FUNCTION public.issuer_assigned(scope_id uuid,required_duty text) RETURNS
  SELECT EXISTS (SELECT FROM public.issuer_principals a JOIN pg_roles r ON r.oid=a.principal_oid
   WHERE r.rolname=session_user AND r.rolname=a.principal AND a.stream_id=scope_id AND a.duty=required_duty
    AND r.rolcanlogin AND NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolreplication AND NOT r.rolcreaterole
-   AND pg_has_role(session_user,'nbha_stream_'||a.duty,'MEMBER')
-   AND NOT pg_has_role(session_user,'nbha_stream_check','MEMBER')
-   AND NOT pg_has_role(session_user,CASE a.duty WHEN 'reader' THEN 'nbha_stream_init' ELSE 'nbha_stream_reader' END,'MEMBER'))
+   AND pg_has_role(session_user,'netbranch_stream_'||a.duty,'MEMBER')
+   AND NOT pg_has_role(session_user,'netbranch_stream_check','MEMBER')
+   AND NOT pg_has_role(session_user,CASE a.duty WHEN 'reader' THEN 'netbranch_stream_init' ELSE 'netbranch_stream_reader' END,'MEMBER'))
 $fn$;
 REVOKE ALL ON FUNCTION public.issuer_assigned FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.issuer_assigned TO nbha_stream_init,nbha_stream_reader;
+GRANT EXECUTE ON FUNCTION public.issuer_assigned TO netbranch_stream_init,netbranch_stream_reader;
 -- RLS is additive to the column privileges. Management read and row-lock
 -- rights stay separate from the ability to import or acknowledge events.
 DO $rls$
@@ -38,11 +38,11 @@ BEGIN
    'issuer_fence','issuer_members','issuer_outbox','issuer_snapshot','issuer_pages','issuer_evidence',
    'issuer_group_map','issuer_sponsors'] LOOP
   EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY',rel);
-  EXECUTE format('CREATE POLICY stream_reader ON public.%I TO nbha_stream_reader
+  EXECUTE format('CREATE POLICY stream_reader ON public.%I TO netbranch_stream_reader
     USING (public.issuer_assigned(stream_id,''reader''))',rel);
-  EXECUTE format('CREATE POLICY stream_authorization ON public.%I FOR SELECT TO nbha_stream_check USING(true)',rel);
+  EXECUTE format('CREATE POLICY stream_authorization ON public.%I FOR SELECT TO netbranch_stream_check USING(true)',rel);
   IF rel IN ('issuer_scope','issuer_group_map','issuer_sponsors') THEN
-   EXECUTE format('CREATE POLICY stream_init ON public.%I TO nbha_stream_init
+   EXECUTE format('CREATE POLICY stream_init ON public.%I TO netbranch_stream_init
      USING (public.issuer_assigned(stream_id,''init''))',rel);
   END IF;
  END LOOP;
@@ -50,10 +50,10 @@ END$rls$;
 CREATE VIEW public.issuer_active_reader WITH (security_barrier=true) AS
  SELECT stream_id,deployment_id,org_id,issuer,audience,epoch,deadline,anchor_digest
  FROM public.issuer_live_scope WHERE public.issuer_assigned(stream_id,'reader');
-GRANT SELECT ON public.issuer_active_reader TO nbha_stream_reader;
-CREATE POLICY stream_lock ON public.issuer_scope FOR UPDATE TO nbha_stream_check USING(true) WITH CHECK(true);
+GRANT SELECT ON public.issuer_active_reader TO netbranch_stream_reader;
+CREATE POLICY stream_lock ON public.issuer_scope FOR UPDATE TO netbranch_stream_check USING(true) WITH CHECK(true);
 ALTER TABLE public.issuer_disclosure ENABLE ROW LEVEL SECURITY;
-CREATE POLICY stream_install ON public.issuer_disclosure TO nbha_stream_reader
+CREATE POLICY stream_install ON public.issuer_disclosure TO netbranch_stream_reader
  USING(EXISTS(SELECT FROM public.issuer_sponsors x WHERE x.credential=issuer_disclosure.credential));
 -- Monotonic stream history. No acknowledgment or activation without durable
 -- supporting records. Hash chain and signatures are checked by the reader.
@@ -92,9 +92,9 @@ CREATE FUNCTION public.issuer_restrict_withdrawal() RETURNS trigger
  LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE sid uuid; is_cli boolean; subject_id uuid; peer_digest text;
 BEGIN
- IF NOT pg_has_role(session_user,'nbha_stream_reader','MEMBER')
+ IF NOT pg_has_role(session_user,'netbranch_stream_reader','MEMBER')
     OR EXISTS(SELECT FROM pg_roles WHERE rolname=session_user AND rolsuper) THEN RETURN NEW; END IF;
- SELECT s.stream_id,s.audience='netbird-cli' AND d.cli_stream=s.stream_id INTO sid,is_cli
+ SELECT s.stream_id,s.audience='netbranch-cli' AND d.cli_stream=s.stream_id INTO sid,is_cli
  FROM public.issuer_scope s JOIN public.authority_deployment d
   ON d.id AND d.organization_id=s.org_id AND d.deployment_id=s.deployment_id
  WHERE public.issuer_assigned(s.stream_id,'reader');
@@ -117,16 +117,22 @@ BEGIN
      OR NEW.withdrawn_at<OLD.withdrawn_at OR OLD.issuer_stream_id IS NOT NULL AND OLD.issuer_stream_id<>sid) THEN
    RAISE EXCEPTION 'invalid lease retirement' USING ERRCODE='42501';
   END IF;
+  IF OLD.issuer_stream_id=sid AND (
+    EXISTS (SELECT FROM public.issuer_generation g WHERE g.stream_id=sid
+      AND g.subject=OLD.subject AND g.correlation=OLD.issuer_token AND g.retired)
+    OR EXISTS (SELECT FROM public.issuer_fence f WHERE f.stream_id=sid
+      AND f.scope IN ('application','signer') AND f.reason='signer_withdrawn' AND f.target=OLD.issuer_signer)
+    ) THEN RETURN NEW; END IF;
   END IF;
   subject_id:=OLD.subject;
-  peer_digest:=encode(sha256(convert_to('netbird-ha/v1/resource-peer','UTF8')||decode('00','hex')||decode(OLD.peer_key,'base64')),'hex');
+  peer_digest:=encode(sha256(convert_to('netbranch/resource-peer','UTF8')||decode('00','hex')||decode(OLD.peer_key,'base64')),'hex');
   IF EXISTS (SELECT FROM public.issuer_fence f WHERE f.stream_id=sid AND
-   (f.scope='application' OR f.subject=subject_id AND
+   (f.scope='application' AND f.reason IN ('organization_disabled','scope_suspended') OR f.subject=subject_id AND
      (f.scope IN ('subject','entitlement') OR f.scope='peer' AND f.target=peer_digest))) THEN RETURN NEW; END IF;
  END IF;
  RAISE EXCEPTION 'no applicable withdrawal' USING ERRCODE='42501';
 END$fn$;
-REVOKE ALL ON FUNCTION public.issuer_restrict_withdrawal FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.issuer_restrict_withdrawal() FROM PUBLIC;
 -- The service verifies the detached Ed25519 signature. The database also
 -- requires the projection to reference those exact retained response bytes.
 CREATE FUNCTION public.issuer_disclosure_guard() RETURNS trigger

@@ -4,7 +4,7 @@ package issuerstate
 
 import (
 	"context"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 	"time"
 )
 

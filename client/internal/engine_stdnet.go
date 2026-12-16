@@ -3,7 +3,7 @@
 package internal
 
 import (
-	"github.com/netbirdio/netbird/client/internal/stdnet"
+	"github.com/bitwisexornot/netbranch/client/internal/stdnet"
 )
 
 func (e *Engine) newStdNet() *stdnet.Net {

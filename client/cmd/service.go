@@ -15,17 +15,17 @@ import (
 	"github.com/spf13/cobra"
 	"google.golang.org/grpc"
 
-	"github.com/netbirdio/netbird/client/internal"
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/client/server"
+	"github.com/bitwisexornot/netbranch/client/internal"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/server"
 )
 
 var serviceCmd = &cobra.Command{
 	Use:   "service",
-	Short: "Manage the NetBird daemon service",
+	Short: "Manage the NetBranch daemon service",
 }
 
-const defaultJSONSocket = "unix:///var/run/netbird-http.sock"
+const defaultJSONSocket = "unix:///var/run/netbranch-http.sock"
 
 // forbiddenServiceEnvVars are the environment variables the service is never
 // registered with, keyed in upper case since these are Windows names. Each one
@@ -84,9 +84,9 @@ type program struct {
 }
 
 func init() {
-	defaultServiceName := "netbird"
+	defaultServiceName := "netbranch"
 	if runtime.GOOS == "windows" {
-		defaultServiceName = "Netbird"
+		defaultServiceName = "Netbranch"
 	}
 
 	serviceCmd.AddCommand(runCmd, startCmd, stopCmd, restartCmd, svcStatusCmd, installCmd, uninstallCmd, reconfigureCmd, resetParamsCmd)
@@ -94,7 +94,7 @@ func init() {
 	addDaemonFlags(installCmd)
 	addDaemonFlags(reconfigureCmd)
 
-	serviceCmd.PersistentFlags().StringVarP(&serviceName, "service", "s", defaultServiceName, "Netbird system service name")
+	serviceCmd.PersistentFlags().StringVarP(&serviceName, "service", "s", defaultServiceName, "Netbranch system service name")
 	serviceEnvDesc := `Sets extra environment variables for the service. ` +
 		`You can specify a comma-separated list of KEY=VALUE pairs. ` +
 		`New keys are merged with previously saved env vars; existing keys are overwritten. ` +
@@ -119,12 +119,12 @@ func init() {
 
 // addDaemonFlags registers the flags the daemon reads at startup on cmd.
 func addDaemonFlags(cmd *cobra.Command) {
-	cmd.Flags().BoolVar(&profilesDisabled, "disable-profiles", false, "Disables profiles feature. If enabled, the client will not be able to change or edit any profile. To persist this setting, use: netbird service install --disable-profiles")
-	cmd.Flags().BoolVar(&updateSettingsDisabled, "disable-update-settings", false, "Disables update settings feature. If enabled, the client will not be able to change or edit any settings. To persist this setting, use: netbird service install --disable-update-settings")
-	cmd.Flags().BoolVar(&captureEnabled, "enable-capture", false, "Enables packet capture via 'netbird debug capture'. To persist, use: netbird service install --enable-capture")
-	cmd.Flags().BoolVar(&networksDisabled, "disable-networks", false, "Disables network selection. If enabled, the client will not allow listing, selecting, or deselecting networks. To persist, use: netbird service install --disable-networks")
-	cmd.Flags().BoolVar(&enableJSONSocket, "enable-json-socket", false, "Enables the HTTP/JSON API socket served by grpc-gateway. To persist, use: netbird service install --enable-json-socket")
-	cmd.Flags().StringVar(&jsonSocket, "json-socket", defaultJSONSocket, "HTTP/JSON API socket address unix://path. tcp://host:port is deprecated: it carries no caller identity, so the daemon refuses every request on it. Requires --enable-json-socket to serve. To persist, use: netbird service install --enable-json-socket --json-socket")
+	cmd.Flags().BoolVar(&profilesDisabled, "disable-profiles", false, "Disables profiles feature. If enabled, the client will not be able to change or edit any profile. To persist this setting, use: netbranch service install --disable-profiles")
+	cmd.Flags().BoolVar(&updateSettingsDisabled, "disable-update-settings", false, "Disables update settings feature. If enabled, the client will not be able to change or edit any settings. To persist this setting, use: netbranch service install --disable-update-settings")
+	cmd.Flags().BoolVar(&captureEnabled, "enable-capture", false, "Enables packet capture via 'netbranch debug capture'. To persist, use: netbranch service install --enable-capture")
+	cmd.Flags().BoolVar(&networksDisabled, "disable-networks", false, "Disables network selection. If enabled, the client will not allow listing, selecting, or deselecting networks. To persist, use: netbranch service install --disable-networks")
+	cmd.Flags().BoolVar(&enableJSONSocket, "enable-json-socket", false, "Enables the HTTP/JSON API socket served by grpc-gateway. To persist, use: netbranch service install --enable-json-socket")
+	cmd.Flags().StringVar(&jsonSocket, "json-socket", defaultJSONSocket, "HTTP/JSON API socket address unix://path. tcp://host:port is deprecated: it carries no caller identity, so the daemon refuses every request on it. Requires --enable-json-socket to serve. To persist, use: netbranch service install --enable-json-socket --json-socket")
 
 	allowGroupDesc := `Restricts the daemon control socket and the JSON socket to the given group. ` +
 		`Accounts outside it cannot connect at all, so nothing the daemon exposes is reachable from them. ` +
@@ -132,7 +132,7 @@ func addDaemonFlags(cmd *cobra.Command) {
 		`Takes a group name, or a numeric GID on Unix and a SID on Windows; ` +
 		`Unix accepts a single group, Windows a comma-separated list of groups or accounts. ` +
 		`Names are resolved when the service is installed, LDAP, SSSD and Active Directory groups included. ` +
-		`To persist, use: netbird service install --allow-group <group>`
+		`To persist, use: netbranch service install --allow-group <group>`
 	cmd.Flags().StringSliceVar(&allowGroups, "allow-group", nil, allowGroupDesc)
 }
 
@@ -144,8 +144,8 @@ func newProgram(ctx context.Context, cancel context.CancelFunc) *program {
 func newSVCConfig() (*service.Config, error) {
 	config := &service.Config{
 		Name:        serviceName,
-		DisplayName: "Netbird",
-		Description: "NetBird mesh network client",
+		DisplayName: "Netbranch",
+		Description: "NetBranch mesh network client",
 		Option:      make(service.KeyValue),
 		EnvVars:     make(map[string]string),
 	}

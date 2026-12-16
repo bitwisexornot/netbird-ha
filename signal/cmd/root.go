@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 const (
@@ -21,10 +21,10 @@ var (
 	legacyHA       bool
 
 	rootCmd = &cobra.Command{
-		Use:     "netbird-signal",
+		Use:     "netbranch-signal",
 		Short:   "",
 		Long:    "",
-		Version: version.NetbirdVersion(),
+		Version: version.NetbranchVersion(),
 	}
 )
 
@@ -34,14 +34,14 @@ func Execute() error {
 }
 
 func init() {
-	defaultLogFile = "/var/log/netbird/signal.log"
+	defaultLogFile = "/var/log/netbranch/signal.log"
 
 	if runtime.GOOS == "windows" {
-		defaultLogFile = os.Getenv("PROGRAMDATA") + "\\Netbird\\" + "signal.log"
+		defaultLogFile = os.Getenv("PROGRAMDATA") + "\\Netbranch\\" + "signal.log"
 	}
 
 	rootCmd.PersistentFlags().StringVar(&logLevel, "log-level", "info", "")
-	rootCmd.PersistentFlags().StringVar(&logFile, "log-file", defaultLogFile, "sets Netbird log path. If console is specified the log will be output to stdout")
+	rootCmd.PersistentFlags().StringVar(&logFile, "log-file", defaultLogFile, "sets Netbranch log path. If console is specified the log will be output to stdout")
 	rootCmd.PersistentFlags().BoolVar(&legacyHA, "ha-enabled", false, "legacy HA selection")
 	_ = rootCmd.PersistentFlags().MarkHidden("ha-enabled")
 	rootCmd.AddCommand(runCmd)

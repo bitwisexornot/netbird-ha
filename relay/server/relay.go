@@ -14,15 +14,15 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"golang.org/x/time/rate"
 
-	"github.com/netbirdio/netbird/relay/healthcheck/peerid"
-	"github.com/netbirdio/netbird/relay/protocol"
-	"github.com/netbirdio/netbird/relay/server/listener"
-	"github.com/netbirdio/netbird/shared/peerauth"
-	"github.com/netbirdio/netbird/shared/relay/messages"
+	"github.com/bitwisexornot/netbranch/relay/healthcheck/peerid"
+	"github.com/bitwisexornot/netbranch/relay/protocol"
+	"github.com/bitwisexornot/netbranch/relay/server/listener"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
+	"github.com/bitwisexornot/netbranch/shared/relay/messages"
 
 	//nolint:staticcheck
-	"github.com/netbirdio/netbird/relay/metrics"
-	"github.com/netbirdio/netbird/relay/server/store"
+	"github.com/bitwisexornot/netbranch/relay/metrics"
+	"github.com/bitwisexornot/netbranch/relay/server/store"
 )
 
 // repeatedRefusalLogInterval bounds a refusal logged on every peer retry, as a misconfigured

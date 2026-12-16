@@ -5,7 +5,7 @@ package android
 import (
 	"fmt"
 
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
 )
 
 type prefsStore interface {

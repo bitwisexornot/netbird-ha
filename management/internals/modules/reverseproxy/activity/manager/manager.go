@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/activity"
-	"github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/activity"
+	"github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 )
 
 // peerSeenInterval is how stale a peer's LastSeen must be before reaching a

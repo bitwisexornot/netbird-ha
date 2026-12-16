@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/nmaptest"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/nmaptest"
 )
 
 func TestNetworkMapGolden(t *testing.T) {

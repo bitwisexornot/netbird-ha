@@ -5,9 +5,9 @@ package internal
 import (
 	"net/netip"
 
-	"github.com/netbirdio/netbird/client/internal/dns"
-	"github.com/netbirdio/netbird/client/internal/listener"
-	"github.com/netbirdio/netbird/client/internal/stdnet"
+	"github.com/bitwisexornot/netbranch/client/internal/dns"
+	"github.com/bitwisexornot/netbranch/client/internal/listener"
+	"github.com/bitwisexornot/netbranch/client/internal/stdnet"
 )
 
 // runOnAndroidEmbed is like RunOnAndroid but accepts a runningChan

@@ -12,7 +12,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/vishvananda/netlink"
 
-	"github.com/netbirdio/netbird/client/iface/netstack"
+	"github.com/bitwisexornot/netbranch/client/iface/netstack"
 )
 
 const (

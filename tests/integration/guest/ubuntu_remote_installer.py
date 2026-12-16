@@ -27,13 +27,13 @@ from version_probe import local_file
 
 
 PG_ADDRESS = "172.30.67.11"
-PG_HOST = "postgres.netbird.test"
-WRONG_HOST = "postgres-wrong.netbird.test"
+PG_HOST = "postgres.netbranch.test"
+WRONG_HOST = "postgres-wrong.netbranch.test"
 PG_PORT = 5432
 DATABASES = {
-    "management": ("netbird_management", "main.password"),
-    "identity": ("netbird_auth", "auth.password"),
-    "events": ("netbird_activity", "events.password"),
+    "management": ("netbranch_management", "main.password"),
+    "identity": ("netbranch_auth", "auth.password"),
+    "events": ("netbranch_activity", "events.password"),
 }
 KEY_NAME = "ubuntu-tls-audit-marker"
 SAFE_ID = re.compile(r"[A-Za-z0-9_:-]{1,128}\Z")
@@ -172,9 +172,9 @@ def require_writes(fixture, key_id, owner_id, owner_email):
             raise LabError("the setup-key audit event was missing from the remote activity database")
         time.sleep(0.25)
 
-    state = fixture.root / "service-state/netbird"
+    state = fixture.root / "service-state/netbranch"
     if any((state / name).exists() for name in ("store.db", "idp.db", "events.db")):
-        raise LabError("NetBird unexpectedly created a SQLite database")
+        raise LabError("NetBranch unexpectedly created a SQLite database")
 
 
 def qualify_release_recovery(fixture, readiness, verify_persistence):

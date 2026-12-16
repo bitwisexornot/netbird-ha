@@ -12,9 +12,9 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
-	"github.com/netbirdio/netbird/client/ui/services"
-	"github.com/netbirdio/netbird/client/ui/updater"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/client/ui/services"
+	"github.com/bitwisexornot/netbranch/client/ui/updater"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 // trayUpdater owns the tray UI that reacts to auto-update. Composed inside Tray.

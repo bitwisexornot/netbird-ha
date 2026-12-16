@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/netbirdio/netbird/shared/distributed"
+	"github.com/bitwisexornot/netbranch/shared/distributed"
 )
 
 // listenerHost replaces inherited network settings with a protected literal.

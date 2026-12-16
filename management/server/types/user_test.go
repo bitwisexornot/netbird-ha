@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/util/crypt"
+	"github.com/bitwisexornot/netbranch/util/crypt"
 )
 
 func TestUser_EncryptSensitiveData(t *testing.T) {
@@ -340,7 +340,7 @@ func TestMaskEmail(t *testing.T) {
 		},
 		{
 			name:     "plus addressing is masked along with the rest of the local part",
-			email:    "admin+netbird@example.com",
+			email:    "admin+netbranch@example.com",
 			expected: "ad****d@example.com",
 		},
 		{

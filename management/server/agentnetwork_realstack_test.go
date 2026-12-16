@@ -10,15 +10,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	networkmap "github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	"github.com/netbirdio/netbird/management/internals/modules/agentnetwork"
-	agenttypes "github.com/netbirdio/netbird/management/internals/modules/agentnetwork/types"
-	rpproxy "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
-	nbproto "github.com/netbirdio/netbird/shared/management/proto"
+	networkmap "github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork"
+	agenttypes "github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/types"
+	rpproxy "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	nbproto "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // TestAgentNetwork_ProviderCRUD_FansOutToProxyAndClientPeers is the no-mock
@@ -41,7 +41,7 @@ func TestAgentNetwork_ProviderCRUD_FansOutToProxyAndClientPeers(t *testing.T) {
 		accountID    = "agent-net-acct-1"
 		adminUserID  = "agent-net-admin-1"
 		groupAID     = "agent-net-grp-A"
-		clusterAddr  = "eu.proxy.netbird.io"
+		clusterAddr  = "eu.proxy.netbranch.io"
 		clientKey    = "BhRPtynAAYRDy08+q4HTMsos8fs4plTP4NOSh7C1ry8="
 		proxyPeerID  = "agent-net-proxy-peer-1"
 		proxyPeerKey = "/yF0+vCfv+mRR5k0dca0TrGdO/oiNeAI58gToZm5NyI="
@@ -228,7 +228,7 @@ func synthZoneRData(sync *nbproto.SyncResponse, clusterAddr, fqdn string) string
 }
 
 // seedPrivateProxyCluster registers a connected proxy with private capabilities in a
-// netbird client for clusterAddr, matching what a real deployment looks like
+// netbranch client for clusterAddr, matching what a real deployment looks like
 // when the account bootstraps: the agent-network gateway service is always
 // private, so its cluster has to be one that can serve private services.
 func seedPrivateProxyCluster(t *testing.T, st store.Store, clusterAddr string) {

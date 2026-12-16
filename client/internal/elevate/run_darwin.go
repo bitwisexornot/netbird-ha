@@ -30,7 +30,7 @@ import (
 // been deprecated for many years. Do not use it in a widely distributed product."
 // It is used here anyway, knowingly, because the alternatives Apple offers are for
 // *obtaining* ongoing privileges — an installer package, SMAppService, SMJobBless —
-// and NetBird already has what they would install: a launchd daemon running as
+// and NetBranch already has what they would install: a launchd daemon running as
 // root. What is missing is only a way for an unprivileged client to ask it to act.
 //
 // The way to that without a deprecated call is to authorize the client instead of
@@ -71,7 +71,7 @@ const rightExecute = "system.privilege.admin"
 // the system's in the dialog. It is about the change rather than the mechanism.
 const (
 	promptKey  = "prompt"
-	promptText = "NetBird needs to change a setting that grants SSH access to this computer."
+	promptText = "NetBranch needs to change a setting that grants SSH access to this computer."
 )
 
 // OSStatus values from SecBase.h that mean something to us; anything else is
@@ -288,7 +288,7 @@ func execute(ctx context.Context, authorization uintptr, self string, args []str
 // change, whatever else went on.
 func checkApplied(out string) error {
 	if !strings.Contains(out, AppliedMarker) {
-		return fmt.Errorf("elevated netbird did not report the change as applied: %s", firstLine(out))
+		return fmt.Errorf("elevated netbranch did not report the change as applied: %s", firstLine(out))
 	}
 	return nil
 }

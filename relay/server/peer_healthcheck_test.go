@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/shared/relay/auth/allow"
-	"github.com/netbirdio/netbird/shared/relay/healthcheck"
-	"github.com/netbirdio/netbird/shared/relay/messages"
+	"github.com/bitwisexornot/netbranch/shared/relay/auth/allow"
+	"github.com/bitwisexornot/netbranch/shared/relay/healthcheck"
+	"github.com/bitwisexornot/netbranch/shared/relay/messages"
 )
 
 var errWriteFailed = errors.New("write failed")

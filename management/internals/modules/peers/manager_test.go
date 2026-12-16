@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	"github.com/netbirdio/netbird/management/internals/controllers/peerliveness"
-	peerlivenesscontroller "github.com/netbirdio/netbird/management/internals/controllers/peerliveness/controller"
-	"github.com/netbirdio/netbird/management/server/account"
-	"github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/permissions/modules"
-	"github.com/netbirdio/netbird/management/server/permissions/operations"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/peerliveness"
+	peerlivenesscontroller "github.com/bitwisexornot/netbranch/management/internals/controllers/peerliveness/controller"
+	"github.com/bitwisexornot/netbranch/management/server/account"
+	"github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/modules"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/operations"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 	"github.com/stretchr/testify/assert"
 
 	"go.uber.org/mock/gomock"
@@ -214,7 +214,7 @@ func TestManager_DeletePeers_IncrementsNetworkSerial(t *testing.T) {
 
 	ctx := context.Background()
 	mockStore.EXPECT().GetAccountSettings(gomock.Any(), store.LockingStrengthNone, "test-account").Return(&types.Settings{}, nil)
-	networkMapController.EXPECT().GetDNSDomain(gomock.Any()).Return("netbird.selfhosted")
+	networkMapController.EXPECT().GetDNSDomain(gomock.Any()).Return("netbranch.selfhosted")
 	mockStore.EXPECT().ExecuteInTransaction(gomock.Any(), gomock.Any()).Times(2).
 		DoAndReturn(func(_ context.Context, fn func(store.Store) error) error { return fn(txStore) })
 
@@ -244,7 +244,7 @@ func TestManager_DeletePeers_ForgetsPeersAfterCommit(t *testing.T) {
 	m.networkMapController = networkMapController
 
 	mockStore.EXPECT().GetAccountSettings(gomock.Any(), store.LockingStrengthNone, "test-account").Return(&types.Settings{}, nil)
-	networkMapController.EXPECT().GetDNSDomain(gomock.Any()).Return("netbird.selfhosted")
+	networkMapController.EXPECT().GetDNSDomain(gomock.Any()).Return("netbranch.selfhosted")
 
 	committed := false
 	mockStore.EXPECT().ExecuteInTransaction(gomock.Any(), gomock.Any()).Times(2).
@@ -282,7 +282,7 @@ func TestManager_DeletePeers_DoesNotForgetPeerOnTransactionFailure(t *testing.T)
 	m.networkMapController = networkMapController
 
 	mockStore.EXPECT().GetAccountSettings(gomock.Any(), store.LockingStrengthNone, "test-account").Return(&types.Settings{}, nil)
-	networkMapController.EXPECT().GetDNSDomain(gomock.Any()).Return("netbird.selfhosted")
+	networkMapController.EXPECT().GetDNSDomain(gomock.Any()).Return("netbranch.selfhosted")
 	mockStore.EXPECT().ExecuteInTransaction(gomock.Any(), gomock.Any()).Times(2).
 		DoAndReturn(func(_ context.Context, fn func(store.Store) error) error { return fn(txStore) })
 

@@ -34,7 +34,7 @@ def install_client(directory):
 
     # Local .deb arguments still use APT's file acquisition step. Remove every
     # repository and package list so this step can only read those arguments.
-    with tempfile.TemporaryDirectory(prefix="netbird-empty-apt-") as lists:
+    with tempfile.TemporaryDirectory(prefix="netbranch-empty-apt-") as lists:
         result = subprocess.run(
             ["apt-get", "-y", "--no-install-recommends", "-o", "Dir::Etc::sourcelist=/dev/null",
              "-o", "Dir::Etc::sourceparts=/dev/null", "-o", f"Dir::State::lists={lists}",

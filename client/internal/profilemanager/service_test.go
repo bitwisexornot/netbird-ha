@@ -16,8 +16,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 // withTestSM wires up patched globals + a clean config dir and returns a
@@ -1001,14 +1001,14 @@ func TestClaimDefaultProfile_UnparseableDisableEnvLeavesTheClaimOn(t *testing.T)
 }
 
 // The default profile's file is named by the platform, not after its ID: the
-// mobile bindings call it netbird.cfg. Deriving the ID from the filename drops
+// mobile bindings call it netbranch.cfg. Deriving the ID from the filename drops
 // the profile out of every listing there, and the name has no ".json" to trim
 // so the stem is rejected outright.
 func TestLoadAllProfiles_DefaultProfileIsNotNamedAfterItsFile(t *testing.T) {
 	withTempConfigDir(t, func(configDir string) {
 		withPatchedGlobals(t, configDir, func() {
 			original := DefaultConfigPath
-			DefaultConfigPath = filepath.Join(configDir, "netbird.cfg")
+			DefaultConfigPath = filepath.Join(configDir, "netbranch.cfg")
 			t.Cleanup(func() { DefaultConfigPath = original })
 
 			sm := &ServiceManager{}

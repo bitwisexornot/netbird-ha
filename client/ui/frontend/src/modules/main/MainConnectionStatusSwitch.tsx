@@ -19,8 +19,8 @@ import { contentTop } from "@/components/empty-state/EmptyState";
 import { useFocusVisible } from "@/hooks/useFocusVisible";
 import { Check as CheckIcon, ChevronDownIcon, Copy as CopyIcon } from "lucide-react";
 import * as Popover from "@radix-ui/react-popover";
-import netbirdFullLogo from "@/assets/logos/netbird-full.svg";
-import netbirdFullLogoLight from "@/assets/logos/netbird-full-light.svg";
+import netbranchFullLogo from "@/assets/logos/netbranch-full.svg";
+import netbranchFullLogoLight from "@/assets/logos/netbranch-full-light.svg";
 import { ActiveSessionIndicator } from "@/modules/main/ActiveSessionIndicator.tsx";
 
 enum ConnectionState {
@@ -217,14 +217,14 @@ export const MainConnectionStatusSwitch = () => {
             style={{ top: contentTop("11.7rem") }}
         >
             <img
-                src={netbirdFullLogoLight}
-                alt={"NetBird"}
+                src={netbranchFullLogoLight}
+                alt={"NetBranch"}
                 className={"wails-no-draggable mb-4 h-7 w-auto select-none dark:hidden"}
                 draggable={false}
             />
             <img
-                src={netbirdFullLogo}
-                alt={"NetBird"}
+                src={netbranchFullLogo}
+                alt={"NetBranch"}
                 className={"wails-no-draggable mb-4 hidden h-7 w-auto select-none dark:block"}
                 draggable={false}
             />

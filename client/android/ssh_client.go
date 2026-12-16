@@ -1,4 +1,4 @@
-// ssh_client.go | client/android/ssh_client.go | rev 1.0.0
+// ssh_client.go | client/android/ssh_client.go | rev 4.1.0
 //go:build android
 
 package android
@@ -17,10 +17,8 @@ import (
 	log "github.com/sirupsen/logrus"
 	gossh "golang.org/x/crypto/ssh"
 
-	"github.com/netbirdio/netbird/client/internal"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	nbssh "github.com/netbirdio/netbird/client/ssh"
-	"github.com/netbirdio/netbird/client/ssh/detection"
+	nbssh "github.com/bitwisexornot/netbranch/client/ssh"
+	"github.com/bitwisexornot/netbranch/client/ssh/detection"
 )
 
 const (
@@ -33,14 +31,14 @@ const (
 // value would not survive the binding.
 //
 //nolint:gosec // G101 false positive: a sentinel marker, not a credential
-const PasswordRequiredMarker = "netbird-ssh-password-required"
+const PasswordRequiredMarker = "netbranch-ssh-password-required"
 
 // HostKeyUnknownMarker tells Java to show the fingerprint and, on confirmation,
 // retry with TrustHostKey set. The presented fingerprint is appended after the
 // marker so the prompt can display it and the retry can guard against a key
-// that changed between the two connects. Only regular (non-NetBird) servers
-// reach this: NetBird peers verify against the registry.
-const HostKeyUnknownMarker = "netbird-ssh-hostkey-unknown"
+// that changed between the two connects. Only regular (non-NetBranch) servers
+// reach this. Managed shell admission is unavailable on Android.
+const HostKeyUnknownMarker = "netbranch-ssh-hostkey-unknown"
 
 var (
 	errPasswordRequired = errors.New(PasswordRequiredMarker)
@@ -68,11 +66,10 @@ type SSHTerminalListener interface {
 	OnError(message string)
 }
 
-// SSHClient is a NetBird-aware SSH client exposed to Java via gomobile.
+// SSHClient is a NetBranch-aware SSH client exposed to Java via gomobile.
 //
-// It dials through the running NetBird tunnel and runs a standard SSH session
-// on top with PTY enabled. Host-key verification uses the NetBird-provided
-// peer SSH host keys, identical to the desktop client.
+// It dials through the running NetBranch tunnel and runs a standard SSH session
+// on top with PTY enabled. Regular SSH requires its per-profile host store.
 type SSHClient struct {
 	nb        *Client
 	mu        sync.Mutex
@@ -103,7 +100,7 @@ type SSHClient struct {
 	trustHostKey string
 }
 
-// NewSSHClient creates a new SSH client bound to the running NetBird Client.
+// NewSSHClient creates a new SSH client bound to the running NetBranch Client.
 func NewSSHClient(c *Client) *SSHClient {
 	return &SSHClient{nb: c}
 }
@@ -143,34 +140,24 @@ func (s *SSHClient) TrustHostKey(fingerprint string) {
 	s.mu.Unlock()
 }
 
-// Connect dials the SSH server through the NetBird tunnel and performs the
-// SSH handshake. It auto-detects the server type via SSH banner inspection
-// and selects the appropriate authentication path:
-//
-//   - Servers requiring a token are unavailable without a dedicated grant.
-//   - NetBird-SSH server without JWT: authenticates with the NetBird SSH
-//     private key. Host-key verification uses the NetBird peer registry.
-//   - Regular SSH server (e.g. OpenSSH): authenticates with the NetBird key
-//     first (so a user-installed NetBird public key works), then falls back
-//     to the supplied password if non-empty. Host-key verification is
-//     trust-on-first-use against the per-profile known-hosts store.
-//
-// The password parameter is only consulted for regular SSH servers.
+// Connect permits only an ordinary SSH server with a reviewed host key
+// and explicitly supplied password. A peer's server key is not a client
+// credential. This platform cannot grant managed shell access.
 func (s *SSHClient) Connect(host string, port int, user, password string) error {
 	if port < 1 || port > 65535 {
 		return fmt.Errorf("invalid port: %d", port)
 	}
 
-	cfg, cfgPath, cc := s.nb.authSnapshot()
+	cfg, _, cc := s.nb.authSnapshot()
 	if cc == nil {
-		return errors.New("netbird client not running")
+		return errors.New("netbranch client not running")
 	}
 	if cfg == nil {
-		return errors.New("netbird config not loaded")
+		return errors.New("netbranch config not loaded")
 	}
 	engine := cc.Engine()
 	if engine == nil {
-		return errors.New("netbird engine not available")
+		return errors.New("netbranch engine not available")
 	}
 
 	s.mu.Lock()
@@ -178,10 +165,15 @@ func (s *SSHClient) Connect(host string, port int, user, password string) error 
 	gen := s.gen
 	s.mu.Unlock()
 
-	serverType := detectServerType(host, port)
-	log.Debugf("SSH server type: %s", serverType)
+	serverType, err := detectServerType(host, port)
+	if err != nil {
+		return err
+	}
+	if serverType != detection.ServerTypeRegular {
+		return errors.New("managed SSH requires a Linux client or the Dashboard")
+	}
 
-	authMethods, hostKeyCallback, err := s.buildAuth(cfg, cfgPath, engine, serverType, password)
+	authMethods, hostKeyCallback, err := s.buildAuth(password)
 	if err != nil {
 		return err
 	}
@@ -201,12 +193,8 @@ func (s *SSHClient) Connect(host string, port int, user, password string) error 
 		return errors.New(unknownHost.Error())
 	}
 
-	// A regular server may still accept a password, so let the caller ask for
-	// one instead of failing. NetBird servers never use a password, so a
-	// failure there is genuine.
-	if err != nil && serverType != detection.ServerTypeNetBirdJWT &&
-		serverType != detection.ServerTypeNetBirdNoJWT && isAuthFailure(err) &&
-		passwordCouldHelp(err, password != "") {
+	// Allow an explicitly supplied ordinary password to be corrected.
+	if err != nil && isAuthFailure(err) && passwordCouldHelp(err, password != "") {
 		return errPasswordRequired
 	}
 	if err != nil {
@@ -341,63 +329,15 @@ func (s *SSHClient) startSession(cols, rows int) error {
 	return nil
 }
 
-func (s *SSHClient) buildAuth(cfg *profilemanager.Config, cfgPath string, engine *internal.Engine,
-	serverType detection.ServerType, password string) ([]gossh.AuthMethod, gossh.HostKeyCallback, error) {
-
-	switch serverType {
-	case detection.ServerTypeNetBirdJWT:
-		token, err := s.requestJWTToken(cfg, cfgPath)
-		if err != nil {
-			return nil, nil, fmt.Errorf("jwt: %w", err)
-		}
-		auths := []gossh.AuthMethod{gossh.Password(token)}
-		return auths, nbssh.CreateHostKeyCallback(nbssh.PeerKeyLookup(engine.GetPeerSSHKey)), nil
-
-	case detection.ServerTypeNetBirdNoJWT:
-		if cfg.SSHKey == "" {
-			return nil, nil, errors.New("no NetBird SSH key available")
-		}
-		signer, err := gossh.ParsePrivateKey([]byte(cfg.SSHKey))
-		if err != nil {
-			return nil, nil, fmt.Errorf("parse netbird ssh key: %w", err)
-		}
-		auths := []gossh.AuthMethod{gossh.PublicKeys(signer)}
-		return auths, nbssh.CreateHostKeyCallback(nbssh.PeerKeyLookup(engine.GetPeerSSHKey)), nil
-
-	case detection.ServerTypeRegular:
-		var auths []gossh.AuthMethod
-		if cfg.SSHKey != "" {
-			if signer, err := gossh.ParsePrivateKey([]byte(cfg.SSHKey)); err == nil {
-				auths = append(auths, gossh.PublicKeys(signer))
-			} else {
-				log.Debugf("ssh: parse netbird key for regular auth: %v", err)
-			}
-		}
-		if password != "" {
-			pw := password
-			auths = append(auths, gossh.Password(pw))
-			auths = append(auths, gossh.KeyboardInteractive(func(_, _ string, questions []string, _ []bool) ([]string, error) {
-				answers := make([]string, len(questions))
-				for i := range questions {
-					answers[i] = pw
-				}
-				return answers, nil
-			}))
-		}
-		if len(auths) == 0 {
-			// Nothing to offer at all: ask for a password rather than failing,
-			// so the caller can retry once the user supplies one.
-			return nil, nil, errPasswordRequired
-		}
-		callback, err := s.tofuHostKeyCallback()
-		if err != nil {
-			return nil, nil, err
-		}
-		return auths, callback, nil
-
-	default:
-		return nil, nil, fmt.Errorf("unsupported SSH server type: %v", serverType)
+func (s *SSHClient) buildAuth(password string) ([]gossh.AuthMethod, gossh.HostKeyCallback, error) {
+	if password == "" {
+		return nil, nil, errPasswordRequired
 	}
+	callback, err := s.tofuHostKeyCallback()
+	if err != nil {
+		return nil, nil, err
+	}
+	return []gossh.AuthMethod{gossh.Password(password)}, callback, nil
 }
 
 // tofuHostKeyCallback verifies a regular server's host key against the
@@ -451,10 +391,6 @@ func (s *SSHClient) tofuHostKeyCallback() (gossh.HostKeyCallback, error) {
 		s.mu.Unlock()
 		return nil
 	}, nil
-}
-
-func (s *SSHClient) requestJWTToken(*profilemanager.Config, string) (string, error) {
-	return "", errors.New("SSH token authentication is unavailable")
 }
 
 func (s *SSHClient) dialAndHandshake(gen uint64, host string, port int, clientConfig *gossh.ClientConfig) error {
@@ -556,17 +492,10 @@ func closeQuiet(c io.Closer, label string) {
 	}
 }
 
-func detectServerType(host string, port int) detection.ServerType {
+func detectServerType(host string, port int) (detection.ServerType, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), sshDetectionTimeout)
 	defer cancel()
-
-	dialer := &net.Dialer{}
-	serverType, err := detection.DetectSSHServerType(ctx, dialer, host, port)
-	if err != nil {
-		log.Debugf("ssh: server detection failed: %v (assuming regular SSH)", err)
-		return detection.ServerTypeRegular
-	}
-	return serverType
+	return detection.DetectSSHServerType(ctx, &net.Dialer{}, host, port)
 }
 
 // rootCause returns the innermost error of a %w chain, so the terminal shows

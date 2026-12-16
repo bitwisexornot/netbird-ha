@@ -71,7 +71,7 @@ type inputEvent struct {
 // UInputInjector synthesizes keyboard and mouse events via /dev/uinput.
 // Used as a fallback when X11 isn't running, e.g. at the kernel console
 // or pre-login screen on a server without X. Requires root or
-// CAP_SYS_ADMIN, which the netbird service has.
+// CAP_SYS_ADMIN, which the netbranch service has.
 type UInputInjector struct {
 	mu          sync.Mutex
 	fd          int
@@ -195,7 +195,7 @@ func setBit(fd int, op uintptr, code uint32) error {
 func writeUInputUserDev(fd, w, h int) error {
 	const sz = 80 + 8 + 4 + uinputAbsSize*4*4
 	buf := make([]byte, sz)
-	copy(buf[0:80], []byte("netbird-vnc-uinput"))
+	copy(buf[0:80], []byte("netbranch-vnc-uinput"))
 	// id: BUS_VIRTUAL=0x06, vendor=0x0001, product=0x0001, version=1.
 	binary.LittleEndian.PutUint16(buf[80:82], 0x06)
 	binary.LittleEndian.PutUint16(buf[82:84], 0x0001)

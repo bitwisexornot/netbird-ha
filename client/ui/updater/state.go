@@ -10,11 +10,11 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 // EventStateChanged carries the full State snapshot as payload.
-const EventStateChanged = "netbird:update:state"
+const EventStateChanged = "netbranch:update:state"
 
 // State is the typed snapshot of the daemon's update situation. Installing is
 // driven only by the daemon's progress_window:show event; a UI-side

@@ -32,13 +32,13 @@ class SystemdTimeout(InstallerError):
 
 GENERATION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,79}\Z")
 ISSUER_ROLE = re.compile(r"issuer-(?:cli|dashboard|resource-[a-z][a-z0-9]{0,9})\Z")
-UNIT = re.compile(r"netbird-ha-[a-z0-9][a-z0-9-]*\.service\Z")
+UNIT = re.compile(r"netbranch-[a-z0-9][a-z0-9-]*\.service\Z")
 RELEASE_MANIFEST = ".release.json"
 PENDING = ".activation-pending.json"
 ACTIVE = ".activation-state.json"
 SYSTEMCTL = "/usr/bin/systemctl"
 VIABILITY_WINDOW_SECONDS = 0.5
-LEGACY_DATABASE_UNIT = "netbird-ha-postgresql.service"
+LEGACY_DATABASE_UNIT = "netbranch-postgresql.service"
 
 
 def trusted_dir(path, *, private=False):
@@ -277,7 +277,9 @@ def prepare_release(root, generation, prepared):
         releases.mkdir(mode=0o755, exist_ok=True)
         trusted_dir(releases)
         sync_dir(root)
-        for pattern in (".prepare-*", ".stage-*"):
+        if any(not e.name.startswith(".prepare-") and e.name != generation for e in releases.iterdir()):
+            raise InstallerError("fresh installations accept one immutable release")
+        for pattern in (".prepare-*",):
             for abandoned in releases.glob(pattern):
                 trusted_dir(abandoned, private=True)
                 shutil.rmtree(abandoned)
@@ -350,12 +352,12 @@ def validate_runtime(value):
             raise InstallerError("each service requires a unit name, ports, and readiness")
         unit = service["unit"]
         if not isinstance(unit, str) or not UNIT.fullmatch(unit) or unit in validated:
-            raise InstallerError("service names must be unique netbird-ha-*.service unit names")
+            raise InstallerError("service names must be unique netbranch-*.service unit names")
         ports = service["ports"]
-        reader = ISSUER_ROLE.fullmatch(unit.removeprefix("netbird-ha-").removesuffix(".service"))
-        if not reader and unit.startswith("netbird-ha-issuer-"):
+        reader = ISSUER_ROLE.fullmatch(unit.removeprefix("netbranch-").removesuffix(".service"))
+        if not reader and unit.startswith("netbranch-issuer-"):
             raise InstallerError("issuer service requires an enrolled reader role")
-        if reader or unit == "netbird-ha-roster.service":
+        if reader or unit == "netbranch-roster.service":
             required = {"kind": "issuer" if reader else "roster"}
             if service["readiness"] != required or ports != []:
                 raise InstallerError("use the dedicated local service check and an empty port list")
@@ -378,16 +380,14 @@ def port_covers_address(port, address):
     return declared == address or (declared.is_unspecified and declared.version == address.version)
 
 
-def runtime_profile(path, *, recovery=False):
+def runtime_profile(path):
     check_path(path.parent)
     profile = validate_runtime(read_json(path, private=True))
     if stat.S_IMODE(trusted_file(path, private=True).st_mode) not in (0o400, 0o600):
         raise InstallerError("activation runtime profile must use mode 0400 or 0600")
     for service in profile["services"]:
         if service["unit"] == LEGACY_DATABASE_UNIT:
-            if not recovery:
-                raise InstallerError("PostgreSQL must be managed independently of NetBird activation")
-            continue
+            raise InstallerError("PostgreSQL must be managed independently of NetBranch activation")
         if not service["ports"]:
             continue
         address = service["readiness"]["address"]
@@ -536,15 +536,15 @@ def own_listener(pid, probe):
 
 def local_ready(unit, pid, uid, timeout):
     """Check the exact service identity. A different process cannot supply the socket."""
-    role = unit.removeprefix("netbird-ha-").removesuffix(".service")
+    role = unit.removeprefix("netbranch-").removesuffix(".service")
     account = pwd.getpwuid(uid)
-    if account.pw_name != "nbha-" + role or account.pw_gid == 0:
+    if account.pw_name != "nb-" + role or account.pw_gid == 0:
         raise InstallerError("local readiness requires the dedicated service account")
     try:
         if role == "roster":
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 sock.settimeout(timeout)
-                sock.connect("/run/netbird-ha-roster/peer.sock")
+                sock.connect("/run/netbranch-roster/peer.sock")
                 peer = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
                 return struct.unpack("3i", peer)[:2] == (pid, uid)
         if not ISSUER_ROLE.fullmatch(role):
@@ -671,120 +671,64 @@ def clear_pending(root):
     sync_dir(root)
 
 
-def affected_services(previous_state, profile):
-    earlier = previous_state["runtime"]["services"] if previous_state is not None else []
-    affected = {service["unit"]: service for service in earlier}
-    affected.update((service["unit"], service) for service in profile["services"])
-    return affected
-
-
-def activation_journal(root, profile):
-    journal = read_json(root / PENDING, private=True, missing=True)
-    if journal is None:
-        return None
-    fields = {"schema", "previous", "candidate", "active_units", "previous_state", "services", "runtime"}
-    if journal.keys() != fields or journal["schema"] != 1:
-        raise InstallerError("invalid pending activation metadata")
-    if journal["runtime"] != profile:
-        raise InstallerError("recover with the same runtime profile used for the interrupted activation")
-    previous = journal["previous"]
-    if previous is not None:
-        verify_generation(root, previous)
-    generation_name(journal["candidate"])
-    previous_state = validate_state(journal["previous_state"], previous)
-    affected = affected_services(previous_state, profile)
-    active = journal["active_units"]
-    if (journal["services"] != list(affected.values()) or not isinstance(active, list)
-            or not all(isinstance(unit, str) and unit in affected for unit in active)
-            or len(set(active)) != len(active)):
-        raise InstallerError("invalid pending activation service state")
-    return journal
-
-
-def independent_services(services):
-    return [service for service in services if service["unit"] != LEGACY_DATABASE_UNIT]
-
-
-def rollback(root, journal):
-    runtime = journal["runtime"]
-    timeout = runtime["readiness_timeout_seconds"]
-    stop_services(independent_services(journal["services"]), timeout)
-    write_current(root, journal["previous"])
-    previous_state = journal["previous_state"]
-    if previous_state is None:
-        (root / ACTIVE).unlink(missing_ok=True)
-    else:
-        write_json(root / ACTIVE, previous_state)
-    planned = {service["unit"]: service for service in journal["services"]}
-    if previous_state is not None:
-        for service in previous_state["runtime"]["services"]:
-            planned[service["unit"]] = service
-        timeout = previous_state["runtime"]["readiness_timeout_seconds"]
-    active = [planned[unit] for unit in journal["active_units"]]
-    start_services(independent_services(active), timeout)
+def finish_install(root, generation, profile, *, resumed):
+    # Never replay administrative work here. Retry only the service start for
+    # the exact assigned release and runtime after a crash or readiness loss.
+    verify_generation(root, generation)
+    current = read_current(root)
+    state = read_json(root / ACTIVE, private=True, missing=True)
+    expected = committed_state(generation, profile)
+    if current not in (None, generation) or (state is not None and state != expected):
+        raise InstallerError("an existing deployment cannot be replaced")
+    if state is not None and current is None:
+        raise InstallerError("missing committed release pointer")
+    services = profile["services"]
+    timeout = profile["readiness_timeout_seconds"]
+    if current is None:
+        if any(service_status(s["unit"])["active"] for s in services):
+            raise InstallerError("unmanaged service already active")
+        check_ports(services)
+    if not resumed:
+        write_json(root / PENDING, expected)
+    if current is None:
+        write_current(root, generation)
+    try:
+        start_services(services, timeout)
+        if state is None:
+            write_json(root / ACTIVE, expected)
+    except (InstallerError, OSError, KeyboardInterrupt):
+        if state is None:
+            stop_services(services, timeout)
+        raise
     clear_pending(root)
+    return {"generation": generation, "changed": state is None,
+            "ready_services": [service["unit"] for service in services]}
 
 
 def activate(root, generation, runtime):
-    """Switch a prepared release into service and reverse a failed switch."""
+    """Commission a fresh root, or verify and restart its exact release."""
     host_abi()
     profile = runtime_profile(runtime)
-    services = profile["services"]
-    timeout = profile["readiness_timeout_seconds"]
     with locked_root(root):
         if read_json(root / PENDING, private=True, missing=True) is not None:
-            raise InstallerError("run recover before another activation")
-        verify_generation(root, generation)
-        previous = read_current(root)
-        previous_state = state_for(root, previous)
-        if previous is not None and previous != generation:
-            verify_generation(root, previous)
-        affected = affected_services(previous_state, profile)
-        active = [unit for unit in affected if unit != LEGACY_DATABASE_UNIT and service_status(unit)["active"]]
-        if (previous == generation and previous_state["runtime"] == profile
-                and len(active) == len(services)):
-            start_services(services, timeout)
-            return {"generation": generation, "changed": False, "ready_services": active}
-
-        journal = {"schema": 1, "previous": previous, "candidate": generation,
-                   "active_units": active, "previous_state": previous_state,
-                   "services": list(affected.values()), "runtime": profile}
-        write_json(root / PENDING, journal)
-        try:
-            stop_services(independent_services(journal["services"]), timeout)
-            check_ports(services)
-            write_current(root, generation)
-            start_services(services, timeout)
-            write_json(root / ACTIVE, committed_state(generation, profile))
-        except (InstallerError, OSError, KeyboardInterrupt) as error:
-            try:
-                rollback(root, journal)
-            except (InstallerError, OSError, KeyboardInterrupt) as recovery_error:
-                raise InstallerError(f"activation failed ({error}); recovery remains pending ({recovery_error})") from None
-            raise InstallerError(f"activation failed ({error}); previous installation state restored") from None
-        clear_pending(root)
-        return {"generation": generation, "changed": True,
-                "ready_services": [service["unit"] for service in services]}
+            raise InstallerError("recover the pending installation first")
+        state_for(root, read_current(root))
+        return finish_install(root, generation, profile, resumed=False)
 
 
-def recover(root, runtime):
-    """Finish a committed activation or roll back an interrupted switch."""
+def recover(root, runtime, generation):
+    """Resume the same installation only, never change authority or payload."""
     host_abi()
-    profile = runtime_profile(runtime, recovery=True)
+    profile = runtime_profile(runtime)
     with locked_root(root):
-        journal = activation_journal(root, profile)
+        journal = read_json(root / PENDING, private=True, missing=True)
         if journal is None:
             current = read_current(root)
-            state_for(root, current)
+            state = state_for(root, current)
+            if state is not None and state != committed_state(generation, profile):
+                raise InstallerError("different committed installation")
             return {"generation": current, "recovered": False}
-        candidate = journal["candidate"]
-        state = committed_state(candidate, profile)
-        # Identical metadata does not distinguish a repeated activation from
-        # its prior state. For that case journal removal is the commit point.
-        if (state != journal["previous_state"] and read_current(root) == candidate
-                and read_json(root / ACTIVE, private=True, missing=True) == state):
-            verify_generation(root, candidate)
-            clear_pending(root)
-            return {"generation": candidate, "recovered": True}
-        rollback(root, journal)
-        return {"generation": journal["previous"], "recovered": True}
+        if journal != committed_state(generation, profile):
+            raise InstallerError("recover with the original protected release and runtime")
+        result = finish_install(root, generation, profile, resumed=True)
+        return dict(result, recovered=True)

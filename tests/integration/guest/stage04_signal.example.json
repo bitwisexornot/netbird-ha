@@ -1,6 +1,6 @@
 {
-  "signal": "bin/netbird-signal",
-  "combined": "bin/netbird-server",
+  "signal": "bin/netbranch-signal",
+  "combined": "bin/netbranch-server",
   "redis": "bin/redis-server",
   "probe": "bin/stage04-signal.test",
   "credentials": "stage04-credentials",

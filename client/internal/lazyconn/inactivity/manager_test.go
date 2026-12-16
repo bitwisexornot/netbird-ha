@@ -8,8 +8,8 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/client/internal/lazyconn"
-	"github.com/netbirdio/netbird/monotime"
+	"github.com/bitwisexornot/netbranch/client/internal/lazyconn"
+	"github.com/bitwisexornot/netbranch/monotime"
 )
 
 type mockWgInterface struct {

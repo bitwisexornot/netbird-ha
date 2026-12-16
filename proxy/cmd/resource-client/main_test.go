@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/deployment"
-	jwt "github.com/netbirdio/netbird/shared/auth/jwt"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	jwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
 )
 
 func TestSplitRoutes(t *testing.T) {
@@ -95,7 +95,7 @@ func TestSplitRoutes(t *testing.T) {
 }
 
 func TestClientProfile(t *testing.T) {
-	p := profile{Version: 1, Origin: "https://app.example:8443", Path: "/status", Audience: "netbird-proxy-test",
+	p := profile{Version: 1, Origin: "https://app.example:8443", Path: "/status", Audience: "netbranch-proxy-test",
 		Portal: endpoint{"10.1.1.2", "/a", deployment.SHA([]byte("p"))}, Overlay: endpoint{"100.89.0.9", "/b", deployment.SHA([]byte("b"))},
 		EpochFile: "/epoch", MinimumKeyset: deployment.SHA([]byte("k")), MinimumEpoch: 1,
 		Public: jwt.Profile{Version: 1, Issuer: "https://id.example", Tenant: "t", DashboardOrigin: "https://dashboard.example", ClientOrigin: "https://client.example",
@@ -107,10 +107,10 @@ func TestClientProfile(t *testing.T) {
 		field *string
 		value string
 	}{
-		{&p.Origin, "https://app.example"}, {&p.Path, "/session"}, {&p.Path, "/session/token"}, {&p.Path, "/private/v1/decide"},
+		{&p.Origin, "https://app.example"}, {&p.Path, "/session"}, {&p.Path, "/session/token"}, {&p.Path, "/private/decide"},
 		{&p.Path, "/entry?query"}, {&p.Portal.IP, p.Overlay.IP}, {&p.Overlay.IP, p.Portal.IP}, {&p.Overlay.Pin, p.Portal.Pin}, {&p.Portal.CA, p.Overlay.CA},
-		{&p.Audience, "netbird-dashboard"}, {&p.Audience, "netbird-cli"},
-		{&p.Audience, "netbird-proxy-sales-2"}, {&p.Public.Issuer, "https://id.example/tenant"},
+		{&p.Audience, "netbranch-dashboard"}, {&p.Audience, "netbranch-cli"},
+		{&p.Audience, "netbranch-proxy-sales-2"}, {&p.Public.Issuer, "https://id.example/tenant"},
 	} {
 		old := *tc.field
 		*tc.field = tc.value

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=NetBranch
+Comment=NetBranch desktop client
+Exec=env WEBKIT_DISABLE_DMABUF_RENDERER=1 /usr/bin/netbranch-ui
+Icon=netbranch
+Type=Application
+Terminal=false
+Categories=Utility;
+Keywords=netbranch;
+StartupWMClass=org.wails.netbranch

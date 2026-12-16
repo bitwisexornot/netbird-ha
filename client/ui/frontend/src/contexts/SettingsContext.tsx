@@ -126,7 +126,7 @@ const useSettingsState = () => {
         load(true);
 
         const off = Events.On(
-            "netbird:event",
+            "netbranch:event",
             (e: { data?: { metadata?: { [k: string]: string | undefined } } }) => {
                 if (e.data?.metadata?.type === "config_changed") load(false);
             },

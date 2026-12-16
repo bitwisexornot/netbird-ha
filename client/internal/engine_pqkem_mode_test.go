@@ -5,8 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/client/internal/pqkem"
-	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/pqkem"
+	mgmProto "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func TestPQFloorFromProto(t *testing.T) {

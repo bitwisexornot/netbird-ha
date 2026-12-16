@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"reflect"
 
-	networkmapdb "github.com/netbirdio/netbird/management/internals/network_map_db"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 )
 
 const (

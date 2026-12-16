@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/netbirdio/netbird/management/internals/shared/db"
+	"github.com/bitwisexornot/netbranch/management/internals/shared/db"
 )
 
 //go:generate go tool mockgen -package accesslogs -destination=repository_mock.go -source=./repository.go -build_flags=-mod=mod

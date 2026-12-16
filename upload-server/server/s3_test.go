@@ -15,8 +15,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/server/testutil"
-	"github.com/netbirdio/netbird/upload-server/types"
+	"github.com/bitwisexornot/netbranch/management/server/testutil"
+	"github.com/bitwisexornot/netbranch/upload-server/types"
 )
 
 func Test_S3HandlerGetUploadURL(t *testing.T) {

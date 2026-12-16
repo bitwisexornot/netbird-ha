@@ -10,15 +10,15 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/e2e/harness"
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/e2e/harness"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 // TestVLLMProvider proves the proxy supports a self-hosted vLLM backend. vLLM is
 // OpenAI-compatible, so it uses the "vllm" catalog entry (KindCustom) and is
 // reached over plain HTTP — no TLS anywhere on the path:
 //
-//	client --tunnel--> netbird proxy --http--> vllm (:8000, OpenAI-compatible)
+//	client --tunnel--> netbranch proxy --http--> vllm (:8000, OpenAI-compatible)
 //
 // The mock vLLM server answers /v1/chat/completions with an OpenAI-shaped
 // completion carrying a non-zero usage block. The test asserts the chat returns

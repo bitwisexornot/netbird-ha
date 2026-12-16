@@ -5,8 +5,8 @@ package notifier
 import (
 	"net/netip"
 
-	"github.com/netbirdio/netbird/client/internal/listener"
-	"github.com/netbirdio/netbird/route"
+	"github.com/bitwisexornot/netbranch/client/internal/listener"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 type Notifier struct{}

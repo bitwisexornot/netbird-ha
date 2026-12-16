@@ -8,7 +8,7 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -57,7 +57,7 @@ func TestGetPeers(t *testing.T) {
 				{NetIP: netip.MustParsePrefix("192.168.16.1/20")},
 			},
 			Files: []nmdata.File{
-				{Path: "/usr/bin/netbird", ProcessIsRunning: false},
+				{Path: "/usr/bin/netbranch", ProcessIsRunning: false},
 			},
 			Capabilities: []int32{1, 2},
 			Flags: nmdata.Flags{
@@ -68,7 +68,7 @@ func TestGetPeers(t *testing.T) {
 		},
 		ProxyMeta: nmdata.ProxyMeta{
 			Embedded: true,
-			Cluster:  "cluster-1.netbird.services",
+			Cluster:  "cluster-1.netbranch.services",
 		},
 		Location: nmdata.PeerLocation{
 			CountryCode:  "DE",
@@ -100,7 +100,7 @@ func TestGetPeers(t *testing.T) {
 				{NetIP: netip.MustParsePrefix("192.168.17.1/20")},
 			},
 			Files: []nmdata.File{
-				{Path: "/usr/bin/netbird", ProcessIsRunning: false},
+				{Path: "/usr/bin/netbranch", ProcessIsRunning: false},
 			},
 			Capabilities: []int32{1, 2},
 			Flags: nmdata.Flags{
@@ -111,7 +111,7 @@ func TestGetPeers(t *testing.T) {
 		},
 		ProxyMeta: nmdata.ProxyMeta{
 			Embedded: true,
-			Cluster:  "cluster-2.netbird.services",
+			Cluster:  "cluster-2.netbranch.services",
 		},
 		Location: nmdata.PeerLocation{
 			CountryCode:  "DE",
@@ -143,7 +143,7 @@ func TestGetPeers(t *testing.T) {
 				{NetIP: netip.MustParsePrefix("192.168.18.1/20")},
 			},
 			Files: []nmdata.File{
-				{Path: "/usr/bin/netbird", ProcessIsRunning: false},
+				{Path: "/usr/bin/netbranch", ProcessIsRunning: false},
 			},
 			Capabilities: []int32{1, 2},
 			Flags: nmdata.Flags{
@@ -154,7 +154,7 @@ func TestGetPeers(t *testing.T) {
 		},
 		ProxyMeta: nmdata.ProxyMeta{
 			Embedded: true,
-			Cluster:  "cluster-3.netbird.services",
+			Cluster:  "cluster-3.netbranch.services",
 		},
 		Location: nmdata.PeerLocation{
 			CountryCode:  "DE",
@@ -169,8 +169,8 @@ func TestGetPeers(t *testing.T) {
 	assert.Contains(t, peers, peer3)
 
 	assert.Equal(t, clusterToPeersIdx, map[string][]*nmdata.Peer{
-		"cluster-1.netbird.services": {&peer1},
-		"cluster-2.netbird.services": {&peer2},
-		"cluster-3.netbird.services": {&peer3},
+		"cluster-1.netbranch.services": {&peer1},
+		"cluster-2.netbranch.services": {&peer2},
+		"cluster-3.netbranch.services": {&peer3},
 	})
 }

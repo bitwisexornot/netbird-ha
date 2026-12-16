@@ -6,12 +6,12 @@ import (
 	"testing"
 
 	"github.com/gorilla/mux"
-	peersmodule "github.com/netbirdio/netbird/management/internals/modules/peers"
-	nbcontext "github.com/netbirdio/netbird/management/server/context"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/shared/auth"
-	"github.com/netbirdio/netbird/shared/management/http/apiv1alpha1"
+	peersmodule "github.com/bitwisexornot/netbranch/management/internals/modules/peers"
+	nbcontext "github.com/bitwisexornot/netbranch/management/server/context"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/shared/auth"
+	"github.com/bitwisexornot/netbranch/shared/management/http/apiv1alpha1"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
 )

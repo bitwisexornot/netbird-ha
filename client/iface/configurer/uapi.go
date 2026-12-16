@@ -5,7 +5,7 @@ package configurer
 import (
 	"net"
 
-	"github.com/netbirdio/netbird/client/iface/wgbackend"
+	"github.com/bitwisexornot/netbranch/client/iface/wgbackend"
 )
 
 func openUAPI(deviceName string) (net.Listener, error) {

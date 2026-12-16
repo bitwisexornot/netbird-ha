@@ -55,7 +55,7 @@ func TestDeploymentObjects(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	run(UpgradeSQL())
+	run(DeploymentSQL())
 	check := func(want bool) {
 		t.Helper()
 		if verifyObjects(ctx, db.Statement.ConnPool, false) != want {

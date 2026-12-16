@@ -3,7 +3,7 @@ package main
 import (
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/combined/cmd"
+	"github.com/bitwisexornot/netbranch/combined/cmd"
 )
 
 func main() {

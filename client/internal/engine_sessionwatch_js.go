@@ -5,7 +5,7 @@ package internal
 import (
 	"time"
 
-	"github.com/netbirdio/netbird/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
 )
 
 // noopSessionWatcher is the js/wasm stand-in for sessionwatch.Watcher. The

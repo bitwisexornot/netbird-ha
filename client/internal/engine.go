@@ -25,65 +25,65 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/client/anonymize"
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	"github.com/netbirdio/netbird/client/firewall"
-	"github.com/netbirdio/netbird/client/firewall/firewalld"
-	firewallManager "github.com/netbirdio/netbird/client/firewall/manager"
-	"github.com/netbirdio/netbird/client/firewall/uspfilter/forwarder"
-	"github.com/netbirdio/netbird/client/iface"
-	"github.com/netbirdio/netbird/client/iface/device"
-	nbnetstack "github.com/netbirdio/netbird/client/iface/netstack"
-	"github.com/netbirdio/netbird/client/iface/udpmux"
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	"github.com/netbirdio/netbird/client/iface/wgbackend"
-	"github.com/netbirdio/netbird/client/internal/acl"
-	"github.com/netbirdio/netbird/client/internal/approval"
-	"github.com/netbirdio/netbird/client/internal/certproof"
-	"github.com/netbirdio/netbird/client/internal/debug"
-	"github.com/netbirdio/netbird/client/internal/dns"
-	dnsconfig "github.com/netbirdio/netbird/client/internal/dns/config"
-	"github.com/netbirdio/netbird/client/internal/dnsfwd"
-	"github.com/netbirdio/netbird/client/internal/expose"
-	"github.com/netbirdio/netbird/client/internal/lazyconn"
-	"github.com/netbirdio/netbird/client/internal/metrics"
-	"github.com/netbirdio/netbird/client/internal/netflow"
-	nftypes "github.com/netbirdio/netbird/client/internal/netflow/types"
-	"github.com/netbirdio/netbird/client/internal/networkmonitor"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/peer/guard"
-	icemaker "github.com/netbirdio/netbird/client/internal/peer/ice"
-	"github.com/netbirdio/netbird/client/internal/peerstore"
-	"github.com/netbirdio/netbird/client/internal/portforward"
-	"github.com/netbirdio/netbird/client/internal/pqkem"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/internal/relay"
-	"github.com/netbirdio/netbird/client/internal/rosenpass"
-	"github.com/netbirdio/netbird/client/internal/routemanager"
-	"github.com/netbirdio/netbird/client/internal/statemanager"
-	"github.com/netbirdio/netbird/client/internal/stdnet"
-	"github.com/netbirdio/netbird/client/internal/syncstore"
-	"github.com/netbirdio/netbird/client/internal/updater"
-	"github.com/netbirdio/netbird/client/jobexec"
-	"github.com/netbirdio/netbird/client/netevents"
-	cProto "github.com/netbirdio/netbird/client/proto"
-	"github.com/netbirdio/netbird/client/system"
-	nbdns "github.com/netbirdio/netbird/dns"
-	"github.com/netbirdio/netbird/route"
-	mgm "github.com/netbirdio/netbird/shared/management/client"
-	"github.com/netbirdio/netbird/shared/management/domain"
-	sharedgrpc "github.com/netbirdio/netbird/shared/management/grpc"
-	nbnetworkmap "github.com/netbirdio/netbird/shared/management/networkmap"
-	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
-	types "github.com/netbirdio/netbird/shared/management/types"
-	"github.com/netbirdio/netbird/shared/netiputil"
-	auth "github.com/netbirdio/netbird/shared/relay/auth/hmac"
-	relayClient "github.com/netbirdio/netbird/shared/relay/client"
-	signal "github.com/netbirdio/netbird/shared/signal/client"
-	sProto "github.com/netbirdio/netbird/shared/signal/proto"
-	"github.com/netbirdio/netbird/util"
-	"github.com/netbirdio/netbird/util/capture"
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/client/anonymize"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	"github.com/bitwisexornot/netbranch/client/firewall"
+	"github.com/bitwisexornot/netbranch/client/firewall/firewalld"
+	firewallManager "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	"github.com/bitwisexornot/netbranch/client/firewall/uspfilter/forwarder"
+	"github.com/bitwisexornot/netbranch/client/iface"
+	"github.com/bitwisexornot/netbranch/client/iface/device"
+	nbnetstack "github.com/bitwisexornot/netbranch/client/iface/netstack"
+	"github.com/bitwisexornot/netbranch/client/iface/udpmux"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	"github.com/bitwisexornot/netbranch/client/iface/wgbackend"
+	"github.com/bitwisexornot/netbranch/client/internal/acl"
+	"github.com/bitwisexornot/netbranch/client/internal/approval"
+	"github.com/bitwisexornot/netbranch/client/internal/certproof"
+	"github.com/bitwisexornot/netbranch/client/internal/debug"
+	"github.com/bitwisexornot/netbranch/client/internal/dns"
+	dnsconfig "github.com/bitwisexornot/netbranch/client/internal/dns/config"
+	"github.com/bitwisexornot/netbranch/client/internal/dnsfwd"
+	"github.com/bitwisexornot/netbranch/client/internal/expose"
+	"github.com/bitwisexornot/netbranch/client/internal/lazyconn"
+	"github.com/bitwisexornot/netbranch/client/internal/metrics"
+	"github.com/bitwisexornot/netbranch/client/internal/netflow"
+	nftypes "github.com/bitwisexornot/netbranch/client/internal/netflow/types"
+	"github.com/bitwisexornot/netbranch/client/internal/networkmonitor"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/peer/guard"
+	icemaker "github.com/bitwisexornot/netbranch/client/internal/peer/ice"
+	"github.com/bitwisexornot/netbranch/client/internal/peerstore"
+	"github.com/bitwisexornot/netbranch/client/internal/portforward"
+	"github.com/bitwisexornot/netbranch/client/internal/pqkem"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/relay"
+	"github.com/bitwisexornot/netbranch/client/internal/rosenpass"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/stdnet"
+	"github.com/bitwisexornot/netbranch/client/internal/syncstore"
+	"github.com/bitwisexornot/netbranch/client/internal/updater"
+	"github.com/bitwisexornot/netbranch/client/jobexec"
+	"github.com/bitwisexornot/netbranch/client/netevents"
+	cProto "github.com/bitwisexornot/netbranch/client/proto"
+	"github.com/bitwisexornot/netbranch/client/system"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	"github.com/bitwisexornot/netbranch/route"
+	mgm "github.com/bitwisexornot/netbranch/shared/management/client"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
+	sharedgrpc "github.com/bitwisexornot/netbranch/shared/management/grpc"
+	nbnetworkmap "github.com/bitwisexornot/netbranch/shared/management/networkmap"
+	mgmProto "github.com/bitwisexornot/netbranch/shared/management/proto"
+	types "github.com/bitwisexornot/netbranch/shared/management/types"
+	"github.com/bitwisexornot/netbranch/shared/netiputil"
+	auth "github.com/bitwisexornot/netbranch/shared/relay/auth/hmac"
+	relayClient "github.com/bitwisexornot/netbranch/shared/relay/client"
+	signal "github.com/bitwisexornot/netbranch/shared/signal/client"
+	sProto "github.com/bitwisexornot/netbranch/shared/signal/proto"
+	"github.com/bitwisexornot/netbranch/util"
+	"github.com/bitwisexornot/netbranch/util/capture"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 // PeerConnectionTimeoutMax is a timeout of an initial connection attempt to a remote peer.
@@ -117,7 +117,7 @@ type EngineConfig struct {
 	WgPort      int
 	WgIfaceName string
 
-	// WgAddr is the Wireguard local address (Netbird Network IP).
+	// WgAddr is the Wireguard local address (Netbranch Network IP).
 	// Contains both v4 and optional v6 overlay addresses.
 	WgAddr wgaddr.Address
 
@@ -461,7 +461,7 @@ func NewEngine(
 
 func (e *Engine) Stop() error {
 	if e == nil {
-		// this seems to be a very odd case but there was the possibility if the netbird down command comes before the engine is fully started
+		// this seems to be a very odd case but there was the possibility if the netbranch down command comes before the engine is fully started
 		log.Debugf("tried stopping engine that is nil")
 		return nil
 	}
@@ -481,7 +481,7 @@ func (e *Engine) Stop() error {
 		log.Warnf("shutdown timeout exceeded after %v, some goroutines may still be running", timeout)
 	}
 
-	log.Infof("stopped Netbird Engine")
+	log.Infof("stopped Netbranch Engine")
 
 	return nil
 }
@@ -707,7 +707,7 @@ func (e *Engine) pqModeChanged(conf *mgmProto.PeerConfig) bool {
 // Start creates a new WireGuard tunnel interface and listens to events from Signal and Management services
 // Connections to remote peers are not established here.
 // However, they will be established once an event with a list of peers to connect to will be received from Management Service
-func (e *Engine) Start(netbirdConfig *mgmProto.NetbirdConfig, mgmtURL *url.URL) (err error) {
+func (e *Engine) Start(netbranchConfig *mgmProto.NetbranchConfig, mgmtURL *url.URL) (err error) {
 	e.syncMsgMux.Lock()
 	defer e.syncMsgMux.Unlock()
 
@@ -767,8 +767,8 @@ func (e *Engine) Start(netbirdConfig *mgmProto.NetbirdConfig, mgmtURL *url.URL) 
 	}
 	e.dnsServer = dnsServer
 
-	// Populate DNS cache with NetbirdConfig and management URL for early resolution
-	if err := e.PopulateNetbirdConfig(netbirdConfig, mgmtURL); err != nil {
+	// Populate DNS cache with NetbranchConfig and management URL for early resolution
+	if err := e.PopulateNetbranchConfig(netbranchConfig, mgmtURL); err != nil {
 		log.Warnf("failed to populate DNS cache: %v", err)
 	}
 
@@ -1123,8 +1123,8 @@ func (e *Engine) forgetPQPeer(peerKey string) {
 	}
 }
 
-// PopulateNetbirdConfig populates the DNS cache with infrastructure domains from login response
-func (e *Engine) PopulateNetbirdConfig(netbirdConfig *mgmProto.NetbirdConfig, mgmtURL *url.URL) error {
+// PopulateNetbranchConfig populates the DNS cache with infrastructure domains from login response
+func (e *Engine) PopulateNetbranchConfig(netbranchConfig *mgmProto.NetbranchConfig, mgmtURL *url.URL) error {
 	if e.dnsServer == nil {
 		return nil
 	}
@@ -1136,11 +1136,11 @@ func (e *Engine) PopulateNetbirdConfig(netbirdConfig *mgmProto.NetbirdConfig, mg
 		}
 	}
 
-	// Populate NetbirdConfig domains if provided
-	if netbirdConfig != nil {
-		serverDomains := dnsconfig.ExtractFromNetbirdConfig(netbirdConfig)
+	// Populate NetbranchConfig domains if provided
+	if netbranchConfig != nil {
+		serverDomains := dnsconfig.ExtractFromNetbranchConfig(netbranchConfig)
 		if err := e.dnsServer.UpdateServerConfig(serverDomains); err != nil {
-			return fmt.Errorf("update DNS server config from NetbirdConfig: %w", err)
+			return fmt.Errorf("update DNS server config from NetbranchConfig: %w", err)
 		}
 	}
 
@@ -1192,7 +1192,7 @@ func (e *Engine) handleSync(update *mgmProto.SyncResponse) (syncErr error) {
 		return e.ctx.Err()
 	}
 
-	if e.lease != nil && !e.lease.authorize(update.GetSessionExpiresAt(), update.GetPolicyExpiresAt(), false, time.Now()) {
+	if e.lease != nil && !e.lease.authorizeNow(update.GetSessionExpiresAt(), update.GetPolicyExpiresAt(), false) {
 		e.clientCancel()
 		return errors.New("peer lease withdrawn")
 	}
@@ -1214,8 +1214,8 @@ func (e *Engine) handleSync(update *mgmProto.SyncResponse) (syncErr error) {
 		e.handleAutoUpdateVersion(nm.GetPeerConfig().GetAutoUpdate())
 	}
 
-	done := e.phase("netbird_config")
-	err := e.updateNetbirdConfig(update.GetNetbirdConfig())
+	done := e.phase("netbranch_config")
+	err := e.updateNetbranchConfig(update.GetNetbranchConfig())
 	done()
 	if err != nil {
 		return err
@@ -1320,8 +1320,8 @@ func (e *Engine) handleSync(update *mgmProto.SyncResponse) (syncErr error) {
 
 // extractDNSDomainFromFQDN returns the trailing dotted domain part of the
 // receiving peer's FQDN — the same value the management server fills as
-// dnsName when it builds the legacy NetworkMap. "peer42.netbird.cloud" →
-// "netbird.cloud". An empty string is returned for unrecognized formats.
+// dnsName when it builds the legacy NetworkMap. "peer42.netbranch.cloud" →
+// "netbranch.cloud". An empty string is returned for unrecognized formats.
 func extractDNSDomainFromFQDN(fqdn string) string {
 	for i := 0; i < len(fqdn); i++ {
 		if fqdn[i] == '.' && i+1 < len(fqdn) {
@@ -1331,10 +1331,10 @@ func extractDNSDomainFromFQDN(fqdn string) string {
 	return ""
 }
 
-// updateNetbirdConfig applies the management-provided NetBird configuration:
+// updateNetbranchConfig applies the management-provided NetBranch configuration:
 // STUN/TURN and relay servers, flow logging and DNS settings. A nil config is a no-op,
 // which is the case for sync updates carrying only a network map.
-func (e *Engine) updateNetbirdConfig(wCfg *mgmProto.NetbirdConfig) error {
+func (e *Engine) updateNetbranchConfig(wCfg *mgmProto.NetbranchConfig) error {
 	if wCfg == nil {
 		return nil
 	}
@@ -1365,7 +1365,7 @@ func (e *Engine) updateNetbirdConfig(wCfg *mgmProto.NetbirdConfig) error {
 
 	e.handleMetricsUpdate(wCfg.GetMetrics())
 
-	if err := e.PopulateNetbirdConfig(wCfg, nil); err != nil {
+	if err := e.PopulateNetbranchConfig(wCfg, nil); err != nil {
 		log.Warnf("Failed to update DNS server config: %v", err)
 	}
 
@@ -1606,10 +1606,8 @@ func (e *Engine) updateConfig(conf *mgmProto.PeerConfig) error {
 		return ErrResetConnection
 	}
 
-	if conf.GetSshConfig() != nil {
-		if err := e.updateSSH(conf.GetSshConfig()); err != nil {
-			log.Warnf("failed handling SSH server setup: %v", err)
-		}
+	if err := e.updateSSH(conf.GetSshConfig()); err != nil {
+		log.Warnf("failed handling SSH server setup: %v", err)
 	}
 
 	if err := e.updateVNC(); err != nil {
@@ -1726,7 +1724,7 @@ func (e *Engine) handleBundle(params *mgmProto.BundleParameters) (*mgmProto.JobR
 		LogPath:        e.config.LogPath,
 		TempDir:        e.config.TempDir,
 		ClientMetrics:  e.clientMetrics,
-		DaemonVersion:  version.NetbirdVersion(),
+		DaemonVersion:  version.NetbranchVersion(),
 		RefreshStatus: func() {
 			e.RunHealthProbes(e.ctx, true)
 		},
@@ -1830,7 +1828,10 @@ func (e *Engine) updateTURNs(turns []*mgmProto.ProtectedHostConfig) error {
 }
 
 func (e *Engine) updateNetworkMap(networkMap *mgmProto.NetworkMap) error {
-	managed := e.lease.managed()
+	// Temporary browser peers have no host interface and never accept
+	// kernel endpoint policy. Their authenticated Sync still enforces
+	// serial, map digest and generation deadlines before this operation.
+	managed := e.lease.managed() && !e.lease.browser
 	if managed && (e.firewall == nil || e.acl == nil || e.config.DisableFirewall) {
 		return errors.New("managed policy requires a local firewall")
 	}
@@ -1978,6 +1979,7 @@ func (e *Engine) reconcilePeers(networkMap *mgmProto.NetworkMap) ([]*mgmProto.Re
 	// side is applied locally, and so it isn't skipped on the RemotePeersIsEmpty
 	// cleanup path.
 	e.updateVNCServerAuth(networkMap.GetVncAuth())
+	e.updateSSHServerAuth(networkMap.GetSshAuth())
 
 	// cleanup request, most likely our peer has been deleted
 	if networkMap.GetRemotePeersIsEmpty() {
@@ -2017,8 +2019,6 @@ func (e *Engine) reconcilePeers(networkMap *mgmProto.NetworkMap) ([]*mgmProto.Re
 	if err := e.updateSSHClientConfig(remotePeers); err != nil {
 		log.Warnf("failed to update SSH client config: %v", err)
 	}
-
-	e.updateSSHServerAuth(networkMap.GetSshAuth())
 
 	return remotePeers, nil
 }
@@ -2464,7 +2464,7 @@ func (e *Engine) close() {
 		e.afpacketCapture = nil
 	}
 
-	log.Debugf("removing Netbird interface %s", e.config.WgIfaceName)
+	log.Debugf("removing Netbranch interface %s", e.config.WgIfaceName)
 
 	if e.wgInterface != nil {
 		// Drop the handle before the close starts: a retune that loads it
@@ -2472,7 +2472,7 @@ func (e *Engine) close() {
 		// for an engine that is already gone.
 		e.wgDevice.Store(nil)
 		if err := e.wgInterface.Close(); err != nil {
-			log.Errorf("failed closing Netbird interface %s %v", e.config.WgIfaceName, err)
+			log.Errorf("failed closing Netbranch interface %s %v", e.config.WgIfaceName, err)
 		}
 		e.wgInterface = nil
 		e.statusRecorder.SetWgIface(nil)
@@ -3275,12 +3275,13 @@ func convertToOfferAnswer(msg *sProto.Message) (*peer.OfferAnswer, error) {
 			Pwd:   remoteCred.Pwd,
 		},
 		WgListenPort:    int(msg.GetBody().GetWgListenPort()),
-		Version:         msg.GetBody().GetNetBirdVersion(),
+		Version:         msg.GetBody().GetNetBranchVersion(),
 		RosenpassPubKey: rosenpassPubKey,
 		RosenpassAddr:   rosenpassAddr,
 		MlkemPayload:    msg.GetBody().GetMlkemPayload(),
 		MlkemPort:       uint16(mlkemPort),
 		RelaySrvAddress: msg.GetBody().GetRelayServerAddress(),
+		BrowserRelay:    slices.Contains(msg.GetBody().GetFeaturesSupported(), signal.BrowserRelay),
 		RelaySrvIP:      relayIP,
 		SessionID:       sessionID,
 	}

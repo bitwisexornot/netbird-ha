@@ -8,14 +8,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/iface/wgaddr"
-	nbdns "github.com/netbirdio/netbird/dns"
-	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	mgmProto "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func TestCreatePTRRecord_IPv4(t *testing.T) {
 	record := nbdns.SimpleRecord{
-		Name:  "peer1.netbird.cloud.",
+		Name:  "peer1.netbranch.cloud.",
 		Type:  int(dns.TypeA),
 		Class: nbdns.DefaultClass,
 		TTL:   300,
@@ -27,12 +27,12 @@ func TestCreatePTRRecord_IPv4(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "5.0.64.100.in-addr.arpa.", ptr.Name)
 	assert.Equal(t, int(dns.TypePTR), ptr.Type)
-	assert.Equal(t, "peer1.netbird.cloud.", ptr.RData)
+	assert.Equal(t, "peer1.netbranch.cloud.", ptr.RData)
 }
 
 func TestCreatePTRRecord_IPv6(t *testing.T) {
 	record := nbdns.SimpleRecord{
-		Name:  "peer1.netbird.cloud.",
+		Name:  "peer1.netbranch.cloud.",
 		Type:  int(dns.TypeAAAA),
 		Class: nbdns.DefaultClass,
 		TTL:   300,
@@ -44,12 +44,12 @@ func TestCreatePTRRecord_IPv6(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.7.6.5.4.3.2.1.0.0.d.f.ip6.arpa.", ptr.Name)
 	assert.Equal(t, int(dns.TypePTR), ptr.Type)
-	assert.Equal(t, "peer1.netbird.cloud.", ptr.RData)
+	assert.Equal(t, "peer1.netbranch.cloud.", ptr.RData)
 }
 
 func TestCreatePTRRecord_OutOfRange(t *testing.T) {
 	record := nbdns.SimpleRecord{
-		Name:  "peer1.netbird.cloud.",
+		Name:  "peer1.netbranch.cloud.",
 		Type:  int(dns.TypeA),
 		RData: "10.0.0.1",
 	}
@@ -101,11 +101,11 @@ func TestCollectPTRRecords_BothFamilies(t *testing.T) {
 	config := &nbdns.Config{
 		CustomZones: []nbdns.CustomZone{
 			{
-				Domain: "netbird.cloud.",
+				Domain: "netbranch.cloud.",
 				Records: []nbdns.SimpleRecord{
-					{Name: "peer1.netbird.cloud.", Type: int(dns.TypeA), RData: "100.64.0.1"},
-					{Name: "peer1.netbird.cloud.", Type: int(dns.TypeAAAA), RData: "fd00::1"},
-					{Name: "peer2.netbird.cloud.", Type: int(dns.TypeA), RData: "100.64.0.2"},
+					{Name: "peer1.netbranch.cloud.", Type: int(dns.TypeA), RData: "100.64.0.1"},
+					{Name: "peer1.netbranch.cloud.", Type: int(dns.TypeAAAA), RData: "fd00::1"},
+					{Name: "peer2.netbranch.cloud.", Type: int(dns.TypeA), RData: "100.64.0.2"},
 				},
 			},
 		},
@@ -122,9 +122,9 @@ func TestAddReverseZone_IPv6(t *testing.T) {
 	config := &nbdns.Config{
 		CustomZones: []nbdns.CustomZone{
 			{
-				Domain: "netbird.cloud.",
+				Domain: "netbranch.cloud.",
 				Records: []nbdns.SimpleRecord{
-					{Name: "peer1.netbird.cloud.", Type: int(dns.TypeAAAA), RData: "fd00:1234:5678::1"},
+					{Name: "peer1.netbranch.cloud.", Type: int(dns.TypeAAAA), RData: "fd00:1234:5678::1"},
 				},
 			},
 		},
@@ -149,9 +149,9 @@ func TestToDNSConfig_ZoneFlagsPreserved(t *testing.T) {
 		ServiceEnable: true,
 		CustomZones: []*mgmProto.CustomZone{
 			{
-				Domain: "netbird.cloud.",
+				Domain: "netbranch.cloud.",
 				Records: []*mgmProto.SimpleRecord{
-					{Name: "peer1.netbird.cloud.", Type: int64(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "100.64.0.1"},
+					{Name: "peer1.netbranch.cloud.", Type: int64(dns.TypeA), Class: nbdns.DefaultClass, TTL: 300, RData: "100.64.0.1"},
 				},
 			},
 			{
@@ -173,7 +173,7 @@ func TestToDNSConfig_ZoneFlagsPreserved(t *testing.T) {
 		zones[zone.Domain] = zone
 	}
 
-	peerZone, ok := zones["netbird.cloud."]
+	peerZone, ok := zones["netbranch.cloud."]
 	require.True(t, ok, "peer zone must survive")
 	assert.False(t, peerZone.NonAuthoritative, "the built-in peer zone owns the account domain and stays authoritative")
 

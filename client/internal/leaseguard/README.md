@@ -1,17 +1,19 @@
-<!-- README.md|client/internal/leaseguard/README.md|rev 4.0.0 -->
+<!-- README.md|client/internal/leaseguard/README.md|rev 4.1.0 -->
 # Short-lived policy for direct Linux peers
 
 This optional generation-two capability is for a controlled trial. The site must already require online policy enforcement. Omitting `endpointPolicy` keeps that generation's interface-wide timeout. It does not produce installation receipts.
 
 ## Enrollment
 
-1. Inventory both Management arms and all peers in scope. Require matching builds, Linux kernel WireGuard, nftables with timed sets and wall-clock expressions, a working firewall, a protected network namespace and a trustworthy clock. A single privileged owner must control the device, routes and policy tables. Reserve the `netbird_lease_` table prefix. Never let another firewall manager flush these tables.
+1. Inventory both Management arms and all peers in scope. Require matching builds, Linux kernel WireGuard, nftables with timed sets and wall-clock expressions, a working firewall, a protected network namespace and a trustworthy clock. A single privileged owner must control the device, routes and policy tables. Reserve the `netbranch_lease_` table prefix. Never let another firewall manager flush these tables.
 2. Restrict this deployment to direct host peers. Each remote key can have one or two unique host addresses (`/32` or `/128`). Limit one map to 4,096 peers. A routed prefix, legacy implicit firewall policy, unsupported device or ambiguous key binding closes access. Transit traffic is always denied. Windows, Android and userspace networking have no qualified equivalent and cannot participate.
 3. Fence writes and stop both Management arms. Apply [endpoint_policy.sql](../../../management/server/authority/endpoint_policy.sql) once as the schema owner on the active writer in the approved Management schema. Grant only `SELECT, INSERT, UPDATE` on `authority_endpoint_current` to the Management runtime role. Keep deletion, ownership, DDL and schema creation out of that role. Keep this table and all projection floors in the consistent database backup. Stop if the active writer or retained floors cannot be independently verified.
 4. Include `"endpointPolicy": 1` in the reviewed deployment profile **before** sealing and approving its digest. Reconcile both arms with the same approved commitment. Never edit a running site's profile in place or reuse an approval made without this field. Without an approved transition, leave the site offline. Missing projection state blocks readiness.
 5. Start with isolated peers. Check participant, boot, stream and map continuity and the unrelated peer's traffic every time a key is retired. A successful login alone cannot qualify a site. To retreat, close admission, wait for all timed grants to expire, verify packet denial and follow the approved deployment replacement procedure. Preserve the prior writer and receipt evidence.
 
-## Client 4.0.0 readiness and recovery
+## Client 4.1.0 readiness and recovery
+
+A direct peer starts with a new kernel gate that drops every packet. While that gate is closed, interface setup and the first Sync have a maximum of 30 seconds, capped by the human login expiry. The initial login checkpoint can expire during that interval without admitting traffic. A current authenticated Sync must supply the map, endpoint grants and their own deadline. A heartbeat or a session extension cannot open this gate. Once the first Sync arrives, the ordinary signed cutoff applies immediately. Startup time cannot prolong a live grant.
 
 The authenticated map and kernel gate must be installed and the first encrypted receipt accepted before the daemon reports an active direct connection. A short policy deadline can expire while an interactive extension is traveling through the authority. If Management has committed a valid renewal and the matching receipt is durable, the new user deadline remains valid for a fresh login. The expired map stays closed. Up to three consecutive recovery attempts use only peer proof, never the bearer. Recovery cannot extend an unsupported or expired grant.
 

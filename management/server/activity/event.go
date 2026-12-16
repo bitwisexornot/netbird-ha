@@ -31,7 +31,7 @@ type Event struct {
 	// TargetID is the ID of an object that was effected by the event (e.g., a peer)
 	TargetID string
 	// AccountID is the ID of an account where the event happened
-	AccountID string `gorm:"index;index:idx_events_account_timestamp,priority:1,option:CONCURRENTLY"`
+	AccountID string `gorm:"index;index:idx_events_account_timestamp,priority:1"`
 
 	// Meta of the event, e.g. deleted peer information like name, IP, etc
 	Meta map[string]any `gorm:"serializer:json"`

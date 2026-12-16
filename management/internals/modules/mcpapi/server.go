@@ -1,4 +1,4 @@
-// server.go|management/internals/modules/mcpapi/server.go|rev 4.0.0
+// server.go|management/internals/modules/mcpapi/server.go|rev 4.1.0
 package mcpapi
 
 import (
@@ -15,9 +15,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/mcptrust"
+	"github.com/bitwisexornot/netbranch/version"
 	"github.com/gorilla/mux"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
-	"github.com/netbirdio/netbird/management/server/mcptrust"
 )
 
 const (
@@ -146,17 +147,20 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		send(w, 400, rpcError(nil, -32600, "Invalid Request"))
 		return
 	}
-	versions := r.Header.Values("MCP-Protocol-Version")
-	if len(versions) > 1 || len(versions) == 1 && versions[0] != Protocol || len(versions) == 0 && req.Method != "initialize" {
+	if len(req.ID) == 0 {
 		w.WriteHeader(400)
 		return
 	}
-	if len(req.ID) == 0 {
-		if req.Method == "notifications/initialized" && emptyParams(req.Params) && check("") {
-			w.WriteHeader(202)
-			return
+	if failure := req.bind(r.Header); failure != nil {
+		status := http.StatusBadRequest
+		if failure["error"].(object)["code"] == -32601 {
+			status = http.StatusNotFound
 		}
-		w.WriteHeader(400)
+		send(w, status, failure)
+		return
+	}
+	if !supportedMethod(req.Method) {
+		send(w, 404, rpcError(req.ID, -32601, "Method not found. Supported MCP version "+Protocol))
 		return
 	}
 	result, tool, freshness := s.execute(bound, proof, req, check)
@@ -246,15 +250,15 @@ func rpcError(id json.RawMessage, code int, message string) object {
 	return object{"jsonrpc": "2.0", "id": id, "error": object{"code": code, "message": message}}
 }
 
-type initializeParams struct {
-	ProtocolVersion string `json:"protocolVersion"`
-	Capabilities    object `json:"capabilities"`
-	ClientInfo      struct {
-		Name    string `json:"name"`
-		Version string `json:"version"`
-		Title   string `json:"title,omitempty"`
-	} `json:"clientInfo"`
+func supportedMethod(method string) bool {
+	switch method {
+	case "server/discover", "tools/list", "tools/call", "resources/list", "resources/templates/list", "resources/read", "prompts/list", "prompts/get":
+		return true
+	default:
+		return false
+	}
 }
+
 type listParams struct {
 	Cursor string `json:"cursor,omitempty"`
 }
@@ -269,17 +273,17 @@ func (s *server) execute(ctx context.Context, p *mcptrust.Proof, r request, chec
 	var result object
 	tool := ""
 	switch r.Method {
-	case "initialize":
-		var init initializeParams
-		if transport.Decode(r.Params, &init) != nil || init.ClientInfo.Name == "" || init.ClientInfo.Version == "" || init.ProtocolVersion != Protocol {
-			return invalid(), "", 0
-		}
-		result = object{"protocolVersion": Protocol, "capabilities": object{"tools": object{"listChanged": false}}, "serverInfo": object{"name": "netbird-ha", "version": "4.0.0"}, "_meta": object{"catalog": CatalogSHA256()}}
-	case "ping":
+	case "server/discover":
 		if !emptyParams(r.Params) {
 			return invalid(), "", 0
 		}
-		result = object{}
+		result = object{"supportedVersions": []string{Protocol}, "capabilities": object{"tools": object{}, "resources": object{}, "prompts": object{}}}
+	case "resources/list", "resources/templates/list", "resources/read", "prompts/list", "prompts/get":
+		var ok bool
+		result, tool, freshness, ok = s.auxiliary(ctx, p, r, check)
+		if !ok {
+			return invalid(), tool, 0
+		}
 	case "tools/list":
 		var list listParams
 		if len(r.Params) > 0 && transport.Decode(r.Params, &list) != nil {
@@ -344,8 +348,22 @@ func (s *server) execute(ctx context.Context, p *mcptrust.Proof, r request, chec
 			message = string(raw)
 		}
 		result = object{"content": []object{{"type": "text", "text": message}}, "isError": err != nil}
+		if err == nil {
+			result["structuredContent"] = out
+		}
 	default:
 		return rpcError(r.ID, -32601, "Method not found"), "", 0
+	}
+	meta := object{protocolNS + "serverInfo": object{"name": "netbranch", "version": version.NetbranchVersion()}}
+	if r.Method == "server/discover" {
+		meta["catalog"] = CatalogSHA256()
+	}
+	result["_meta"] = meta
+	result["resultType"] = "complete"
+	switch r.Method {
+	case "server/discover", "tools/list", "resources/list", "resources/templates/list", "resources/read", "prompts/list":
+		result["ttlMs"] = 0
+		result["cacheScope"] = "private"
 	}
 	return object{"jsonrpc": "2.0", "id": r.ID, "result": result}, tool, freshness
 }

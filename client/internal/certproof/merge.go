@@ -6,7 +6,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/shared/management/certposture"
+	"github.com/bitwisexornot/netbranch/shared/management/certposture"
 )
 
 // mergeProofs appends the user session proofs to the device proofs, dropping one whose

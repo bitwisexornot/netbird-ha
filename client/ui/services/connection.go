@@ -13,8 +13,8 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/client/internal/portal"
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/internal/portal"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 // LoginParams are the inputs to Login.

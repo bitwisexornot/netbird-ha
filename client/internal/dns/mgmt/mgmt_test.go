@@ -11,9 +11,9 @@ import (
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/assert"
 
-	dnsconfig "github.com/netbirdio/netbird/client/internal/dns/config"
-	"github.com/netbirdio/netbird/client/internal/dns/test"
-	"github.com/netbirdio/netbird/shared/management/domain"
+	dnsconfig "github.com/bitwisexornot/netbranch/client/internal/dns/config"
+	"github.com/bitwisexornot/netbranch/client/internal/dns/test"
+	"github.com/bitwisexornot/netbranch/shared/management/domain"
 )
 
 func TestResolver_NewResolver(t *testing.T) {
@@ -87,8 +87,8 @@ func TestResolver_ExtractDomainFromURL(t *testing.T) {
 	}{
 		{
 			name:        "HTTPS URL with port",
-			urlStr:      "https://api.netbird.io:443",
-			expectedDom: "api.netbird.io",
+			urlStr:      "https://api.netbranch.invalid:443",
+			expectedDom: "api.netbranch.invalid",
 			expectError: false,
 		},
 		{
@@ -99,8 +99,8 @@ func TestResolver_ExtractDomainFromURL(t *testing.T) {
 		},
 		{
 			name:        "URL with path",
-			urlStr:      "https://relay.netbird.io/status",
-			expectedDom: "relay.netbird.io",
+			urlStr:      "https://relay.netbranch.invalid/status",
+			expectedDom: "relay.netbranch.invalid",
 			expectError: false,
 		},
 		{

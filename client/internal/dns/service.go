@@ -5,7 +5,7 @@ import (
 
 	"github.com/miekg/dns"
 
-	firewall "github.com/netbirdio/netbird/client/firewall/manager"
+	firewall "github.com/bitwisexornot/netbranch/client/firewall/manager"
 )
 
 const (

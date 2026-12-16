@@ -1,7 +1,7 @@
 package auth
 
 import (
-	authv2 "github.com/netbirdio/netbird/shared/relay/auth/hmac/v2"
+	authv2 "github.com/bitwisexornot/netbranch/shared/relay/auth/hmac/v2"
 )
 
 type TimedHMACValidator struct {

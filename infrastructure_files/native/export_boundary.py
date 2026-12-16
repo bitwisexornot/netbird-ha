@@ -15,16 +15,16 @@ import time
 from urllib.parse import urlsplit
 import uuid
 
-import convert_identity as converter
+import identity_profile as converter
 import edge
 
 ARTIFACTS = {"managementBinary", "portalguardBinary", "nativeClient", "proxyBinary"}
 EVIDENCE = {"authenticationRefusals", "nativeRenewal", "browserRefusals", "privateProxyDecisions",
             "managementPreflight", "eventsPreflight", "dashboardProfile", "cliProfile"}
 FIELDS = {"mode", "source", "effective", "dashboard", "guard", "edge", "serviceDirectory",
-          "release", "arm", "assets", "evidence", "migration", "issuerEndpoints", "expectedFiles"}
-SCOPE = "wave.racks.integration-boundary.v2"
-BINDING = "wave.racks.peer-release.v1"
+          "release", "arm", "assets", "evidence", "commissioning", "issuerEndpoints", "expectedFiles"}
+SCOPE = "netbranch.deployment"
+BINDING = "netbranch.release"
 
 
 def check(value):
@@ -100,7 +100,7 @@ def profile(path, mode):
         check(mode == "standalone" and set(service) <= converter.STANDALONE | {"DeploymentFile"})
         value = service["Identity"]
     converter.check_profile(value)
-    check(value["jwksURL"] == value["dashboardOrigin"] + "/.well-known/jwks.json")
+    check(value["jwksURL"] == value["issuer"] + "/.well-known/jwks.json")
     return value
 
 
@@ -129,7 +129,7 @@ def projection(cfg):
         exact(guard[link], ["address", "serverName", "ca"])
         check(guard[link]["serverName"] == server)
     for path in (guard["certificate"], guard["portal"]["ca"], guard["traefik"]["ca"]):
-        check(re.fullmatch(r"/etc/netbird-ha/[a-zA-Z0-9_./-]+", path) and ".." not in path)
+        check(re.fullmatch(r"/etc/netbranch/[a-zA-Z0-9_./-]+", path) and ".." not in path)
     check(re.fullmatch(r"(?:127\.0\.0\.1|\[::1\]):[0-9]{1,5}", guard["readiness"]))
     check(re.fullmatch(r"(?:[0-9.]+|\[[a-fA-F0-9:]+\]):[0-9]{1,5}", guard["listen"]))
     edge_cfg = parse(measure(cfg["edge"]))["edge"]
@@ -150,10 +150,10 @@ def projection(cfg):
     check(evidence["managementPreflight"] != evidence["eventsPreflight"])
     evidence["managementConfiguration"] = sha(encode(dict(unit=measured["unit"], static=measured["dashboardManifest"],
                                                           files=digests)))
-    migration = cfg["migration"]
-    exact(migration, ("planSha256", "reviewedSha256", "signer"))
-    uuid4(migration["signer"])
-    check(pin(migration["planSha256"]) == migration["reviewedSha256"])
+    commissioning = cfg["commissioning"]
+    exact(commissioning, ("planSha256", "reviewedSha256", "signer"))
+    uuid4(commissioning["signer"])
+    check(pin(commissioning["planSha256"]) == commissioning["reviewedSha256"])
     raw = measure(cfg["release"])
     release = parse(raw)
     exact(release, ARTIFACTS | {"contract", "generation", "revision", "pair", "expires", "forkArchiveSha256"})
@@ -162,17 +162,17 @@ def projection(cfg):
     check(type(release["revision"]) is int and release["revision"] > 0 and cfg["arm"] in ("A", "B"))
     check(re.fullmatch(r"[a-zA-Z0-9_.-]{1,128}", release["pair"]))
     uuid4(release["generation"])
-    projection = dict(peer, dashboardAudience="netbird-dashboard", cliAudience="netbird-cli")
+    projection = dict(peer, dashboardAudience="netbranch-dashboard", cliAudience="netbranch-cli")
     projection.update({k: identity[k] for k in ("issuer", "tenant", "dashboardOrigin", "clientOrigin")})
     # No credentials can be commissioned through a human-only evidence export.
     policy = dict(authentication="user-only", machineEnrollment=False, setupEnrollment=False,
                   patAuthentication=False, workloadCredentials="service-identity-only",
-                  nativeRenewal="fresh-interactive", browserSSH=False, browserRDP=False,
-                  browserVNC=False, interactiveProxy=False, privateProxy="live-management-per-request",
+                  nativeRenewal="fresh-interactive", browserSSH=True, browserRDP=False,
+                  browserVNC=True, interactiveProxy=False, privateProxy="live-management-per-request",
                   reuseDecision=False, decisionTimeoutSeconds=5)
     files["boundary.json"] = encode(dict(contract=SCOPE, pair=release["pair"], generation=release["generation"],
-        revision=release["revision"], arm=cfg["arm"], files=digests, policy=policy, wave=projection,
-        evidence=evidence, migration=migration, activation=None, releasePolicySha256=sha(raw),
+        revision=release["revision"], arm=cfg["arm"], files=digests, policy=policy, issuer=projection,
+        evidence=evidence, commissioning=commissioning, activation=None, releasePolicySha256=sha(raw),
         forkArchiveSha256=pin(release["forkArchiveSha256"])))
     check(len(files["boundary.json"]) <= 65536)
     return files

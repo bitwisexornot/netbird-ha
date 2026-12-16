@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/components/dialog/ConfirmDialog";
 import { useAutoSizeWindow } from "@/hooks/useAutoSizeWindow";
 import { errorDialogFor } from "@/lib/errors";
 import i18next from "@/lib/i18n";
-import { isNetbirdCloud } from "@/hooks/useManagementUrl";
+import { isNetbranchCloud } from "@/hooks/useManagementUrl";
 import { WelcomeStepTray } from "./WelcomeStepTray";
 import { WelcomeStepManagement } from "./WelcomeStepManagement";
 
@@ -29,7 +29,7 @@ function shouldShowManagementStep(
     // holds whether we pass an ID or the legacy name.
     if (activeProfileId !== "default") return false;
     if (email.trim() !== "") return false;
-    return isNetbirdCloud(managementUrl);
+    return isNetbranchCloud(managementUrl);
 }
 
 type InitialState = {

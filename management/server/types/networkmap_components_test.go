@@ -10,15 +10,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	resourceTypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
-	routerTypes "github.com/netbirdio/netbird/management/server/networks/routers/types"
-	networkTypes "github.com/netbirdio/netbird/management/server/networks/types"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/posture"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/route"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	resourceTypes "github.com/bitwisexornot/netbranch/management/server/networks/resources/types"
+	routerTypes "github.com/bitwisexornot/netbranch/management/server/networks/routers/types"
+	networkTypes "github.com/bitwisexornot/netbranch/management/server/networks/types"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/posture"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/route"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 )
 
 func networkMapFromComponents(t *testing.T, account *types.Account, peerID string, validatedPeers map[string]struct{}) *types.NetworkMap {
@@ -26,7 +26,7 @@ func networkMapFromComponents(t *testing.T, account *types.Account, peerID strin
 	return account.GetPeerNetworkMapFromComponents(
 		context.Background(),
 		peerID,
-		account.GetPeersCustomZone(context.Background(), "netbird.io"),
+		account.GetPeersCustomZone(context.Background(), "netbranch.io"),
 		nil,
 		validatedPeers,
 		account.GetResourcePoliciesMap(),
@@ -243,7 +243,7 @@ func TestNetworkMapComponents_SkipRouteFirewallRules(t *testing.T) {
 	components := account.GetPeerNetworkMapComponents(
 		ctx,
 		"peer-router-1",
-		account.GetPeersCustomZone(ctx, "netbird.io"),
+		account.GetPeersCustomZone(ctx, "netbranch.io"),
 		nil,
 		validated,
 		account.GetResourcePoliciesMap(),
@@ -572,13 +572,13 @@ func TestNetworkMapComponents_SSHAuthorizedUserBlocked(t *testing.T) {
 		Rules: []*types.PolicyRule{
 			{
 				ID: "rule-ssh-blocked", Name: "SSH blocked user", Enabled: true,
-				Action: types.PolicyTrafficActionAccept, Protocol: types.PolicyRuleProtocolNetbirdSSH,
+				Action: types.PolicyTrafficActionAccept, Protocol: types.PolicyRuleProtocolNetbranchSSH,
 				Sources: []string{"group-src"}, Destinations: []string{"group-dst"},
 				AuthorizedUser: "user-2",
 			},
 			{
 				ID: "rule-ssh-active", Name: "SSH active user", Enabled: true,
-				Action: types.PolicyTrafficActionAccept, Protocol: types.PolicyRuleProtocolNetbirdSSH,
+				Action: types.PolicyTrafficActionAccept, Protocol: types.PolicyRuleProtocolNetbranchSSH,
 				Sources: []string{"group-src"}, Destinations: []string{"group-dst"},
 				AuthorizedUser: "user-1",
 			},
@@ -605,7 +605,7 @@ func TestNetworkMapComponents_SSHAuthorizedUserBlocked(t *testing.T) {
 
 func sshPolicy(accountID string, rule *types.PolicyRule) *types.Policy {
 	rule.Enabled = true
-	rule.Protocol = types.PolicyRuleProtocolNetbirdSSH
+	rule.Protocol = types.PolicyRuleProtocolNetbranchSSH
 	rule.Sources = []string{"group-src"}
 	rule.Destinations = []string{"group-dst"}
 	return &types.Policy{ID: "policy-" + rule.ID, Name: rule.ID, Enabled: true, AccountID: accountID, Rules: []*types.PolicyRule{rule}}
@@ -653,7 +653,7 @@ func TestNetworkMapComponents_SSHRuleWithoutPortsIsPort22(t *testing.T) {
 	for _, fr := range nm.FirewallRules {
 		if fr.PolicyID == "rule-ssh-noports" && fr.PeerIP == srcIP && fr.Direction == types.FirewallRuleDirectionIN {
 			assert.Equal(t, "tcp", fr.Protocol)
-			assert.NotEmpty(t, fr.Port, "port-less netbird-ssh rule must not open all TCP ports")
+			assert.NotEmpty(t, fr.Port, "port-less netbranch-ssh rule must not open all TCP ports")
 			ports = append(ports, fr.Port)
 		}
 	}

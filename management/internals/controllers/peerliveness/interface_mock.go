@@ -14,8 +14,8 @@ import (
 	reflect "reflect"
 	time "time"
 
-	peer "github.com/netbirdio/netbird/management/server/peer"
-	types "github.com/netbirdio/netbird/management/server/types"
+	peer "github.com/bitwisexornot/netbranch/management/server/peer"
+	types "github.com/bitwisexornot/netbranch/management/server/types"
 	gomock "go.uber.org/mock/gomock"
 )
 

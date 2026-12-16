@@ -8,24 +8,24 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-version"
-	nbversion "github.com/netbirdio/netbird/version"
+	nbversion "github.com/bitwisexornot/netbranch/version"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	integrationsConfig "github.com/netbirdio/management-integrations/integrations/config"
+	integrationsConfig "github.com/bitwisexornot/netbranch/management/internals/integrations/config"
 
-	auth "github.com/netbirdio/netbird/shared/sessionauth"
+	auth "github.com/bitwisexornot/netbranch/shared/sessionauth"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/controller/cache"
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/networkmap"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	"github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/shared/netiputil"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/controller/cache"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/netiputil"
 )
 
 const (
-	// deprecatedRemotePeersVersion is the version of Netbird that introduced the NetworkMap.RemotePeers field, deprecated in favor of RemotePeers.
+	// deprecatedRemotePeersVersion is the version of Netbranch that introduced the NetworkMap.RemotePeers field, deprecated in favor of RemotePeers.
 	deprecatedRemotePeersVersion = "0.29.3"
 )
 
@@ -41,11 +41,11 @@ func init() {
 	precomputedDeprecatedRemotePeersConstraint = constraint
 }
 
-// toNetbirdConfig converts the server configuration to the wire representation. It returns
+// toNetbranchConfig converts the server configuration to the wire representation. It returns
 // nil when no server config is set (the fan-out network-map path) because clients treat any
 // non-nil config as authoritative: a config without a relay section is interpreted as relay
 // disabled and wipes the clients' relay URLs.
-func toNetbirdConfig(config *nbconfig.Config, turnCredentials *Token, relayToken *Token, extraSettings *types.ExtraSettings, settings *nmdata.AccountSettingsInfo) *proto.NetbirdConfig {
+func toNetbranchConfig(config *nbconfig.Config, turnCredentials *Token, relayToken *Token, extraSettings *types.ExtraSettings, settings *nmdata.AccountSettingsInfo) *proto.NetbranchConfig {
 	if config == nil {
 		return nil
 	}
@@ -101,7 +101,7 @@ func toNetbirdConfig(config *nbconfig.Config, turnCredentials *Token, relayToken
 		}
 	}
 
-	nbConfig := &proto.NetbirdConfig{
+	nbConfig := &proto.NetbranchConfig{
 		Stuns:  stuns,
 		Turns:  turns,
 		Signal: signalCfg,
@@ -122,7 +122,7 @@ func toPeerConfig(peer *nmdata.Peer, network *nmdata.Network, dnsName string, se
 	fqdn := peer.FQDN(dnsName)
 
 	sshConfig := &proto.SSHConfig{
-		SshEnabled: peer.SSHEnabled || enableSSH,
+		SshEnabled: enableSSH && !peer.SSHEnabled,
 	}
 
 	peerConfig := &proto.PeerConfig{
@@ -169,9 +169,9 @@ func ToSyncResponse(ctx context.Context, config *nbconfig.Config, httpConfig *nb
 		Checks: toProtocolChecks(ctx, checks),
 	}
 
-	nbConfig := toNetbirdConfig(config, turnCredentials, relayCredentials, extraSettings, settings)
-	extendedConfig := integrationsConfig.ExtendNetBirdConfig(peer.ID, peerGroups, nbConfig, extraSettings)
-	response.NetbirdConfig = extendedConfig
+	nbConfig := toNetbranchConfig(config, turnCredentials, relayCredentials, extraSettings, settings)
+	extendedConfig := integrationsConfig.ExtendNetBranchConfig(peer.ID, peerGroups, nbConfig, extraSettings)
+	response.NetbranchConfig = extendedConfig
 
 	remotePeers := make([]*proto.RemotePeerConfig, 0, len(networkMap.Peers)+len(networkMap.OfflinePeers))
 	remotePeers = networkmap.AppendRemotePeerConfig(remotePeers, networkMap.Peers, dnsName, includeIPv6, localIsProxy)

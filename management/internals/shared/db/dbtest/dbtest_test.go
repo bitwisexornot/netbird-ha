@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/internals/shared/db"
+	"github.com/bitwisexornot/netbranch/management/internals/shared/db"
 )
 
 func TestNewConn_IgnoresSqliteFileOverride(t *testing.T) {

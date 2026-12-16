@@ -5,8 +5,8 @@ import (
 	"math"
 	"path/filepath"
 
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 )
 
 // Use the same policy, replica and custody checks for admission and rotation.

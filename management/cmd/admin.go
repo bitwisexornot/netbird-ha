@@ -6,12 +6,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/netbirdio/netbird/formatter/hook"
-	admincmd "github.com/netbirdio/netbird/management/cmd/admin"
-	tokencmd "github.com/netbirdio/netbird/management/cmd/token"
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/formatter/hook"
+	admincmd "github.com/bitwisexornot/netbranch/management/cmd/admin"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 var adminDatadir string
@@ -20,13 +19,6 @@ var adminDatadir string
 func newAdminCommands() *cobra.Command {
 	cmd := admincmd.NewCommands(withAdminStoreOnly)
 	cmd.PersistentFlags().StringVar(&adminDatadir, "datadir", "", "Override the data directory from config")
-	return cmd
-}
-
-func newLegacyTokenCommand() *cobra.Command {
-	cmd := tokencmd.NewCommands(tokencmd.StoreOpener(withAdminStoreOnly))
-	cmd.Deprecated = "use 'admin token' instead"
-	cmd.PersistentFlags().StringVar(&nbconfig.MgmtConfigPath, "config", defaultMgmtConfig, "Netbird config file location")
 	return cmd
 }
 

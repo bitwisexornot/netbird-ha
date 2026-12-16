@@ -8,7 +8,7 @@ import (
 	"github.com/google/gopacket/layers"
 	"go.uber.org/mock/gomock"
 
-	mocks "github.com/netbirdio/netbird/client/iface/mocks"
+	mocks "github.com/bitwisexornot/netbranch/client/iface/mocks"
 )
 
 func TestDeviceWrapperRead(t *testing.T) {

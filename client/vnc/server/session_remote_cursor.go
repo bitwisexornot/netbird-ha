@@ -8,7 +8,7 @@ import (
 	"io"
 )
 
-// handleShowRemoteCursor handles the NetBird-specific RFB message that
+// handleShowRemoteCursor handles the NetBranch-specific RFB message that
 // toggles "show remote cursor" mode. Wire format: 1-byte enable flag
 // (0/1) plus 6 padding bytes reserved for future arguments.
 func (s *session) handleShowRemoteCursor() error {

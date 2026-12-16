@@ -9,7 +9,7 @@ import (
 
 // dataPathMACLabel separates the data-path MAC key from the PSK the consumer programs
 // into its channel, so the same secret never serves two purposes directly.
-const dataPathMACLabel = "netbird-pq-datapath-mac-v1"
+const dataPathMACLabel = "netbranch-pq-datapath-mac-v1"
 
 // dataPathTagSize is the length of the HMAC-SHA256 tag appended to every data-path frame.
 const dataPathTagSize = sha256.Size

@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"syscall"
 
-	"github.com/netbirdio/netbird/client/internal/getent"
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/getent"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
 )
 
 // Socket modes. openSocketMode is the historical one: any local account may

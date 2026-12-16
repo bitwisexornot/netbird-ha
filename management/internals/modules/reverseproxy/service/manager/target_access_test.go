@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	rpservice "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	"github.com/netbirdio/netbird/management/server/store"
+	rpservice "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	"github.com/bitwisexornot/netbranch/management/server/store"
 )
 
 func TestCreateServiceTargetAccessWithoutActiveProxies(t *testing.T) {
@@ -20,7 +20,7 @@ func TestCreateServiceTargetAccessWithoutActiveProxies(t *testing.T) {
 			ctx := context.Background()
 			mgr, testStore, _ := setupL4Test(t, nil)
 			svc := &rpservice.Service{
-				Name: "target access", Domain: "target.test.netbird.io", Mode: rpservice.ModeHTTP,
+				Name: "target access", Domain: "target.test.netbranch.io", Mode: rpservice.ModeHTTP,
 				Enabled: true,
 				Targets: []*rpservice.Target{{
 					AccountID: testAccountID, TargetId: testPeerID,
@@ -42,7 +42,7 @@ func TestCreateServiceTargetAccessWithoutActiveProxies(t *testing.T) {
 func TestUpdateServicePreservesOmittedTargetAccessAction(t *testing.T) {
 	ctx := context.Background()
 	mgr, testStore, _ := setupL4Test(t, nil)
-	existing := seedService(t, testStore, "protected", "http", "target.test.netbird.io", testCluster, 0)
+	existing := seedService(t, testStore, "protected", "http", "target.test.netbranch.io", testCluster, 0)
 	existing.Targets[0].AccessAction = rpservice.TargetAccessActionBlock
 	require.NoError(t, testStore.UpdateService(ctx, existing))
 
@@ -83,7 +83,7 @@ func TestUpdateServicePreservesOmittedTargetAccessAction(t *testing.T) {
 func TestUpdateServiceActivatesPreservedTargetAccess(t *testing.T) {
 	ctx := context.Background()
 	mgr, testStore, _ := setupL4Test(t, nil)
-	existing := seedService(t, testStore, "protected", "http", "target.test.netbird.io", testCluster, 0)
+	existing := seedService(t, testStore, "protected", "http", "target.test.netbranch.io", testCluster, 0)
 	existing.Enabled = false
 	existing.Targets[0].AccessAction = rpservice.TargetAccessActionBlock
 	require.NoError(t, testStore.UpdateService(ctx, existing))
@@ -104,7 +104,7 @@ func TestUpdateServiceActivatesPreservedTargetAccess(t *testing.T) {
 func TestUpdateServiceValidatesPreservedTargetAccess(t *testing.T) {
 	ctx := context.Background()
 	mgr, testStore, _ := setupL4Test(t, nil)
-	existing := seedService(t, testStore, "public", "http", "target.test.netbird.io", testCluster, 0)
+	existing := seedService(t, testStore, "public", "http", "target.test.netbranch.io", testCluster, 0)
 	existing.Targets[0].AccessAction = rpservice.TargetAccessActionBypass
 	require.NoError(t, testStore.UpdateService(ctx, existing))
 
@@ -128,7 +128,7 @@ func TestUpdateServiceLegacyClientCannotRemoveControlledPath(t *testing.T) {
 		t.Run(operation, func(t *testing.T) {
 			ctx := context.Background()
 			mgr, testStore, _ := setupL4Test(t, nil)
-			existing := seedService(t, testStore, "protected", "http", "target.test.netbird.io", testCluster, 0)
+			existing := seedService(t, testStore, "protected", "http", "target.test.netbranch.io", testCluster, 0)
 			blockedPath := "/blocked"
 			existing.Targets = append(existing.Targets, &rpservice.Target{
 				AccountID: testAccountID, TargetId: testPeerID, TargetType: rpservice.TargetTypePeer,

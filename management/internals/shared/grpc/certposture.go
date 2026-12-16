@@ -8,11 +8,11 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/shared/management/certposture"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/certposture"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
-const certChallengeKeyDomain = "netbird-cert-challenge-key"
+const certChallengeKeyDomain = "netbranch-cert-challenge-key"
 
 // newCertChallenger derives the nonce secret from the data store encryption key:
 // generated once, written back to the configuration, and read by every instance, so a

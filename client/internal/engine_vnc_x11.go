@@ -3,9 +3,11 @@
 package internal
 
 import (
+	"os/exec"
+
 	log "github.com/sirupsen/logrus"
 
-	vncserver "github.com/netbirdio/netbird/client/vnc/server"
+	vncserver "github.com/bitwisexornot/netbranch/client/vnc/server"
 )
 
 func newPlatformVNC() (vncserver.ScreenCapturer, vncserver.InputInjector, bool) {
@@ -40,7 +42,10 @@ func newPlatformVNC() (vncserver.ScreenCapturer, vncserver.InputInjector, bool) 
 	}
 	log.Debugf("VNC: framebuffer console fallback unavailable: %v", err)
 
-	return &vncserver.StubCapturer{}, &vncserver.StubInputInjector{}, false
+	// A commissioned headless host can still open a fresh Xvfb
+	// session. Attach must fail if no console capturer is available.
+	_, err = exec.LookPath("Xvfb")
+	return nil, nil, err == nil
 }
 
 func vncNeedsServiceMode() bool {

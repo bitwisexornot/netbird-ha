@@ -9,9 +9,9 @@ import (
 	"google.golang.org/grpc/codes"
 	gstatus "google.golang.org/grpc/status"
 
-	"github.com/netbirdio/netbird/client/internal"
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/internal"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 // A refused login must not leave the profile switched. Login can both switch
@@ -30,7 +30,7 @@ func TestLogin_RefusedChangeLeavesTheProfileAlone(t *testing.T) {
 	targetPath := filepath.Join(profilemanager.DefaultConfigPathDir, target+".json")
 	_, err := profilemanager.UpdateOrCreateConfig(profilemanager.ConfigInput{
 		ConfigPath:       targetPath,
-		ManagementURL:    "https://api.netbird.io:443",
+		ManagementURL:    "https://api.netbranch.invalid:443",
 		ServerSSHAllowed: boolPtr(true),
 		Owner:            testProfileOwner(),
 	})
@@ -63,7 +63,7 @@ func TestLogin_ChangeThatBecomesPrivilegedMidRequestHasNoSideEffects(t *testing.
 	targetPath := filepath.Join(profilemanager.DefaultConfigPathDir, target+".json")
 	_, err := profilemanager.UpdateOrCreateConfig(profilemanager.ConfigInput{
 		ConfigPath:       targetPath,
-		ManagementURL:    "https://api.netbird.io:443",
+		ManagementURL:    "https://api.netbranch.invalid:443",
 		ServerSSHAllowed: boolPtr(false),
 		Owner:            testProfileOwner(),
 	})
@@ -98,7 +98,7 @@ func TestLogin_ChangeThatBecomesPrivilegedMidRequestHasNoSideEffects(t *testing.
 
 	stored, err := profilemanager.GetExistingConfig(targetPath)
 	require.NoError(t, err)
-	require.Equal(t, "https://api.netbird.io:443", stored.ManagementURL.String(), "the refused login moved the management URL")
+	require.Equal(t, "https://api.netbranch.invalid:443", stored.ManagementURL.String(), "the refused login moved the management URL")
 }
 
 // Login cancels whatever login is already in progress before starting its own. A
@@ -112,7 +112,7 @@ func TestLogin_RefusedChangeLeavesAnInProgressLoginAlone(t *testing.T) {
 	targetPath := filepath.Join(profilemanager.DefaultConfigPathDir, target+".json")
 	_, err := profilemanager.UpdateOrCreateConfig(profilemanager.ConfigInput{
 		ConfigPath:       targetPath,
-		ManagementURL:    "https://api.netbird.io:443",
+		ManagementURL:    "https://api.netbranch.invalid:443",
 		ServerSSHAllowed: boolPtr(true),
 		Owner:            testProfileOwner(),
 	})

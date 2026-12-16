@@ -1,9 +1,9 @@
 package types
 
 import (
-	"github.com/netbirdio/netbird/management/server/util"
-	"github.com/netbirdio/netbird/shared/management/integration_reference"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/management/server/util"
+	"github.com/bitwisexornot/netbranch/shared/management/integration_reference"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
 )
 
 const (
@@ -41,7 +41,7 @@ type Group struct {
 type GroupPeer struct {
 	AccountID string `gorm:"index"`
 	GroupID   string `gorm:"primaryKey"`
-	PeerID    string `gorm:"primaryKey;index:idx_group_peers_peer_id,option:CONCURRENTLY"`
+	PeerID    string `gorm:"primaryKey;index:idx_group_peers_peer_id"`
 }
 
 func (g *Group) LoadGroupPeers() {

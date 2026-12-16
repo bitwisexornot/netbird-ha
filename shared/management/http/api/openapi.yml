@@ -1,9 +1,9 @@
 openapi: 3.1.0
 servers:
-  - url: https://api.netbird.io
+  - url: https://api.netbranch.invalid
     description: Default server
 info:
-  title: NetBird REST API
+  title: NetBranch REST API
   description: API to manipulate groups, rules, policies and retrieve information about peers and users
   version: 0.0.1
 tags:
@@ -142,7 +142,7 @@ components:
         upload_url:
           type: string
           description: Service URL the client requests an upload URL from before uploading the bundle. Empty selects the default upload server.
-          example: https://upload.debug.netbird.io
+          example: https://upload.debug.netbranch.invalid
       required:
         - bundle_for
         - bundle_for_time
@@ -239,7 +239,7 @@ components:
         domain:
           description: Account domain
           type: string
-          example: netbird.io
+          example: netbranch.io
         domain_category:
           description: Account domain category
           type: string
@@ -375,7 +375,7 @@ components:
           enum: ["off", "permissive", "strict"]
           example: "permissive"
         agent_network_only:
-          description: Limits the dashboard to the Agent Network surface for this account. Set for accounts created via netbird.ai signups and can be disabled later. Enabling this requires dashboard_features.agent_network to be true in the same request.
+          description: Limits the dashboard to the Agent Network surface for this account. Set for accounts created via netbranch.ai signups and can be disabled later. Enabling this requires dashboard_features.agent_network to be true in the same request.
           type: boolean
           example: false
         dashboard_features:
@@ -456,13 +456,13 @@ components:
         email:
           description: User's email address
           type: string
-          example: demo@netbird.io
+          example: demo@netbranch.io
         name:
           description: User's name from idp provider
           type: string
           example: Tom Schulz
         role:
-          description: User's NetBird account role
+          description: User's NetBranch account role
           type: string
           example: admin
         status:
@@ -540,7 +540,7 @@ components:
       type: object
       properties:
         role:
-          description: User's NetBird account role
+          description: User's NetBranch account role
           type: string
           example: admin
         auto_groups:
@@ -563,13 +563,13 @@ components:
         email:
           description: Optional service user email
           type: string
-          example: demo@netbird.io
+          example: demo@netbranch.io
         name:
           description: User's full name
           type: string
           example: Tom Schulz
         role:
-          description: User's NetBird account role
+          description: User's NetBranch account role
           type: string
           example: admin
         auto_groups:
@@ -681,7 +681,7 @@ components:
               type: boolean
               example: true
             last_seen:
-              description: Last time peer connected to Netbird's management service
+              description: Last time peer connected to Netbranch's management service
               type: string
               format: date-time
               example: "2023-05-05T10:05:26.420578Z"
@@ -723,9 +723,9 @@ components:
               type: string
               example: 0.14.0
             dns_label:
-              description: Peer's DNS label is the parsed peer name for domain resolution. It is used to form an FQDN by appending the account's domain to the peer label. e.g. peer-dns-label.netbird.cloud
+              description: Peer's DNS label is the parsed peer name for domain resolution. It is used to form an FQDN by appending the account's domain to the peer label. e.g. peer-dns-label.netbranch.cloud
               type: string
-              example: stage-host-1.netbird.cloud
+              example: stage-host-1.netbranch.cloud
             login_expiration_enabled:
               description: Indicates whether peer login expiration has been enabled or not
               type: boolean
@@ -920,9 +920,9 @@ components:
               type: string
               example: "fd00:4e42:ab12::1"
             dns_label:
-              description: Peer's DNS label is the parsed peer name for domain resolution. It is used to form an FQDN by appending the account's domain to the peer label. e.g. peer-dns-label.netbird.cloud
+              description: Peer's DNS label is the parsed peer name for domain resolution. It is used to form an FQDN by appending the account's domain to the peer label. e.g. peer-dns-label.netbranch.cloud
               type: string
-              example: stage-host-1.netbird.cloud
+              example: stage-host-1.netbranch.cloud
             user_id:
               description: User ID of the user that enrolled this peer
               type: string
@@ -944,7 +944,7 @@ components:
               type: boolean
               example: true
             last_seen:
-              description: Last time peer connected to Netbird's management service
+              description: Last time peer connected to Netbranch's management service
               type: string
               format: date-time
               example: "2023-05-05T10:05:26.420578Z"
@@ -1290,7 +1290,7 @@ components:
         protocol:
           description: Policy rule type of the traffic
           type: string
-          enum: [ "all", "tcp", "udp", "icmp", "netbird-ssh" ]
+          enum: [ "all", "tcp", "udp", "icmp", "netbranch-ssh" ]
           example: "tcp"
         ports:
           description: Policy rule affected ports. Mutually exclusive with `port_ranges`. A rule accepts either individual ports or port ranges, not both.
@@ -1502,7 +1502,7 @@ components:
         description:
           description: Posture check friendly description
           type: string
-          example: This checks if the peer is running required NetBird's version
+          example: This checks if the peer is running required NetBranch's version
         checks:
           $ref: '#/components/schemas/Checks'
       required:
@@ -1526,7 +1526,7 @@ components:
         certificate_check:
           $ref: '#/components/schemas/CertificateCheck'
     NBVersionCheck:
-      description: Posture check for the version of NetBird
+      description: Posture check for the version of NetBranch
       type: object
       $ref: '#/components/schemas/MinVersionCheck'
     OSVersionCheck:
@@ -1633,15 +1633,15 @@ components:
         linux_path:
           description: Path to the process executable file in a Linux operating system
           type: string
-          example: "/usr/local/bin/netbird"
+          example: "/usr/local/bin/netbranch"
         mac_path:
           description: Path to the process executable file in a Mac operating system
           type: string
-          example: "/Applications/NetBird.app/Contents/MacOS/netbird"
+          example: "/Applications/NetBranch.app/Contents/MacOS/netbranch"
         windows_path:
           description: Path to the process executable file in a Windows operating system
           type: string
-          example: "C:\ProgramData\NetBird\netbird.exe"
+          example: "C:\ProgramData\NetBranch\netbranch.exe"
     CertificateCheck:
       description: Posture check for a certificate held by the peer that chains to one of the given CA certificates. Not supported on mobile devices (iOS and Android), which always fail this check and are denied access
       type: object
@@ -1711,7 +1711,7 @@ components:
         description:
           description: Posture check friendly description
           type: string
-          example: This checks if the peer is running required NetBird's version
+          example: This checks if the peer is running required NetBranch's version
         checks:
           $ref: '#/components/schemas/Checks'
       required:
@@ -2262,7 +2262,7 @@ components:
         initiator_email:
           description: The e-mail address of the initiator of the event. E.g., an e-mail of a user that triggered the event.
           type: string
-          example: demo@netbird.io
+          example: demo@netbranch.io
         target_id:
           description: The ID of the target of the event. E.g., an ID of the peer that a user removed.
           type: string
@@ -2346,7 +2346,7 @@ components:
         email:
           type: string
           description: "Email of the user who initiated the event (if any)."
-          example: "alice@netbird.io"
+          example: "alice@netbranch.io"
         name:
           type: string
           description: "Name of the user who initiated the event (if any)."
@@ -2652,11 +2652,11 @@ components:
         name:
           type: string
           description: Service name
-          example: "myapp.example.netbird.app"
+          example: "myapp.example.netbranch.app"
         domain:
           type: string
           description: Domain for the service
-          example: "myapp.example.netbird.app"
+          example: "myapp.example.netbranch.app"
         mode:
           type: string
           description: Service mode. "http" for L7 reverse proxy, "tcp"/"udp"/"tls" for L4 passthrough.
@@ -2677,7 +2677,7 @@ components:
         proxy_cluster:
           type: string
           description: The proxy cluster handling this service (derived from domain)
-          example: "eu.proxy.netbird.io"
+          example: "eu.proxy.netbranch.io"
         targets:
           type: array
           items:
@@ -2708,14 +2708,14 @@ components:
           $ref: '#/components/schemas/ServiceMeta'
         private:
           type: boolean
-          description: When true, the service is NetBird-only — its target points at a proxy cluster, inbound peers authenticate via their WireGuard tunnel identity (no OIDC), and an ACL policy is auto-generated from access_groups to the cluster's proxy-peer group. Requires mode=http.
+          description: When true, the service is NetBranch-only — its target points at a proxy cluster, inbound peers authenticate via their WireGuard tunnel identity (no OIDC), and an ACL policy is auto-generated from access_groups to the cluster's proxy-peer group. Requires mode=http.
           default: false
           example: false
         access_groups:
           type: array
           items:
             type: string
-          description: NetBird group IDs whose peers may reach this private service over the tunnel. Required when private=true; ignored otherwise. Mutually exclusive with bearer auth (SSO).
+          description: NetBranch group IDs whose peers may reach this private service over the tunnel. Required when private=true; ignored otherwise. Mutually exclusive with bearer auth (SSO).
           example: ["group-engineering"]
       required:
         - id
@@ -2758,11 +2758,11 @@ components:
         name:
           type: string
           description: Service name
-          example: "myapp.example.netbird.app"
+          example: "myapp.example.netbranch.app"
         domain:
           type: string
           description: Domain for the service
-          example: "myapp.example.netbird.app"
+          example: "myapp.example.netbranch.app"
         mode:
           type: string
           description: Service mode. "http" for L7 reverse proxy, "tcp"/"udp"/"tls" for L4 passthrough.
@@ -2799,14 +2799,14 @@ components:
           $ref: '#/components/schemas/AccessRestrictions'
         private:
           type: boolean
-          description: When true, the service is NetBird-only — its target points at a proxy cluster, inbound peers authenticate via their WireGuard tunnel identity (no OIDC), and an ACL policy is auto-generated from access_groups to the cluster's proxy-peer group. Requires mode=http.
+          description: When true, the service is NetBranch-only — its target points at a proxy cluster, inbound peers authenticate via their WireGuard tunnel identity (no OIDC), and an ACL policy is auto-generated from access_groups to the cluster's proxy-peer group. Requires mode=http.
           default: false
           example: false
         access_groups:
           type: array
           items:
             type: string
-          description: NetBird group IDs whose peers may reach this private service over the tunnel. Required when private=true; ignored otherwise. Mutually exclusive with bearer auth (SSO).
+          description: NetBranch group IDs whose peers may reach this private service over the tunnel. Required when private=true; ignored otherwise. Mutually exclusive with bearer auth (SSO).
           example: ["group-engineering"]
       required:
         - name
@@ -2850,7 +2850,7 @@ components:
           type: boolean
           description: |
             When true, the proxy dials this target via the host's network stack
-            instead of through its embedded NetBird client. Use for upstreams
+            instead of through its embedded NetBranch client. Use for upstreams
             reachable without WireGuard (public APIs, LAN services, localhost
             sidecars).
           default: false
@@ -3092,7 +3092,7 @@ components:
         address:
           type: string
           description: Cluster address used for CNAME targets
-          example: "eu.proxy.netbird.io"
+          example: "eu.proxy.netbranch.io"
         type:
           $ref: '#/components/schemas/ProxyClusterType'
         online:
@@ -3117,7 +3117,7 @@ components:
           example: false
         private:
           type: boolean
-          description: True when at least one connected proxy in this cluster is running embedded in a netbird client (`netbird proxy`) and serving over a WireGuard tunnel. Lets the dashboard distinguish per-peer / private clusters from centralised ones.
+          description: True when at least one connected proxy in this cluster is running embedded in a netbranch client (`netbranch proxy`) and serving over a WireGuard tunnel. Lets the dashboard distinguish per-peer / private clusters from centralised ones.
           example: false
       required:
         - id
@@ -3129,7 +3129,7 @@ components:
       type: string
       description: |
         Source of the proxy cluster. `account` clusters are owned and operated by the account (BYOP);
-        `shared` clusters are operated by NetBird and shared across accounts.
+        `shared` clusters are operated by NetBranch and shared across accounts.
       enum:
         - account
         - shared
@@ -3151,7 +3151,7 @@ components:
         domain:
           type: string
           description: Domain name
-          example: "example.netbird.app"
+          example: "example.netbranch.app"
         validated:
           type: boolean
           description: Whether the domain has been validated
@@ -3161,7 +3161,7 @@ components:
         target_cluster:
           type: string
           description: The proxy cluster this domain is validated against (only for custom domains)
-          example: "eu.proxy.netbird.io"
+          example: "eu.proxy.netbranch.io"
         supports_custom_ports:
           type: boolean
           description: Whether the cluster supports binding arbitrary TCP/UDP ports
@@ -3176,7 +3176,7 @@ components:
           example: false
         supports_private:
           type: boolean
-          description: Whether the proxy cluster supports private (NetBird-only) services. True when at least one connected proxy in the cluster runs embedded in a netbird client.
+          description: Whether the proxy cluster supports private (NetBranch-only) services. True when at least one connected proxy in the cluster runs embedded in a netbranch client.
           example: false
       required:
         - id
@@ -3193,13 +3193,13 @@ components:
         target_cluster:
           type: string
           description: The proxy cluster this domain should be validated against
-          example: "eu.proxy.netbird.io"
+          example: "eu.proxy.netbranch.io"
       required:
         - domain
         - target_cluster
     InstanceVersionInfo:
       type: object
-      description: Version information for NetBird components
+      description: Version information for NetBranch components
       properties:
         management_current_version:
           description: The current running version of the management server
@@ -4691,7 +4691,7 @@ components:
           type: string
           format: uri
           description: The webhook endpoint URL to send notifications to.
-          example: "https://hooks.example.com/netbird"
+          example: "https://hooks.example.com/netbranch"
         headers:
           type: object
           additionalProperties:
@@ -4808,7 +4808,7 @@ components:
           example: "OpenAI API"
         upstream_url:
           type: string
-          description: Full upstream URL (with scheme) that NetBird forwards traffic to.
+          description: Full upstream URL (with scheme) that NetBranch forwards traffic to.
           example: "https://api.openai.com"
         models:
           type: array
@@ -4826,13 +4826,13 @@ components:
         identity_header_user_id:
           type: string
           description: |
-            Wire header name the proxy stamps with the caller's display identity (user email or peer name) when the catalog entry's HeaderPair is `customizable`. Always present in responses; empty disables stamping for this dimension. Ignored when the catalog entry has a fixed HeaderPair (e.g. LiteLLM, Portkey). Used today by Bifrost: typical values are `x-bf-lh-netbird_user_id` (always-on log metadata) or `x-bf-dim-netbird_user_id` (Prometheus / OTEL — requires the label to be pre-declared in the gateway's `client.prometheus_labels` config).
-          example: "x-bf-dim-netbird_user_id"
+            Wire header name the proxy stamps with the caller's display identity (user email or peer name) when the catalog entry's HeaderPair is `customizable`. Always present in responses; empty disables stamping for this dimension. Ignored when the catalog entry has a fixed HeaderPair (e.g. LiteLLM, Portkey). Used today by Bifrost: typical values are `x-bf-lh-netbranch_user_id` (always-on log metadata) or `x-bf-dim-netbranch_user_id` (Prometheus / OTEL — requires the label to be pre-declared in the gateway's `client.prometheus_labels` config).
+          example: "x-bf-dim-netbranch_user_id"
         identity_header_groups:
           type: string
           description: |
-            Wire header name the proxy stamps with the caller's NetBird groups as a comma-separated list (sorted) when the catalog entry's HeaderPair is `customizable`. Always present in responses; empty disables stamping for this dimension. Same per-catalog semantics as `identity_header_user_id`.
-          example: "x-bf-dim-netbird_groups"
+            Wire header name the proxy stamps with the caller's NetBranch groups as a comma-separated list (sorted) when the catalog entry's HeaderPair is `customizable`. Always present in responses; empty disables stamping for this dimension. Same per-catalog semantics as `identity_header_user_id`.
+          example: "x-bf-dim-netbranch_groups"
         enabled:
           type: boolean
           description: Whether the provider is enabled.
@@ -4883,7 +4883,7 @@ components:
           example: "OpenAI API"
         upstream_url:
           type: string
-          description: Full upstream URL (with scheme) that NetBird forwards traffic to.
+          description: Full upstream URL (with scheme) that NetBranch forwards traffic to.
           example: "https://api.openai.com"
         api_key:
           type: string
@@ -4906,12 +4906,12 @@ components:
           type: string
           description: |
             Wire header name for the caller's display identity. See AgentNetworkProvider.identity_header_user_id. Empty or omitted disables stamping for this dimension.
-          example: "x-bf-dim-netbird_user_id"
+          example: "x-bf-dim-netbranch_user_id"
         identity_header_groups:
           type: string
           description: |
             Wire header name for the caller's groups CSV. See AgentNetworkProvider.identity_header_groups. Same semantics as `identity_header_user_id`.
-          example: "x-bf-dim-netbird_groups"
+          example: "x-bf-dim-netbranch_groups"
         enabled:
           type: boolean
           description: Whether the provider is enabled. Defaults to true on create.
@@ -4949,17 +4949,17 @@ components:
         cached_input_per_1k:
           type: number
           format: double
-          description: OpenAI-shape cache rate — cost per 1k cached prompt tokens (a subset of input tokens), in USD. Omitted means inherit NetBird's default rate for this model when one exists; 0 means no discount (cached tokens bill at input_per_1k).
+          description: OpenAI-shape cache rate — cost per 1k cached prompt tokens (a subset of input tokens), in USD. Omitted means inherit NetBranch's default rate for this model when one exists; 0 means no discount (cached tokens bill at input_per_1k).
           example: 0.000075
         cache_read_per_1k:
           type: number
           format: double
-          description: Anthropic-shape cache rate — cost per 1k cache-read tokens (additive to input tokens), in USD. Omitted means inherit NetBird's default rate for this model when one exists; 0 means cache reads bill at input_per_1k.
+          description: Anthropic-shape cache rate — cost per 1k cache-read tokens (additive to input tokens), in USD. Omitted means inherit NetBranch's default rate for this model when one exists; 0 means cache reads bill at input_per_1k.
           example: 0.0003
         cache_creation_per_1k:
           type: number
           format: double
-          description: Anthropic-shape cache rate — cost per 1k cache-creation tokens (additive to input tokens), in USD. Omitted means inherit NetBird's default rate for this model when one exists; 0 means cache writes bill at input_per_1k.
+          description: Anthropic-shape cache rate — cost per 1k cache-creation tokens (additive to input tokens), in USD. Omitted means inherit NetBranch's default rate for this model when one exists; 0 means cache writes bill at input_per_1k.
           example: 0.00375
       required:
         - id
@@ -5057,7 +5057,7 @@ components:
           example: "EU Anthropic Claude Haiku 4.5"
         pricing_known:
           type: boolean
-          description: Whether NetBird's shipped pricing table can price this model. When false the rates below are all zero and the operator must set them, or requests to this model would record a cost of zero.
+          description: Whether NetBranch's shipped pricing table can price this model. When false the rates below are all zero and the operator must set them, or requests to this model would record a cost of zero.
           example: true
         input_per_1k:
           type: number
@@ -5125,7 +5125,7 @@ components:
           description: |
             Presentation grouping for the provider Select on the dashboard.
             "provider" — first-party vendor API (OpenAI, Anthropic, …); the upstream is the model itself.
-            "gateway" — routing/aggregation layer in front of multiple providers (LiteLLM, Portkey, …); typically pairs with NetBird identity stamping.
+            "gateway" — routing/aggregation layer in front of multiple providers (LiteLLM, Portkey, …); typically pairs with NetBranch identity stamping.
             "custom" — generic OpenAI-compatible self-hosted endpoint catch-all.
           enum: [provider, gateway, custom]
           example: "provider"
@@ -5140,7 +5140,7 @@ components:
         pricing_surfaces:
           type: array
           description: |
-            Cost-meter pricing surfaces this provider's traffic is metered under ("openai", "anthropic", "bedrock"). Tells the dashboard which cache-rate fields apply to this provider's models: "openai" → cached_input_per_1k (cached prompt tokens are a subset of input); "anthropic"/"bedrock" → cache_read_per_1k + cache_creation_per_1k (additive buckets). Absent/empty for gateway and custom entries, whose upstream shape NetBird cannot know ahead of time — surface all cache fields for those.
+            Cost-meter pricing surfaces this provider's traffic is metered under ("openai", "anthropic", "bedrock"). Tells the dashboard which cache-rate fields apply to this provider's models: "openai" → cached_input_per_1k (cached prompt tokens are a subset of input); "anthropic"/"bedrock" → cache_read_per_1k + cache_creation_per_1k (additive buckets). Absent/empty for gateway and custom entries, whose upstream shape NetBranch cannot know ahead of time — surface all cache fields for those.
           items:
             type: string
           example: ["openai"]
@@ -5162,7 +5162,7 @@ components:
     AgentNetworkCatalogIdentityInjection:
       type: object
       description: |
-        Catalog-declared identity-injection shape. Present when this provider supports stamping the caller's NetBird identity onto upstream requests. Exactly one of `header_pair` or `json_metadata` is set per provider entry. The dashboard reads the `customizable` flag on whichever shape is present to decide whether to surface the labels as editable inputs (true → editable with the catalog values shown as placeholders; false → fixed and read-only).
+        Catalog-declared identity-injection shape. Present when this provider supports stamping the caller's NetBranch identity onto upstream requests. Exactly one of `header_pair` or `json_metadata` is set per provider entry. The dashboard reads the `customizable` flag on whichever shape is present to decide whether to surface the labels as editable inputs (true → editable with the catalog values shown as placeholders; false → fixed and read-only).
       properties:
         header_pair:
           $ref: '#/components/schemas/AgentNetworkCatalogHeaderPairInjection'
@@ -5179,11 +5179,11 @@ components:
         end_user_id_header:
           type: string
           description: Wire header name for the caller's display identity. Default placeholder when `customizable` is true.
-          example: "x-bf-dim-netbird_user_id"
+          example: "x-bf-dim-netbranch_user_id"
         tags_header:
           type: string
           description: Wire header name for the caller's groups CSV. Default placeholder when `customizable` is true.
-          example: "x-bf-dim-netbird_groups"
+          example: "x-bf-dim-netbranch_groups"
       required:
         - customizable
         - end_user_id_header
@@ -5203,11 +5203,11 @@ components:
         user_key:
           type: string
           description: JSON key for the caller's display identity. Default placeholder when `customizable` is true.
-          example: "netbird_user_id"
+          example: "netbranch_user_id"
         groups_key:
           type: string
           description: JSON key for the caller's groups CSV. Default placeholder when `customizable` is true.
-          example: "netbird_groups"
+          example: "netbranch_groups"
       required:
         - customizable
         - header
@@ -5244,7 +5244,7 @@ components:
           example: true
         source_groups:
           type: array
-          description: NetBird group ids whose members are allowed to call the destination providers.
+          description: NetBranch group ids whose members are allowed to call the destination providers.
           items:
             type: string
           example: ["ch8vp3o6lnna9hg0sd8g"]
@@ -5302,7 +5302,7 @@ components:
           example: true
         source_groups:
           type: array
-          description: NetBird group ids whose members are allowed to call the destination providers.
+          description: NetBranch group ids whose members are allowed to call the destination providers.
           items:
             type: string
           minItems: 1
@@ -5492,7 +5492,7 @@ components:
           description: False only when the account has no Agent Network set up. A caller that no policy covers yet still reads as configured, with an empty providers list.
         endpoint:
           type: string
-          description: The account's Agent Network base URL, reachable over the NetBird tunnel only. Returned to every member of a configured account - it authorizes nothing on its own, since the gateway still refuses every request no policy permits. Empty when configured is false.
+          description: The account's Agent Network base URL, reachable over the NetBranch tunnel only. Returned to every member of a configured account - it authorizes nothing on its own, since the gateway still refuses every request no policy permits. Empty when configured is false.
           example: https://calm-otter.proxy.example.com
         providers:
           type: array
@@ -5544,7 +5544,7 @@ components:
           description: Whether this row counts a single end user or a single source group across every member.
         dimension_id:
           type: string
-          description: NetBird user id (when `dimension_kind=user`) or NetBird group id (when `dimension_kind=group`).
+          description: NetBranch user id (when `dimension_kind=user`) or NetBranch group id (when `dimension_kind=group`).
           example: "grp-engineers"
         window_seconds:
           type: integer
@@ -5611,7 +5611,7 @@ components:
           example: 850
         user_id:
           type: string
-          description: NetBird user id of the authenticated caller, if applicable.
+          description: NetBranch user id of the authenticated caller, if applicable.
         source_ip:
           type: string
           description: Source IP of the request. Empty when log collection is disabled.
@@ -5639,7 +5639,7 @@ components:
           example: "019eeb72-ab7c-7cd2-aa05-6e8eb834afcb"
         resolved_provider_id:
           type: string
-          description: NetBird agent-network provider id that served the request.
+          description: NetBranch agent-network provider id that served the request.
         selected_policy_id:
           type: string
           description: Agent-network policy id that authorised (or denied) the request.
@@ -5656,7 +5656,7 @@ components:
         error_source:
           type: string
           enum: [provider, proxy, policy, auth]
-          description: Who produced a failed (status >= 400) response. provider is the upstream LLM API, proxy is the NetBird reverse proxy failing to reach it, policy is a NetBird policy or guardrail denial, auth is a proxy authentication rejection. Empty for successful requests.
+          description: Who produced a failed (status >= 400) response. provider is the upstream LLM API, proxy is the NetBranch reverse proxy failing to reach it, policy is a NetBranch policy or guardrail denial, auth is a proxy authentication rejection. Empty for successful requests.
         error_detail:
           type: string
           description: Admin-facing explanation of the failure, such as the proxy's transport error or which cap was exhausted and by how much. Returned only to callers with the account-wide agent network logs permission; callers limited to their own requests never receive it.
@@ -5722,7 +5722,7 @@ components:
           type: array
           items:
             type: string
-          description: NetBird group ids that authorised the request (the caller's groups intersected with the policy's source groups).
+          description: NetBranch group ids that authorised the request (the caller's groups intersected with the policy's source groups).
         request_prompt:
           type: string
           description: Captured request prompt. Present only when prompt collection is enabled.
@@ -5786,7 +5786,7 @@ components:
           example: "019eeb72-ab7c-7cd2-aa05-6e8eb834afcb"
         user_id:
           type: string
-          description: NetBird user id of the session's caller.
+          description: NetBranch user id of the session's caller.
         group_ids:
           type: array
           items:
@@ -6010,11 +6010,11 @@ components:
         endpoint:
           type: string
           description: Bare hostname agents call for this account. Empty until the account is bootstrapped.
-          example: "brave-otter.eu.proxy.netbird.io"
+          example: "brave-otter.eu.proxy.netbranch.io"
         proxy_address:
           type: string
           description: Declared cluster address of the proxy serving this account's gateway. Equal to `endpoint` when a dedicated proxy serves the account; otherwise the endpoint's immediate parent (a shared cluster the endpoint hangs one label beneath). Empty until the account is bootstrapped.
-          example: "eu.proxy.netbird.io"
+          example: "eu.proxy.netbranch.io"
         dedicated:
           type: boolean
           description: Whether the account's gateway is served by a proxy dedicated to it (endpoint equals proxy_address).
@@ -6061,7 +6061,7 @@ components:
         proxy_address:
           type: string
           description: Cluster address to allocate a labeled endpoint beneath. Mutually exclusive with `endpoint`.
-          example: "eu.proxy.netbird.io"
+          example: "eu.proxy.netbranch.io"
         endpoint:
           type: string
           description: Hostname to claim as the account's self-addressed (dedicated) endpoint. Mutually exclusive with `proxy_address`. Rejected when another account already holds it.
@@ -6089,11 +6089,11 @@ components:
         endpoint:
           type: string
           description: The account's gateway endpoint hostname. Immutable — must match the assigned value; a different value is rejected.
-          example: "brave-otter.eu.proxy.netbird.io"
+          example: "brave-otter.eu.proxy.netbranch.io"
         proxy_address:
           type: string
           description: Declared cluster address of the proxy serving this account's gateway. Immutable — must match the assigned value; a different value is rejected.
-          example: "eu.proxy.netbird.io"
+          example: "eu.proxy.netbranch.io"
         enable_log_collection:
           type: boolean
           description: Whether per-request access-log entries are collected for this account's agent-network traffic.
@@ -6119,7 +6119,7 @@ components:
         - access_log_retention_days
     AgentNetworkManagedProxy:
       type: object
-      description: A NetBird-managed Agent Network gateway deployment.
+      description: A NetBranch-managed Agent Network gateway deployment.
       properties:
         id:
           type: string
@@ -6133,7 +6133,7 @@ components:
         endpoint:
           type: string
           description: The account's gateway hostname.
-          example: "brave-otter.gateway.netbird.io"
+          example: "brave-otter.gateway.netbranch.io"
         region:
           type: string
           description: Region of the cluster hosting the deployment.
@@ -6173,13 +6173,13 @@ components:
           example: true
         target_groups:
           type: array
-          description: NetBird group ids the rule binds. Empty plus empty target_users means account-wide.
+          description: NetBranch group ids the rule binds. Empty plus empty target_users means account-wide.
           items:
             type: string
           example: ["ch8vp3o6lnna9hg0sd8g"]
         target_users:
           type: array
-          description: NetBird user ids the rule binds directly.
+          description: NetBranch user ids the rule binds directly.
           items:
             type: string
           example: []
@@ -6217,13 +6217,13 @@ components:
           example: true
         target_groups:
           type: array
-          description: NetBird group ids the rule binds. Empty plus empty target_users means account-wide.
+          description: NetBranch group ids the rule binds. Empty plus empty target_users means account-wide.
           items:
             type: string
           example: ["ch8vp3o6lnna9hg0sd8g"]
         target_users:
           type: array
-          description: NetBird user ids the rule binds directly.
+          description: NetBranch user ids the rule binds directly.
           items:
             type: string
           example: []
@@ -6311,7 +6311,7 @@ paths:
   /api/instance/version:
     get:
       summary: Get Version Info
-      description: Returns version information for NetBird components including the current management server version and latest available versions from GitHub.
+      description: Returns version information for NetBranch components including the current management server version and latest available versions from GitHub.
       tags: [ Instance ]
       security:
         - BearerAuth: [ ]
@@ -9133,7 +9133,7 @@ paths:
                 baseURL:
                   type: string
                   description: The base URL for the redirect after checkout.
-                  example: "https://app.netbird.io/plans/success"
+                  example: "https://app.netbranch.invalid/plans/success"
                 priceID:
                   type: string
                   description: The Price ID for checkout.
@@ -9169,7 +9169,7 @@ paths:
             type: string
           required: true
           description: The base URL for the redirect after accessing the portal.
-          example: "https://app.netbird.io/plans"
+          example: "https://app.netbranch.invalid/plans"
       responses:
         "200":
           description: Customer portal URL
@@ -12373,7 +12373,7 @@ paths:
   /api/integrations/agent-network/managed-proxy:
     post:
       summary: Provision a managed Agent Network gateway
-      description: Starts provisioning of a NetBird-managed Agent Network gateway for the account, allocating its endpoint under the managed zone on the first call. Idempotent — answers 202 when this call started (or, after a failure, restarted) provisioning and 200 when a deployment already exists, reporting current state either way. A disabled deployment answers 200 with state `disabled` and stays disabled. Returns 409 when the account already has an Agent Network endpoint that managed provisioning does not own, and 503 when endpoint allocation is temporarily exhausted.
+      description: Starts provisioning of a NetBranch-managed Agent Network gateway for the account, allocating its endpoint under the managed zone on the first call. Idempotent — answers 202 when this call started (or, after a failure, restarted) provisioning and 200 when a deployment already exists, reporting current state either way. A disabled deployment answers 200 with state `disabled` and stays disabled. Returns 409 when the account already has an Agent Network endpoint that managed provisioning does not own, and 503 when endpoint allocation is temporarily exhausted.
       tags: [ Agent Network ]
       security:
         - BearerAuth: [ ]

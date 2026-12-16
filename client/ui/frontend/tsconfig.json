@@ -23,7 +23,7 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["src/*"],
-      "@bindings/*": ["bindings/github.com/netbirdio/netbird/client/ui/*"]
+      "@bindings/*": ["bindings/github.com/bitwisexornot/netbranch/client/ui/*"]
     }
   },
   "include": ["src", "bindings"],

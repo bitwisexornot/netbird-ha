@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/netbirdio/netbird/client/internal/approval"
-	vncserver "github.com/netbirdio/netbird/client/vnc/server"
+	"github.com/bitwisexornot/netbranch/client/internal/approval"
+	vncserver "github.com/bitwisexornot/netbranch/client/vnc/server"
 )
 
 // TestApprovalCause checks that each way the broker can refuse arrives at

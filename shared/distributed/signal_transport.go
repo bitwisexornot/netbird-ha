@@ -17,7 +17,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
-	signal "github.com/netbirdio/netbird/shared/signal/proto"
+	signal "github.com/bitwisexornot/netbranch/shared/signal/proto"
 )
 
 const (

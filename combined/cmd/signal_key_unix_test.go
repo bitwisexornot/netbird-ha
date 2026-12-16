@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/netbirdio/netbird/shared/peerauth"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
 	"github.com/stretchr/testify/require"
 )
 

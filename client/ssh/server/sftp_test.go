@@ -1,10 +1,6 @@
 package server
 
 import (
-	"context"
-	"fmt"
-	"net"
-	"net/netip"
 	"os"
 	"os/user"
 	"testing"
@@ -15,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	cryptossh "golang.org/x/crypto/ssh"
 
-	"github.com/netbirdio/netbird/client/ssh"
+	"github.com/bitwisexornot/netbranch/client/ssh"
 )
 
 func TestSSHServer_SFTPSubsystem(t *testing.T) {
@@ -32,10 +28,6 @@ func TestSSHServer_SFTPSubsystem(t *testing.T) {
 	hostKey, err := ssh.GeneratePrivateKey(ssh.ED25519)
 	require.NoError(t, err)
 
-	// Generate client key pair
-	clientPrivKey, err := ssh.GeneratePrivateKey(ssh.ED25519)
-	require.NoError(t, err)
-
 	// Create server with SFTP enabled
 	serverConfig := &Config{
 		HostKeyPEM: hostKey,
@@ -45,48 +37,12 @@ func TestSSHServer_SFTPSubsystem(t *testing.T) {
 	server.SetAllowSFTP(true)
 	server.SetAllowRootLogin(true)
 
-	// Start server
-	serverAddr := "127.0.0.1:0"
-	started := make(chan string, 1)
-	errChan := make(chan error, 1)
-
-	go func() {
-		ln, err := net.Listen("tcp", serverAddr)
-		if err != nil {
-			errChan <- err
-			return
-		}
-		actualAddr := ln.Addr().String()
-		if err := ln.Close(); err != nil {
-			errChan <- fmt.Errorf("close temp listener: %w", err)
-			return
-		}
-
-		addrPort, _ := netip.ParseAddrPort(actualAddr)
-		if err := server.Start(context.Background(), addrPort); err != nil {
-			errChan <- err
-			return
-		}
-		started <- actualAddr
-	}()
-
-	select {
-	case actualAddr := <-started:
-		serverAddr = actualAddr
-	case err := <-errChan:
-		t.Fatalf("Server failed to start: %v", err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("Server start timeout")
-	}
-
+	server.SetAllowRootLogin(true)
+	serverAddr := StartTestServer(t, server)
 	defer func() {
 		err := server.Stop()
 		require.NoError(t, err)
 	}()
-
-	// Parse client private key
-	signer, err := cryptossh.ParsePrivateKey(clientPrivKey)
-	require.NoError(t, err)
 
 	// Parse server host key
 	hostPrivParsed, err := cryptossh.ParsePrivateKey(hostKey)
@@ -99,7 +55,7 @@ func TestSSHServer_SFTPSubsystem(t *testing.T) {
 	clientConfig := &cryptossh.ClientConfig{
 		User: currentUser.Username,
 		Auth: []cryptossh.AuthMethod{
-			cryptossh.PublicKeys(signer),
+			cryptossh.Password(fixtureFor(serverAddr).raw),
 		},
 		HostKeyCallback: cryptossh.FixedHostKey(hostPubKey),
 		Timeout:         5 * time.Second,
@@ -142,10 +98,6 @@ func TestSSHServer_SFTPDisabled(t *testing.T) {
 	hostKey, err := ssh.GeneratePrivateKey(ssh.ED25519)
 	require.NoError(t, err)
 
-	// Generate client key pair
-	clientPrivKey, err := ssh.GeneratePrivateKey(ssh.ED25519)
-	require.NoError(t, err)
-
 	// Create server with SFTP disabled
 	serverConfig := &Config{
 		HostKeyPEM: hostKey,
@@ -154,48 +106,12 @@ func TestSSHServer_SFTPDisabled(t *testing.T) {
 	server := New(serverConfig)
 	server.SetAllowSFTP(false)
 
-	// Start server
-	serverAddr := "127.0.0.1:0"
-	started := make(chan string, 1)
-	errChan := make(chan error, 1)
-
-	go func() {
-		ln, err := net.Listen("tcp", serverAddr)
-		if err != nil {
-			errChan <- err
-			return
-		}
-		actualAddr := ln.Addr().String()
-		if err := ln.Close(); err != nil {
-			errChan <- fmt.Errorf("close temp listener: %w", err)
-			return
-		}
-
-		addrPort, _ := netip.ParseAddrPort(actualAddr)
-		if err := server.Start(context.Background(), addrPort); err != nil {
-			errChan <- err
-			return
-		}
-		started <- actualAddr
-	}()
-
-	select {
-	case actualAddr := <-started:
-		serverAddr = actualAddr
-	case err := <-errChan:
-		t.Fatalf("Server failed to start: %v", err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("Server start timeout")
-	}
-
+	server.SetAllowRootLogin(true)
+	serverAddr := StartTestServer(t, server)
 	defer func() {
 		err := server.Stop()
 		require.NoError(t, err)
 	}()
-
-	// Parse client private key
-	signer, err := cryptossh.ParsePrivateKey(clientPrivKey)
-	require.NoError(t, err)
 
 	// Parse server host key
 	hostPrivParsed, err := cryptossh.ParsePrivateKey(hostKey)
@@ -208,7 +124,7 @@ func TestSSHServer_SFTPDisabled(t *testing.T) {
 	clientConfig := &cryptossh.ClientConfig{
 		User: currentUser.Username,
 		Auth: []cryptossh.AuthMethod{
-			cryptossh.PublicKeys(signer),
+			cryptossh.Password(fixtureFor(serverAddr).raw),
 		},
 		HostKeyCallback: cryptossh.FixedHostKey(hostPubKey),
 		Timeout:         5 * time.Second,

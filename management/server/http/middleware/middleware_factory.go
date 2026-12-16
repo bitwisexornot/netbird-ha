@@ -2,11 +2,11 @@ package middleware
 
 import (
 	"github.com/gorilla/mux"
-	"github.com/netbirdio/netbird/management/server/account"
-	"github.com/netbirdio/netbird/management/server/auth"
-	"github.com/netbirdio/netbird/management/server/telemetry"
-	"github.com/netbirdio/netbird/shared/ratelimit"
-	"github.com/netbirdio/netbird/trustedproxy"
+	"github.com/bitwisexornot/netbranch/management/server/account"
+	"github.com/bitwisexornot/netbranch/management/server/auth"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/shared/ratelimit"
+	"github.com/bitwisexornot/netbranch/trustedproxy"
 	"github.com/rs/cors"
 	log "github.com/sirupsen/logrus"
 )

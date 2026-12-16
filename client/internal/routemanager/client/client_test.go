@@ -13,10 +13,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/internal/routemanager/common"
-	"github.com/netbirdio/netbird/client/internal/routemanager/static"
-	"github.com/netbirdio/netbird/route"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/common"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/static"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 func TestGetBestrouteFromStatuses(t *testing.T) {
@@ -1280,7 +1280,7 @@ func TestStopWaitsForStart(t *testing.T) {
 	handler := &blockingHandler{entered: make(chan struct{}), release: make(chan struct{})}
 	w.handler = handler
 
-	require.NoError(t, w.statusRecorder.AddPeer("peer1", "peer1.netbird.cloud", "100.64.0.1", ""))
+	require.NoError(t, w.statusRecorder.AddPeer("peer1", "peer1.netbranch.cloud", "100.64.0.1", ""))
 	require.NoError(t, w.statusRecorder.UpdatePeerState(peer.State{PubKey: "peer1", ConnStatus: peer.StatusConnected}))
 
 	w.ctx, w.cancel = context.WithCancel(context.Background())
@@ -1330,7 +1330,7 @@ func TestPeerStateNotificationUsesRecordedStates(t *testing.T) {
 
 	recorder := w.statusRecorder
 	for _, key := range []string{"peer1", "peer2"} {
-		require.NoError(t, recorder.AddPeer(key, key+".netbird.cloud", "100.64.0.1", ""))
+		require.NoError(t, recorder.AddPeer(key, key+".netbranch.cloud", "100.64.0.1", ""))
 	}
 	require.NoError(t, recorder.UpdatePeerICEState(peer.State{PubKey: "peer1", ConnStatus: peer.StatusConnected}))
 	require.NoError(t, recorder.UpdatePeerICEState(peer.State{PubKey: "peer2", ConnStatus: peer.StatusConnecting}))
@@ -1360,7 +1360,7 @@ func TestPeerStateForwarderDoesNotBlockWhileWatcherIsBusy(t *testing.T) {
 	w.peerStateUpdate = newPeerStateUpdate()
 
 	recorder := w.statusRecorder
-	require.NoError(t, recorder.AddPeer("peer1", "peer1.netbird.cloud", "100.64.0.1", ""))
+	require.NoError(t, recorder.AddPeer("peer1", "peer1.netbranch.cloud", "100.64.0.1", ""))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)

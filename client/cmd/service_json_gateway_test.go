@@ -15,7 +15,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
 )
 
 // The JSON gateway runs inside the daemon and re-dials it locally, so every JSON
@@ -81,10 +81,10 @@ func TestJSONGateway_ForgedIdentityHeaderIsDropped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Grpc-Metadata-X-Netbird-Fwd-Uid", "0")
-	req.Header.Set("Grpc-Metadata-X-Netbird-Fwd-Gid", "0")
-	req.Header.Set("Grpc-Metadata-X-Netbird-Fwd", "1")
-	req.Header.Set("Grpc-Metadata-X-Netbird-Fwd-Sid", "S-1-5-18")
+	req.Header.Set("Grpc-Metadata-X-Netbranch-Fwd-Uid", "0")
+	req.Header.Set("Grpc-Metadata-X-Netbranch-Fwd-Gid", "0")
+	req.Header.Set("Grpc-Metadata-X-Netbranch-Fwd", "1")
+	req.Header.Set("Grpc-Metadata-X-Netbranch-Fwd-Sid", "S-1-5-18")
 
 	caller := ipcauth.KnownForTest(ipcauth.Identity{UID: 31000, GID: 31000})
 	md := gatewayMetadata(t, req, clientCtx(caller, true))
@@ -230,8 +230,8 @@ func TestJSONGateway_IdentityComesFromTheSocket(t *testing.T) {
 	// Forge the identity headers on the wire as well.
 	request := "POST /daemon.DaemonService/SetConfig HTTP/1.1\r\n" +
 		"Host: localhost\r\n" +
-		"Grpc-Metadata-X-Netbird-Fwd: 1\r\n" +
-		"Grpc-Metadata-X-Netbird-Fwd-Uid: 0\r\n" +
+		"Grpc-Metadata-X-Netbranch-Fwd: 1\r\n" +
+		"Grpc-Metadata-X-Netbranch-Fwd-Uid: 0\r\n" +
 		"Content-Length: 0\r\n\r\n"
 	if _, err := conn.Write([]byte(request)); err != nil {
 		t.Fatal(err)
@@ -245,8 +245,8 @@ func TestJSONGateway_IdentityComesFromTheSocket(t *testing.T) {
 		}
 		// The socket peer is this test process, so that is the identity the
 		// gateway must forward, not the uid 0 the request asked for.
-		if uids := got.md.Get("x-netbird-fwd-uid"); len(uids) != 1 {
-			t.Fatalf("x-netbird-fwd-uid = %v, want exactly the gateway's own value", uids)
+		if uids := got.md.Get("x-netbranch-fwd-uid"); len(uids) != 1 {
+			t.Fatalf("x-netbranch-fwd-uid = %v, want exactly the gateway's own value", uids)
 		}
 		id, ok := ipcauth.CallerIdentity(daemonSideCtx(t, got.md))
 		if !ok {

@@ -109,7 +109,7 @@ func sendKeyInput(vk uint16, scanCode uint16, flags uint32) {
 	}
 }
 
-const sasEventName = `Global\NetBirdVNC_SAS`
+const sasEventName = `Global\NetBranchVNC_SAS`
 
 type inputCmd struct {
 	isKey       bool

@@ -28,7 +28,7 @@ const (
 	minWindow = 30 * time.Second
 	maxWindow = 24 * time.Hour
 
-	challengeDomain = "netbird-cert-challenge-v1"
+	challengeDomain = "netbranch-cert-challenge-v1"
 	windowLen       = 8
 	nonceLen        = windowLen + sha256.Size
 

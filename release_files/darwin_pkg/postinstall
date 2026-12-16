@@ -2,33 +2,33 @@
 
 set -x
 
-APP=/Applications/NetBird.app
-NETBIRD_BIN=/usr/local/bin/netbird
-LOG_FILE=/var/log/netbird/client_post_install.log
+APP=/Applications/NetBranch.app
+NETBRANCH_BIN=/usr/local/bin/netbranch
+LOG_FILE=/var/log/netbranch/client_post_install.log
 
-mkdir -p /var/log/netbird/
+mkdir -p /var/log/netbranch/
 mkdir -p /usr/local/bin/
 
 {
-    echo "Installing NetBird..."
+    echo "Installing NetBranch..."
 
     if test -d $APP; then
-        echo "NetBird app copied successfully."
+        echo "NetBranch app copied successfully."
     else
-        echo "NetBird app could not be copied to the Applications folder."
+        echo "NetBranch app could not be copied to the Applications folder."
         exit 1
     fi
 
-    ln -fs $APP/Contents/MacOS/netbird $NETBIRD_BIN
-    if test -f $NETBIRD_BIN; then
-        echo "NetBird binary linked successfully."
+    ln -fs $APP/Contents/MacOS/netbranch $NETBRANCH_BIN
+    if test -f $NETBRANCH_BIN; then
+        echo "NetBranch binary linked successfully."
     else
-        echo "NetBird could not create symlink to /usr/local/bin"
+        echo "NetBranch could not create symlink to /usr/local/bin"
         exit 1
     fi
 
-    $NETBIRD_BIN service install || true
-    $NETBIRD_BIN service start || true
+    $NETBRANCH_BIN service install || true
+    $NETBRANCH_BIN service start || true
 
     console_user=$(stat -f%Su /dev/console 2>/dev/null)
     case "$console_user" in
@@ -40,15 +40,15 @@ mkdir -p /usr/local/bin/
             if [ -z "$uid" ]; then
                 echo "Could not resolve uid for console user '$console_user'; skipping UI launch."
             else
-                echo "Launching NetBird UI as console user $console_user (uid $uid)."
+                echo "Launching NetBranch UI as console user $console_user (uid $uid)."
                 if ! launchctl asuser "$uid" sudo -u "$console_user" -H open "$APP"; then
-                    echo "Failed to launch NetBird UI; if autostart is enabled it will start at next login."
+                    echo "Failed to launch NetBranch UI; if autostart is enabled it will start at next login."
                 fi
             fi
             ;;
     esac
 
-    echo "Finished Netbird installation successfully"
+    echo "Finished Netbranch installation successfully"
     exit 0 # all good
 } &> $LOG_FILE
 

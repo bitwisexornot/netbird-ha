@@ -3,13 +3,13 @@ import { useTranslation } from "react-i18next";
 import { useSettings } from "@/contexts/SettingsContext.tsx";
 import { useConfirm } from "@/contexts/DialogContext.tsx";
 
-export const CLOUD_MANAGEMENT_URL = "https://api.netbird.io:443";
+export const CLOUD_MANAGEMENT_URL = "https://api.netbranch.invalid:443";
 const CLOUD_MANAGEMENT_URLS = new Set([
     CLOUD_MANAGEMENT_URL,
     "https://api.wiretrustee.com:443", // legacy cloud endpoint
 ]);
 
-export function isNetbirdCloud(url: string): boolean {
+export function isNetbranchCloud(url: string): boolean {
     if (!url || url.trim() === "") return true;
     return CLOUD_MANAGEMENT_URLS.has(url);
 }
@@ -64,7 +64,7 @@ export enum ManagementMode {
 }
 
 function modeFromUrl(url: string): ManagementMode {
-    return isNetbirdCloud(url) ? ManagementMode.Cloud : ManagementMode.SelfHosted;
+    return isNetbranchCloud(url) ? ManagementMode.Cloud : ManagementMode.SelfHosted;
 }
 
 export function useManagementUrl() {
@@ -73,14 +73,14 @@ export function useManagementUrl() {
     const { config, saveField } = useSettings();
     const [modeState, setModeState] = useState<ManagementMode>(modeFromUrl(config.managementUrl));
     const [url, setUrl] = useState(
-        isNetbirdCloud(config.managementUrl) ? "" : config.managementUrl,
+        isNetbranchCloud(config.managementUrl) ? "" : config.managementUrl,
     );
     const [checking, setChecking] = useState(false);
     const [unreachable, setUnreachable] = useState(false);
 
     useEffect(() => {
         setModeState(modeFromUrl(config.managementUrl));
-        if (!isNetbirdCloud(config.managementUrl)) {
+        if (!isNetbranchCloud(config.managementUrl)) {
             setUrl(config.managementUrl);
         }
     }, [config.managementUrl]);
@@ -90,7 +90,7 @@ export function useManagementUrl() {
     }, [url, modeState]);
 
     const setMode = async (next: ManagementMode) => {
-        if (next === ManagementMode.Cloud && !isNetbirdCloud(config.managementUrl)) {
+        if (next === ManagementMode.Cloud && !isNetbranchCloud(config.managementUrl)) {
             const ok = await confirm({
                 title: t("settings.general.management.switchCloudTitle"),
                 description: t("settings.general.management.switchCloudMessage"),

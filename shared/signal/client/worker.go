@@ -5,7 +5,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/shared/signal/proto"
+	"github.com/bitwisexornot/netbranch/shared/signal/proto"
 )
 
 type Worker struct {

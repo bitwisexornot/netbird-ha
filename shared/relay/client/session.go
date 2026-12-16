@@ -10,9 +10,9 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	netErr "github.com/netbirdio/netbird/shared/relay/client/dialer/net"
-	"github.com/netbirdio/netbird/shared/relay/healthcheck"
-	"github.com/netbirdio/netbird/shared/relay/messages"
+	netErr "github.com/bitwisexornot/netbranch/shared/relay/client/dialer/net"
+	"github.com/bitwisexornot/netbranch/shared/relay/healthcheck"
+	"github.com/bitwisexornot/netbranch/shared/relay/messages"
 )
 
 // session is one established connection to a relay server, from the handshake

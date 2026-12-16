@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/netbirdio/netbird/shared/relay/messages"
+	"github.com/bitwisexornot/netbranch/shared/relay/messages"
 )
 
 const (

@@ -1,4 +1,4 @@
-// recipient.go|proxy/backend/recipient.go|rev 4.0.0
+// recipient.go|proxy/backend/recipient.go|rev 4.1.0
 package backend
 
 import (
@@ -14,13 +14,13 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
 )
 
 // The recipient must run on a dedicated mutually authenticated listener.
 const (
-	DispatchPath     = "/.well-known/netbird-dispatch/v1"
-	ConfirmationPath = "/.well-known/netbird-confirmation/v1"
+	DispatchPath     = "/.well-known/netbranch-dispatch"
+	ConfirmationPath = "/.well-known/netbranch-confirmation"
 )
 
 // Reference identifies a previously executed command without sending it again.

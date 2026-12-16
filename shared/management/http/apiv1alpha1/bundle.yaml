@@ -3,7 +3,7 @@ servers:
   - url: /api/v1alpha1
     description: Default server
 info:
-  title: NetBird REST API
+  title: NetBranch REST API
   description: API to manipulate groups, rules, policies and retrieve information about peers and users
   version: 1.0.0-alpha1
 tags:
@@ -293,7 +293,7 @@ components:
               type: boolean
               example: true
             last_seen:
-              description: Last time peer connected to Netbird's management service
+              description: Last time peer connected to Netbranch's management service
               type: string
               format: date-time
               example: "2023-05-05T10:05:26.420578Z"
@@ -335,9 +335,9 @@ components:
               type: string
               example: 0.14.0
             dns_label:
-              description: Peer's DNS label is the parsed peer name for domain resolution. It is used to form an FQDN by appending the account's domain to the peer label. e.g. peer-dns-label.netbird.cloud
+              description: Peer's DNS label is the parsed peer name for domain resolution. It is used to form an FQDN by appending the account's domain to the peer label. e.g. peer-dns-label.netbranch.cloud
               type: string
-              example: stage-host-1.netbird.cloud
+              example: stage-host-1.netbranch.cloud
             login_expiration_enabled:
               description: Indicates whether peer login expiration has been enabled or not
               type: boolean
@@ -452,13 +452,13 @@ components:
         email:
           description: User's email address
           type: string
-          example: demo@netbird.io
+          example: demo@netbranch.io
         name:
           description: User's name from idp provider
           type: string
           example: Tom Schulz
         role:
-          description: User's NetBird account role
+          description: User's NetBranch account role
           type: string
           example: admin
         status:
@@ -519,13 +519,13 @@ components:
         email:
           description: Optional service user email
           type: string
-          example: demo@netbird.io
+          example: demo@netbranch.io
         name:
           description: User's full name
           type: string
           example: Tom Schulz
         role:
-          description: User's NetBird account role
+          description: User's NetBranch account role
           type: string
           example: admin
         auto_groups:
@@ -546,7 +546,7 @@ components:
       type: object
       properties:
         role:
-          description: User's NetBird account role
+          description: User's NetBranch account role
           type: string
           example: admin
         auto_groups:

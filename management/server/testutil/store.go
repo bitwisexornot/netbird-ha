@@ -20,7 +20,7 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-const fixtureFile = "/run/netbird-ha-test/fixtures.json"
+const fixtureFile = "/run/netbranch-test/fixtures.json"
 
 // FixtureConfig describes services provisioned in the test guest.
 type FixtureConfig struct {
@@ -97,13 +97,13 @@ func RequirePostgresFixture(t testing.TB) {
 	t.Helper()
 	dsn, ok := os.LookupEnv("NB_STORE_ENGINE_POSTGRES_DSN")
 	if !ok {
-		dsn = os.Getenv("NETBIRD_STORE_ENGINE_POSTGRES_DSN")
+		dsn = os.Getenv("NETBRANCH_STORE_ENGINE_POSTGRES_DSN")
 	}
 	if dsn != "" {
 		return
 	}
 	cfg := Fixtures(t)
-	if os.Getenv("NETBIRD_STORE_ENGINE") == "postgres" {
+	if os.Getenv("NETBRANCH_STORE_ENGINE") == "postgres" {
 		cfg.Required = true
 	}
 	cfg.RequireFixture(t, "PostgreSQL", cfg.PostgresDSN)
@@ -141,7 +141,7 @@ func RedisFixture(t testing.TB) string {
 func PostgresTestDatabase(t testing.TB) string {
 	t.Helper()
 	cfg := Fixtures(t)
-	if os.Getenv("NETBIRD_STORE_ENGINE") == "postgres" {
+	if os.Getenv("NETBRANCH_STORE_ENGINE") == "postgres" {
 		cfg.Required = true
 	}
 	cfg.RequireFixture(t, "PostgreSQL", cfg.PostgresDSN)

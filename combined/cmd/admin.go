@@ -6,12 +6,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/netbirdio/netbird/formatter/hook"
-	admincmd "github.com/netbirdio/netbird/management/cmd/admin"
-	tokencmd "github.com/netbirdio/netbird/management/cmd/token"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/util"
+	"github.com/bitwisexornot/netbranch/formatter/hook"
+	admincmd "github.com/bitwisexornot/netbranch/management/cmd/admin"
+	tokencmd "github.com/bitwisexornot/netbranch/management/cmd/token"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/util"
 )
 
 // newAdminCommands creates the admin command tree with combined-specific resource openers.

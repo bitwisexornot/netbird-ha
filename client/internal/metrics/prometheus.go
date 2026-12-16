@@ -32,22 +32,22 @@ func newPrometheusMetrics(next metricsImplementation) *prometheusMetrics {
 		next:     next,
 		registry: prometheus.NewRegistry(),
 		connectionStages: prometheus.NewHistogramVec(prometheus.HistogramOpts{
-			Name:    "netbird_peer_connection_stage_duration_seconds",
+			Name:    "netbranch_peer_connection_stage_duration_seconds",
 			Help:    "Duration of peer connection establishment stages.",
 			Buckets: connectionBuckets,
 		}, []string{"stage", "connection_type", "attempt_type"}),
 		syncDuration: prometheus.NewHistogram(prometheus.HistogramOpts{
-			Name:    "netbird_sync_duration_seconds",
+			Name:    "netbranch_sync_duration_seconds",
 			Help:    "Duration of management sync message processing.",
 			Buckets: prometheus.DefBuckets,
 		}),
 		syncPhaseDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
-			Name:    "netbird_sync_phase_duration_seconds",
+			Name:    "netbranch_sync_phase_duration_seconds",
 			Help:    "Duration of individual sync processing phases.",
 			Buckets: prometheus.DefBuckets,
 		}, []string{"phase"}),
 		loginDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
-			Name:    "netbird_login_duration_seconds",
+			Name:    "netbranch_login_duration_seconds",
 			Help:    "Duration of logins to the management service.",
 			Buckets: prometheus.DefBuckets,
 		}, []string{"success"}),

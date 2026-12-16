@@ -575,7 +575,7 @@ const NetworkToggle = ({ checked, mixed, locked }: ToggleProps) => {
             className={cn(
                 "inline-flex h-5 w-9 shrink-0 items-center rounded-full",
                 "wails-no-draggable transition-colors",
-                checked || mixed ? "bg-netbird" : "bg-nb-gray-700",
+                checked || mixed ? "bg-netbranch" : "bg-nb-gray-700",
                 (mixed || locked) && "opacity-60",
             )}
         >

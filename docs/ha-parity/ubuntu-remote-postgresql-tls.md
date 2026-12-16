@@ -2,7 +2,7 @@
 
 # Ubuntu installer and remote PostgreSQL TLS qualification
 
-This qualification exercises the native NetBird installer and the live Combined application on an Ubuntu 26.04 amd64 QEMU guest. A separate Debian database guest supplies the PostgreSQL server over a private link. Each guest starts from a verified cloud image and uses an independent writable overlay. NetBird's install, runtime and database profiles live inside the application guest. PostgreSQL is provisioned separately and runs under its own unprivileged identity.
+This qualification exercises the native NetBranch installer and the live Combined application on an Ubuntu 26.04 amd64 QEMU guest. A separate Debian database guest supplies the PostgreSQL server over a private link. Each guest starts from a verified cloud image and uses an independent writable overlay. NetBranch's install, runtime and database profiles live inside the application guest. PostgreSQL is provisioned separately and runs under its own unprivileged identity.
 
 The database host provides distinct Management, embedded Dex and activity databases and role logins. The remote acceptance procedure requires SCRAM on the authorized private connection and certificate verification by hostname. Installer preflight checks the roles and server through the distribution's PostgreSQL client. Application startup and authentication exercise the running Management and Dex drivers separately.
 
@@ -14,7 +14,7 @@ The database host provides distinct Management, embedded Dex and activity databa
 
 | Action | Time | Verified behavior |
 | --- | ---: | --- |
-| Provision the Debian database | 152.904 s | Installed all 22 signed package inputs offline. The unprivileged PostgreSQL `17.12` service provided three writable, isolated SCRAM roles and accepted TLS for `postgres.netbird.test`. The plaintext connection was refused. [Database provisioning log](evidence/ubuntu-postgresql-tls/action-01-postgresql.log) |
+| Provision the Debian database | 152.904 s | Installed all 22 signed package inputs offline. The unprivileged PostgreSQL `17.12` service provided three writable, isolated SCRAM roles and accepted TLS for `postgres.netbranch.test`. The plaintext connection was refused. [Database provisioning log](evidence/ubuntu-postgresql-tls/action-01-postgresql.log) |
 | Install the Ubuntu PostgreSQL client | 64.559 s | Verified and installed the three locked Ubuntu packages. `psql` reported version `18.7`. Ubuntu supplied the client and Debian supplied the server. [Ubuntu client log](evidence/ubuntu-postgresql-tls/action-02-ubuntu-installer.log) |
 | Qualify the Ubuntu installer and application | 462.076 s | The service received its own artifact tree. Preflight verified PostgreSQL `170012` by hostname with its private CA. Both the installer and `psql` refused a wrong CA and a mismatched hostname, and the server refused plaintext. The Dex tests checked DSN parsing and a live, read-only TLS query through the HA owner-registration connector. The installer passed offline source and release checks, occupied-listener and active-configuration guards, interrupted activation, failed-readiness rollback, failed-stop recovery and committed-generation recovery. The unprivileged Combined service authenticated an OIDC owner, created a setup key and wrote to the separate stores. Restart and recovery preserved the owner, writes, database service lifetime and passfile. [Ubuntu installer and application log](evidence/ubuntu-postgresql-tls/action-03-ubuntu-installer.log) |
 | Audit application writes and live TLS on Debian | 8.055 s | PostgreSQL confirmed isolated Management owner and setup-key records, the embedded Dex owner and the matching activity event. Every observed connection from Ubuntu across the three application roles used TLS. The database and application journals passed their credential checks. The evidence redactor masked the `setup_key` field in the audit log. [Database audit log](evidence/ubuntu-postgresql-tls/action-04-postgresql.log) |
@@ -49,8 +49,8 @@ app_inputs=/path/to/private/ubuntu-inputs
 mkdir -p "$app_inputs/bin"
 CGO_ENABLED=1 CC=gcc CGO_CFLAGS=-O2 CGO_CXXFLAGS=-O2 GOTOOLCHAIN=local \
   go build -trimpath -buildvcs=false -mod=readonly -p 6 \
-  -ldflags='-X github.com/netbirdio/netbird/version.version=0.85.1' \
-  -o "$app_inputs/bin/netbird-server" ./combined
+  -ldflags='-X github.com/bitwisexornot/netbranch/version.version=0.85.1' \
+  -o "$app_inputs/bin/netbranch-server" ./combined
 CGO_ENABLED=1 CC=gcc CGO_CFLAGS=-O1 CGO_CXXFLAGS=-O1 GOTOOLCHAIN=local \
   go test -c -trimpath -buildvcs=false -mod=readonly -p 2 \
   -o "$app_inputs/bin/dex-tls.test" ./idp/dex
@@ -61,7 +61,7 @@ CGO_ENABLED=1 CC=gcc CGO_CFLAGS=-O1 CGO_CXXFLAGS=-O1 GOTOOLCHAIN=local \
 | `guest/` | Copy `ubuntu_remote_installer.py`, `ubuntu_postgresql_client.py`, `stage01.py`, `stage03.py`, `stage03_lifecycle.py`, `stage03_postgres_app.py` and `version_probe.py` from `tests/integration/guest/`. | Copy `remote_postgresql.py` and `stage01.py`. |
 | `packages/` | Provide `ubuntu-packages.lock.tsv` and the three `.deb` files under `debs/`. | Provide the signed `InRelease`, corresponding `Packages.xz`, `debian-packages.lock.tsv` and the locked `.deb` files under `debs/`. |
 | `bin/`, `native/`, `geo/` and `sources/` | Provide the two compiled executables, a copy of `infrastructure_files/native/`, and `GeoLite2-City_20240305.mmdb` and `geonames_20240305.db` from `management/server/testdata/`. Download `sources/go-redis-9.24.1.zip` from GitHub and verify it with the [installer source lock](../../infrastructure_files/native/sources.lock.json). | — |
-| `app-inputs/` or `db-inputs/` | Provide `root-ca.crt` and an unrelated `wrong-ca.crt`. | Provide `root-ca.crt`, `server.crt` and mode-`0600` `server.key`. The CA signs a server certificate whose DNS SAN is `postgres.netbird.test`. |
+| `app-inputs/` or `db-inputs/` | Provide `root-ca.crt` and an unrelated `wrong-ca.crt`. | Provide `root-ca.crt`, `server.crt` and mode-`0600` `server.key`. The CA signs a server certificate whose DNS SAN is `postgres.netbranch.test`. |
 | `main.password`, `auth.password` and `events.password` inside the credential directory | Put a distinct disposable role password of 48 to 128 lowercase hexadecimal characters in each mode-`0600` file in `app-inputs/`. Generate each password with a separate `openssl rand -hex 24` call. | Copy the same three role password files into `db-inputs/`, mode `0600`. |
 
 Create `ubuntu-installer.json` in the Ubuntu input directory.
@@ -70,7 +70,7 @@ Create `ubuntu-installer.json` in the Ubuntu input directory.
 {
   "installer": "native/install.py",
   "artifact_dir": ".",
-  "binaries": ["netbird-server"],
+  "binaries": ["netbranch-server"],
   "source_archive": "sources/go-redis-9.24.1.zip",
   "services_helper": "services.py"
 }

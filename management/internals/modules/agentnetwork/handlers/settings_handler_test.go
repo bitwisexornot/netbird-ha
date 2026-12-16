@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	rpproxy "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	rpproxy "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/proxy"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 // TestSettingsHandler_GetUnbootstrappedReturnsDefaults pins the settings-read
@@ -52,16 +52,16 @@ func TestSettingsHandler_PostBootstrapsLabeled(t *testing.T) {
 	f := newAgentNetworkHandlerFixture(t)
 
 	rec := f.do(t, http.MethodPost, "/agent-network/settings",
-		`{"proxy_address": "eu.proxy.netbird.io", "enable_prompt_collection": true, "access_log_retention_days": 14}`)
+		`{"proxy_address": "eu.proxy.netbranch.io", "enable_prompt_collection": true, "access_log_retention_days": 14}`)
 	require.Equal(t, http.StatusOK, rec.Code, "bootstrap POST must succeed: %s", rec.Body.String())
 
 	var got api.AgentNetworkSettings
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
-	assert.Equal(t, "eu.proxy.netbird.io", got.ProxyAddress, "proxy address must be pinned from the request")
+	assert.Equal(t, "eu.proxy.netbranch.io", got.ProxyAddress, "proxy address must be pinned from the request")
 	require.NotEmpty(t, got.Endpoint, "endpoint must be allocated at bootstrap")
-	assert.True(t, strings.HasSuffix(got.Endpoint, ".eu.proxy.netbird.io"),
+	assert.True(t, strings.HasSuffix(got.Endpoint, ".eu.proxy.netbranch.io"),
 		"labeled endpoint must hang off the proxy address: %s", got.Endpoint)
-	label := strings.TrimSuffix(got.Endpoint, ".eu.proxy.netbird.io")
+	label := strings.TrimSuffix(got.Endpoint, ".eu.proxy.netbranch.io")
 	assert.NotContains(t, label, ".", "the allocated label must be a single DNS label: %s", label)
 	assert.False(t, got.Dedicated, "a labeled pin is not dedicated")
 	assert.True(t, got.EnableLogCollection, "omitted toggle must keep its default")
@@ -109,7 +109,7 @@ func TestSettingsHandler_PostRequiresExactlyOneIdentityField(t *testing.T) {
 		"empty POST must be rejected: got %d body=%s", rec.Code, rec.Body.String())
 
 	rec = f.do(t, http.MethodPost, "/agent-network/settings",
-		`{"proxy_address": "eu.proxy.netbird.io", "endpoint": "brave-otter.gateway.example.com"}`)
+		`{"proxy_address": "eu.proxy.netbranch.io", "endpoint": "brave-otter.gateway.example.com"}`)
 	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code,
 		"POST with both identity fields must be rejected: got %d body=%s", rec.Code, rec.Body.String())
 }
@@ -125,7 +125,7 @@ func TestSettingsHandler_PostRejectsMalformedHostnames(t *testing.T) {
 		"trailing dot":     `{"endpoint": "gateway.example.com."}`,
 		"leading dot":      `{"endpoint": ".gateway.example.com"}`,
 		"inner whitespace": `{"endpoint": "gate way.example.com"}`,
-		"empty label":      `{"proxy_address": "eu..proxy.netbird.io"}`,
+		"empty label":      `{"proxy_address": "eu..proxy.netbranch.io"}`,
 	} {
 		rec := f.do(t, http.MethodPost, "/agent-network/settings", body)
 		assert.Equal(t, http.StatusUnprocessableEntity, rec.Code,
@@ -138,12 +138,12 @@ func TestSettingsHandler_PostRejectsMalformedHostnames(t *testing.T) {
 func TestSettingsHandler_PostConflictsOnSecondBootstrap(t *testing.T) {
 	f := newAgentNetworkHandlerFixture(t)
 
-	rec := f.do(t, http.MethodPost, "/agent-network/settings", `{"proxy_address": "eu.proxy.netbird.io"}`)
+	rec := f.do(t, http.MethodPost, "/agent-network/settings", `{"proxy_address": "eu.proxy.netbranch.io"}`)
 	require.Equal(t, http.StatusOK, rec.Code, "first bootstrap must succeed: %s", rec.Body.String())
 	var first api.AgentNetworkSettings
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &first))
 
-	rec = f.do(t, http.MethodPost, "/agent-network/settings", `{"proxy_address": "us.proxy.netbird.io"}`)
+	rec = f.do(t, http.MethodPost, "/agent-network/settings", `{"proxy_address": "us.proxy.netbranch.io"}`)
 	assert.Equal(t, http.StatusConflict, rec.Code,
 		"second bootstrap must 409: got %d body=%s", rec.Code, rec.Body.String())
 
@@ -178,7 +178,7 @@ func TestSettingsHandler_PutReplacesMutableFields(t *testing.T) {
 	f := newAgentNetworkHandlerFixture(t)
 
 	rec := f.do(t, http.MethodPost, "/agent-network/settings",
-		`{"proxy_address": "eu.proxy.netbird.io", "enable_prompt_collection": true, "redact_pii": true, "access_log_retention_days": 14}`)
+		`{"proxy_address": "eu.proxy.netbranch.io", "enable_prompt_collection": true, "redact_pii": true, "access_log_retention_days": 14}`)
 	require.Equal(t, http.StatusOK, rec.Code, "bootstrap POST must succeed: %s", rec.Body.String())
 
 	var before api.AgentNetworkSettings
@@ -210,7 +210,7 @@ func TestSettingsHandler_PutRejectsChangedIdentity(t *testing.T) {
 	f := newAgentNetworkHandlerFixture(t)
 
 	rec := f.do(t, http.MethodPost, "/agent-network/settings",
-		`{"proxy_address": "eu.proxy.netbird.io", "enable_prompt_collection": true}`)
+		`{"proxy_address": "eu.proxy.netbranch.io", "enable_prompt_collection": true}`)
 	require.Equal(t, http.StatusOK, rec.Code, "bootstrap POST must succeed: %s", rec.Body.String())
 	var before api.AgentNetworkSettings
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &before))
@@ -220,7 +220,7 @@ func TestSettingsHandler_PutRejectsChangedIdentity(t *testing.T) {
 			`{"endpoint": "other.gateway.example.com", "proxy_address": %q, "enable_log_collection": false, "enable_prompt_collection": false, "redact_pii": false, "access_log_retention_days": 30}`,
 			before.ProxyAddress),
 		"changed proxy_address": fmt.Sprintf(
-			`{"endpoint": %q, "proxy_address": "us.proxy.netbird.io", "enable_log_collection": false, "enable_prompt_collection": false, "redact_pii": false, "access_log_retention_days": 30}`,
+			`{"endpoint": %q, "proxy_address": "us.proxy.netbranch.io", "enable_log_collection": false, "enable_prompt_collection": false, "redact_pii": false, "access_log_retention_days": 30}`,
 			before.Endpoint),
 		"omitted identity": `{"enable_log_collection": false, "enable_prompt_collection": false, "redact_pii": false, "access_log_retention_days": 30}`,
 	} {
@@ -262,7 +262,7 @@ func TestSettingsHandler_PutOmittedRetentionLandsAsZero(t *testing.T) {
 	f := newAgentNetworkHandlerFixture(t)
 
 	rec := f.do(t, http.MethodPost, "/agent-network/settings",
-		`{"proxy_address": "eu.proxy.netbird.io", "access_log_retention_days": 14}`)
+		`{"proxy_address": "eu.proxy.netbranch.io", "access_log_retention_days": 14}`)
 	require.Equal(t, http.StatusOK, rec.Code, "bootstrap POST must succeed: %s", rec.Body.String())
 	var before api.AgentNetworkSettings
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &before))
@@ -297,7 +297,7 @@ func TestSettingsHandler_DeleteBeforeBootstrapIs404(t *testing.T) {
 func TestSettingsHandler_DeleteBlockedByProviders(t *testing.T) {
 	f := newAgentNetworkHandlerFixture(t)
 
-	rec := f.do(t, http.MethodPost, "/agent-network/settings", `{"proxy_address": "eu.proxy.netbird.io"}`)
+	rec := f.do(t, http.MethodPost, "/agent-network/settings", `{"proxy_address": "eu.proxy.netbranch.io"}`)
 	require.Equal(t, http.StatusOK, rec.Code, "bootstrap POST must succeed: %s", rec.Body.String())
 	var before api.AgentNetworkSettings
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &before))
@@ -368,7 +368,7 @@ func TestSettingsHandler_DeleteReleasesEndpointForFreshBootstrap(t *testing.T) {
 	f := newAgentNetworkHandlerFixture(t)
 
 	rec := f.do(t, http.MethodPost, "/agent-network/settings",
-		`{"proxy_address": "eu.proxy.netbird.io", "enable_prompt_collection": true}`)
+		`{"proxy_address": "eu.proxy.netbranch.io", "enable_prompt_collection": true}`)
 	require.Equal(t, http.StatusOK, rec.Code, "bootstrap POST must succeed: %s", rec.Body.String())
 
 	rec = f.do(t, http.MethodDelete, "/agent-network/settings", "")
@@ -382,12 +382,12 @@ func TestSettingsHandler_DeleteReleasesEndpointForFreshBootstrap(t *testing.T) {
 	assert.Empty(t, after.Endpoint, "a deleted account must read as unbootstrapped defaults")
 	assert.False(t, after.EnablePromptCollection, "the deleted row's toggles must not linger")
 
-	rec = f.do(t, http.MethodPost, "/agent-network/settings", `{"proxy_address": "eu.proxy.netbird.io"}`)
+	rec = f.do(t, http.MethodPost, "/agent-network/settings", `{"proxy_address": "eu.proxy.netbranch.io"}`)
 	require.Equal(t, http.StatusOK, rec.Code, "re-bootstrap after delete must succeed: %s", rec.Body.String())
 	var second api.AgentNetworkSettings
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &second))
 	require.NotEmpty(t, second.Endpoint, "the fresh bootstrap must allocate an endpoint")
-	assert.True(t, strings.HasSuffix(second.Endpoint, ".eu.proxy.netbird.io"),
+	assert.True(t, strings.HasSuffix(second.Endpoint, ".eu.proxy.netbranch.io"),
 		"the fresh endpoint must hang beneath the requested proxy address: %s", second.Endpoint)
 	assert.False(t, second.EnablePromptCollection,
 		"the fresh row must carry bootstrap defaults, not the deleted row's toggles")

@@ -13,7 +13,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/netbirdio/netbird/shared/auth"
+	"github.com/bitwisexornot/netbranch/shared/auth"
 )
 
 type principal struct {
@@ -133,7 +133,7 @@ func lockPrincipal(ctx context.Context, tx gorm.ConnPool, user auth.UserAuth) (p
 // the issuer selects an account or elevates a local role. The invitation
 // mechanism is deliberately closed; only the offline owner can bind users.
 func (s *Store) Resolve(ctx context.Context, user auth.UserAuth) (auth.UserAuth, error) {
-	if user.Issuer != s.issuer || (user.Audience != "netbird-cli" && user.Audience != "netbird-dashboard") ||
+	if user.Issuer != s.issuer || (user.Audience != "netbranch-cli" && user.Audience != "netbranch-dashboard") ||
 		!validID(user.TokenID) || user.UserId != "" || user.AccountId != "" {
 		return auth.UserAuth{}, ErrDenied
 	}

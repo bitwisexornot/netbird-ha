@@ -11,8 +11,8 @@ import (
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc/metadata"
 
-	"github.com/netbirdio/netbird/shared/management/certposture"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/certposture"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 type deviceNameContextKey string
@@ -55,7 +55,7 @@ type Info struct {
 	OSVersion          string
 	Hostname           string
 	CPUs               int
-	NetbirdVersion     string
+	NetbranchVersion     string
 	UIVersion          string
 	KernelVersion      string
 	NetworkAddresses   []NetworkAddress
@@ -152,7 +152,7 @@ func (i *Info) SetPQMLKEM(enabled, strict bool) {
 }
 
 // removeAddresses drops network addresses whose IP matches any of the given
-// addresses, regardless of prefix length. Used to exclude the NetBird overlay
+// addresses, regardless of prefix length. Used to exclude the NetBranch overlay
 // address, which otherwise churns the meta as the interface comes and goes.
 func (i *Info) removeAddresses(ips ...netip.Addr) {
 	if len(ips) == 0 {
@@ -168,14 +168,14 @@ func (i *Info) removeAddresses(ips ...netip.Addr) {
 	i.NetworkAddresses = filtered
 }
 
-// extractUserAgent extracts Netbird's agent (client) name and version from the outgoing context
+// extractUserAgent extracts Netbranch's agent (client) name and version from the outgoing context
 func extractUserAgent(ctx context.Context) string {
 	md, hasMeta := metadata.FromOutgoingContext(ctx)
 	if hasMeta {
 		agent, ok := md["user-agent"]
 		if ok {
 			nbAgent := strings.Split(agent[0], " ")[0]
-			if strings.HasPrefix(nbAgent, "netbird") {
+			if strings.HasPrefix(nbAgent, "netbranch") {
 				return nbAgent
 			}
 			return ""

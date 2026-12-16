@@ -6,7 +6,7 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/netbirdio/netbird/proxy/internal/proxy"
+	"github.com/bitwisexornot/netbranch/proxy/internal/proxy"
 )
 
 type resourceFixture struct {

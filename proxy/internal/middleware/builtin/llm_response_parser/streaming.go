@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/netbirdio/netbird/proxy/internal/llm"
+	"github.com/bitwisexornot/netbranch/proxy/internal/llm"
 )
 
 // openAIDoneSentinel is the OpenAI end-of-stream marker. The scanner

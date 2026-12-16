@@ -7,7 +7,7 @@
     "proxy-peer": {
       "IP": "100.64.0.99",
       "Meta": {"WtVersion": "0.60.0"},
-      "ProxyMeta": {"Embedded": true, "Cluster": "eu.proxy.netbird.io"}
+      "ProxyMeta": {"Embedded": true, "Cluster": "eu.proxy.netbranch.io"}
     }
   },
   "Groups": {
@@ -19,7 +19,7 @@
       "Enabled": true,
       "Private": true,
       "Mode": "http",
-      "ProxyCluster": "eu.proxy.netbird.io",
+      "ProxyCluster": "eu.proxy.netbranch.io",
       "AccessGroups": ["grp-admins", "grp-deleted"]
     }
   ]

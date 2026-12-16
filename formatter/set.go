@@ -3,10 +3,10 @@ package formatter
 import (
 	"github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/formatter/hook"
-	"github.com/netbirdio/netbird/formatter/logcat"
-	"github.com/netbirdio/netbird/formatter/syslog"
-	"github.com/netbirdio/netbird/formatter/txt"
+	"github.com/bitwisexornot/netbranch/formatter/hook"
+	"github.com/bitwisexornot/netbranch/formatter/logcat"
+	"github.com/bitwisexornot/netbranch/formatter/syslog"
+	"github.com/bitwisexornot/netbranch/formatter/txt"
 )
 
 // SetTextFormatter set the text formatter for given logger.

@@ -20,7 +20,7 @@ import (
 const AlgoEd25519 Algo = 2
 
 const (
-	tokenContext = "netbird-peer-auth-token-v1" //nolint:gosec // G101: domain separation label, not a credential
+	tokenContext = "netbranch-peer-auth-token-v1" //nolint:gosec // G101: domain separation label, not a credential
 
 	sizeAlgo    = 1
 	sizeKeyID   = 4

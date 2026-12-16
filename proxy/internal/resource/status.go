@@ -9,10 +9,10 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
-	"github.com/netbirdio/netbird/management/server/resourcegate"
-	"github.com/netbirdio/netbird/proxy/backend"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/resourcegate"
+	"github.com/bitwisexornot/netbranch/proxy/backend"
 )
 
 // Lookup accepts the exact nonsecret identifiers captured by Management.
@@ -86,8 +86,8 @@ func (t *gatewayTarget) reconcile(ctx context.Context, q Lookup) (Evidence, erro
 	until, _ := ctx.Deadline()
 	key := resourcegate.BackendOperation(p.Deployment, p.Resource, op)
 	req := &http.Request{Method: http.MethodGet, URL: &url.URL{Path: backend.StatusPath}, Host: p.SAN, Header: make(http.Header), Close: true}
-	req.Header.Set("X-NetBird-Backend-Operation", key)
-	req.Header.Set("X-NetBird-Intent", q.Intent)
+	req.Header.Set("X-NetBranch-Backend-Operation", key)
+	req.Header.Set("X-NetBranch-Intent", q.Intent)
 	if conn.SetDeadline(until) != nil || req.Write(conn) != nil {
 		return Evidence{}, resourcegate.ErrDenied
 	}
@@ -96,11 +96,11 @@ func (t *gatewayTarget) reconcile(ctx context.Context, q Lookup) (Evidence, erro
 		return Evidence{}, resourcegate.ErrDenied
 	}
 	defer res.Body.Close()
-	if ctx.Err() != nil || !t.check(conn) || res.StatusCode != http.StatusNoContent || len(res.Header.Values("X-NetBird-Receipt")) != 1 ||
+	if ctx.Err() != nil || !t.check(conn) || res.StatusCode != http.StatusNoContent || len(res.Header.Values("X-NetBranch-Receipt")) != 1 ||
 		res.Header.Get("Cache-Control") != "no-store" || len(res.Header.Values("Set-Cookie")) > 0 || len(res.Header.Values("Location")) > 0 {
 		return Evidence{}, resourcegate.ErrDenied
 	}
-	receipt := res.Header.Get("X-NetBird-Receipt")
+	receipt := res.Header.Get("X-NetBranch-Receipt")
 	outcome, err := p.VerifyReceipt(key, q.Intent, receipt)
 	if err != nil {
 		return Evidence{}, resourcegate.ErrDenied

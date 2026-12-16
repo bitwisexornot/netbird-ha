@@ -18,7 +18,7 @@ func paths(context.Context) (string, string, error) {
 		return "", "", err
 	}
 	app, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
-	return filepath.Join(program, "NetBird-Portal", "portal.json"), filepath.Join(app, "NetBird-Portal"), err
+	return filepath.Join(program, "NetBranch-Portal", "portal.json"), filepath.Join(app, "NetBranch-Portal"), err
 }
 
 const fileDeleteChild = 0x0040

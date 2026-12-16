@@ -9,8 +9,8 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 )
 
 // OwnerQuery contains only the original scope and the nonsecret, reduced
@@ -83,7 +83,7 @@ func LookupOwner(ctx context.Context, c *transport.Client, scope OwnerQuery) (Ow
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	reply, evidence, err := c.PostEvidence(ctx, "/private/v2/resource-status", b)
+	reply, evidence, err := c.PostEvidence(ctx, "/private/resource-status", b)
 	if err != nil {
 		return OwnerEvidence{}, ErrDenied
 	}

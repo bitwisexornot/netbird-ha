@@ -1,4 +1,4 @@
-// engine_ssh.go | client/internal/engine_ssh.go | rev 1.0.0
+// engine_ssh.go | client/internal/engine_ssh.go | rev 4.1.0
 package internal
 
 import (
@@ -6,18 +6,21 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"runtime"
+	"slices"
 	"strings"
 
 	log "github.com/sirupsen/logrus"
 
-	firewallManager "github.com/netbirdio/netbird/client/firewall/manager"
-	"github.com/netbirdio/netbird/client/iface/netstack"
-	nftypes "github.com/netbirdio/netbird/client/internal/netflow/types"
-	sshconfig "github.com/netbirdio/netbird/client/ssh/config"
-	sshserver "github.com/netbirdio/netbird/client/ssh/server"
-	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
-	sshauth "github.com/netbirdio/netbird/shared/sessionauth"
-	sshuserhash "github.com/netbirdio/netbird/shared/sshauth"
+	firewallManager "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	"github.com/bitwisexornot/netbranch/client/iface/netstack"
+	nftypes "github.com/bitwisexornot/netbranch/client/internal/netflow/types"
+	sshconfig "github.com/bitwisexornot/netbranch/client/ssh/config"
+	sshserver "github.com/bitwisexornot/netbranch/client/ssh/server"
+	"github.com/bitwisexornot/netbranch/shared/auth/jwt"
+	mgmProto "github.com/bitwisexornot/netbranch/shared/management/proto"
+	sshauth "github.com/bitwisexornot/netbranch/shared/sessionauth"
+	sshuserhash "github.com/bitwisexornot/netbranch/shared/sshauth"
 )
 
 type sshServer interface {
@@ -36,7 +39,7 @@ func (e *Engine) setupSSHPortRedirection() error {
 
 	localAddr := e.wgInterface.Address().IP
 	if !localAddr.IsValid() {
-		return errors.New("invalid local NetBird address")
+		return errors.New("invalid local NetBranch address")
 	}
 
 	if err := e.firewall.AddInboundDNAT(localAddr, firewallManager.ProtocolTCP, 22, 22022); err != nil {
@@ -73,10 +76,30 @@ func (e *Engine) updateSSH(sshConf *mgmProto.SSHConfig) error {
 		return e.stopSSHServer()
 	}
 
-	if err := e.stopSSHServer(); err != nil {
-		return err
+	identity := sshConf.GetJwtConfig()
+	profile := e.config.ProfileConfig
+	if runtime.GOOS != "linux" || netstack.IsEnabled() || e.config.DisableSSHAuth != nil && *e.config.DisableSSHAuth ||
+		profile == nil || profile.ManagementURL == nil || identity == nil ||
+		identity.GetAudience() != "" || !slices.Equal(identity.GetAudiences(), []string{jwt.DashboardAudience}) ||
+		identity.GetMaxTokenAge() != 0 && identity.GetMaxTokenAge() != sshserver.DefaultJWTMaxTokenAge {
+		return errors.Join(errors.New("SSH server requires valid JWT configuration"), e.stopSSHServer())
 	}
-	return errors.New("remote shell unavailable without a dedicated identity grant")
+	cfg := &sshserver.JWTConfig{
+		ManagementOrigin: profile.ManagementURL.String(),
+		Issuer:           identity.GetIssuer(), KeysLocation: identity.GetKeysLocation(),
+		Audiences: slices.Clone(identity.GetAudiences()), MaxTokenAge: sshserver.DefaultJWTMaxTokenAge,
+	}
+	if e.sshServer != nil {
+		current := e.sshServer.JWTConfig()
+		if current != nil && current.ManagementOrigin == cfg.ManagementOrigin && current.Issuer == cfg.Issuer &&
+			current.KeysLocation == cfg.KeysLocation && slices.Equal(current.Audiences, cfg.Audiences) && current.MaxTokenAge == cfg.MaxTokenAge {
+			return nil
+		}
+		if err := e.stopSSHServer(); err != nil {
+			return err
+		}
+	}
+	return e.startSSHServer(cfg, nil)
 }
 
 // updateSSHClientConfig updates the SSH client configuration with peer information
@@ -154,15 +177,8 @@ func (e *Engine) extractHostname(peerConfig *mgmProto.RemotePeerConfig) string {
 // updatePeerSSHHostKeys updates peer SSH host keys in the status recorder for daemon API access
 func (e *Engine) updatePeerSSHHostKeys(remotePeers []*mgmProto.RemotePeerConfig) {
 	for _, peerConfig := range remotePeers {
-		if peerConfig.GetSshConfig() == nil {
-			continue
-		}
-
+		// A missing key revokes the previous map entry.
 		sshPubKeyBytes := peerConfig.GetSshConfig().GetSshPubKey()
-		if len(sshPubKeyBytes) == 0 {
-			continue
-		}
-
 		if err := e.statusRecorder.UpdatePeerSSHHostKey(peerConfig.GetWgPubKey(), sshPubKeyBytes); err != nil {
 			log.Warnf("failed to update SSH host key for peer %s: %v", peerConfig.GetWgPubKey(), err)
 		}
@@ -194,7 +210,7 @@ func (e *Engine) GetPeerSSHKey(peerAddress string) ([]byte, bool) {
 	return nil, false
 }
 
-// cleanupSSHConfig removes NetBird SSH client configuration on shutdown
+// cleanupSSHConfig removes NetBranch SSH client configuration on shutdown
 func (e *Engine) cleanupSSHConfig() {
 	if netstack.IsEnabled() {
 		return
@@ -250,8 +266,8 @@ func (e *Engine) startSSHServer(jwtConfig *sshserver.JWTConfig, authConfig *ssha
 	}
 	server := sshserver.New(serverConfig)
 
-	netbirdIP := wgAddr.IP
-	listenAddr := netip.AddrPortFrom(netbirdIP, sshserver.InternalSSHPort)
+	netbranchIP := wgAddr.IP
+	listenAddr := netip.AddrPortFrom(netbranchIP, sshserver.InternalSSHPort)
 
 	e.configureSSHServer(server)
 
@@ -326,7 +342,7 @@ func (e *Engine) cleanupSSHPortRedirection() error {
 
 	localAddr := e.wgInterface.Address().IP
 	if !localAddr.IsValid() {
-		return errors.New("invalid local NetBird address")
+		return errors.New("invalid local NetBranch address")
 	}
 
 	if err := e.firewall.RemoveInboundDNAT(localAddr, firewallManager.ProtocolTCP, 22, 22022); err != nil {
@@ -385,20 +401,22 @@ func (e *Engine) GetSSHServerStatus() (enabled bool, sessions []sshserver.Sessio
 
 // updateSSHServerAuth updates SSH fine-grained access control configuration on a running SSH server
 func (e *Engine) updateSSHServerAuth(sshAuth *mgmProto.SSHAuth) {
-	if sshAuth == nil {
-		return
+	if e.sshServer != nil {
+		e.sshServer.UpdateSSHAuth(hostSSHAuth(sshAuth))
 	}
+}
 
-	if e.sshServer == nil {
-		return
+// Replace the map atomically. Missing or malformed commitments must clear
+// prior authority even on a peer-list cleanup message.
+func hostSSHAuth(sshAuth *mgmProto.SSHAuth) *sshauth.Config {
+	if sshAuth == nil || sshAuth.GetUserIDClaim() != "sub" {
+		return nil
 	}
-
 	protoUsers := sshAuth.GetAuthorizedUsers()
 	authorizedUsers := make([]sshuserhash.UserIDHash, len(protoUsers))
 	for i, hash := range protoUsers {
 		if len(hash) != 16 {
-			log.Warnf("invalid hash length %d, expected 16 - skipping SSH server auth update", len(hash))
-			return
+			return nil
 		}
 		authorizedUsers[i] = sshuserhash.UserIDHash(hash)
 	}
@@ -408,12 +426,26 @@ func (e *Engine) updateSSHServerAuth(sshAuth *mgmProto.SSHAuth) {
 		machineUsers[osUser] = indexes.GetIndexes()
 	}
 
-	// Update SSH server with new authorization configuration
-	authConfig := &sshauth.Config{
+	generations := make(map[[32]byte]sshuserhash.UserIDHash)
+	indexes := sshAuth.GetGenerationUserIndexes()
+	if len(indexes) != len(sshAuth.GetGenerationSha256()) {
+		return nil
+	}
+	for i, digest := range sshAuth.GetGenerationSha256() {
+		if len(digest) != 32 || uint64(indexes[i]) >= uint64(len(authorizedUsers)) {
+			return nil
+		}
+		key := [32]byte(digest)
+		if _, exists := generations[key]; exists || key == ([32]byte{}) {
+			return nil
+		}
+		generations[key] = authorizedUsers[indexes[i]]
+	}
+	return &sshauth.Config{
+		Generations:     generations,
 		UserIDClaim:     sshAuth.GetUserIDClaim(),
 		AuthorizedUsers: authorizedUsers,
 		MachineUsers:    machineUsers,
 	}
 
-	e.sshServer.UpdateSSHAuth(authConfig)
 }

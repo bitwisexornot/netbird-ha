@@ -10,8 +10,8 @@ import (
 
 	"github.com/eko/gocache/lib/v4/store"
 
-	nbcache "github.com/netbirdio/netbird/management/server/cache"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
+	nbcache "github.com/bitwisexornot/netbranch/management/server/cache"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
 )
 
 const (

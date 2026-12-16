@@ -148,7 +148,7 @@ service DaemonService {
 
   rpc GetInstallerResult(InstallerResultRequest) returns (InstallerResultResponse) {}
 
-  // ExposeService exposes a local port via the NetBird reverse proxy
+  // ExposeService exposes a local port via the NetBranch reverse proxy
   rpc ExposeService(ExposeServiceRequest) returns (stream ExposeServiceEvent) {}
 
   // RespondApproval delivers the user's accept/deny decision for a
@@ -168,7 +168,7 @@ service DaemonService {
 
 
 message LoginRequest {
-  // setupKey netbird setup key.
+  // setupKey netbranch setup key.
   string setupKey = 1;
 
   // This is the old PreSharedKey field which will be deprecated in favor of optionalPreSharedKey field that is defined as optional
@@ -315,7 +315,7 @@ message StatusResponse{
   // status of the server.
   string status = 1;
   FullStatus fullStatus = 2;
-  // NetBird daemon version
+  // NetBranch daemon version
   string daemonVersion = 3;
   // Absolute UTC instant at which the peer's SSO session expires.
   // Unset when the peer is not SSO-registered or login expiration is disabled.
@@ -1026,43 +1026,29 @@ message GetPeerSSHHostKeyResponse {
   bool found = 4;
 }
 
-// RequestJWTAuthRequest for initiating JWT authentication flow
+// Request a foreground SSH sign-in from the local peer owner only.
 message RequestJWTAuthRequest {
-  // Unused placeholder for unsupported SSH.
-  optional string hint = 1;
-  // Deprecated.
-  bool hasGraphicalSession = 2;
+  reserved 1, 2;
 }
 
-// RequestJWTAuthResponse contains authentication flow information
+// One-use authorization to submit a signed Dashboard proof on this IPC connection.
 message RequestJWTAuthResponse {
-  // verification URI for user authentication
-  string verificationURI = 1;
-  // complete verification URI (with embedded user code)
-  string verificationURIComplete = 2;
-  // user code to enter on verification URI
-  string userCode = 3;
-  // device code for polling
-  string deviceCode = 4;
-  // expiration time in seconds
+  reserved 1, 2, 3, 4, 6;
   int64 expiresIn = 5;
-  // if a cached token is available, it will be returned here
-  string cachedToken = 6;
-  // maximum age of JWT tokens in seconds (from management server)
   int64 maxTokenAge = 7;
+  string management_origin = 8;
+  string operation = 9;
 }
 
-// WaitJWTTokenRequest for waiting for authentication completion
 message WaitJWTTokenRequest {
-  // device code from RequestJWTAuthResponse
-  string deviceCode = 1;
-  // user code for verification
-  string userCode = 2;
+  reserved 1, 2;
+  string operation = 3;
+  string dashboard_token = 4;
 }
 
 // WaitJWTTokenResponse contains the JWT token after authentication
 message WaitJWTTokenResponse {
-  // JWT token (access token or ID token)
+  // Verified Dashboard token, never cached
   string token = 1;
   // token type (e.g., "Bearer")
   string tokenType = 2;

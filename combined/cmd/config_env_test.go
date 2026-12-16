@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/shared/peerauth"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
 )
 
 const envRelayAuthSecret = "NB_AUTH_SECRET"
@@ -40,7 +40,7 @@ server:
     version: 1
     issuer: https://auth.example
     jwksURL: https://console.example/.well-known/jwks.json
-    caFile: /etc/netbird-ha/trust/ca.pem
+    caFile: /etc/netbranch/trust/ca.pem
     dashboardOrigin: https://console.example
     clientOrigin: https://login.example
     tenant: test
@@ -154,11 +154,11 @@ func TestPeerAuthHostnamesConfig(t *testing.T) {
 	path := writeSecretEnvConfig(t, "relay-secret", "")
 	content, err := os.ReadFile(path)
 	require.NoError(t, err)
-	content = append(content, []byte("  peerAuth:\n    hostnames: [netbird.example.com, relay.example.com]\n")...)
+	content = append(content, []byte("  peerAuth:\n    hostnames: [netbranch.example.com, relay.example.com]\n")...)
 	require.NoError(t, os.WriteFile(path, content, 0o600))
 
 	cfg, err := LoadConfig(path)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"netbird.example.com", "relay.example.com"}, cfg.Server.PeerAuth.Hostnames,
+	assert.Equal(t, []string{"netbranch.example.com", "relay.example.com"}, cfg.Server.PeerAuth.Hostnames,
 		"server.peerAuth.hostnames must reach the local Relay and Signal")
 }

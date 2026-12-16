@@ -15,14 +15,14 @@ import (
 	"google.golang.org/grpc/status"
 	gproto "google.golang.org/protobuf/proto"
 
-	"github.com/netbirdio/signal-dispatcher/dispatcher"
+	"github.com/bitwisexornot/netbranch/signal/dispatcher"
 
-	"github.com/netbirdio/netbird/shared/distributed"
-	"github.com/netbirdio/netbird/shared/lifecycle"
-	"github.com/netbirdio/netbird/shared/profiling"
-	"github.com/netbirdio/netbird/shared/signal/proto"
-	"github.com/netbirdio/netbird/signal/metrics"
-	"github.com/netbirdio/netbird/signal/peer"
+	"github.com/bitwisexornot/netbranch/shared/distributed"
+	"github.com/bitwisexornot/netbranch/shared/lifecycle"
+	"github.com/bitwisexornot/netbranch/shared/profiling"
+	"github.com/bitwisexornot/netbranch/shared/signal/proto"
+	"github.com/bitwisexornot/netbranch/signal/metrics"
+	"github.com/bitwisexornot/netbranch/signal/peer"
 )
 
 const (

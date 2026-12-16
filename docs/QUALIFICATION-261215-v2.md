@@ -1,6 +1,6 @@
 <!-- QUALIFICATION-261215-v2.md|docs/QUALIFICATION-261215-v2.md|rev 2.0.0 -->
 
-# NetBird HA 2.0.0 engineering acceptance
+# NetBranch 2.0.0 engineering acceptance
 
 The source and unsigned binaries are engineering artifacts. Public and unattended deployment remain unapproved. Use the [guest record](../tests/integration/guest/v2-evidence.md), [redacted job ledger](../tests/integration/guest/v2-matrix.jsonl), [upgrade procedure](ISSUER_STATE.md) and the per-service guides together. No result from the previous release has been carried forward as a passing test.
 

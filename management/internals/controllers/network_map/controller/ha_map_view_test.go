@@ -9,13 +9,13 @@ import (
 	"github.com/stretchr/testify/require"
 	gproto "google.golang.org/protobuf/proto"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 func TestManagementHAUnchangedPeerView(t *testing.T) {
 	first := &proto.SyncResponse{
-		NetbirdConfig: &proto.NetbirdConfig{AuthToken: []byte("transient")},
+		NetbranchConfig: &proto.NetbranchConfig{AuthToken: []byte("transient")},
 		NetworkMap: &proto.NetworkMap{
 			Serial: 30,
 			RemotePeers: []*proto.RemotePeerConfig{
@@ -36,7 +36,7 @@ func TestManagementHAUnchangedPeerView(t *testing.T) {
 	same.NetworkMap.RemotePeers[0], same.NetworkMap.RemotePeers[1] = same.NetworkMap.RemotePeers[1], same.NetworkMap.RemotePeers[0]
 	same.NetworkMap.SshAuth.AuthorizedUsers = [][]byte{[]byte("Bob"), []byte("Alice")}
 	same.NetworkMap.SshAuth.MachineUsers["svc"].Indexes = []uint32{1}
-	same.NetbirdConfig = nil
+	same.NetbranchConfig = nil
 	same.Checks[0].CertificateChallenge.Nonce = []byte("another RPC")
 
 	require.Equal(t, networkViewHash(first), networkViewHash(same))

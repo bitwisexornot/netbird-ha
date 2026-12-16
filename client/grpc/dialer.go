@@ -15,7 +15,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/keepalive"
 
-	"github.com/netbirdio/netbird/util/embeddedroots"
+	"github.com/bitwisexornot/netbranch/util/embeddedroots"
 )
 
 // Backoff returns a backoff configuration for gRPC calls

@@ -9,9 +9,9 @@ import (
 	"github.com/hashicorp/go-multierror"
 	log "github.com/sirupsen/logrus"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
-	firewall "github.com/netbirdio/netbird/client/firewall/manager"
-	nbnet "github.com/netbirdio/netbird/client/net"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
+	firewall "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
 type containerChain struct {
@@ -245,7 +245,7 @@ func (r *family) createDefaultChains() error {
 func (r *family) cleanUpDefaultForwardRules() error {
 	var merr *multierror.Error
 
-	// cleanJumpRules removes the OUTPUT jump to NETBIRD-NAT-OUTPUT among
+	// cleanJumpRules removes the OUTPUT jump to NETBRANCH-NAT-OUTPUT among
 	// the others, so the chain below deletes cleanly instead of failing
 	// with "device or resource busy".
 	if err := r.cleanJumpRules(); err != nil {
@@ -316,7 +316,7 @@ func isMissingTable(err error) bool {
 
 func (r *family) cleanJumpRules() error {
 	// locations maps each jump rule to the built-in table and chain it
-	// was inserted into, plus the netbird chain it targets.
+	// was inserted into, plus the netbranch chain it targets.
 	locations := map[firewall.RuleID]struct{ table, chain, target string }{
 		jumpNATPost:   {tableNat, chainPostrouting, chainRTNAT},
 		jumpManglePre: {tableMangle, chainPrerouting, chainRTPre},

@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	sshserver "github.com/netbirdio/netbird/client/ssh/server"
+	sshserver "github.com/bitwisexornot/netbranch/client/ssh/server"
 )
 
 var (

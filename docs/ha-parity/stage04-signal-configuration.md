@@ -4,27 +4,27 @@
 
 Select one protected Signal HA YAML file for each Signal process. The standalone
 Signal binary accepts its path through `run --signal-ha-config`. Combined
-NetBird accepts the path in `server.signalHAConfigFile`. Both use the same
+NetBranch accepts the path in `server.signalHAConfigFile`. Both use the same
 strict file format. Omit the selection for ordinary single-instance Signal
 operation. Retire the legacy `--ha-enabled`, `NB_HA_ENABLED`, and old HA
 configuration sections when migrating.
 
-For example, place this configuration at `/etc/netbird/private/signal-ha.yaml`
+For example, place this configuration at `/etc/netbranch/private/signal-ha.yaml`
 with mode `0400` or `0600`. Give ownership to the account running the service
 and allow that account to traverse its parent directories.
 
 ```yaml
 redisAddress: "redis.ha.example:6380"
 redisUsername: "signal-ha"
-redisPasswordFile: "/etc/netbird/private/redis-password"
+redisPasswordFile: "/etc/netbranch/private/redis-password"
 tls: true
-tlsCAFile: "/etc/netbird/redis-ca.pem"
+tlsCAFile: "/etc/netbranch/redis-ca.pem"
 tlsServerName: "redis.ha.example"
 namespace: "production-network"
 instanceID: "signal-west-a"
 leaseTTL: 15s
 timeout: 2s
-signingKeyFile: "/etc/netbird/private/signal-envelope-key"
+signingKeyFile: "/etc/netbranch/private/signal-envelope-key"
 ```
 
 - Each Redis address is one host and TCP port. Use brackets for IPv6 literals.
@@ -56,10 +56,10 @@ the peers' tokens. Every HA replica must enable
 `--peer-auth-required` on every standalone replica.
 
 ```sh
-netbird-signal run --port 8443 --listen-host-file /etc/netbird/private/signal.bind \
-  --signal-ha-config /etc/netbird/private/signal-ha.yaml \
+netbranch-signal run --port 8443 --listen-host-file /etc/netbranch/private/signal.bind \
+  --signal-ha-config /etc/netbranch/private/signal-ha.yaml \
   --peer-auth-public-keys '<Management public key>' --peer-auth-required \
-  --cert-file /etc/netbird/signal-cert.pem --cert-key /etc/netbird/private/signal-key.pem
+  --cert-file /etc/netbranch/signal-cert.pem --cert-key /etc/netbranch/private/signal-key.pem
 ```
 
 Use a protected [Signal bind file](../../signal/README.md#run-signal-as-a-native-service)
@@ -77,9 +77,9 @@ whose peers need to connect interchangeably the same Management signer.
 
 ```yaml
 server:
-  signalHAConfigFile: "/etc/netbird/private/signal-ha.yaml"
+  signalHAConfigFile: "/etc/netbranch/private/signal-ha.yaml"
   peerAuth:
-    signingKeyFile: "/etc/netbird/private/management-signing.pem"
+    signingKeyFile: "/etc/netbranch/private/management-signing.pem"
     required: true
 ```
 

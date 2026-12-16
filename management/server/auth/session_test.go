@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	nbcache "github.com/netbirdio/netbird/management/server/cache"
+	nbcache "github.com/bitwisexornot/netbranch/management/server/cache"
 )
 
 func newTestSessionStore(t *testing.T) *SessionStore {

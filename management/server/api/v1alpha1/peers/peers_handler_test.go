@@ -17,21 +17,21 @@ import (
 	"go.uber.org/mock/gomock"
 	"golang.org/x/exp/maps"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	peersmodule "github.com/netbirdio/netbird/management/internals/modules/peers"
-	nbcontext "github.com/netbirdio/netbird/management/server/context"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/permissions"
-	"github.com/netbirdio/netbird/management/server/permissions/modules"
-	"github.com/netbirdio/netbird/management/server/permissions/operations"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/auth"
-	"github.com/netbirdio/netbird/shared/management/http/apiv1alpha1"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	peersmodule "github.com/bitwisexornot/netbranch/management/internals/modules/peers"
+	nbcontext "github.com/bitwisexornot/netbranch/management/server/context"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/permissions"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/modules"
+	"github.com/bitwisexornot/netbranch/management/server/permissions/operations"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/auth"
+	"github.com/bitwisexornot/netbranch/shared/management/http/apiv1alpha1"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/server/mock_server"
+	"github.com/bitwisexornot/netbranch/management/server/mock_server"
 )
 
 const (
@@ -196,7 +196,7 @@ func initTestMetaData(t *testing.T, peers ...*nbpeer.Peer) *Handler {
 				}, nil
 			},
 			GetDNSDomainFunc: func(settings *types.Settings) string {
-				return "netbird.selfhosted"
+				return "netbranch.selfhosted"
 			},
 			GetAccountFunc: func(ctx context.Context, accountID string) (*types.Account, error) {
 				return account, nil
@@ -458,11 +458,11 @@ func TestPeersHandlerUpdatePeerIP(t *testing.T) {
 		IP:                     netip.MustParseAddr("100.64.0.1"),
 		IPv6:                   netip.MustParseAddr("fd00::1"),
 		Status:                 &nbpeer.PeerStatus{Connected: false, LastSeen: time.Now()},
-		Name:                   "test-host@netbird.io",
+		Name:                   "test-host@netbranch.io",
 		LoginExpirationEnabled: false,
 		UserID:                 regularUser,
 		Meta: nbpeer.PeerSystemMeta{
-			Hostname: "test-host@netbird.io",
+			Hostname: "test-host@netbranch.io",
 			Core:     "22.04",
 		},
 	}

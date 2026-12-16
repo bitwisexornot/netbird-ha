@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	agentNetworkTypes "github.com/netbirdio/netbird/management/internals/modules/agentnetwork/types"
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	agentNetworkTypes "github.com/bitwisexornot/netbranch/management/internals/modules/agentnetwork/types"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 // TestBudgetRuleHandler_RoundTrip seeds a budget rule via the store and asserts
@@ -102,8 +102,8 @@ func TestSettingsHandler_GetExposesCollectionToggles(t *testing.T) {
 
 	require.NoError(t, f.store.SaveAgentNetworkSettings(context.Background(), &agentNetworkTypes.Settings{
 		AccountID:              testAccountID,
-		Domain:                 "violet.eu.proxy.netbird.io",
-		ProxyAddress:           "eu.proxy.netbird.io",
+		Domain:                 "violet.eu.proxy.netbranch.io",
+		ProxyAddress:           "eu.proxy.netbranch.io",
 		EnableLogCollection:    true,
 		EnablePromptCollection: true,
 		RedactPii:              false,
@@ -117,7 +117,7 @@ func TestSettingsHandler_GetExposesCollectionToggles(t *testing.T) {
 	assert.True(t, got.EnableLogCollection, "log collection toggle must surface on the wire")
 	assert.True(t, got.EnablePromptCollection, "prompt collection toggle must surface on the wire")
 	assert.False(t, got.RedactPii, "redact toggle must surface its false value")
-	assert.Equal(t, "violet.eu.proxy.netbird.io", got.Endpoint, "endpoint stays computed from immutable cluster+subdomain")
+	assert.Equal(t, "violet.eu.proxy.netbranch.io", got.Endpoint, "endpoint stays computed from immutable cluster+subdomain")
 }
 
 func trimSpace(s string) string {

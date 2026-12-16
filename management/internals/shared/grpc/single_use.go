@@ -11,7 +11,7 @@ import (
 	"github.com/eko/gocache/lib/v4/store"
 	log "github.com/sirupsen/logrus"
 
-	nbcache "github.com/netbirdio/netbird/management/server/cache"
+	nbcache "github.com/bitwisexornot/netbranch/management/server/cache"
 )
 
 const authCacheTimeout = 2 * time.Second

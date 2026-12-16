@@ -8,11 +8,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/netbirdio/netbird/management/server/affectedpeers"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/store"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/auth"
+	"github.com/bitwisexornot/netbranch/management/server/affectedpeers"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/store"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/auth"
 )
 
 // A user's auto-group change refreshes the destinations of the SSH rules authorizing
@@ -29,7 +29,7 @@ func TestAffectedPeers_UserGroupChange_RefreshesSSHAuthorizedDestinations(t *tes
 				Enabled:          true,
 				Sources:          []string{groupIDs[0]},
 				Destinations:     []string{groupIDs[1]},
-				Protocol:         types.PolicyRuleProtocolNetbirdSSH,
+				Protocol:         types.PolicyRuleProtocolNetbranchSSH,
 				Action:           types.PolicyTrafficActionAccept,
 				AuthorizedGroups: map[string][]string{groupIDs[3]: {"root"}},
 			},
@@ -58,7 +58,7 @@ func TestAffectedPeers_AllowedUsersChange_RefreshesSSHDestinations(t *testing.T)
 			Enabled:      true,
 			Sources:      []string{groupIDs[0]},
 			Destinations: []string{groupIDs[1]},
-			Protocol:     types.PolicyRuleProtocolNetbirdSSH,
+			Protocol:     types.PolicyRuleProtocolNetbranchSSH,
 			Action:       types.PolicyTrafficActionAccept,
 		}},
 	}, true)
@@ -71,7 +71,7 @@ func TestAffectedPeers_AllowedUsersChange_RefreshesSSHDestinations(t *testing.T)
 			Enabled:          true,
 			Sources:          []string{groupIDs[2]},
 			Destinations:     []string{groupIDs[3]},
-			Protocol:         types.PolicyRuleProtocolNetbirdSSH,
+			Protocol:         types.PolicyRuleProtocolNetbranchSSH,
 			Action:           types.PolicyTrafficActionAccept,
 			AuthorizedGroups: map[string][]string{groupIDs[0]: {"root"}},
 		}},

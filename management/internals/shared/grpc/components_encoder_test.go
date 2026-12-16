@@ -16,15 +16,15 @@ import (
 	"github.com/stretchr/testify/require"
 	goproto "google.golang.org/protobuf/proto"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	resourceTypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
-	routerTypes "github.com/netbirdio/netbird/management/server/networks/routers/types"
-	networkTypes "github.com/netbirdio/netbird/management/server/networks/types"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
-	"github.com/netbirdio/netbird/management/server/types"
-	"github.com/netbirdio/netbird/shared/management/networkmap"
-	"github.com/netbirdio/netbird/shared/management/networkmap/nmdata"
-	"github.com/netbirdio/netbird/shared/management/proto"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	resourceTypes "github.com/bitwisexornot/netbranch/management/server/networks/resources/types"
+	routerTypes "github.com/bitwisexornot/netbranch/management/server/networks/routers/types"
+	networkTypes "github.com/bitwisexornot/netbranch/management/server/networks/types"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/server/types"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap"
+	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 const testWgKeyA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopq="
@@ -226,7 +226,7 @@ func TestEncodeNetworkMapEnvelope_Basic(t *testing.T) {
 	c := newTestComponents()
 	env := EncodeNetworkMapEnvelope(ComponentsEnvelopeInput{
 		Components: c,
-		DNSDomain:  "netbird.cloud",
+		DNSDomain:  "netbranch.cloud",
 	})
 
 	require.NotNil(t, env)
@@ -234,7 +234,7 @@ func TestEncodeNetworkMapEnvelope_Basic(t *testing.T) {
 	require.NotNil(t, full, "envelope must contain Full payload")
 
 	assert.EqualValues(t, 7, full.Serial)
-	assert.Equal(t, "netbird.cloud", full.DnsDomain)
+	assert.Equal(t, "netbranch.cloud", full.DnsDomain)
 
 	require.NotNil(t, full.Network)
 	assert.Equal(t, "net-test", full.Network.Identifier)
@@ -729,14 +729,14 @@ func TestEncodeNetworkMapEnvelope_NilComponentsGracefulDegrade(t *testing.T) {
 	env := EncodeNetworkMapEnvelope(ComponentsEnvelopeInput{
 		Peer:       &nmdata.Peer{ID: "missing-peer", SSHKey: "missing-peer-key"},
 		Components: emptyNetworkMapComponents(),
-		DNSDomain:  "netbird.cloud",
+		DNSDomain:  "netbranch.cloud",
 	})
 
 	require.NotNil(t, env)
 	full := env.GetFull()
 	require.NotNil(t, full)
 	require.NotNil(t, full.AccountSettings, "AccountSettings must always be non-nil")
-	assert.Equal(t, "netbird.cloud", full.DnsDomain)
+	assert.Equal(t, "netbranch.cloud", full.DnsDomain)
 	assert.Len(t, full.Peers, 1)
 	assert.Empty(t, full.Policies)
 	require.NotNil(t, full.Network, "client runs Calculate() over the envelope and dereferences Network unconditionally; a nil here would crash the receiver")
@@ -816,7 +816,7 @@ func TestEncodeNetworkMapEnvelope_ProxyServiceTargetsOnSamePath(t *testing.T) {
 	require.NoError(t, err)
 	env := &proto.NetworkMapEnvelope{}
 	require.NoError(t, goproto.Unmarshal(wire, env))
-	res, err := networkmap.EnvelopeToNetworkMap(ctx, env, testWgKeyB, "netbird.test", false)
+	res, err := networkmap.EnvelopeToNetworkMap(ctx, env, testWgKeyB, "netbranch.test", false)
 	require.NoError(t, err)
 
 	allowed := make(map[string]uint32, len(res.NetworkMap.GetRoutesFirewallRules()))
@@ -911,7 +911,7 @@ func TestEncodeNetworkMapEnvelope_AccountPathKeepsGroupResources(t *testing.T) {
 	require.NoError(t, err)
 	env := &proto.NetworkMapEnvelope{}
 	require.NoError(t, goproto.Unmarshal(wire, env))
-	res, err := networkmap.EnvelopeToNetworkMap(ctx, env, testWgKeyA, "netbird.test", false)
+	res, err := networkmap.EnvelopeToNetworkMap(ctx, env, testWgKeyA, "netbranch.test", false)
 	require.NoError(t, err)
 
 	assert.Equal(t, serverRoutes, routeNetIDs(res.NetworkMap.GetRoutes()),

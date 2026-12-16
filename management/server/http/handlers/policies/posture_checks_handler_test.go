@@ -14,13 +14,13 @@ import (
 	"github.com/gorilla/mux"
 	"github.com/stretchr/testify/assert"
 
-	nbcontext "github.com/netbirdio/netbird/management/server/context"
-	"github.com/netbirdio/netbird/management/server/geolocation"
-	"github.com/netbirdio/netbird/management/server/mock_server"
-	"github.com/netbirdio/netbird/management/server/posture"
-	"github.com/netbirdio/netbird/shared/auth"
-	"github.com/netbirdio/netbird/shared/management/http/api"
-	"github.com/netbirdio/netbird/shared/management/status"
+	nbcontext "github.com/bitwisexornot/netbranch/management/server/context"
+	"github.com/bitwisexornot/netbranch/management/server/geolocation"
+	"github.com/bitwisexornot/netbranch/management/server/mock_server"
+	"github.com/bitwisexornot/netbranch/management/server/posture"
+	"github.com/bitwisexornot/netbranch/shared/auth"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/shared/management/status"
 )
 
 var berlin = "Berlin"
@@ -437,9 +437,9 @@ func TestPostureCheckUpdate(t *testing.T) {
 						"process_check": {
 							"processes": [
 								{ 
-									"linux_path": "/usr/local/bin/netbird",
-									"mac_path": "/Applications/NetBird.app/Contents/MacOS/netbird",
-									"windows_path": "C:\\ProgramData\\NetBird\\netbird.exe"
+									"linux_path": "/usr/local/bin/netbranch",
+									"mac_path": "/Applications/NetBranch.app/Contents/MacOS/netbranch",
+									"windows_path": "C:\\ProgramData\\NetBranch\\netbranch.exe"
 								}
 							]
 						}
@@ -455,9 +455,9 @@ func TestPostureCheckUpdate(t *testing.T) {
 					ProcessCheck: &api.ProcessCheck{
 						Processes: []api.Process{
 							{
-								LinuxPath:   str("/usr/local/bin/netbird"),
-								MacPath:     str("/Applications/NetBird.app/Contents/MacOS/netbird"),
-								WindowsPath: str("C:\\ProgramData\\NetBird\\netbird.exe"),
+								LinuxPath:   str("/usr/local/bin/netbranch"),
+								MacPath:     str("/Applications/NetBranch.app/Contents/MacOS/netbranch"),
+								WindowsPath: str("C:\\ProgramData\\NetBranch\\netbranch.exe"),
 							},
 						},
 					},
@@ -496,7 +496,7 @@ func TestPostureCheckUpdate(t *testing.T) {
 			expectedBody:   false,
 		},
 		{
-			name:        "Create Posture Checks Invalid NetBird's Min Version",
+			name:        "Create Posture Checks Invalid NetBranch's Min Version",
 			requestType: http.MethodPost,
 			requestPath: "/api/posture-checks",
 			requestBody: bytes.NewBuffer(
@@ -729,7 +729,7 @@ func TestPostureCheckUpdate(t *testing.T) {
 			expectedBody:   false,
 		},
 		{
-			name:        "Update Posture Checks Invalid NetBird's Min Version",
+			name:        "Update Posture Checks Invalid NetBranch's Min Version",
 			requestType: http.MethodPut,
 			requestPath: "/api/posture-checks/postureCheck",
 			requestBody: bytes.NewBuffer(

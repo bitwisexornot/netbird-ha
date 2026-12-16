@@ -9,5 +9,5 @@ datasources:
     editable: true
     jsonData:
       version: Flux
-      organization: netbird
+      organization: netbranch
       defaultBucket: metrics

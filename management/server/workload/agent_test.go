@@ -88,6 +88,7 @@ func TestPrivateAgent(t *testing.T) {
 				partner.profileHash = s.profileHash
 				partner.cfg.Grant.ID = g.Link
 				partner.cfg.Grant.Link = g.ID
+				registerSponsor(t, partner)
 				must(t, partner.Import(ctx))
 			}
 			p.Grant = *g
@@ -109,6 +110,7 @@ func TestPrivateAgent(t *testing.T) {
 				s.cfg.Verifier = out.Verifier
 				p.Delivery = out.Delivery
 			}
+			registerSponsor(t, s)
 			must(t, s.Import(ctx))
 			config, e := s.tlsConfig()
 			must(t, e)

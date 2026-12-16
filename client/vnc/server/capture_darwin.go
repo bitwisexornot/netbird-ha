@@ -152,7 +152,7 @@ func RequestScreenRecording() bool {
 		// Nothing to ask with, so Settings is the only route left.
 		openPrivacyPane("Privacy_ScreenCapture")
 		log.Warn("cannot ask for Screen Recording permission on this macOS. " +
-			"Opened System Settings > Privacy & Security > Screen Recording; enable netbird there.")
+			"Opened System Settings > Privacy & Security > Screen Recording; enable netbranch there.")
 		return false
 	}
 	// Read the silent check first: the request below can change what it reports.

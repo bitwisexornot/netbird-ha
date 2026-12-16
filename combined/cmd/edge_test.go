@@ -19,7 +19,7 @@ func TestStage06ExternalRelayOwnsHealthListener(t *testing.T) {
 func TestStage06CombinedTrustedProxyConfig(t *testing.T) {
 	const base = `server:
   listenAddress: "192.0.2.50:8443"
-  exposedAddress: "https://netbird.example.test"
+  exposedAddress: "https://netbranch.example.test"
   authSecret: "fixture-relay-secret"
 ` + enrolledIdentity + `  reverseProxy:
 `

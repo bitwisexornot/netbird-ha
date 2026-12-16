@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/netbirdio/netbird/client/internal/portal"
+	"github.com/bitwisexornot/netbranch/client/internal/portal"
 )
 
 // NewAuth must reuse the configuration already at cfgPath rather than building a fresh one.

@@ -17,8 +17,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	flow "github.com/netbirdio/netbird/flow/client"
-	"github.com/netbirdio/netbird/flow/proto"
+	flow "github.com/bitwisexornot/netbranch/flow/client"
+	"github.com/bitwisexornot/netbranch/flow/proto"
 )
 
 type testServer struct {

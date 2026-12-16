@@ -9,7 +9,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/netbirdio/netbird/version"
+	"github.com/bitwisexornot/netbranch/version"
 )
 
 var (
@@ -30,7 +30,7 @@ type OfferAnswer struct {
 	// We can set the remote peer's endpoint with this port.
 	WgListenPort int
 
-	// Version of NetBird client
+	// Version of NetBranch client
 	Version string
 	// RosenpassPubKey is the Rosenpass public key of the remote peer when receiving this message
 	// This value is the local Rosenpass server public key when sending the message
@@ -53,6 +53,8 @@ type OfferAnswer struct {
 
 	// relay server address
 	RelaySrvAddress string
+	// BrowserRelay means the remote cannot open an off-origin relay socket.
+	BrowserRelay bool
 	// RelaySrvIP is the IP the remote peer is connected to on its
 	// relay server. Used as a dial target if DNS for RelaySrvAddress
 	// fails. Zero value if the peer did not advertise an IP.
@@ -342,7 +344,7 @@ func (h *Handshaker) sendAnswer(remoteOffer *OfferAnswer) error {
 func (h *Handshaker) buildOfferAnswer() OfferAnswer {
 	answer := OfferAnswer{
 		WgListenPort:    h.config.LocalWgPort,
-		Version:         version.NetbirdVersion(),
+		Version:         version.NetbranchVersion(),
 		RosenpassPubKey: h.config.RosenpassConfig.PubKey,
 		RosenpassAddr:   h.config.RosenpassConfig.Addr,
 	}

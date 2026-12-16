@@ -8,7 +8,7 @@ import (
 	"sync"
 	"unicode"
 
-	"github.com/netbirdio/netbird/client/internal/ipcauth"
+	"github.com/bitwisexornot/netbranch/client/internal/ipcauth"
 	log "github.com/sirupsen/logrus"
 )
 

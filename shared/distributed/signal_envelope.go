@@ -14,7 +14,7 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	"google.golang.org/protobuf/proto"
 
-	signal "github.com/netbirdio/netbird/shared/signal/proto"
+	signal "github.com/bitwisexornot/netbranch/shared/signal/proto"
 )
 
 const (

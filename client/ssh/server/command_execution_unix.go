@@ -1,3 +1,4 @@
+// command_execution_unix.go|client/ssh/server/command_execution_unix.go|rev 4.1.0
 //go:build unix
 
 package server
@@ -209,7 +210,6 @@ func (s *Server) runPtyCommand(logger *log.Entry, session ssh.Session, execCmd *
 	}()
 
 	go s.handlePtyWindowResize(logger, session, ptyMgr, winCh)
-	s.handlePtyIO(logger, session, ptyMgr)
 	s.waitForPtyCompletion(logger, session, execCmd, ptyMgr)
 	return true
 }
@@ -226,7 +226,7 @@ func (s *Server) startPtyCommandWithSize(execCmd *exec.Cmd, ptyReq ssh.Pty) (*os
 		winSize.Rows = 24
 	}
 
-	ptmx, err := pty.StartWithSize(execCmd, winSize)
+	ptmx, err := startSessionPTY(execCmd, winSize)
 	if err != nil {
 		return nil, fmt.Errorf("start Pty: %w", err)
 	}
@@ -250,7 +250,7 @@ func (s *Server) handlePtyWindowResize(logger *log.Entry, session ssh.Session, p
 	}
 }
 
-func (s *Server) handlePtyIO(logger *log.Entry, session ssh.Session, ptyMgr *ptyManager) {
+func (s *Server) handlePtyIO(logger *log.Entry, session ssh.Session, ptyMgr *ptyManager, exited <-chan struct{}) <-chan error {
 	ptmx := ptyMgr.File()
 
 	go func() {
@@ -261,26 +261,60 @@ func (s *Server) handlePtyIO(logger *log.Entry, session ssh.Session, ptyMgr *pty
 		}
 	}()
 
+	drained := make(chan error, 1)
 	go func() {
-		if _, err := io.Copy(session, ptmx); err != nil {
-			if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.EIO) {
-				logger.Warnf("Pty output copy error: %v", err)
+		// util-linux login can close and reopen the slave during startup.
+		// A transient EIO must not permanently silence that login.
+		for {
+			_, err := io.Copy(session, ptmx)
+			if !errors.Is(err, syscall.EIO) {
+				drained <- err
+				return
+			}
+			select {
+			case <-exited:
+				drained <- nil
+				return
+			case <-session.Context().Done():
+				drained <- session.Context().Err()
+				return
+			case <-time.After(25 * time.Millisecond):
 			}
 		}
 	}()
+	return drained
 }
 
 func (s *Server) waitForPtyCompletion(logger *log.Entry, session ssh.Session, execCmd *exec.Cmd, ptyMgr *ptyManager) {
 	ctx := session.Context()
 	done := make(chan error, 1)
+	exited := make(chan struct{})
+	drained := s.handlePtyIO(logger, session, ptyMgr, exited)
 	go func() {
-		done <- execCmd.Wait()
+		err := execCmd.Wait()
+		close(exited)
+		done <- err
 	}()
 
 	select {
 	case <-ctx.Done():
 		s.handlePtySessionCancellation(logger, session, execCmd, ptyMgr, done)
 	case err := <-done:
+		// Wait reaps the child before its final PTY bytes necessarily arrive
+		// on the SSH channel. Sending exit-status first would truncate output.
+		// A descendant retaining the slave must not hold the session forever.
+		select {
+		case <-ctx.Done():
+			return
+		case outputErr := <-drained:
+			if err == nil {
+				err = outputErr
+			}
+		case <-time.After(3 * time.Second):
+			if err == nil {
+				err = errors.New("PTY output drain timed out")
+			}
+		}
 		s.handlePtyCommandCompletion(logger, session, ptyMgr, err)
 	}
 }

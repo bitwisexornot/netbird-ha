@@ -27,8 +27,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	"github.com/netbirdio/netbird/encryption"
-	mgmt "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/encryption"
+	mgmt "github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 var fixturePath = flag.String("fixture", "", "private Stage 06 TURN fixture")
@@ -60,7 +60,7 @@ func privateFile(t *testing.T, path string) []byte {
 
 func requireGuest(t *testing.T) {
 	t.Helper()
-	info, err := os.Lstat("/run/netbird-ha-qemu-stage01")
+	info, err := os.Lstat("/run/netbranch-qemu-stage01")
 	require.NoError(t, err)
 	require.True(t, os.Geteuid() == 0 && info.Mode().IsRegular() && info.Mode().Perm()&0o022 == 0 && info.Sys().(*syscall.Stat_t).Uid == 0)
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
@@ -189,7 +189,7 @@ func nextCredential(t *testing.T, stream mgmt.ManagementService_SyncClient, serv
 		require.NoError(t, err, "Management must deliver TURN credentials on the open Sync stream")
 		var sync mgmt.SyncResponse
 		require.NoError(t, encryption.DecryptMessage(server, peer, message.GetBody(), &sync))
-		turns := sync.GetNetbirdConfig().GetTurns()
+		turns := sync.GetNetbranchConfig().GetTurns()
 		if len(turns) == 0 || turns[0].GetUser() == previous {
 			continue
 		}

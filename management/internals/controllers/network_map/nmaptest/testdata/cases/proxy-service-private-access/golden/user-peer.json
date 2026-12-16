@@ -3,7 +3,7 @@
   "peerConfig": {
     "address": "100.64.0.10/10",
     "sshConfig": {},
-    "fqdn": "user-peer.netbird.test",
+    "fqdn": "user-peer.netbranch.test",
     "RoutingPeerDnsResolutionEnabled": true,
     "autoUpdate": {}
   },
@@ -14,7 +14,7 @@
         "100.64.0.99/32"
       ],
       "sshConfig": {},
-      "fqdn": "proxy-peer.netbird.test",
+      "fqdn": "proxy-peer.netbranch.test",
       "lazyState": "LazyStateLazy",
       "agentVersion": "0.60.0"
     }
@@ -23,17 +23,17 @@
     "ServiceEnable": true,
     "CustomZones": [
       {
-        "Domain": "netbird.test.",
+        "Domain": "netbranch.test.",
         "Records": [
           {
-            "Name": "proxy-peer.netbird.test",
+            "Name": "proxy-peer.netbranch.test",
             "Type": "1",
             "Class": "IN",
             "TTL": "300",
             "RData": "100.64.0.99"
           },
           {
-            "Name": "user-peer.netbird.test",
+            "Name": "user-peer.netbranch.test",
             "Type": "1",
             "Class": "IN",
             "TTL": "300",

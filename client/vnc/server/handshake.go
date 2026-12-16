@@ -76,7 +76,7 @@ func (s *Server) authenticateSession(header *connectionHeader) (string, error) {
 	return userIDHash.String(), nil
 }
 
-// readConnectionHeader reads the NetBird VNC session header. Format:
+// readConnectionHeader reads the NetBranch VNC session header. Format:
 //
 //	[mode: 1] [username_len: 2 BE] [username: N]
 //	[opt magic "NBV3": 4] [noise_msg1: 96]

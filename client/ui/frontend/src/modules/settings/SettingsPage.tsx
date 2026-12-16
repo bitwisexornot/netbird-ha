@@ -20,7 +20,7 @@ import { SettingsAbout } from "@/modules/settings/SettingsAbout.tsx";
 import { useRestrictions } from "@/contexts/RestrictionsContext.tsx";
 import { useDirection } from "@/hooks/useDirection";
 
-const EVENT_SETTINGS_OPEN = "netbird:settings:open";
+const EVENT_SETTINGS_OPEN = "netbranch:settings:open";
 
 const enum Tab {
     General = "general",

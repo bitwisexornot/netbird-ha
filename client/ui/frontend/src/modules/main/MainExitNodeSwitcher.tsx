@@ -234,7 +234,7 @@ const NoneRow = ({ isActive, onSelect }: NoneRowProps) => {
         >
             <span className={"min-w-0 flex-1 truncate"}>{t("exitNodes.dropdown.noneTitle")}</span>
             {isActive && (
-                <Check size={16} aria-hidden={"true"} className={"shrink-0 text-netbird"} />
+                <Check size={16} aria-hidden={"true"} className={"shrink-0 text-netbranch"} />
             )}
         </Command.Item>
     );
@@ -258,7 +258,7 @@ const ExitNodeRow = ({ id, label, isActive, onSelect }: ExitNodeRowProps) => (
         )}
     >
         <span className={"min-w-0 flex-1 truncate"}>{label}</span>
-        {isActive && <Check size={16} aria-hidden={"true"} className={"shrink-0 text-netbird"} />}
+        {isActive && <Check size={16} aria-hidden={"true"} className={"shrink-0 text-netbranch"} />}
     </Command.Item>
 );
 

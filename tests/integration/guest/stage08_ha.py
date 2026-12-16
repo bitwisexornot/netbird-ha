@@ -22,7 +22,7 @@ import stage06_peer as peer
 from stage01 import GuestHTTP, LabError, authenticate, checked_command, create_setup_key, emit, require_guest
 from stage04_signal import assert_role, put, stop_unit
 
-SIGNAL_SERVICE = "netbird-stage08-signal"
+SIGNAL_SERVICE = "netbranch-stage08-signal"
 SIGNAL_PORT = 19654
 SIGNAL_METRICS_PORT = 19655
 SIGNAL_LEASE_SECONDS = 12
@@ -39,7 +39,7 @@ def loaded(path):
     used = {cfg[name] for name in edge.PORTS}
     if used.intersection((SIGNAL_PORT, SIGNAL_METRICS_PORT)):
         raise LabError("the standalone Signal ports overlap an existing lab port")
-    cfg["signal"] = edge.artifact(cfg, "fresh native Signal", "bin/netbird-signal")
+    cfg["signal"] = edge.artifact(cfg, "fresh native Signal", "bin/netbranch-signal")
     return cfg
 
 

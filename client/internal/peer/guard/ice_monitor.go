@@ -11,8 +11,8 @@ import (
 	"github.com/netbirdio/ice/v4"
 	log "github.com/sirupsen/logrus"
 
-	icemaker "github.com/netbirdio/netbird/client/internal/peer/ice"
-	"github.com/netbirdio/netbird/client/internal/stdnet"
+	icemaker "github.com/bitwisexornot/netbranch/client/internal/peer/ice"
+	"github.com/bitwisexornot/netbranch/client/internal/stdnet"
 )
 
 const (

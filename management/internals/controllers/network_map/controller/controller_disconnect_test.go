@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map/update_channel"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/update_channel"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
 )
 
 type recordingEphemeralManager struct {

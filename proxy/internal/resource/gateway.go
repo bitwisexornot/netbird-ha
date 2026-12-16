@@ -22,11 +22,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/deployment"
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
-	"github.com/netbirdio/netbird/management/server/resourcegate"
-	jwt "github.com/netbirdio/netbird/shared/auth/jwt"
-	pb "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/resourcegate"
+	jwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
+	pb "github.com/bitwisexornot/netbranch/shared/management/proto"
 	"google.golang.org/grpc"
 )
 
@@ -49,7 +49,7 @@ type Target struct {
 	Vendor             *Vendor             `json:"vendor,omitempty"`
 }
 
-const ProfilePath = "/etc/netbird-ha/proxy-resource.json"
+const ProfilePath = "/etc/netbranch/proxy-resource.json"
 
 type Profile struct {
 	Management     string   `json:"management"`
@@ -255,7 +255,7 @@ func readRequest(r *http.Request, p resourcegate.Policy) ([]byte, string, bool) 
 	}
 	for k, v := range r.Header {
 		name := strings.ToLower(k)
-		if len(v) != 1 || strings.HasPrefix(name, "x-netbird-") || strings.HasPrefix(name, "x-forwarded-") || strings.HasPrefix(name, "x-auth-") || strings.HasPrefix(name, "x-remote-") {
+		if len(v) != 1 || strings.HasPrefix(name, "x-netbranch-") || strings.HasPrefix(name, "x-forwarded-") || strings.HasPrefix(name, "x-auth-") || strings.HasPrefix(name, "x-remote-") {
 			return nil, "", false
 		}
 		switch name {
@@ -495,14 +495,14 @@ func forward(conn *tls.Conn, in *http.Request, body []byte, p resourcegate.Polic
 	if !deployment.ID(operationID) {
 		return 0, nil, "", resourcegate.ErrDenied
 	}
-	req.Header.Set("X-NetBird-Operation-ID", operationID)
+	req.Header.Set("X-NetBranch-Operation-ID", operationID)
 	if resourcegate.Mutating(in.Method) {
 		if !deployment.ValidHash(p.ReceiptKey) {
 			return 0, nil, "", resourcegate.ErrDenied
 		}
-		req.Header.Set("X-NetBird-Backend-Operation", resourcegate.BackendOperation(p.Deployment, p.Resource, operationID))
-		req.Header.Set("X-NetBird-Intent", resourcegate.IntentCommitment(intent))
-		req.Header.Set("X-NetBird-Expires-Ms", strconv.FormatInt(deadline.UnixMilli(), 10))
+		req.Header.Set("X-NetBranch-Backend-Operation", resourcegate.BackendOperation(p.Deployment, p.Resource, operationID))
+		req.Header.Set("X-NetBranch-Intent", resourcegate.IntentCommitment(intent))
+		req.Header.Set("X-NetBranch-Expires-Ms", strconv.FormatInt(deadline.UnixMilli(), 10))
 	}
 	if req.Write(conn) != nil {
 		return 0, nil, "", resourcegate.ErrDenied
@@ -523,12 +523,12 @@ func readResponse(conn io.Reader, req *http.Request, p resourcegate.Policy, inte
 		(len(res.TransferEncoding) > 0 && (res.ContentLength >= 0 || res.StatusCode == 204)) {
 		return 0, nil, "", resourcegate.ErrDenied
 	}
-	receipts := res.Header.Values("X-NetBird-Receipt")
+	receipts := res.Header.Values("X-NetBranch-Receipt")
 	if resourcegate.Mutating(req.Method) {
 		if len(receipts) != 1 {
 			return 0, nil, "", resourcegate.ErrDenied
 		}
-		receipt, err := p.VerifyReceipt(req.Header.Get("X-NetBird-Backend-Operation"), req.Header.Get("X-NetBird-Intent"), receipts[0])
+		receipt, err := p.VerifyReceipt(req.Header.Get("X-NetBranch-Backend-Operation"), req.Header.Get("X-NetBranch-Intent"), receipts[0])
 		if err != nil || receipt.Status != res.StatusCode {
 			return 0, nil, "", resourcegate.ErrDenied
 		}
@@ -579,7 +579,7 @@ func response(conn io.Reader, req *http.Request) (*http.Response, error) {
 			return nil, resourcegate.ErrDenied
 		}
 		switch name {
-		case "transfer-encoding", "content-length", "content-type", "x-netbird-receipt":
+		case "transfer-encoding", "content-length", "content-type", "x-netbranch-receipt":
 			if fields[name] {
 				return nil, resourcegate.ErrDenied
 			}

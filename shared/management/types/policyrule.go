@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
 )
 
 // PolicyTrafficActionType action type for the firewall
@@ -31,10 +31,10 @@ const (
 	PolicyRuleProtocolUDP = PolicyRuleProtocolType("udp")
 	// PolicyRuleProtocolICMP type of traffic
 	PolicyRuleProtocolICMP = PolicyRuleProtocolType("icmp")
-	// PolicyRuleProtocolNetbirdSSH type of traffic
-	PolicyRuleProtocolNetbirdSSH = PolicyRuleProtocolType("netbird-ssh")
-	// PolicyRuleProtocolNetbirdVNC type of traffic
-	PolicyRuleProtocolNetbirdVNC = PolicyRuleProtocolType("netbird-vnc")
+	// PolicyRuleProtocolNetbranchSSH type of traffic
+	PolicyRuleProtocolNetbranchSSH = PolicyRuleProtocolType("netbranch-ssh")
+	// PolicyRuleProtocolNetbranchVNC type of traffic
+	PolicyRuleProtocolNetbranchVNC = PolicyRuleProtocolType("netbranch-vnc")
 )
 
 // RulePortRange represents a range of ports for a firewall rule.
@@ -66,14 +66,14 @@ func ParseRuleString(rule string) (PolicyRuleProtocolType, RulePortRange, error)
 	if rule == "icmp" {
 		return PolicyRuleProtocolICMP, RulePortRange{}, nil
 	}
-	// The NetBird marker protocols carry their own port, so they are written
+	// The NetBranch marker protocols carry their own port, so they are written
 	// bare, the way "all" and "icmp" are. That is what the temporary-access
 	// flow sends. The protocol/port spellings below stay accepted.
-	if rule == string(PolicyRuleProtocolNetbirdSSH) {
-		return PolicyRuleProtocolNetbirdSSH, RulePortRange{Start: nativeSSHPortNumber, End: nativeSSHPortNumber}, nil
+	if rule == string(PolicyRuleProtocolNetbranchSSH) {
+		return PolicyRuleProtocolNetbranchSSH, RulePortRange{Start: nativeSSHPortNumber, End: nativeSSHPortNumber}, nil
 	}
-	if rule == string(PolicyRuleProtocolNetbirdVNC) {
-		return PolicyRuleProtocolNetbirdVNC, RulePortRange{Start: VNCInternalPort, End: VNCInternalPort}, nil
+	if rule == string(PolicyRuleProtocolNetbranchVNC) {
+		return PolicyRuleProtocolNetbranchVNC, RulePortRange{Start: VNCInternalPort, End: VNCInternalPort}, nil
 	}
 
 	split := strings.Split(rule, "/")
@@ -92,10 +92,10 @@ func ParseRuleString(rule string) (PolicyRuleProtocolType, RulePortRange, error)
 		protocol = PolicyRuleProtocolUDP
 	case "icmp":
 		return "", RulePortRange{}, errors.New("icmp does not accept ports; use 'icmp' without '/…'")
-	case "netbird-ssh":
-		return PolicyRuleProtocolNetbirdSSH, RulePortRange{Start: nativeSSHPortNumber, End: nativeSSHPortNumber}, nil
-	case "netbird-vnc":
-		return PolicyRuleProtocolNetbirdVNC, RulePortRange{Start: VNCInternalPort, End: VNCInternalPort}, nil
+	case "netbranch-ssh":
+		return PolicyRuleProtocolNetbranchSSH, RulePortRange{Start: nativeSSHPortNumber, End: nativeSSHPortNumber}, nil
+	case "netbranch-vnc":
+		return PolicyRuleProtocolNetbranchVNC, RulePortRange{Start: VNCInternalPort, End: VNCInternalPort}, nil
 	default:
 		return "", RulePortRange{}, fmt.Errorf("invalid protocol: %q", protoStr)
 	}

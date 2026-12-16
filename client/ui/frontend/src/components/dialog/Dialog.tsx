@@ -81,7 +81,7 @@ export const Content = forwardRef<ElementRef<typeof DialogPrimitive.Content>, Co
                     >
                         <VisuallyHidden asChild>
                             <DialogPrimitive.Title>
-                                {srTitle ?? t("common.netbird")}
+                                {srTitle ?? t("common.netbranch")}
                             </DialogPrimitive.Title>
                         </VisuallyHidden>
                         {srDescription && (

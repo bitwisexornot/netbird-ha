@@ -389,9 +389,9 @@ type ProxyCapabilities struct {
 	RequireSubdomain *bool `protobuf:"varint,2,opt,name=require_subdomain,json=requireSubdomain,proto3,oneof" json:"require_subdomain,omitempty"`
 	// Whether the proxy has CrowdSec configured and can enforce IP reputation checks.
 	SupportsCrowdsec *bool `protobuf:"varint,3,opt,name=supports_crowdsec,json=supportsCrowdsec,proto3,oneof" json:"supports_crowdsec,omitempty"`
-	// Whether the proxy is running embedded in the netbird client and serving
-	// exclusively over the WireGuard tunnel (i.e. `netbird proxy` rather than
-	// the standalone netbird-proxy binary). Surfaces upstream so dashboards can
+	// Whether the proxy is running embedded in the netbranch client and serving
+	// exclusively over the WireGuard tunnel (i.e. `netbranch proxy` rather than
+	// the standalone netbranch-proxy binary). Surfaces upstream so dashboards can
 	// distinguish per-peer / private clusters from centralised ones.
 	Private *bool `protobuf:"varint,4,opt,name=private,proto3,oneof" json:"private,omitempty"`
 	// Whether the proxy enforces ProxyMapping.private (fails closed on ValidateTunnelPeer failure). Management MUST NOT stream private mappings to proxies that don't claim this.
@@ -619,7 +619,7 @@ type PathTargetOptions struct {
 	// Idle timeout before a UDP session is reaped.
 	SessionIdleTimeout *durationpb.Duration `protobuf:"bytes,6,opt,name=session_idle_timeout,json=sessionIdleTimeout,proto3" json:"session_idle_timeout,omitempty"`
 	// When true, the proxy dials this target via the host's network stack
-	// instead of through the embedded NetBird client. Useful for upstreams
+	// instead of through the embedded NetBranch client. Useful for upstreams
 	// reachable without WireGuard (public APIs, LAN services, localhost
 	// sidecars). Defaults to false — embedded client is the standard path.
 	DirectUpstream bool `protobuf:"varint,7,opt,name=direct_upstream,json=directUpstream,proto3" json:"direct_upstream,omitempty"`
@@ -1204,7 +1204,7 @@ type ProxyMapping struct {
 	// For L4/TLS: the port the proxy listens on.
 	ListenPort         int32               `protobuf:"varint,11,opt,name=listen_port,json=listenPort,proto3" json:"listen_port,omitempty"`
 	AccessRestrictions *AccessRestrictions `protobuf:"bytes,12,opt,name=access_restrictions,json=accessRestrictions,proto3" json:"access_restrictions,omitempty"`
-	// NetBird-only: the proxy MUST call ValidateTunnelPeer and fail closed; operator auth schemes are bypassed.
+	// NetBranch-only: the proxy MUST call ValidateTunnelPeer and fail closed; operator auth schemes are bypassed.
 	Private bool `protobuf:"varint,13,opt,name=private,proto3" json:"private,omitempty"`
 }
 
@@ -2461,7 +2461,7 @@ type ValidateSessionResponse struct {
 	PeerGroupIds []string `protobuf:"bytes,5,rep,name=peer_group_ids,json=peerGroupIds,proto3" json:"peer_group_ids,omitempty"`
 	// peer_group_names carries the human-readable display names for the
 	// ids in peer_group_ids, ordered identically (positional pairing).
-	// Stamped onto upstream requests as X-NetBird-Groups so downstream
+	// Stamped onto upstream requests as X-NetBranch-Groups so downstream
 	// services can read names rather than opaque ids.
 	PeerGroupNames []string `protobuf:"bytes,6,rep,name=peer_group_names,json=peerGroupNames,proto3" json:"peer_group_names,omitempty"`
 	// session_token contains the durable token issued when session_code is redeemed.
@@ -2636,7 +2636,7 @@ type ValidateTunnelPeerResponse struct {
 	PeerGroupIds []string `protobuf:"bytes,6,rep,name=peer_group_ids,json=peerGroupIds,proto3" json:"peer_group_ids,omitempty"`
 	// peer_group_names carries the human-readable display names for the
 	// ids in peer_group_ids, ordered identically (positional pairing).
-	// Stamped onto upstream requests as X-NetBird-Groups so downstream
+	// Stamped onto upstream requests as X-NetBranch-Groups so downstream
 	// services can read names rather than opaque ids.
 	PeerGroupNames []string `protobuf:"bytes,7,rep,name=peer_group_names,json=peerGroupNames,proto3" json:"peer_group_names,omitempty"`
 	// has_private_access is set only on a not_in_group denial: true when the
@@ -3007,9 +3007,9 @@ type CheckLLMPolicyLimitsRequest struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	// account_id is the netbird account the request belongs to.
+	// account_id is the netbranch account the request belongs to.
 	AccountId string `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
-	// user_id is the netbird user id of the caller. May be empty when the
+	// user_id is the netbranch user id of the caller. May be empty when the
 	// principal is a tunnel-peer that isn't bound to a user; group membership
 	// still gates the request in that case.
 	UserId string `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`

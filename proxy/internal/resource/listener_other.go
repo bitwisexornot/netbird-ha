@@ -7,7 +7,7 @@ import (
 	"context"
 	"net"
 
-	"github.com/netbirdio/netbird/management/server/resourcegate"
+	"github.com/bitwisexornot/netbranch/management/server/resourcegate"
 )
 
 func (*Listener) Listen(context.Context) (net.Listener, error) { return nil, resourcegate.ErrDenied }

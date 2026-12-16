@@ -12,13 +12,13 @@ import (
 	"github.com/google/nftables"
 	log "github.com/sirupsen/logrus"
 
-	nbiptables "github.com/netbirdio/netbird/client/firewall/iptables"
-	firewall "github.com/netbirdio/netbird/client/firewall/manager"
-	nbnftables "github.com/netbirdio/netbird/client/firewall/nftables"
-	"github.com/netbirdio/netbird/client/firewall/uspfilter"
-	"github.com/netbirdio/netbird/client/iface/netstack"
-	nftypes "github.com/netbirdio/netbird/client/internal/netflow/types"
-	"github.com/netbirdio/netbird/client/internal/statemanager"
+	nbiptables "github.com/bitwisexornot/netbranch/client/firewall/iptables"
+	firewall "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	nbnftables "github.com/bitwisexornot/netbranch/client/firewall/nftables"
+	"github.com/bitwisexornot/netbranch/client/firewall/uspfilter"
+	"github.com/bitwisexornot/netbranch/client/iface/netstack"
+	nftypes "github.com/bitwisexornot/netbranch/client/internal/netflow/types"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
 )
 
 const (

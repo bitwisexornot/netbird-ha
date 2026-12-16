@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/sha1"
-	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
 	"sync"
@@ -13,15 +12,14 @@ import (
 	log "github.com/sirupsen/logrus"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	integrationsConfig "github.com/netbirdio/management-integrations/integrations/config"
-	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
-	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
-	"github.com/netbirdio/netbird/management/server/groups"
-	"github.com/netbirdio/netbird/management/server/settings"
-	"github.com/netbirdio/netbird/shared/management/proto"
-	"github.com/netbirdio/netbird/shared/peerauth"
-	auth "github.com/netbirdio/netbird/shared/relay/auth/hmac"
-	authv2 "github.com/netbirdio/netbird/shared/relay/auth/hmac/v2"
+	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
+	integrationsConfig "github.com/bitwisexornot/netbranch/management/internals/integrations/config"
+	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
+	"github.com/bitwisexornot/netbranch/management/server/groups"
+	"github.com/bitwisexornot/netbranch/management/server/settings"
+	"github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/bitwisexornot/netbranch/shared/peerauth"
+	auth "github.com/bitwisexornot/netbranch/shared/relay/auth/hmac"
 )
 
 const defaultDuration = 12 * time.Hour
@@ -31,7 +29,6 @@ const defaultDuration = 12 * time.Hour
 //go:generate go tool mockgen -source=./token_mgr.go -destination=./token_mgr_mock.go -package=grpc
 type SecretsManager interface {
 	GenerateTurnToken() (*Token, error)
-	GenerateRelayToken() (*Token, error)
 	GenerateAuthToken(keys PeerAuthKeys) ([]byte, error)
 	SetupRefresh(ctx context.Context, accountID, peerKey string, keys PeerAuthKeys)
 	CancelRefresh(peerKey string)
@@ -44,7 +41,6 @@ type TimeBasedAuthSecretsManager struct {
 	turnCfg         *nbconfig.TURNConfig
 	relayCfg        *nbconfig.Relay
 	turnHmacToken   *auth.TimedHMAC
-	relayHmacToken  *authv2.Generator
 	updateManager   network_map.PeersUpdateManager
 	settingsManager settings.Manager
 	groupsManager   groups.Manager
@@ -137,11 +133,6 @@ func NewTimeBasedAuthSecretsManager(updateManager network_map.PeersUpdateManager
 			log.Warnf("Relay credentials TTL is not set or invalid, using default value %s", defaultDuration)
 		}
 
-		hashedSecret := sha256.Sum256([]byte(relayCfg.Secret))
-		var err error
-		if mgr.relayHmacToken, err = authv2.NewGenerator(authv2.AuthAlgoHMACSHA256, hashedSecret[:], mgr.relayTTL); err != nil {
-			return nil, fmt.Errorf("create relay token generator: %w", err)
-		}
 	}
 
 	return mgr, nil
@@ -164,24 +155,7 @@ func (m *TimeBasedAuthSecretsManager) GenerateTurnToken() (*Token, error) {
 	return (*Token)(turnToken), nil
 }
 
-// GenerateRelayToken generates new time-based secret credentials for relay
-func (m *TimeBasedAuthSecretsManager) GenerateRelayToken() (*Token, error) {
-	if m.relayHmacToken == nil {
-		return nil, fmt.Errorf("relay configuration is not set")
-	}
-	relayToken, err := m.relayHmacToken.GenerateToken()
-	if err != nil {
-		return nil, fmt.Errorf("generate relay token: %s", err)
-	}
-
-	return &Token{
-		Payload:   string(relayToken.Payload),
-		Signature: base64.StdEncoding.EncodeToString(relayToken.Signature),
-	}, nil
-}
-
-// GenerateAuthToken returns the token bound to the peer keys, or nil when the bound token is
-// disabled or the peer sent no auth key: such a peer keeps the legacy relay token.
+// GenerateAuthToken issues peer-bound Ed25519 credentials only.
 func (m *TimeBasedAuthSecretsManager) GenerateAuthToken(keys PeerAuthKeys) ([]byte, error) {
 	if m.peerAuth == nil || keys.AuthPubKey == "" {
 		return nil, nil
@@ -306,9 +280,9 @@ func (m *TimeBasedAuthSecretsManager) pushNewAuthToken(ctx context.Context, acco
 	if authToken == nil {
 		return
 	}
-	update := &proto.SyncResponse{NetbirdConfig: &proto.NetbirdConfig{}}
-	m.extendNetbirdConfig(ctx, peerID, accountID, update)
-	setAuthToken(update.NetbirdConfig, authToken)
+	update := &proto.SyncResponse{NetbranchConfig: &proto.NetbranchConfig{}}
+	m.extendNetbranchConfig(ctx, peerID, accountID, update)
+	setAuthToken(update.NetbranchConfig, authToken)
 
 	log.WithContext(ctx).Debugf("sending new auth token to peer %s", peerID)
 	m.sendCredentials(ctx, peerID, session, update)
@@ -335,7 +309,7 @@ func (m *TimeBasedAuthSecretsManager) pushNewTURNAndRelayTokens(ctx context.Cont
 	}
 
 	update := &proto.SyncResponse{
-		NetbirdConfig: &proto.NetbirdConfig{
+		NetbranchConfig: &proto.NetbranchConfig{
 			Turns: turns,
 		},
 	}
@@ -343,20 +317,14 @@ func (m *TimeBasedAuthSecretsManager) pushNewTURNAndRelayTokens(ctx context.Cont
 	// workaround for the case when client is unable to handle turn and relay updates at different time
 	authToken := m.authTokenOrLog(ctx, peerID, keys)
 	if m.relayCfg != nil {
-		update.NetbirdConfig.Relay = &proto.RelayConfig{Urls: m.relayCfg.Addresses}
+		update.NetbranchConfig.Relay = &proto.RelayConfig{Urls: m.relayCfg.Addresses}
 		if authToken == nil {
-			token, err := m.GenerateRelayToken()
-			if err != nil {
-				update.NetbirdConfig.Relay = nil
-			} else {
-				update.NetbirdConfig.Relay.TokenPayload = token.Payload
-				update.NetbirdConfig.Relay.TokenSignature = token.Signature
-			}
+			return
 		}
 	}
 
-	m.extendNetbirdConfig(ctx, peerID, accountID, update)
-	setAuthToken(update.NetbirdConfig, authToken)
+	m.extendNetbranchConfig(ctx, peerID, accountID, update)
+	setAuthToken(update.NetbranchConfig, authToken)
 
 	log.WithContext(ctx).Debugf("sending new TURN credentials to peer %s", peerID)
 	m.sendCredentials(ctx, peerID, session, update)
@@ -364,7 +332,7 @@ func (m *TimeBasedAuthSecretsManager) pushNewTURNAndRelayTokens(ctx context.Cont
 
 func (m *TimeBasedAuthSecretsManager) pushNewRelayTokens(ctx context.Context, accountID, peerID string, keys PeerAuthKeys, session chan *network_map.UpdateMessage) {
 	update := &proto.SyncResponse{
-		NetbirdConfig: &proto.NetbirdConfig{
+		NetbranchConfig: &proto.NetbranchConfig{
 			Relay: &proto.RelayConfig{Urls: m.relayCfg.Addresses},
 			// omit Turns to avoid updates there
 		},
@@ -372,23 +340,17 @@ func (m *TimeBasedAuthSecretsManager) pushNewRelayTokens(ctx context.Context, ac
 
 	authToken := m.authTokenOrLog(ctx, peerID, keys)
 	if authToken == nil {
-		relayToken, err := m.relayHmacToken.GenerateToken()
-		if err != nil {
-			log.Errorf("failed to generate relay token for peer '%s': %s", peerID, err)
-			return
-		}
-		update.NetbirdConfig.Relay.TokenPayload = string(relayToken.Payload)
-		update.NetbirdConfig.Relay.TokenSignature = base64.StdEncoding.EncodeToString(relayToken.Signature)
+		return
 	}
 
-	m.extendNetbirdConfig(ctx, peerID, accountID, update)
-	setAuthToken(update.NetbirdConfig, authToken)
+	m.extendNetbranchConfig(ctx, peerID, accountID, update)
+	setAuthToken(update.NetbranchConfig, authToken)
 
 	log.WithContext(ctx).Debugf("sending new relay credentials to peer %s", peerID)
 	m.sendCredentials(ctx, peerID, session, update)
 }
 
-func (m *TimeBasedAuthSecretsManager) extendNetbirdConfig(ctx context.Context, peerID, accountID string, update *proto.SyncResponse) {
+func (m *TimeBasedAuthSecretsManager) extendNetbranchConfig(ctx context.Context, peerID, accountID string, update *proto.SyncResponse) {
 	extraSettings, err := m.settingsManager.GetExtraSettings(ctx, accountID)
 	if err != nil {
 		log.WithContext(ctx).Errorf("failed to get extra settings: %v", err)
@@ -399,11 +361,11 @@ func (m *TimeBasedAuthSecretsManager) extendNetbirdConfig(ctx context.Context, p
 		log.WithContext(ctx).Errorf("failed to get peer groups: %v", err)
 	}
 
-	extendedConfig := integrationsConfig.ExtendNetBirdConfig(peerID, peerGroups, update.NetbirdConfig, extraSettings)
-	update.NetbirdConfig = extendedConfig
+	extendedConfig := integrationsConfig.ExtendNetBranchConfig(peerID, peerGroups, update.NetbranchConfig, extraSettings)
+	update.NetbranchConfig = extendedConfig
 }
 
-// authTokenOrLog returns the peer's auth token, or nil to fall back to the legacy relay token.
+// authTokenOrLog returns the peer's auth token, or nil to suppress publication.
 func (m *TimeBasedAuthSecretsManager) authTokenOrLog(ctx context.Context, peerID string, keys PeerAuthKeys) []byte {
 	token, err := m.GenerateAuthToken(keys)
 	if err != nil {
@@ -415,7 +377,7 @@ func (m *TimeBasedAuthSecretsManager) authTokenOrLog(ctx context.Context, peerID
 
 func newPeerAuthIssuer(cfg nbconfig.PeerAuth, relayCfg *nbconfig.Relay) (*peerAuthIssuer, error) {
 	if cfg.SigningKeyFile == "" {
-		return nil, nil //nolint:nilnil // no signing key: peers keep the legacy relay token
+		return nil, nil //nolint:nilnil // no signing key prevents admission
 	}
 	signingKey, err := peerauth.LoadSigningKeyFile(cfg.SigningKeyFile)
 	if err != nil {
@@ -451,7 +413,7 @@ func (i *peerAuthIssuer) issue(keys PeerAuthKeys) ([]byte, error) {
 }
 
 // setAuthToken puts the auth token in the config after any extension, so it cannot be dropped.
-func setAuthToken(cfg *proto.NetbirdConfig, token []byte) {
+func setAuthToken(cfg *proto.NetbranchConfig, token []byte) {
 	if cfg == nil || token == nil {
 		return
 	}

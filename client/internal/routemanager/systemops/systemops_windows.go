@@ -19,9 +19,9 @@ import (
 	"github.com/yusufpapurcu/wmi"
 	"golang.org/x/sys/windows"
 
-	"github.com/netbirdio/netbird/client/internal/routemanager/vars"
-	"github.com/netbirdio/netbird/client/internal/statemanager"
-	nbnet "github.com/netbirdio/netbird/client/net"
+	"github.com/bitwisexornot/netbranch/client/internal/routemanager/vars"
+	"github.com/bitwisexornot/netbranch/client/internal/statemanager"
+	nbnet "github.com/bitwisexornot/netbranch/client/net"
 )
 
 func init() {
@@ -935,7 +935,7 @@ func GetUnderlayNextHop(unspec netip.Addr, vpnIntf string) (Nexthop, error) {
 	if vpnIntf != "" {
 		vpn, err := net.InterfaceByName(vpnIntf)
 		if err != nil {
-			return Nexthop{}, fmt.Errorf("resolve the NetBird interface %s: %w", vpnIntf, err)
+			return Nexthop{}, fmt.Errorf("resolve the NetBranch interface %s: %w", vpnIntf, err)
 		}
 		skipInterfaceIndex = vpn.Index
 	}

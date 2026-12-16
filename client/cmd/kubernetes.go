@@ -19,11 +19,11 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
-	"github.com/netbirdio/netbird/client/proto"
+	"github.com/bitwisexornot/netbranch/client/proto"
 )
 
 const (
-	KubernetesDNSSuffix = "netbird-kubeapi-proxy"
+	KubernetesDNSSuffix = "netbranch-kubeapi-proxy"
 )
 
 var kubernetesCmd = &cobra.Command{
@@ -36,7 +36,7 @@ var kubernetesListCmd = &cobra.Command{
 	Use:   "list",
 	RunE:  kubernetesList,
 	Short: "List Kubernetes clusters.",
-	Long:  "List Kubernetes clusters by discovering NetBird peers running netbird-kubeapi-proxy.",
+	Long:  "List Kubernetes clusters by discovering NetBranch peers running netbranch-kubeapi-proxy.",
 }
 
 var kubernetesWriteKubeconfigCmd = &cobra.Command{
@@ -44,7 +44,7 @@ var kubernetesWriteKubeconfigCmd = &cobra.Command{
 	RunE:  kubernetesWriteKubeconfig,
 	Args:  cobra.ExactArgs(1),
 	Short: "Write kubeconfig for a Kubernetes cluster.",
-	Long:  "Updates kubeconfig in place to allow token-less access to the Kubernetes cluster through NetBird.",
+	Long:  "Updates kubeconfig in place to allow token-less access to the Kubernetes cluster through NetBranch.",
 }
 
 func init() {
@@ -189,7 +189,7 @@ func findKubernetesClusters(
 	return kcs, nil
 }
 
-// probeCluster fingerprints fqdn when it names a netbird-kubeapi-proxy peer matching nameFilter.
+// probeCluster fingerprints fqdn when it names a netbranch-kubeapi-proxy peer matching nameFilter.
 func probeCluster(ctx context.Context, httpClient *http.Client, fqdn, nameFilter string) (kubernetesCluster, bool) {
 	comps := strings.Split(fqdn, ".")
 	if len(comps) < 2 || comps[1] != KubernetesDNSSuffix {
@@ -294,7 +294,7 @@ func writeKubeconfig(kubeconfigPath string, kc kubernetesCluster) error {
 		},
 	})
 	cfg["users"] = appendWithName(cfg["users"], map[string]any{
-		"name": "netbird",
+		"name": "netbranch",
 		"user": map[string]any{
 			"token": "none",
 		},
@@ -303,7 +303,7 @@ func writeKubeconfig(kubeconfigPath string, kc kubernetesCluster) error {
 		"name": kc.name,
 		"context": map[string]any{
 			"cluster":   kc.name,
-			"user":      "netbird",
+			"user":      "netbranch",
 			"namespace": "default",
 		},
 	})

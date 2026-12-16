@@ -17,7 +17,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	cryptossh "golang.org/x/crypto/ssh"
 
-	"github.com/netbirdio/netbird/util/netrelay"
+	"github.com/bitwisexornot/netbranch/util/netrelay"
 )
 
 const privilegedPortThreshold = 1024

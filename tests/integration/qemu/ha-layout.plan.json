@@ -10,10 +10,10 @@
     "control-b": {"control": "172.30.0.11", "services": ["management", "signal"]},
     "data": {"control": "172.30.0.20", "services": ["postgresql", "redis"]},
     "edge": {"control": "172.30.0.30", "services": ["traefik", "relay", "coturn", "dashboard"]},
-    "peer-a": {"peer_a": "172.30.10.10", "services": ["netbird-client"]},
-    "peer-b": {"peer_b": "172.30.20.10", "services": ["netbird-client"]}
+    "peer-a": {"peer_a": "172.30.10.10", "services": ["netbranch-client"]},
+    "peer-b": {"peer_b": "172.30.20.10", "services": ["netbranch-client"]}
   },
-  "issuer": "https://netbird.lab.test/oauth2",
+  "issuer": "https://netbranch.lab.test/oauth2",
   "peer_network_modes": {
     "direct": "Allow direct peer UDP between the peer segments.",
     "relay_only": "Block direct peer UDP while retaining each peer's route to the native edge and control services."

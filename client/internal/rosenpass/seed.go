@@ -9,7 +9,7 @@ import (
 
 // ratchetLabel domain-separates the expiry ratchet from other uses of the
 // rosenpass output key.
-const ratchetLabel = "netbird-rosenpass-expiry-ratchet"
+const ratchetLabel = "netbranch-rosenpass-expiry-ratchet"
 
 // RatchetKey derives the successor preshared key from the previous Rosenpass
 // output key. When a key expires without a completed renewal, both peers
@@ -28,7 +28,7 @@ func RatchetKey(prev wgtypes.Key) wgtypes.Key {
 // output regardless of which side runs the function: the inputs are ordered
 // lexicographically before concatenation.
 //
-// NetBird uses this value as the initial Rosenpass-side preshared key when no
+// NetBranch uses this value as the initial Rosenpass-side preshared key when no
 // explicit account-level PSK is configured, so both peers converge on the same
 // PSK before the first post-quantum handshake completes.
 //

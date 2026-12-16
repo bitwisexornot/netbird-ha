@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	nbdns "github.com/netbirdio/netbird/dns"
-	proxydomain "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/domain"
-	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
+	proxydomain "github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/domain"
+	"github.com/bitwisexornot/netbranch/management/internals/modules/reverseproxy/service"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
 )
 
 func privateZoneTestAccount(t *testing.T) *Account {
@@ -41,7 +41,7 @@ func privateZoneTestAccount(t *testing.T) *Account {
 				Status:    &nbpeer.PeerStatus{Connected: true},
 				ProxyMeta: nbpeer.ProxyMeta{
 					Embedded: true,
-					Cluster:  "eu.proxy.netbird.io",
+					Cluster:  "eu.proxy.netbranch.io",
 				},
 			},
 		},
@@ -57,8 +57,8 @@ func privateZoneTestAccount(t *testing.T) *Account {
 				ID:           "svc-1",
 				AccountID:    "acct-1",
 				Name:         "myapp",
-				Domain:       "myapp.eu.proxy.netbird.io",
-				ProxyCluster: "eu.proxy.netbird.io",
+				Domain:       "myapp.eu.proxy.netbranch.io",
+				ProxyCluster: "eu.proxy.netbranch.io",
 				Enabled:      true,
 				Private:      true,
 				Mode:         service.ModeHTTP,
@@ -74,11 +74,11 @@ func TestSynthesizePrivateServiceZones_PeerInGroup_GetsRecord(t *testing.T) {
 	zones := account.SynthesizePrivateServiceZones("user-peer")
 	require.Len(t, zones, 1, "one cluster should produce one zone")
 	zone := zones[0]
-	assert.Equal(t, "eu.proxy.netbird.io.", zone.Domain, "zone apex must be the cluster FQDN")
+	assert.Equal(t, "eu.proxy.netbranch.io.", zone.Domain, "zone apex must be the cluster FQDN")
 	assert.True(t, zone.NonAuthoritative, "synth zone must be match-only so unrelated sibling names fall through to the upstream resolver")
 	require.Len(t, zone.Records, 1, "one private service yields one A record")
 	rec := zone.Records[0]
-	assert.Equal(t, "myapp.eu.proxy.netbird.io.", rec.Name, "record name is the service FQDN")
+	assert.Equal(t, "myapp.eu.proxy.netbranch.io.", rec.Name, "record name is the service FQDN")
 	assert.Equal(t, int(dns.TypeA), rec.Type, "record type must be A")
 	assert.Equal(t, "100.64.0.99", rec.RData, "record points at the embedded proxy peer's tunnel IP")
 	assert.Equal(t, privateServiceDNSRecordTTL, rec.TTL, "TTL must match the synth-records constant")
@@ -141,7 +141,7 @@ func TestSynthesizePrivateServiceZones_PartiallyDisconnectedProxyPeers_OnlyConne
 		Key:       "proxy-peer-2-key",
 		IP:        netip.MustParseAddr("100.64.0.100"),
 		Status:    &nbpeer.PeerStatus{Connected: false},
-		ProxyMeta: nbpeer.ProxyMeta{Embedded: true, Cluster: "eu.proxy.netbird.io"},
+		ProxyMeta: nbpeer.ProxyMeta{Embedded: true, Cluster: "eu.proxy.netbranch.io"},
 	}
 
 	zones := account.SynthesizePrivateServiceZones("user-peer")
@@ -158,7 +158,7 @@ func TestSynthesizePrivateServiceZones_MultipleProxyPeers_RoundRobin(t *testing.
 		Key:       "proxy-peer-2-key",
 		IP:        netip.MustParseAddr("100.64.0.100"),
 		Status:    &nbpeer.PeerStatus{Connected: true},
-		ProxyMeta: nbpeer.ProxyMeta{Embedded: true, Cluster: "eu.proxy.netbird.io"},
+		ProxyMeta: nbpeer.ProxyMeta{Embedded: true, Cluster: "eu.proxy.netbranch.io"},
 	}
 
 	zones := account.SynthesizePrivateServiceZones("user-peer")
@@ -197,11 +197,11 @@ func TestPrivateZone_GetPeerNetworkMapFromComponents_ShipsSynthZone(t *testing.T
 	nm := account.GetPeerNetworkMapFromComponents(ctx, "user-peer", nbdns.CustomZone{}, nil, validated, nil, nil, nil, nil)
 	require.NotNil(t, nm, "network map must be produced for an in-account peer")
 
-	zone, ok := findCustomZone(nm.DNSConfig.CustomZones, "eu.proxy.netbird.io")
+	zone, ok := findCustomZone(nm.DNSConfig.CustomZones, "eu.proxy.netbranch.io")
 	require.True(t, ok, "shipped CustomZones must include the synth zone for the cluster")
 	require.Len(t, zone.Records, 1, "exactly one record per private service per connected proxy peer")
 	rec := zone.Records[0]
-	assert.Equal(t, "myapp.eu.proxy.netbird.io.", rec.Name, "record name is the service FQDN")
+	assert.Equal(t, "myapp.eu.proxy.netbranch.io.", rec.Name, "record name is the service FQDN")
 	assert.Equal(t, "100.64.0.99", rec.RData, "record points at the embedded proxy peer's tunnel IP")
 }
 
@@ -231,7 +231,7 @@ func TestPrivateZone_GetPeerNetworkMap_PeerOutsideGroups_OmitsSynthZone(t *testi
 	nm := account.GetPeerNetworkMapFromComponents(ctx, "outsider", nbdns.CustomZone{}, nil, validated, nil, nil, nil, nil)
 	require.NotNil(t, nm)
 
-	_, ok := findCustomZone(nm.DNSConfig.CustomZones, "eu.proxy.netbird.io")
+	_, ok := findCustomZone(nm.DNSConfig.CustomZones, "eu.proxy.netbranch.io")
 	assert.False(t, ok, "peer outside the distribution_groups must not see the synth zone")
 }
 
@@ -244,7 +244,7 @@ func TestSynthesizePrivateServiceZones_CustomDomain_ZoneApexIsRegisteredDomain(t
 	// the query.
 	account.Services[0].Domain = "app.example.com"
 	account.Domains = []*proxydomain.Domain{
-		{Domain: "example.com", AccountID: "acct-1", TargetCluster: "eu.proxy.netbird.io", Validated: true},
+		{Domain: "example.com", AccountID: "acct-1", TargetCluster: "eu.proxy.netbranch.io", Validated: true},
 	}
 
 	zones := account.SynthesizePrivateServiceZones("user-peer")
@@ -261,14 +261,14 @@ func TestSynthesizePrivateServiceZones_CustomDomain_ZoneApexIsRegisteredDomain(t
 func TestSynthesizePrivateServiceZones_CustomAndFreeDomain_SeparateZones(t *testing.T) {
 	account := privateZoneTestAccount(t)
 	account.Domains = []*proxydomain.Domain{
-		{Domain: "example.com", AccountID: "acct-1", TargetCluster: "eu.proxy.netbird.io", Validated: true},
+		{Domain: "example.com", AccountID: "acct-1", TargetCluster: "eu.proxy.netbranch.io", Validated: true},
 	}
 	account.Services = append(account.Services, &service.Service{
 		ID:           "svc-2",
 		AccountID:    "acct-1",
 		Name:         "custom",
 		Domain:       "app.example.com",
-		ProxyCluster: "eu.proxy.netbird.io",
+		ProxyCluster: "eu.proxy.netbranch.io",
 		Enabled:      true,
 		Private:      true,
 		Mode:         service.ModeHTTP,
@@ -278,10 +278,10 @@ func TestSynthesizePrivateServiceZones_CustomAndFreeDomain_SeparateZones(t *test
 	zones := account.SynthesizePrivateServiceZones("user-peer")
 	require.Len(t, zones, 2, "a free-domain and a custom-domain service must not collapse into one zone")
 
-	free, ok := findCustomZone(zones, "eu.proxy.netbird.io")
+	free, ok := findCustomZone(zones, "eu.proxy.netbranch.io")
 	require.True(t, ok, "free-domain service keeps the shared cluster-apex zone")
 	require.Len(t, free.Records, 1, "cluster zone carries only the free-domain record")
-	assert.Equal(t, "myapp.eu.proxy.netbird.io.", free.Records[0].Name, "cluster zone record is the free-domain FQDN")
+	assert.Equal(t, "myapp.eu.proxy.netbranch.io.", free.Records[0].Name, "cluster zone record is the free-domain FQDN")
 
 	custom, ok := findCustomZone(zones, "example.com")
 	require.True(t, ok, "custom-domain service gets its own zone at the registered custom domain apex")
@@ -292,7 +292,7 @@ func TestSynthesizePrivateServiceZones_CustomAndFreeDomain_SeparateZones(t *test
 func TestSynthesizePrivateServiceZones_TwoServicesSameCustomDomain_OneZone(t *testing.T) {
 	account := privateZoneTestAccount(t)
 	account.Domains = []*proxydomain.Domain{
-		{Domain: "example.com", AccountID: "acct-1", TargetCluster: "eu.proxy.netbird.io", Validated: true},
+		{Domain: "example.com", AccountID: "acct-1", TargetCluster: "eu.proxy.netbranch.io", Validated: true},
 	}
 	account.Services[0].Domain = "a.example.com"
 	account.Services = append(account.Services, &service.Service{
@@ -300,7 +300,7 @@ func TestSynthesizePrivateServiceZones_TwoServicesSameCustomDomain_OneZone(t *te
 		AccountID:    "acct-1",
 		Name:         "bapp",
 		Domain:       "b.example.com",
-		ProxyCluster: "eu.proxy.netbird.io",
+		ProxyCluster: "eu.proxy.netbranch.io",
 		Enabled:      true,
 		Private:      true,
 		Mode:         service.ModeHTTP,
@@ -335,7 +335,7 @@ func TestSynthesizePrivateServiceZones_CustomDomainClusterMismatch_NoZone(t *tes
 	// by a different cluster.
 	account.Services[0].Domain = "app.example.com"
 	account.Domains = []*proxydomain.Domain{
-		{Domain: "example.com", AccountID: "acct-1", TargetCluster: "us.proxy.netbird.io", Validated: true},
+		{Domain: "example.com", AccountID: "acct-1", TargetCluster: "us.proxy.netbranch.io", Validated: true},
 	}
 
 	zones := account.SynthesizePrivateServiceZones("user-peer")
@@ -348,8 +348,8 @@ func TestSynthesizePrivateServiceZones_TwoServicesSameCluster_OneZone(t *testing
 		ID:           "svc-2",
 		AccountID:    "acct-1",
 		Name:         "anotherapp",
-		Domain:       "anotherapp.eu.proxy.netbird.io",
-		ProxyCluster: "eu.proxy.netbird.io",
+		Domain:       "anotherapp.eu.proxy.netbranch.io",
+		ProxyCluster: "eu.proxy.netbranch.io",
 		Enabled:      true,
 		Private:      true,
 		Mode:         service.ModeHTTP,
@@ -360,13 +360,13 @@ func TestSynthesizePrivateServiceZones_TwoServicesSameCluster_OneZone(t *testing
 	require.Len(t, zones, 1, "two services on the same cluster must collapse into one zone")
 	require.Len(t, zones[0].Records, 2, "two services yield two A records")
 	names := []string{zones[0].Records[0].Name, zones[0].Records[1].Name}
-	assert.ElementsMatch(t, []string{"myapp.eu.proxy.netbird.io.", "anotherapp.eu.proxy.netbird.io."}, names, "both service domains must surface")
+	assert.ElementsMatch(t, []string{"myapp.eu.proxy.netbranch.io.", "anotherapp.eu.proxy.netbranch.io."}, names, "both service domains must surface")
 }
 
 func TestSynthesizePrivateServiceZones_MixedClusterCustomAndPublic(t *testing.T) {
 	account := privateZoneTestAccount(t)
 	account.Domains = []*proxydomain.Domain{
-		{Domain: "example.com", AccountID: "acct-1", TargetCluster: "eu.proxy.netbird.io", Validated: true},
+		{Domain: "example.com", AccountID: "acct-1", TargetCluster: "eu.proxy.netbranch.io", Validated: true},
 	}
 
 	privateService := func(id, domain string) *service.Service {
@@ -375,7 +375,7 @@ func TestSynthesizePrivateServiceZones_MixedClusterCustomAndPublic(t *testing.T)
 			AccountID:    "acct-1",
 			Name:         id,
 			Domain:       domain,
-			ProxyCluster: "eu.proxy.netbird.io",
+			ProxyCluster: "eu.proxy.netbranch.io",
 			Enabled:      true,
 			Private:      true,
 			Mode:         service.ModeHTTP,
@@ -390,27 +390,27 @@ func TestSynthesizePrivateServiceZones_MixedClusterCustomAndPublic(t *testing.T)
 
 	account.Services = []*service.Service{
 		// 3 private services under the cluster suffix.
-		privateService("cluster-1", "cluster1.eu.proxy.netbird.io"),
-		privateService("cluster-2", "cluster2.eu.proxy.netbird.io"),
-		privateService("cluster-3", "cluster3.eu.proxy.netbird.io"),
+		privateService("cluster-1", "cluster1.eu.proxy.netbranch.io"),
+		privateService("cluster-2", "cluster2.eu.proxy.netbranch.io"),
+		privateService("cluster-3", "cluster3.eu.proxy.netbranch.io"),
 		// 4 private services under the custom domain suffix.
 		privateService("custom-1", "custom1.example.com"),
 		privateService("custom-2", "custom2.example.com"),
 		privateService("custom-3", "custom3.example.com"),
 		privateService("custom-4", "custom4.example.com"),
 		// 2 public services, one per suffix, must not surface.
-		publicService("public-cluster", "public.eu.proxy.netbird.io"),
+		publicService("public-cluster", "public.eu.proxy.netbranch.io"),
 		publicService("public-custom", "public.example.com"),
 	}
 
 	zones := account.SynthesizePrivateServiceZones("user-peer")
 	require.Len(t, zones, 2, "one zone per apex: the cluster apex and the custom domain apex")
 
-	cluster, ok := findCustomZone(zones, "eu.proxy.netbird.io")
+	cluster, ok := findCustomZone(zones, "eu.proxy.netbranch.io")
 	require.True(t, ok, "cluster-suffix services collapse into the cluster-apex zone")
 	clusterNames := recordNames(cluster)
 	assert.ElementsMatch(t,
-		[]string{"cluster1.eu.proxy.netbird.io.", "cluster2.eu.proxy.netbird.io.", "cluster3.eu.proxy.netbird.io."},
+		[]string{"cluster1.eu.proxy.netbranch.io.", "cluster2.eu.proxy.netbranch.io.", "cluster3.eu.proxy.netbranch.io."},
 		clusterNames,
 		"only the 3 private cluster services surface in the cluster zone (public one excluded)")
 

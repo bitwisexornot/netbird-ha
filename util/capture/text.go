@@ -14,7 +14,7 @@ import (
 	"github.com/google/gopacket/layers"
 	"github.com/miekg/dns"
 
-	nbdns "github.com/netbirdio/netbird/dns"
+	nbdns "github.com/bitwisexornot/netbranch/dns"
 )
 
 // TextWriter writes human-readable one-line-per-packet summaries.
@@ -367,7 +367,7 @@ func formatTCPOptions(opts []layers.TCPOption) string {
 
 // annotatePayload returns a protocol annotation string for known
 // application protocols. srcPort/dstPort enable port-tagged
-// annotations (e.g. NetBird VNC traffic) that can't be identified from
+// annotations (e.g. NetBranch VNC traffic) that can't be identified from
 // the payload alone.
 func annotatePayload(payload []byte, srcPort, dstPort uint16) string {
 	if len(payload) < 4 {
@@ -402,7 +402,7 @@ func annotatePayload(payload []byte, srcPort, dstPort uint16) string {
 		}
 	}
 
-	// NetBird VNC: tag by port and try a few payload heuristics.
+	// NetBranch VNC: tag by port and try a few payload heuristics.
 	if isVNCPort(srcPort, dstPort) {
 		return ": " + annotateVNC(payload, srcPort, dstPort)
 	}
@@ -420,7 +420,7 @@ func isVNCPort(src, dst uint16) bool {
 		src == 15900 || dst == 15900
 }
 
-// annotateVNC inspects a payload assumed to be on a NetBird VNC port and
+// annotateVNC inspects a payload assumed to be on a NetBranch VNC port and
 // returns a short tag. The annotation is stateless and best-effort: we
 // don't track per-flow phase, so msg-type decoding only fires when the
 // length plausibly matches a known fixed-size RFB message.
@@ -462,7 +462,7 @@ func isWellKnownVNCPort(p uint16) bool {
 }
 
 // annotateVNCClientToServer guesses what a client-bound payload contains.
-// First-packet path: looks for the NetBird connection header. RFB
+// First-packet path: looks for the NetBranch connection header. RFB
 // message-type recognitions fire only when length matches the fixed
 // size for that type, to avoid mis-tagging Noise handshake bytes.
 func annotateVNCClientToServer(p []byte) string {

@@ -8,8 +8,8 @@ import (
 
 	"github.com/hashicorp/go-multierror"
 
-	"github.com/netbirdio/netbird/client/errors"
-	"github.com/netbirdio/netbird/route"
+	"github.com/bitwisexornot/netbranch/client/errors"
+	"github.com/bitwisexornot/netbranch/route"
 )
 
 type RouteSelector struct {

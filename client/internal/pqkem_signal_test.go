@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	sProto "github.com/netbirdio/netbird/shared/signal/proto"
+	sProto "github.com/bitwisexornot/netbranch/shared/signal/proto"
 )
 
 func signalOfferWithMlkemPort(port uint32) *sProto.Message {

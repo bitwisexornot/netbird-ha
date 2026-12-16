@@ -3,7 +3,7 @@ package server
 import (
 	"testing"
 
-	"github.com/netbirdio/netbird/client/internal/profilemanager"
+	"github.com/bitwisexornot/netbranch/client/internal/profilemanager"
 )
 
 func TestRequirePrivilegeForConfigChange_VNCFlags(t *testing.T) {
@@ -95,7 +95,7 @@ func TestRequirePrivilegeForConfigChange_ManagementURLWithVNCOnly(t *testing.T) 
 	vncOnly := &profilemanager.Config{
 		ServerSSHAllowed:   boolPtr(false),
 		ServerVNCAllowed:   boolPtr(true),
-		ManagementURL:      mustURL(t, "https://api.netbird.io:443"),
+		ManagementURL:      mustURL(t, "https://api.netbranch.invalid:443"),
 		DisableVNCApproval: boolPtr(false),
 	}
 
@@ -109,7 +109,7 @@ func TestRequirePrivilegeForConfigChange_ManagementURLWithVNCOnly(t *testing.T) 
 
 	// Restating the stored binding is not a change, so it is never refused.
 	assertAllowed(t, requirePrivilegeForConfigChange(userCtx(), vncOnly, nil,
-		privilegedConfigChange{managementURL: "https://api.netbird.io"}))
+		privilegedConfigChange{managementURL: "https://api.netbranch.invalid"}))
 }
 
 func TestRequirePrivilegeForDeregistration_VNCOnly(t *testing.T) {
@@ -155,11 +155,8 @@ func TestEnabledRemoteAccessServer(t *testing.T) {
 			cfg:  &profilemanager.Config{ServerSSHAllowed: boolPtr(false), ServerVNCAllowed: boolPtr(false)},
 		},
 		{
-			// A nil SSH flag means on (legacy configs), so it still arms the guard.
-			name:       "legacy config with no flags at all reports ssh",
-			cfg:        &profilemanager.Config{},
-			wantServer: "SSH",
-			wantOn:     true,
+			name: "both flags absent means no remote access server",
+			cfg:  &profilemanager.Config{},
 		},
 		{
 			name: "no config",

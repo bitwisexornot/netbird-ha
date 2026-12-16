@@ -4,7 +4,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 // UsageGranularity is the time-bucket width for the usage overview. New values

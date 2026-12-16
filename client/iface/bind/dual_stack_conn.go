@@ -9,7 +9,7 @@ import (
 	"github.com/hashicorp/go-multierror"
 	log "github.com/sirupsen/logrus"
 
-	nberrors "github.com/netbirdio/netbird/client/errors"
+	nberrors "github.com/bitwisexornot/netbranch/client/errors"
 )
 
 var (

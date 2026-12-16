@@ -19,9 +19,9 @@ import (
 func (s *Server) createSftpCommand(targetUser *user.User, sess ssh.Session) (*exec.Cmd, windows.Token, error) {
 	username, domain := parseUsername(targetUser.Username)
 
-	netbirdPath, err := os.Executable()
+	netbranchPath, err := os.Executable()
 	if err != nil {
-		return nil, 0, fmt.Errorf("get netbird executable path: %w", err)
+		return nil, 0, fmt.Errorf("get netbranch executable path: %w", err)
 	}
 
 	args := []string{
@@ -43,7 +43,7 @@ func (s *Server) createSftpCommand(targetUser *user.User, sess ssh.Session) (*ex
 		}
 	}()
 
-	cmd, primaryToken, err := pd.createProcessWithToken(sess.Context(), windows.Token(token), netbirdPath, append([]string{netbirdPath}, args...), targetUser.HomeDir)
+	cmd, primaryToken, err := pd.createProcessWithToken(sess.Context(), windows.Token(token), netbranchPath, append([]string{netbranchPath}, args...), targetUser.HomeDir)
 	if err != nil {
 		return nil, 0, fmt.Errorf("create SFTP command: %w", err)
 	}

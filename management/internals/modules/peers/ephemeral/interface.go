@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	nbpeer "github.com/netbirdio/netbird/management/server/peer"
+	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
 )
 
 const (

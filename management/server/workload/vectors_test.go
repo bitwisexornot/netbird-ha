@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/netbirdio/netbird/management/server/issuerstate/transport"
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 )
 
 var input = flag.String("private-v2-vectors", "", "offline signed synthetic issuer transcript bundle")

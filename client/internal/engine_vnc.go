@@ -7,19 +7,21 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"runtime"
 
 	log "github.com/sirupsen/logrus"
 
-	firewallManager "github.com/netbirdio/netbird/client/firewall/manager"
-	"github.com/netbirdio/netbird/client/internal/approval"
-	"github.com/netbirdio/netbird/client/internal/metrics"
-	nftypes "github.com/netbirdio/netbird/client/internal/netflow/types"
-	"github.com/netbirdio/netbird/client/internal/peer"
-	"github.com/netbirdio/netbird/client/vnc"
-	vncserver "github.com/netbirdio/netbird/client/vnc/server"
-	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
-	sshauth "github.com/netbirdio/netbird/shared/sessionauth"
-	sshuserhash "github.com/netbirdio/netbird/shared/sshauth"
+	firewallManager "github.com/bitwisexornot/netbranch/client/firewall/manager"
+	"github.com/bitwisexornot/netbranch/client/iface/netstack"
+	"github.com/bitwisexornot/netbranch/client/internal/approval"
+	"github.com/bitwisexornot/netbranch/client/internal/metrics"
+	nftypes "github.com/bitwisexornot/netbranch/client/internal/netflow/types"
+	"github.com/bitwisexornot/netbranch/client/internal/peer"
+	"github.com/bitwisexornot/netbranch/client/vnc"
+	vncserver "github.com/bitwisexornot/netbranch/client/vnc/server"
+	mgmProto "github.com/bitwisexornot/netbranch/shared/management/proto"
+	sshauth "github.com/bitwisexornot/netbranch/shared/sessionauth"
+	sshuserhash "github.com/bitwisexornot/netbranch/shared/sshauth"
 )
 
 type vncServer interface {
@@ -38,7 +40,7 @@ func (e *Engine) setupVNCPortRedirection() error {
 
 	localAddr := e.wgInterface.Address().IP
 	if !localAddr.IsValid() {
-		return errors.New("invalid local NetBird address")
+		return errors.New("invalid local NetBranch address")
 	}
 
 	if err := e.firewall.AddInboundDNAT(localAddr, firewallManager.ProtocolTCP, vnc.ExternalPort, vnc.InternalPort); err != nil {
@@ -65,7 +67,7 @@ func (e *Engine) cleanupVNCPortRedirection() error {
 
 	localAddr := e.wgInterface.Address().IP
 	if !localAddr.IsValid() {
-		return errors.New("invalid local NetBird address")
+		return errors.New("invalid local NetBranch address")
 	}
 
 	if err := e.firewall.RemoveInboundDNAT(localAddr, firewallManager.ProtocolTCP, vnc.ExternalPort, vnc.InternalPort); err != nil {
@@ -83,7 +85,7 @@ func (e *Engine) cleanupVNCPortRedirection() error {
 
 // updateVNC handles starting/stopping the VNC server based on the config flag.
 func (e *Engine) updateVNC() error {
-	if !e.config.ServerVNCAllowed {
+	if !e.config.ServerVNCAllowed || (runtime.GOOS != "linux" && runtime.GOOS != "freebsd") || netstack.IsEnabled() {
 		if e.vncSrv != nil {
 			log.Info("VNC server disabled, stopping")
 		}
@@ -139,7 +141,7 @@ func (e *Engine) startVNCServer(authConfig *sshauth.Config) error {
 		return nil
 	}
 
-	netbirdIP := e.wgInterface.Address().IP
+	netbranchIP := e.wgInterface.Address().IP
 
 	var sessionRecorder func(vncserver.SessionTick)
 	if e.clientMetrics != nil {
@@ -192,7 +194,7 @@ func (e *Engine) startVNCServer(authConfig *sshauth.Config) error {
 		OnVirtualProcesses: e.persistVNCProcesses,
 	})
 
-	listenAddr := netip.AddrPortFrom(netbirdIP, vnc.InternalPort)
+	listenAddr := netip.AddrPortFrom(netbranchIP, vnc.InternalPort)
 	network := e.wgInterface.Address().Network
 	if err := srv.Start(e.ctx, listenAddr, network); err != nil {
 		// The server never took ownership, so nothing else will release what
@@ -246,6 +248,7 @@ func (e *Engine) updateVNCServerAuth(vncAuth *mgmProto.VNCAuth) {
 	for i, hash := range protoUsers {
 		if len(hash) != 16 {
 			log.Warnf("invalid VNC auth hash length %d, expected 16", len(hash))
+			e.vncSrv.UpdateVNCAuth(nil)
 			return
 		}
 		authorizedUsers[i] = sshuserhash.UserIDHash(hash)

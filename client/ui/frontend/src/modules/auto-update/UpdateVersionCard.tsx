@@ -7,7 +7,7 @@ import { Button } from "@/components/buttons/Button";
 import { useClientVersion } from "@/contexts/ClientVersionContext";
 import { cn } from "@/lib/cn";
 
-const GITHUB_RELEASES = "https://github.com/netbirdio/netbird/releases/latest";
+const GITHUB_RELEASES = "https://github.com/bitwisexornot/netbranch/releases/latest";
 
 function openUrl(url: string) {
     Browser.OpenURL(url).catch(() => {
@@ -34,7 +34,7 @@ export function UpdateVersionCard() {
                 <div>
                     <Title>{t(titleKey, { version: updateVersion })}</Title>
                     <Link
-                        url={`https://github.com/netbirdio/netbird/releases/tag/v${updateVersion}`}
+                        url={`https://github.com/bitwisexornot/netbranch/releases/tag/v${updateVersion}`}
                     >
                         {t("update.card.whatsNew")}
                     </Link>
@@ -90,7 +90,7 @@ function Link({ url, children }: Readonly<{ url: string; children: ReactNode }>)
             type={"button"}
             onClick={() => openUrl(url)}
             className={
-                "text-sm font-medium text-netbird hover:underline hover:decoration-[0.5px] hover:underline-offset-4"
+                "text-sm font-medium text-netbranch hover:underline hover:decoration-[0.5px] hover:underline-offset-4"
             }
         >
             {children}

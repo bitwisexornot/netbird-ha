@@ -6,9 +6,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	resourceTypes "github.com/netbirdio/netbird/management/server/networks/resources/types"
-	networkTypes "github.com/netbirdio/netbird/management/server/networks/types"
-	"github.com/netbirdio/netbird/management/server/types"
+	resourceTypes "github.com/bitwisexornot/netbranch/management/server/networks/resources/types"
+	networkTypes "github.com/bitwisexornot/netbranch/management/server/networks/types"
+	"github.com/bitwisexornot/netbranch/management/server/types"
 )
 
 // policyGroupsAndPeers mirrors the both-sides extraction (RuleGroups + direct peers)
@@ -126,8 +126,8 @@ func TestRuleShipsAllowedUsers_OnlyAcceptRules(t *testing.T) {
 		rule *types.PolicyRule
 		want bool
 	}{
-		{"accept netbird-ssh", &types.PolicyRule{Protocol: types.PolicyRuleProtocolNetbirdSSH, Action: types.PolicyTrafficActionAccept}, true},
-		{"drop netbird-ssh", &types.PolicyRule{Protocol: types.PolicyRuleProtocolNetbirdSSH, Action: types.PolicyTrafficActionDrop}, false},
+		{"accept netbranch-ssh", &types.PolicyRule{Protocol: types.PolicyRuleProtocolNetbranchSSH, Action: types.PolicyTrafficActionAccept}, true},
+		{"drop netbranch-ssh", &types.PolicyRule{Protocol: types.PolicyRuleProtocolNetbranchSSH, Action: types.PolicyTrafficActionDrop}, false},
 		{"accept all protocols", &types.PolicyRule{Protocol: types.PolicyRuleProtocolALL, Action: types.PolicyTrafficActionAccept}, true},
 		{"drop all protocols", &types.PolicyRule{Protocol: types.PolicyRuleProtocolALL, Action: types.PolicyTrafficActionDrop}, false},
 	}
@@ -144,7 +144,7 @@ func TestExpand_ChangedUserIDs_FoldsAuthorizedUserRuleDestinations(t *testing.T)
 			Enabled:        true,
 			Sources:        []string{"src"},
 			Destinations:   []string{destination},
-			Protocol:       types.PolicyRuleProtocolNetbirdSSH,
+			Protocol:       types.PolicyRuleProtocolNetbranchSSH,
 			Action:         action,
 			AuthorizedUser: authorizedUser,
 		}

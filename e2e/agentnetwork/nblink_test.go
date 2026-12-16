@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/e2e/harness"
-	"github.com/netbirdio/netbird/shared/management/http/api"
+	"github.com/bitwisexornot/netbranch/e2e/harness"
+	"github.com/bitwisexornot/netbranch/shared/management/http/api"
 )
 
 const (
@@ -27,7 +27,7 @@ const (
 	nblinkPublicPort = 8083
 	// nblinkDeadUpstream is under the overlay's own domain, so the lookup is
 	// answered by the in-process resolver rather than by anything outside.
-	nblinkDeadUpstream = "https://nothing-serves-this.netbird.local"
+	nblinkDeadUpstream = "https://nothing-serves-this.netbranch.local"
 
 	// nblinkUnreachableBody is what the forwarder itself answers when the dial
 	// over the overlay fails.
@@ -299,7 +299,7 @@ func TestNBLinkReachesAgentNetwork(t *testing.T) {
 		require.Contains(t, logs, "over the overlay", "the logs must have been read")
 		assert.NotContains(t, logs, allowedKey, "the setup key must not be logged")
 		assert.Contains(t, logs, "NAT port mapper disabled", "nblink must not ask the router for a port mapping")
-		assert.NotContains(t, logs, "/var/lib/netbird", "nblink must not touch an installed agent's state")
+		assert.NotContains(t, logs, "/var/lib/netbranch", "nblink must not touch an installed agent's state")
 		assert.NotContains(t, logs, "failed to login to Management Service",
 			"registering a new peer must not log an error")
 	})
@@ -521,7 +521,7 @@ func TestNBLinkWithoutManagement(t *testing.T) {
 	env := map[string]string{
 		"NB_MANAGEMENT_URL": "https://management.invalid",
 		"NB_SETUP_KEY":      "11111111-2222-3333-4444-555555555555",
-		"NB_FORWARD":        "http://8080=https://grafana.netbird.cloud",
+		"NB_FORWARD":        "http://8080=https://grafana.netbranch.cloud",
 	}
 
 	t.Run("an unreachable management server fails the start", func(t *testing.T) {
@@ -557,14 +557,14 @@ func TestNBLinkCheck(t *testing.T) {
 		res, err := harness.RunNBLinkCheck(ctx, map[string]string{
 			"NB_MANAGEMENT_URL": "https://management.invalid",
 			"NB_SETUP_KEY":      setupKey,
-			"NB_FORWARD":        "http://8080=https://one.netbird.cloud,http://127.0.0.1:0=http://two.netbird.cloud:8000/v1",
+			"NB_FORWARD":        "http://8080=https://one.netbranch.cloud,http://127.0.0.1:0=http://two.netbranch.cloud:8000/v1",
 		})
 		require.NoError(t, err, "run the check")
 		require.Equal(t, 0, res.ExitCode, "a valid configuration must pass; stderr: %s", res.Stderr)
 		assert.Contains(t, res.Stdout, "forwards: 2", "both comma-separated forwards must be parsed")
-		assert.Contains(t, res.Stdout, "127.0.0.1:8080 -> https://one.netbird.cloud",
+		assert.Contains(t, res.Stdout, "127.0.0.1:8080 -> https://one.netbranch.cloud",
 			"a port-only spec must bind loopback")
-		assert.Contains(t, res.Stdout, "127.0.0.1:0 -> http://two.netbird.cloud:8000/v1",
+		assert.Contains(t, res.Stdout, "127.0.0.1:0 -> http://two.netbranch.cloud:8000/v1",
 			"the second forward must be printed as given")
 		assert.Contains(t, res.Stdout, "setup-key: true", "the check must report that a key is set")
 		assert.NotContains(t, res.Stdout+res.Stderr, setupKey, "the check must never print the key itself")
@@ -574,7 +574,7 @@ func TestNBLinkCheck(t *testing.T) {
 	t.Run("an unsupported forward exits non-zero and prints nothing", func(t *testing.T) {
 		res, err := harness.RunNBLinkCheck(ctx, map[string]string{
 			"NB_SETUP_KEY": setupKey,
-			"NB_FORWARD":   "http://8080=https://one.netbird.cloud,tcp://5432=db.netbird.cloud:5432",
+			"NB_FORWARD":   "http://8080=https://one.netbranch.cloud,tcp://5432=db.netbranch.cloud:5432",
 		})
 		require.NoError(t, err, "run the check")
 		assert.NotEqual(t, 0, res.ExitCode, "a bad spec must fail the check")
@@ -585,7 +585,7 @@ func TestNBLinkCheck(t *testing.T) {
 
 	t.Run("a public bind without the opt-in exits non-zero", func(t *testing.T) {
 		res, err := harness.RunNBLinkCheck(ctx, map[string]string{
-			"NB_FORWARD": "http://0.0.0.0:8080=https://one.netbird.cloud",
+			"NB_FORWARD": "http://0.0.0.0:8080=https://one.netbranch.cloud",
 		})
 		require.NoError(t, err, "run the check")
 		assert.NotEqual(t, 0, res.ExitCode, "binding beyond loopback must need --allow-public-bind")

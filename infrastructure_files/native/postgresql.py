@@ -1,6 +1,6 @@
-# postgresql.py|infrastructure_files/native/postgresql.py|rev 1.0.0
+# postgresql.py|infrastructure_files/native/postgresql.py|rev 4.1.0
 
-"""Validate an operator-managed PostgreSQL server before NetBird activation."""
+"""Validate an operator-managed PostgreSQL server before NetBranch activation."""
 
 import ipaddress
 from pathlib import Path
@@ -60,7 +60,7 @@ def load_postgresql(path):
     if type(port) is not int or not 1 <= port <= 65535:
         raise InstallerError("PostgreSQL port must be between 1 and 65535")
 
-    parameters = {"host": host, "port": port, "sslmode": value["sslmode"], "connect_timeout": 4,
+    parameters = {"host": host, "port": port, "sslmode": value["sslmode"], "connect_timeout": 12,
                   "passfile": str(protected_path(value["passfile"], "PostgreSQL passfile", private=True))}
     if value["sslmode"] == "verify-full" and "sslrootcert" in value:
         parameters["sslrootcert"] = str(protected_path(value["sslrootcert"], "PostgreSQL CA", private=False))
@@ -92,19 +92,31 @@ def conninfo(parameters):
 
 def verify_postgresql(path):
     parameters, databases = load_postgresql(path)
+    # The distribution's client launcher may read user-selected cluster files.
+    # Prefer the fixed PostgreSQL 17 binary on both supported distributions.
+    client = Path("/usr/lib/postgresql/17/bin/psql")
+    if client.exists():
+        check_path(client.parent)
+        trusted_file(client)
+    else:
+        client = Path("/usr/bin/psql")
     versions = []
     for purpose, database in sorted(databases.items()):
         connection = conninfo({**parameters, "dbname": database["name"], "user": database["user"]})
         try:
             valid = subprocess.run(
-                ["/usr/bin/psql", "--no-psqlrc", "--no-password", "--quiet", "--no-align",
+                [str(client), "--no-psqlrc", "--no-password", "--quiet", "--no-align",
                  "--tuples-only", "--field-separator=\t", "--set=ON_ERROR_STOP=1",
                  "--dbname", connection, "--command", QUERY],
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10, check=True,
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=25, check=True,
                 env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
             ).stdout.decode("ascii").strip().split("\t")
         except FileNotFoundError as exc:
             raise InstallerError("install the PostgreSQL client providing /usr/bin/psql") from exc
+        except subprocess.TimeoutExpired as exc:
+            raise InstallerError(f"PostgreSQL preflight exceeded 25 seconds for {purpose}") from exc
+        except subprocess.CalledProcessError as exc:
+            raise InstallerError(f"PostgreSQL preflight failed for {purpose} (psql exit {exc.returncode})") from exc
         except (subprocess.SubprocessError, UnicodeError, OSError) as exc:
             raise InstallerError(f"could not verify PostgreSQL access for {purpose}") from exc
         version, *details = valid

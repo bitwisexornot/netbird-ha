@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/netbirdio/netbird/management/server/telemetry"
+	"github.com/bitwisexornot/netbranch/management/server/telemetry"
 )
 
 func TestNewPocketIdManager(t *testing.T) {

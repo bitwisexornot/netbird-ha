@@ -14,7 +14,7 @@ import (
 
 const activationEnv = "NB_HA_ENABLED"
 
-var ErrUnavailable = errors.New("legacy NetBird HA was requested through a retired configuration selector")
+var ErrUnavailable = errors.New("legacy NetBranch was requested through a retired configuration selector")
 
 // Selection decodes the legacy HA switch without loading its secrets or runtime settings.
 type Selection struct {

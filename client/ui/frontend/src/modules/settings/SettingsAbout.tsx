@@ -2,8 +2,8 @@ import type { ComponentType, SVGProps } from "react";
 import { useTranslation } from "react-i18next";
 import { Browser } from "@wailsio/runtime";
 import { BookOpen, MessageSquareText, MessagesSquare } from "lucide-react";
-import netbirdFull from "@/assets/logos/netbird-full.svg";
-import netbirdFullLight from "@/assets/logos/netbird-full-light.svg";
+import netbranchFull from "@/assets/logos/netbranch-full.svg";
+import netbranchFullLight from "@/assets/logos/netbranch-full-light.svg";
 
 // Brand glyphs from simpleicons.org (lucide deprecated its brand icons).
 const GithubIcon = (props: SVGProps<SVGSVGElement>) => (
@@ -51,24 +51,24 @@ export function SettingsAbout() {
     }[] = [
         {
             label: t("settings.about.community.github"),
-            url: "https://github.com/netbirdio/netbird",
+            url: "https://github.com/bitwisexornot/netbranch",
             Icon: GithubIcon,
             iconClassName: "h-3 w-3",
         },
         {
             label: t("settings.about.community.discord"),
-            url: "https://docs.netbird.io/discord-url",
+            url: "https://docs.netbranch.io/discord-url",
             Icon: DiscordIcon,
             iconClassName: "h-3 w-3",
         },
         {
             label: t("settings.about.community.forum"),
-            url: "https://forum.netbird.io",
+            url: "https://forum.netbranch.io",
             Icon: MessagesSquare,
         },
         {
             label: t("settings.about.community.documentation"),
-            url: "https://docs.netbird.io",
+            url: "https://docs.netbranch.io",
             Icon: BookOpen,
         },
         {
@@ -79,10 +79,10 @@ export function SettingsAbout() {
     ];
 
     const LEGAL_LINKS: { label: string; url: string }[] = [
-        { label: t("settings.about.links.imprint"), url: "https://netbird.io/imprint" },
-        { label: t("settings.about.links.privacy"), url: "https://netbird.io/privacy" },
-        { label: t("settings.about.links.cla"), url: "https://netbird.io/cla" },
-        { label: t("settings.about.links.terms"), url: "https://netbird.io/terms" },
+        { label: t("settings.about.links.imprint"), url: "https://netbranch.io/imprint" },
+        { label: t("settings.about.links.privacy"), url: "https://netbranch.io/privacy" },
+        { label: t("settings.about.links.cla"), url: "https://netbranch.io/cla" },
+        { label: t("settings.about.links.terms"), url: "https://netbranch.io/terms" },
     ];
 
     return (
@@ -92,13 +92,13 @@ export function SettingsAbout() {
             }
         >
             <img
-                src={netbirdFullLight}
-                alt={t("common.netbird")}
+                src={netbranchFullLight}
+                alt={t("common.netbranch")}
                 className={"h-7 w-auto dark:hidden"}
             />
             <img
-                src={netbirdFull}
-                alt={t("common.netbird")}
+                src={netbranchFull}
+                alt={t("common.netbranch")}
                 className={"hidden h-7 w-auto dark:block"}
             />
             <div className={"flex flex-col items-center gap-0.5 text-center"}>
