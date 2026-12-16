@@ -39,6 +39,31 @@ class DeploymentTools(unittest.TestCase):
         dest.chmod(0o600)
         return str(dest)
 
+    def test_paired_issuer(self):
+        maximum = "https://" + "a" * 63 + "." + "b" * 56
+        for issuer in (maximum, "https://auth.example:443", "https://a1.b-c.example:65535"):
+            profile = dict(self.deployment, issuer=issuer)
+            self.assertEqual(services.deployment_profile(json.dumps(profile)), profile)
+        for issuer in (maximum + "b", "opaque", "https://AUTH.example", "https://localhost", "https://127.0.0.1",
+                       "https://id.example/path", "https://id.example/", "https://a.b1", "https://id.example:0",
+                       "https://id.example:0443", "https://id.example:65536", "https://id.example?key"):
+            with self.subTest(issuer=issuer), self.assertRaises(services.ServiceError):
+                services.deployment_profile(json.dumps(dict(self.deployment, issuer=issuer)))
+
+    def test_enrollment_examples(self):
+        def example(name):
+            return json.loads((Path(__file__).parent / (name + ".example.json")).read_text())
+
+        identity = example("identity")
+        self.assertTrue(services.paired_issuer(identity["issuer"]))
+        self.assertEqual(identity, example("management")["Identity"])
+        for name in ("deployment", "mcp-trust"):
+            for key in ("issuer", "tenant"):
+                self.assertEqual(example(name)[key], identity[key])
+        self.assertNotEqual(identity["dashboardOrigin"], identity["clientOrigin"])
+        for name in ("dashboard/portalguard", "dashboard/public"):
+            self.assertEqual(example(name)["publicOrigin"], identity["dashboardOrigin"])
+
     def test_mcp_pins(self):
         old, new = "a" * 64, "b" * 64
         original = dict(self.deployment, minimumEpoch=3)
@@ -156,6 +181,16 @@ class DeploymentTools(unittest.TestCase):
                 self.write("help.json", changed)
                 with self.assertRaises(services.ServiceError):
                     services.load_profile(path)
+        self.write("help.json", reader)
+        # A reader-only host has no local deployment inventory to catch a swapped name.
+        reader_only = self.write("readers.json", {"schema": 1, "install_root": str(self.root),
+            "postgresql": "/root/pg.json", "services": {"issuer-resource-help": services_by_role["issuer-resource-help"]}})
+        services.load_profile(reader_only)
+        for edit in ({"audience": "netbird-proxy-docs"}, {"audience": "netbird-proxy-help-2"},
+                     {"issuer": "https://issuer.example/tenant"}):
+            self.write("help.json", dict(reader, scope=dict(reader["scope"], **edit)))
+            with self.subTest(edit=edit), self.assertRaises(services.ServiceError):
+                services.load_profile(reader_only)
         self.write("help.json", reader)
         entries[1]["policy"] = dict(entries[0]["policy"], epoch=2)
         update(entries)

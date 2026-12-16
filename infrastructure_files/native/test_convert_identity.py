@@ -151,6 +151,16 @@ class Conversion(unittest.TestCase):
         self.put(self.ca, "no trust")
         self.run_cli(success=False)
 
+    def test_paired_issuer(self):
+        maximum = "https://" + "a" * 63 + "." + "b" * 56
+        for issuer in (maximum, "https://auth.example:443", "https://a1.b-c.example:65535"):
+            planner.check_profile(dict(self.identity, issuer=issuer))
+        for issuer in (maximum + "b", "opaque", "https://AUTH.example", "https://localhost", "https://127.0.0.1",
+                       "https://id.example/path", "https://id.example/", "https://a.b1", "https://id.example:0",
+                       "https://id.example:0443", "https://id.example:65536", "https://id.example?key"):
+            with self.subTest(issuer=issuer), self.assertRaises(planner.Blocked):
+                planner.check_profile(dict(self.identity, issuer=issuer))
+
     def test_candidate_cannot_replace_or_follow_link(self):
         self.output.symlink_to(self.config)
         self.run_cli(candidate=True, success=False)

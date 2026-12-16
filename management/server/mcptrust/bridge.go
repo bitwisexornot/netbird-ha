@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
 )
 
 // The delivery identity is different from the assistant client. The
@@ -65,7 +67,7 @@ func (v *Verifier) accept(b []byte) (int64, error) {
 func Serve(ctx context.Context, path string) error {
 	var c Receiver
 	b, e := read(path, 8192)
-	if e != nil || !strict(b, &c) || (c.Arm != "A" && c.Arm != "B") || !https("https://"+c.Host, true) || !pin(c.SenderSHA256) {
+	if e != nil || !strict(b, &c) || (c.Arm != "A" && c.Arm != "B") || !nbjwt.ValidPairedEndpoint("https://"+c.Host) || !pin(c.SenderSHA256) {
 		return errDenied
 	}
 	ap, e := netip.ParseAddrPort(c.Listen)

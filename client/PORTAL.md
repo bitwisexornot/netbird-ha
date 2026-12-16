@@ -19,16 +19,16 @@ Replace every example value with the approved site record. The file is plain JSO
 
 ```json
 {
-  "managementOrigin": "https://management.example.org",
+  "managementOrigin": "https://console.example",
   "subject": "9e7bc25a-3298-45a4-a0a4-817c5c285eff",
   "identity": {
     "version": 1,
-    "issuer": "https://identity.example.org",
-    "jwksURL": "https://console.example.org/.well-known/jwks.json",
+    "issuer": "https://auth.example",
+    "jwksURL": "https://console.example/.well-known/jwks.json",
     "caFile": "/etc/netbird-portal/ca.pem",
-    "dashboardOrigin": "https://console.example.org",
-    "clientOrigin": "https://login.example.org",
-    "tenant": "example",
+    "dashboardOrigin": "https://console.example",
+    "clientOrigin": "https://login.example",
+    "tenant": "site-one",
     "refreshSeconds": 240,
     "maxStaleSeconds": 300,
     "peerLeaseSeconds": 900
@@ -40,7 +40,7 @@ The management transport needs independent OS trust for its HTTPS certificate. T
 
 ### Linux
 
-Run `netbird up --management-url https://management.example.org` from a controlling terminal or connect from the desktop. The terminal hides all fields. The desktop requires the distribution's root-owned `/usr/bin/zenity`. Verify the displayed origin and subject before entering the username, password and required current, previously unused 6–10 digit authenticator code. Keep leading zeros. Native sign-in requires the code even if other applications allow a password alone. A rejected or expired submission requires a new approval with a new current code. No headless fallback reads credentials from standard input. There is no browser callback, device polling or pasted bearer mode.
+Run `netbird up --management-url https://console.example` from a controlling terminal or connect from the desktop. The terminal hides all fields. The desktop requires the distribution's root-owned `/usr/bin/zenity`. Verify the displayed origin and subject before entering the username, password and required current, previously unused 6–10 digit authenticator code. Keep leading zeros. Native sign-in requires the code even if other applications allow a password alone. A rejected or expired submission requires a new approval with a new current code. No headless fallback reads credentials from standard input. There is no browser callback, device polling or pasted bearer mode.
 
 Use a local unlocked systemd-logind session with a working system bus. The client checks the active session, lock state and suspend preparation during sign-in. Canceling the Linux terminal prompt flushes pending input and restores terminal settings. A service account, boot automation or headless machine cannot approve a human extension. Provision separate machine credentials through the commissioned infrastructure service.
 

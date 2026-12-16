@@ -7,7 +7,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -76,12 +75,10 @@ func (v *Verifier) Verify(ctx context.Context, compact, audience string) (auth.U
 	return v.verify(ctx, compact, audience)
 }
 
-var resourceAudience = regexp.MustCompile(`^netbird-proxy-[a-z0-9][a-z0-9-]{0,44}$`)
-
 // VerifyResource is only for a fixed audience selected by an enrolled API gateway.
 // Keep this entry point independent from peer enrollment and Dashboard acceptance.
 func (v *Verifier) VerifyResource(ctx context.Context, compact, audience string) (auth.UserAuth, error) {
-	if !resourceAudience.MatchString(audience) {
+	if !ValidResourceAudience(audience) || !ValidPairedIssuer(v.profile.Issuer) {
 		return auth.UserAuth{}, ErrToken
 	}
 	user, _, err := v.verify(ctx, compact, audience)

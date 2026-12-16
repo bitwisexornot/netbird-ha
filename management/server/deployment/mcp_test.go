@@ -63,6 +63,11 @@ func TestMCPProfile(t *testing.T) {
 		}
 		return Load(file)
 	}
+	p.Issuer += "/tenant"
+	if _, err := load(""); err == nil {
+		t.Fatal("path-bearing issuer")
+	}
+	p.Issuer = "https://issuer.example"
 	empty, err := load("")
 	if err != nil {
 		t.Fatal(err)

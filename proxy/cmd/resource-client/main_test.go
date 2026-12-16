@@ -110,6 +110,7 @@ func TestClientProfile(t *testing.T) {
 		{&p.Origin, "https://app.example"}, {&p.Path, "/session"}, {&p.Path, "/session/token"}, {&p.Path, "/private/v1/decide"},
 		{&p.Path, "/entry?query"}, {&p.Portal.IP, p.Overlay.IP}, {&p.Overlay.IP, p.Portal.IP}, {&p.Overlay.Pin, p.Portal.Pin}, {&p.Portal.CA, p.Overlay.CA},
 		{&p.Audience, "netbird-dashboard"}, {&p.Audience, "netbird-cli"},
+		{&p.Audience, "netbird-proxy-sales-2"}, {&p.Public.Issuer, "https://id.example/tenant"},
 	} {
 		old := *tc.field
 		*tc.field = tc.value

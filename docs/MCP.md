@@ -26,6 +26,8 @@ Keep the tool listener behind network ACLs and direct client TLS. A proxy may pa
 
 ## Signed records
 
+Use the exact [paired issuer](IDENTITY_TRUST.md) from Management and the protected deployment, for example `https://auth.example`. Both the tool origin and the receiver's HTTPS endpoint require a lowercase DNS name with at least two labels, an alphabetic final label of 2–63 characters and an explicit port of 1–65535 without leading zeros. The complete HTTPS origin is at most 256 ASCII bytes. Neither endpoint accepts a path in the origin. The receiver configuration stores only the host and port. Use separate service credentials.
+
 Transmit two unpadded canonical base64url segments separated by a single period. The first segment carries the raw compact JSON document. The second carries the 64-byte Ed25519 signature over ASCII `netbird-ha/mcp/v1/` followed by the record kind, a NUL byte and the raw JSON. Use lexical field order, restricted ASCII, integer UTC seconds unless a field ends in `MS`, lower-case hexadecimal SHA-256 and no whitespace. Hash the entire transmitted representation including the period for a record commitment. Sorted arrays must be unique. Reject unknown, duplicate or differently cased members, trailing data, noncanonical integers and alternate encodings.
 
 | Kind | Required payload keys | Lifetime and checks |

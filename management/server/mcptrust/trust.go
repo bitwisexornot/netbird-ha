@@ -15,15 +15,15 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
 )
 
 const audience = "netbird-ha-mcp"
@@ -33,7 +33,6 @@ var (
 	id        = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)
 	tool      = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 	digest    = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	dns       = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 )
 
 type config struct {
@@ -196,22 +195,6 @@ func tools(mode int, xs []string) bool {
 	return true
 }
 func pin(x string) bool { return digest.MatchString(x) && x != strings.Repeat("0", 64) }
-func https(s string, port bool) bool {
-	u, e := url.Parse(s)
-	if e != nil || u.Host == "" || len(s) > 256 || s != "https://"+u.Host {
-		return false
-	}
-	for _, label := range strings.Split(u.Hostname(), ".") {
-		if !dns.MatchString(label) {
-			return false
-		}
-	}
-	if !port && u.Port() == "" {
-		return u.Host == u.Hostname()
-	}
-	n, e := strconv.ParseUint(u.Port(), 10, 16)
-	return e == nil && n > 0 && strconv.FormatUint(n, 10) == u.Port()
-}
 func Open(path, catalogSHA256 string) (*Verifier, error) {
 	return openProfile(path, catalogSHA256, false)
 }
@@ -226,7 +209,7 @@ func openProfile(path, catalogSHA256 string, offline bool) (*Verifier, error) {
 			return nil, errDenied
 		}
 	}
-	if c.Version != 1 || c.Epoch < 1 || !https(c.Origin, true) || !https(c.Issuer, false) || !pin(c.RootKey) || !pin(catalogSHA256) || !uuid(c.Subject) || !tools(c.Mode, c.Tools) || c.Mode < 1 || c.Mode > 4 || (!offline && c.Mode > 2) || !absolute(c.LedgerDir) || !absolute(c.StateFile) {
+	if c.Version != 1 || c.Epoch < 1 || !nbjwt.ValidPairedEndpoint(c.Origin) || !nbjwt.ValidPairedIssuer(c.Issuer) || !pin(c.RootKey) || !pin(catalogSHA256) || !uuid(c.Subject) || !tools(c.Mode, c.Tools) || c.Mode < 1 || c.Mode > 4 || (!offline && c.Mode > 2) || !absolute(c.LedgerDir) || !absolute(c.StateFile) {
 		return nil, errDenied
 	}
 	b, e := read(c.ProfileFile, 16384)

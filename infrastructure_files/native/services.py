@@ -242,6 +242,15 @@ def shared_reference(profile, key):
     return parse_json(data, "deployment reference")
 
 
+def paired_issuer(value):
+    """Validate the signed identifier exactly, including an optional explicit 443."""
+    if not isinstance(value, str) or len(value) > 128:
+        return False
+    match = re.fullmatch(r"https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"
+                         r"(?::([1-9][0-9]{0,4}))?", value)
+    return match is not None and (match[1] is None or int(match[1]) <= 65535)
+
+
 def mcp_pin(profile):
     """Validate only local MCP commitments, including a prior installed profile."""
     if "mcpSHA256" not in profile and "mcpEpoch" not in profile:
@@ -284,7 +293,7 @@ def deployment_profile(data):
     except ValueError as exc:
         raise ServiceError("deployment identifiers must be distinct canonical UUIDs") from exc
     if (not isinstance(profile["tenant"], str) or not profile["tenant"] or
-            not isinstance(profile["issuer"], str) or not profile["issuer"].startswith("https://") or
+            not paired_issuer(profile["issuer"]) or
             type(profile["minimumEpoch"]) is not int or profile["minimumEpoch"] <= 0 or
             type(profile.get("generation", 0)) is not int or not 1 <= profile.get("generation", 1) <= 2**63-1 or
             type(profile.get("endpointPolicy", 0)) is not int or profile.get("endpointPolicy", 1) != 1 or
@@ -339,6 +348,8 @@ def resource_scopes(deployment):
         if any(not isinstance(v, str) or not v for v in fields):
             raise ServiceError("incomplete resource routing identity")
         resource, audience, stream, origin, backend = fields
+        if not re.fullmatch(r"netbird-proxy-[a-z][a-z0-9]{0,9}", audience):
+            raise ServiceError("resource audience requires a valid reader name")
         epoch, port = policy.get("epoch"), policy.get("backendPort")
         if type(epoch) is not int or epoch < 1 or type(port) is not int or not 1 <= port <= 65535:
             raise ServiceError("invalid resource generation or destination")
@@ -402,12 +413,12 @@ def configure_identity(root, controls, configs):
     for name in sorted(readers):
         reader = parse_json(configs[name][name + ".conf"], "issuer reader")
         scope = reader.get("scope")
-        audience = scope.get("audience") if isinstance(scope, dict) else None
-        expected = "netbird-" + name.removeprefix("issuer-")
-        if name.startswith("issuer-resource-"):
-            if not isinstance(audience, str) or not re.fullmatch("netbird-proxy-[a-z0-9][a-z0-9-]{0,44}", audience):
-                raise ServiceError("expected a dedicated private resource audience")
-        elif audience != expected:
+        if not isinstance(scope, dict) or not paired_issuer(scope.get("issuer")):
+            raise ServiceError("issuer reader requires a canonical HTTPS issuer")
+        audience = scope.get("audience")
+        expected = ("netbird-proxy-" + name.removeprefix("issuer-resource-")
+                    if name.startswith("issuer-resource-") else "netbird-" + name.removeprefix("issuer-"))
+        if audience != expected:
             raise ServiceError("issuer reader audience differs from the service role")
         if not isinstance(reader.get("transport"), dict):
             raise ServiceError("issuer reader requires dedicated private transport")

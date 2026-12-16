@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "issuer": "https://issuer.example",
+  "issuer": "https://auth.example",
   "tenant": "site-one",
   "subject": "33333333-3333-4333-8333-333333333333",
   "deployment": "44444444-4444-4444-8444-444444444444",

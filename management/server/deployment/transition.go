@@ -5,11 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"regexp"
 	"sort"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
 )
 
 // TransitionRequest requires an operator-controlled drain. Two independent
@@ -42,8 +43,6 @@ type RotationResource struct {
 	Epoch    int64  `json:"epoch"`
 }
 
-var resourceAudience = regexp.MustCompile(`^netbird-proxy-[a-z0-9][a-z0-9-]{0,44}$`)
-
 func rotationResources(in TransitionInputs, expires int64) ([]RotationResource, error) {
 	enrolled := func(p Profile, until int64) (map[string]RotationResource, error) {
 		roster := map[string]RotationResource{}
@@ -64,7 +63,7 @@ func rotationResources(in TransitionInputs, expires int64) ([]RotationResource, 
 		audiences := map[string]string{}
 		for _, entry := range entries {
 			if !ID(entry.Resource) || !ID(entry.Stream) || entry.Stream == p.CLIStream || entry.Stream == p.DashboardStream ||
-				!resourceAudience.MatchString(entry.Audience) || entry.Epoch < 1 ||
+				!nbjwt.ValidResourceAudience(entry.Audience) || entry.Epoch < 1 ||
 				streams[entry.Stream] != "" && streams[entry.Stream] != entry.Resource ||
 				audiences[entry.Audience] != "" && audiences[entry.Audience] != entry.Resource {
 				return nil, ErrInvalid

@@ -129,8 +129,13 @@ def check_profile(p):
         require(type(p[name]) is int, "identity_types")
     require(p["version"] == 1 and 1 <= p["refreshSeconds"] < p["maxStaleSeconds"] <= 300
             and 15 <= p["peerLeaseSeconds"] <= 3600, "identity_limits")
-    for key in ("issuer", "tenant"):
-        require(type(p[key]) is str and re.fullmatch("[!-~]{1,512}", p[key]), "invalid_scope")
+    require(type(p["tenant"]) is str and re.fullmatch("[!-~]{1,512}", p["tenant"]), "invalid_scope")
+    # This converter runs in isolated mode. Match the service preparer's
+    # paired issuer grammar without importing from the working directory.
+    require(type(p["issuer"]) is str and len(p["issuer"]) <= 128, "invalid_issuer")
+    issuer = re.fullmatch(r"https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"
+                          r"(?::([1-9][0-9]{0,4}))?", p["issuer"])
+    require(issuer and (issuer[1] is None or int(issuer[1]) <= 65535), "invalid_issuer")
     require(p["dashboardOrigin"] != p["clientOrigin"], "identical_origins")
     check_origin(p["dashboardOrigin"])
     check_origin(p["clientOrigin"])

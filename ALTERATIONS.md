@@ -32,13 +32,13 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 | proxy | 20 | 20 | 6 | 0 | 46 |
 | relay | 3 | 5 | 2 | 0 | 10 |
 | release_files | 0 | 1 | 0 | 0 | 1 |
-| shared | 26 | 37 | 4 | 0 | 67 |
+| shared | 28 | 37 | 4 | 0 | 69 |
 | signal | 4 | 7 | 2 | 0 | 13 |
 | tests | 110 | 0 | 0 | 0 | 110 |
 | tools | 0 | 0 | 4 | 0 | 4 |
 | trustedproxy | 0 | 1 | 0 | 0 | 1 |
 | upload-server | 0 | 1 | 2 | 0 | 3 |
-| **All paths** | 471 | 365 | 206 | 0 | 1042 |
+| **All paths** | 473 | 365 | 206 | 0 | 1044 |
 
 ## .devcontainer
 
@@ -963,6 +963,8 @@ The donor tree contains 3,797 tracked files. The comparison uses each Git path, 
 
 | Change | Path |
 | --- | --- |
+| `A` | `shared/auth/jwt/enrollment.go` |
+| `A` | `shared/auth/jwt/enrollment_test.go` |
 | `A` | `shared/auth/jwt/epoch.go` |
 | `M` | `shared/auth/jwt/extractor.go` |
 | `M` | `shared/auth/jwt/extractor_test.go` |
