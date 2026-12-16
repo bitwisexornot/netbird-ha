@@ -1,4 +1,4 @@
-// up.go | client/cmd/up.go | rev 1.0.0
+// up.go | client/cmd/up.go | rev 4.0.0
 package cmd
 
 import (
@@ -226,8 +226,6 @@ func runInForegroundMode(ctx context.Context, cmd *cobra.Command, activeProf *pr
 	// active MDM policy explicitly so a forced ManagementURL / PSK /
 	// other managed key actually takes effect on this run.
 	config.ApplyMDMPolicy(mdm.NewLoader(nil).Load())
-
-	_, _ = profilemanager.UpdateOldManagementURL(ctx, config, configFilePath)
 
 	// Restore residual state left by a previous run that did not shut down
 	// cleanly, mirroring what the daemon does before connecting: it recovers

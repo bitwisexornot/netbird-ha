@@ -1,4 +1,4 @@
-// engine_authsession.go | client/internal/engine_authsession.go | rev 1.0.0
+// engine_authsession.go | client/internal/engine_authsession.go | rev 4.0.0
 package internal
 
 import (
@@ -115,6 +115,13 @@ func (e *Engine) ExtendAuthSession(ctx context.Context, jwtToken string) (time.T
 	}
 	if e.lease != nil && !e.lease.authorize(resp.GetSessionExpiresAt(), resp.GetPolicyExpiresAt(), true, time.Now()) {
 		e.clientCancel()
+		// The real gRPC client persists and authenticates a committed receipt
+		// before returning it. Do not log out this new generation merely because
+		// the old engine lost its shorter online horizon during propagation.
+		if _, bound := e.mgmClient.(*mgmtClient.GrpcClient); bound && e.lease.committedAfterTimeout(resp, time.Now()) {
+			log.Info("peer renewal committed, requiring fresh login and network map")
+			return resp.GetSessionExpiresAt().AsTime().UTC(), nil
+		}
 		return time.Time{}, errors.New("invalid or expired renewal")
 	}
 	e.ApplySessionDeadline(resp.GetSessionExpiresAt())

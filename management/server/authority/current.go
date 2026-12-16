@@ -1,9 +1,10 @@
-// current.go|management/server/authority/current.go|rev 2.1.0
+// current.go|management/server/authority/current.go|rev 4.0.0
 
 package authority
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"time"
 
@@ -45,6 +46,8 @@ func (s *Store) readyDeployment(ctx context.Context) error {
 	var ok bool
 	err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM authority_deployment WHERE id AND
  deployment_id=$1 AND organization_id=$2 AND config_digest=$3 AND active)
+ AND EXISTS(SELECT FROM pg_attribute WHERE attrelid='authority_leases'::regclass
+    AND attname='issuer_peer_sha256' AND NOT attisdropped)
  AND to_regclass('authority_maintenance') IS NOT NULL AND to_regclass('issuer_live_sponsor') IS NOT NULL AND to_regclass('authority_tombstones') IS NOT NULL
  AND to_regclass('authority_audit') IS NOT NULL AND to_regclass('authority_audit_receipt') IS NOT NULL
  AND to_regclass('authority_audit_cursor') IS NOT NULL
@@ -61,13 +64,38 @@ func (s *Store) readyDeployment(ctx context.Context) error {
 	if !verifyObjects(ctx, db, p.CredentialFile != "") {
 		return ErrUnavailable
 	}
-	for aud, id := range map[string]string{nbjwt.DashboardAudience: p.DashboardStream, nbjwt.CLIAudience: p.CLIStream} {
-		h, err := issuerstate.Current(ctx, db, aud)
-		if err != nil || h.StreamID != id || h.DeploymentID != p.DeploymentID || h.OrgID != p.OrganizationID || h.Issuer != s.issuer || !time.Now().Before(h.Deadline) {
-			return ErrUnavailable
-		}
+	// Check both admitted streams in one database observation. A stale
+	// Dashboard stream must not be hidden by a subsequent live CLI read.
+	var count int
+	var end time.Time
+	err = db.QueryRowContext(ctx, `SELECT count(*), min(deadline)
+    FROM issuer_live_scope
+    WHERE deployment_id=$1 AND org_id=$2 AND issuer=$3 AND epoch>0 AND digest ~ '^[a-f0-9]{64}$'
+      AND digest<>repeat('0',64)
+      AND ((stream_id=$4 AND audience='netbird-dashboard') OR (stream_id=$5 AND audience='netbird-cli'))`,
+		p.DeploymentID, p.OrganizationID, s.issuer, p.DashboardStream, p.CLIStream).Scan(&count, &end)
+	if err != nil || count != 2 || !time.Now().Before(end) || ctx.Err() != nil {
+		return ErrUnavailable
 	}
 	return nil
+}
+
+// AwaitReady permits an in-progress reader import to finish during startup.
+// Each attempt rechecks the whole site. Never extend a signed deadline or
+// retry an individual customer authorization through this path.
+func (s *Store) AwaitReady(parent context.Context) error {
+	ctx, stop := context.WithTimeout(parent, 10*time.Second)
+	defer stop()
+	for {
+		if err := s.Ready(ctx); err == nil && ctx.Err() == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ErrUnavailable
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
 }
 
 func ordering(u auth.UserAuth) int64 {
@@ -172,13 +200,26 @@ func reviewedNames(ctx context.Context, tx gorm.ConnPool, u auth.UserAuth) ([]st
 	if err != nil || len(ids) > 64 {
 		return nil, ErrDenied
 	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	// Resolve and lock the entire reviewed projection in one statement.
+	// Missing or repeated IDs never shorten a previously verified roster.
+	rows, err := tx.QueryContext(ctx, `SELECT label FROM authority_groups WHERE account_id=$1 AND group_id=ANY($2::text[]) ORDER BY group_id FOR SHARE`, u.AccountId, ids)
+	if err != nil {
+		return nil, ErrDenied
+	}
+	defer rows.Close()
 	labels := make([]string, 0, len(ids))
-	for _, id := range ids {
+	for rows.Next() {
 		var label string
-		if err := tx.QueryRowContext(ctx, `SELECT label FROM authority_groups WHERE account_id=$1 AND group_id=$2 FOR SHARE`, u.AccountId, id).Scan(&label); err != nil {
+		if err := rows.Scan(&label); err != nil {
 			return nil, ErrDenied
 		}
 		labels = append(labels, label)
+	}
+	if rows.Err() != nil || len(labels) != len(ids) {
+		return nil, ErrDenied
 	}
 	sort.Strings(labels)
 	return labels, nil
@@ -192,8 +233,12 @@ func (c *Claim) bindIssuer(ctx context.Context, tx gorm.ConnPool) error {
 	if err != nil || h.StreamID != c.store.profile.CLIStream || !h.Deadline.After(time.Now()) {
 		return ErrDenied
 	}
+	peerDigest, err := nbjwt.PeerSHA256(c.peerKey)
+	if err != nil || peerDigest != c.user.PeerSHA256 {
+		return ErrDenied
+	}
 	r, err := tx.ExecContext(ctx, `UPDATE authority_leases SET issuer_stream_id=$1,issuer_revision=$2,
- issuer_token=$3,issuer_signer=$4 WHERE peer_key=$5 AND revision=$6`, h.StreamID, c.user.IssuerRevision, c.token, deployment.SHA([]byte(c.user.SigningKeyID)), c.peerKey, c.revision+1)
+ issuer_token=$3,issuer_signer=$4,issuer_peer_sha256=$7 WHERE peer_key=$5 AND revision=$6`, h.StreamID, c.user.IssuerRevision, c.token, deployment.SHA([]byte(c.user.SigningKeyID)), c.peerKey, c.revision+1, peerDigest)
 	if !changedOne(r, err) {
 		return ErrDenied
 	}
@@ -210,6 +255,10 @@ func (c *Claim) bindIssuer(ctx context.Context, tx gorm.ConnPool) error {
 func (s *Store) PolicyHorizon(ctx context.Context, key string) (int64, error) {
 	return s.horizon(ctx, key, -1)
 }
+
+// ErrStaleMap means the lease is current but the delivered serial has been
+// superseded. No deadline from this observation may authorize a stale map.
+var ErrStaleMap = errors.New("network map superseded")
 
 // MapHorizon binds a refresh on this ordered stream to the latest map
 // delivered to that peer. A dropped map cannot be covered by a heartbeat.
@@ -228,11 +277,15 @@ func (s *Store) horizon(ctx context.Context, key string, serial int64) (int64, e
 		return 0, ErrDenied
 	}
 	var end time.Time
-	err := s.db.Statement.ConnPool.QueryRowContext(ctx, `SELECT least(p.policy_deadline,p.deadline)
- FROM authority_live_peers p JOIN accounts a ON a.id=p.account_id CROSS JOIN authority_deployment d WHERE p.peer_key=$1 AND d.active AND ($3::bigint=-1 OR a.network_serial=$3)
- AND d.config_digest=$2 AND p.policy_deadline>clock_timestamp()`, key, s.profile.Digest, serial).Scan(&end)
+	var latest int64
+	err := s.db.Statement.ConnPool.QueryRowContext(ctx, `SELECT least(p.policy_deadline,p.deadline),a.network_serial
+ FROM authority_live_peers p JOIN accounts a ON a.id=p.account_id CROSS JOIN authority_deployment d WHERE p.peer_key=$1 AND d.active
+ AND d.config_digest=$2 AND p.policy_deadline>clock_timestamp()`, key, s.profile.Digest).Scan(&end, &latest)
 	if err != nil || end.Unix() <= time.Now().Unix() {
 		return 0, ErrDenied
+	}
+	if serial >= 0 && serial != latest {
+		return 0, ErrStaleMap
 	}
 	return end.Unix(), nil
 }

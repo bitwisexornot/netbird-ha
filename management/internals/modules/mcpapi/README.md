@@ -1,4 +1,4 @@
-<!-- README.md|management/internals/modules/mcpapi/README.md|rev 3.0.0 -->
+<!-- README.md|management/internals/modules/mcpapi/README.md|rev 4.0.0 -->
 
 # Management read-only MCP profile
 
@@ -11,7 +11,7 @@ This profile supports one commissioned human, client, account and tenant. It add
 1. Review `catalog-review.json`, the local administrator's approved role and the exact desired tools. Pin the separate commissioning root, issuer, subject, deployment, tenant, host, client key commitment, assertion verification key, mode, stream, epoch and catalog digest. Human subject IDs are lowercase nonzero UUIDs. Map to the existing local account and human user explicitly. No automatic binding or provisioning occurs.
 2. Have independent operators verify the signed profile bytes, deployment plan, private client certificate, configured audience, origin, stream and expiry. Compute SHA-256 over the exact signed profile bytes. On both arms, set the protected deployment document’s `mcpSHA256` and `mcpEpoch` to that digest and the signed profile’s epoch. Use a positive integer at least `minimumEpoch`. A disabled deployment omits both fields. The deployment marker commits the entire document. A first profile has 64 zeroes in `previous`. A replacement names the previous signed profile digest and has a strictly higher epoch. For an unchanged profile, preserve both fields exactly. An existing arm cannot silently drop the scope during renewal. Apply the reviewed deployment transition and preserve the independent journal floor.
 3. Under the migration owner's control, apply `../../server/mcp_suspensions.sql` once to the authority database. Grant only the required table privileges to Management. Test refusal on replication uncertainty, lost database access, an invalid binding and a missing suspension table. Use the same PostgreSQL primary and Redis authority on both arms. Share neither a state file nor its floor directory across machines.
-4. In each arm's Management HA YAML set `mcpConfigFile: /etc/netbird-ha/mcp/listener.json`. Each private profile, server certificate, key, CA file, trust file and observation file must be a regular, single-link file with mode `0400` or `0600`, owned by root or the service UID. Use absolute canonical paths, directories writable only by the authorized owner and a private `0700` local floor directory. Restrict writable state to the bridge and Management identities. Never use a shared temporary directory for any of these files.
+4. In each arm's Management HA YAML set `mcpConfigFile: /etc/netbird-ha/mcp/listener.json`. Each private profile, server certificate, key, CA file, trust file must be a regular, single-link file with mode `0400` or `0600`, owned by root or the service UID. Use absolute canonical paths, directories writable only by the authorized owner and a private `0700` local floor directory. Restrict writable state to the bridge and Management identities. Never use a shared temporary directory for any of these files.
 5. Use a specific private or loopback address, a dedicated server certificate for the fixed DNS origin and a narrow client CA. Protect the port with the site's ingress policy. Enroll each arm separately and verify the published checkpoint. Test Dashboard suspension only on a disposable account. This terminal stop applies to the account through subsequent profile changes. For planned rotation, fence both private listeners and drain work without recording a suspension. A broken profile prevents startup. A missing suspension migration refuses every MCP operation at runtime and preserves unrelated Management work. A missing live checkpoint, stale role, inactive deployment, missing witness for required placement, stopped account or unavailable limiter denies admissions.
 
 Example protected listener file for an arm with a separately administered observation feed
@@ -24,11 +24,11 @@ Example protected listener file for an arm with a separately administered observ
   "keyFile": "/etc/netbird-ha/mcp/listener.key",
   "clientCAFile": "/etc/netbird-ha/mcp/client-ca.crt",
   "trustFile": "/etc/netbird-ha/mcp/trust.json",
-  "observationsFile": "/var/lib/netbird-ha-mcp/observer/observations.json"
+  "witnessFile": "/etc/netbird-ha/mcp/witnesses.json"
 }
 ```
 
-For a site without that independent observer, omit `observationsFile`. The trust file contains `version`, `issuer`, `tenant`, `subject`, `deployment`, `epoch`, `origin`, `client`, `accountID`, `userID`, `rootKey`, `profileSHA256`, `mode`, `tools`, `profileFile`, `stateFile` and `ledgerDir`. For split service identities, also set `stateWriterUID` to the exact numeric bridge UID in both trust files. Follow the [native installation guide](../../../../infrastructure_files/native/INSTALLER.md) for the dedicated setgid feed directory and read-only Management access. The shared signed snapshot has mode `0640` and the files that contain credentials remain private. The origin includes the explicit HTTPS port. The ordered unique tool list is nonempty and every member must fit the enrolled mode ceiling. The profile commits the exact catalog SHA-256 `bc40a7bd97000f1f8e62f0ba6451beb42749a40a73fbbf6f665d44b5e70c208c`. The initial local floor contains the reviewed signed profile digest without a trailing newline. Never bootstrap a missing or lost floor from an incoming snapshot. Independently recover the most recent durable history before resuming. The signed MCP checkpoint uses its own stream and a lifetime of at most 15 seconds. It cannot stand in for CLI, Dashboard or resource journal acknowledgments.
+For a site without that independent observer, omit `witnessFile`. The trust file contains `version`, `issuer`, `tenant`, `subject`, `deployment`, `epoch`, `origin`, `client`, `accountID`, `userID`, `rootKey`, `profileSHA256`, `mode`, `tools`, `profileFile`, `stateFile` and `ledgerDir`. For split service identities, also set `stateWriterUID` to the exact numeric bridge UID in both trust files. Follow the [native installation guide](../../../../infrastructure_files/native/INSTALLER.md) for the dedicated setgid feed directory and read-only Management access. The shared signed snapshot has mode `0640` and the files that contain credentials remain private. The origin includes the explicit HTTPS port. The ordered unique tool list is nonempty and every member must fit the enrolled mode ceiling. The profile commits the exact catalog SHA-256 `bc40a7bd97000f1f8e62f0ba6451beb42749a40a73fbbf6f665d44b5e70c208c`. The initial local floor contains the reviewed signed profile digest without a trailing newline. Never bootstrap a missing or lost floor from an incoming snapshot. Independently recover the most recent durable history before resuming. The signed MCP checkpoint uses its own stream and a lifetime of at most 15 seconds. It cannot stand in for CLI, Dashboard or resource journal acknowledgments.
 
 ## Client contract
 
@@ -46,26 +46,28 @@ For the six REST reads, Management internally constructs a header-free, fixed GE
 
 Scope and source are explicit. A live database or placement claim cannot fall back to a file on failure. The Management authority returns partial results for the CLI stream, single synchronous replica, current principal's deadlines and pending activity. Placement uses the arm's current commissioned witness with a validity interval no longer than five seconds. Timestamps are UTC Unix seconds rounded down. The server never extends a subsecond witness expiry.
 
-For the remaining external inspections, an independent administrative observer must verify scope, permission, origin signatures where applicable, timestamps and the enrolled arm generation. It must atomically replace the configured observation file only after validating source evidence. Management trusts this local file writer for those facts. The file has no independent remote signature check. Leave an uncommissioned source absent. Never copy an unverified remote file directly into this path.
+For the six external operations use distinct socket publishers. Management reads the administrator-owned `witnessFile` at startup. An inventory has `version` 1, `accountID`, `userID`, `profileSHA256` and `sources`. Each source is indexed by its exact tool name and contains only a canonical `socket` path under `/run/` and `key`, the raw Ed25519 public key in lowercase hex. Configure only measured sources. An unknown member, mismatched enrollment or duplicate key or path is invalid. The old unsigned observation bundle is rejected. Omit the inventory to keep these readings unavailable.
 
-The top-level object contains `version` equal to 1, the enrolled `accountID`, `userID`, `catalog` digest and `samples` keyed by tool name. Each entry has integer `observedAt` and `expiresAt` plus a `values` object. Use a lifetime of at most 15 seconds. Emit only the listed fields. Missing, expired or invalid data yields an explicit unavailable or stale result without values.
+[Commission the observer services](../../../tools/mcp-observer/README.md) separately on each arm. A failed query cannot fall back to cached evidence. Inspect measurement timestamps independently of service availability. A current measurement may describe an unhealthy service.
 
 | Tool | Source | Fields |
 | --- | --- | --- |
-| `get_cluster_health` | Commissioned observer | `ready` boolean and `arms` count |
-| `list_management_replicas` | Commissioned observer | `readyA` and `readyB` booleans, `generation` |
+| `get_cluster_health` | Scoped socket | `ready` boolean and `arms` count |
+| `list_management_replicas` | Scoped socket | `readyA` and `readyB` booleans, `generation` |
 | `get_issuer_sync_status` | CLI stream | `lagSeconds` and `ack` |
 | `get_withdrawal_status` | CLI stream | `pending` cursor difference and `ack` |
 | `get_database_replication_status` | PostgreSQL | `ready` boolean and `lagSeconds` |
-| `get_gateway_health` | Commissioned observer | `eligible` and `draining` booleans |
+| `get_gateway_health` | Scoped socket | `eligible` and `draining` booleans |
 | `get_placement_status` | Local placement witness | `eligible` boolean and `expiresAt` |
-| `get_resource_authorization_status` | Commissioned observer | `ready` boolean and `policyEpoch` |
-| `list_expiring_certificates` | Commissioned observer | Earliest `expiresAt` and count `due` |
+| `get_resource_authorization_status` | Scoped socket | `ready` boolean and `policyEpoch` |
+| `list_expiring_certificates` | Scoped socket | Earliest `expiresAt` and count `due` |
 | `get_peer_lease_status` | Local principal's leases | Earliest `expiresAt` and `active` count |
 | `get_pending_operations` | Local authority receipts | `pending` count |
-| `get_audit_status` | Commissioned observer | `continuous` boolean and receipt `ageSeconds` |
+| `get_audit_status` | Scoped socket | `continuous` boolean and receipt `ageSeconds` |
 
 The CLI stream summaries do not measure MCP withdrawal. Do not elevate the database role to expose unapproved topology. A missing replication privilege or ambiguous standby view is unavailable. Questions about a wider site than the stated scope require independent evidence.
+
+The private responder serializes at most 128 KiB before its last authorization check. It limits writes to 8 KiB and repeats live checks between chunks. It never raises the initial deadline. Discard truncated replies even if they appear parseable. A local flush cannot establish the time of receipt or retract bytes already handed to the kernel.
 
 ## Qualification and provenance
 

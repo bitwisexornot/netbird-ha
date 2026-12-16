@@ -1,3 +1,5 @@
+// manager.go|management/server/auth/manager.go|rev 4.0.0
+
 package auth
 
 import (
@@ -6,6 +8,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"hash/crc32"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 
@@ -16,7 +19,6 @@ import (
 	"github.com/netbirdio/netbird/management/server/store"
 	"github.com/netbirdio/netbird/management/server/types"
 	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
-	"time"
 )
 
 var _ Manager = (*manager)(nil)
@@ -32,7 +34,7 @@ type Manager interface {
 type PeerManager interface {
 	Manager
 	Authority() *authority.Store
-	ValidatePeerToken(context.Context, string) (auth.UserAuth, *jwt.Token, error)
+	ValidatePeerToken(context.Context, string, string) (auth.UserAuth, *jwt.Token, error)
 }
 type manager struct {
 	store     store.Store
@@ -72,26 +74,42 @@ func NewManager(ctx context.Context, st store.Store, profile nbjwt.Profile, depl
 		return nil, err
 	}
 	if bindings.Version() == 2 {
-		if err = bindings.Ready(ctx); err != nil {
+		if err = bindings.AwaitReady(ctx); err != nil {
 			return nil, err
 		}
 	}
 	return &manager{store: st, validator: verifier, authority: bindings}, nil
 }
 func (m *manager) Authority() *authority.Store { return m.authority }
-func (m *manager) validate(ctx context.Context, value, route string) (auth.UserAuth, *jwt.Token, error) {
+func (m *manager) validate(ctx context.Context, value, route, peer string) (auth.UserAuth, *jwt.Token, error) {
 	u, t, err := m.validator.Verify(ctx, value, route)
 	if err != nil {
 		return auth.UserAuth{}, nil, err
 	}
+	if route == nbjwt.CLIAudience {
+		digest, e := nbjwt.PeerSHA256(peer)
+		if e != nil || digest != u.PeerSHA256 {
+			return auth.UserAuth{}, nil, authority.ErrDenied
+		}
+	}
+	waited, err := m.authority.AwaitPublication(ctx, u)
+	if err != nil {
+		return auth.UserAuth{}, nil, err
+	}
+	if waited {
+		u, t, err = m.validator.Verify(ctx, value, route)
+		if err != nil {
+			return auth.UserAuth{}, nil, err
+		}
+	}
 	u, err = m.authority.Resolve(ctx, u)
 	return u, t, err
 }
-func (m *manager) ValidatePeerToken(ctx context.Context, value string) (auth.UserAuth, *jwt.Token, error) {
-	return m.validate(ctx, value, nbjwt.CLIAudience)
+func (m *manager) ValidatePeerToken(ctx context.Context, value, peer string) (auth.UserAuth, *jwt.Token, error) {
+	return m.validate(ctx, value, nbjwt.CLIAudience, peer)
 }
 func (m *manager) ValidateAndParseToken(ctx context.Context, value string) (auth.UserAuth, *jwt.Token, error) {
-	return m.validate(ctx, value, nbjwt.DashboardAudience)
+	return m.validate(ctx, value, nbjwt.DashboardAudience, "")
 }
 func (m *manager) EnsureUserAccessByJWTGroups(ctx context.Context, u auth.UserAuth, token *jwt.Token) (auth.UserAuth, error) {
 	// Resolve enforces the local group policy before any handler receives the principal.

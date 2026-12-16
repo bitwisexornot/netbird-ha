@@ -1,4 +1,4 @@
-// server.go|management/internals/server/server.go|rev 3.0.0
+// server.go|management/internals/server/server.go|rev 4.0.0
 package server
 
 import (
@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"reflect"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -25,6 +24,7 @@ import (
 
 	"github.com/netbirdio/netbird/encryption"
 	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
+	"github.com/netbirdio/netbird/management/server/geolocation"
 	"github.com/netbirdio/netbird/management/server/metrics"
 	"github.com/netbirdio/netbird/management/server/store"
 	"github.com/netbirdio/netbird/shared/distributed"
@@ -36,9 +36,6 @@ import (
 )
 
 const (
-	// ManagementLegacyPort is the port that was used before by the Management gRPC server.
-	// It is used for backward compatibility now.
-	ManagementLegacyPort = 33073
 	// DefaultSelfHostedDomain is the default domain used for self-hosted fresh installs.
 	DefaultSelfHostedDomain = "netbird.selfhosted"
 
@@ -69,6 +66,7 @@ type Server interface {
 // BaseServer holds the HTTP server instance.
 // Add any additional fields you need, such as database connections, Config, etc.
 type BaseServer struct {
+	geo geolocation.Geolocation
 	// Config holds the server configuration
 	Config *nbconfig.Config
 	// container of dependencies, each dependency is identified by a unique string.
@@ -76,17 +74,16 @@ type BaseServer struct {
 	// AfterInit is a function that will be called after the server is initialized
 	afterInit []func(s *BaseServer)
 
-	disableMetrics              bool
-	dnsDomain                   string
-	disableGeoliteUpdate        bool
-	userDeleteFromIDPEnabled    bool
-	mgmtSingleAccModeDomain     string
-	mgmtMetricsPort             int
-	mgmtPort                    int
-	listenAddress               string
-	disableLegacyManagementPort bool
-	letsEncryptListenAddress    string
-	autoResolveDomains          bool
+	disableMetrics           bool
+	dnsDomain                string
+	disableGeoliteUpdate     bool
+	userDeleteFromIDPEnabled bool
+	mgmtSingleAccModeDomain  string
+	mgmtMetricsPort          int
+	mgmtPort                 int
+	listenAddress            string
+	letsEncryptListenAddress string
+	autoResolveDomains       bool
 
 	proxyAuthClose    func()
 	domainCleanupStop func()
@@ -99,7 +96,6 @@ type BaseServer struct {
 	listener    net.Listener
 	tlsConfig   *tls.Config
 	certManager *autocert.Manager
-	update      *version.Update
 	// certListener serves Let's Encrypt challenges when mgmtPort is not 443.
 	certListener net.Listener
 
@@ -113,18 +109,17 @@ type BaseServer struct {
 
 // Config holds the configuration parameters for creating a new server
 type Config struct {
-	NbConfig                    *nbconfig.Config
-	DNSDomain                   string
-	MgmtSingleAccModeDomain     string
-	MgmtPort                    int
-	ListenAddress               string
-	MgmtMetricsPort             int
-	DisableLegacyManagementPort bool
-	DisableMetrics              bool
-	DisableGeoliteUpdate        bool
-	UserDeleteFromIDPEnabled    bool
-	AutoResolveDomains          bool
-	TLSConfig                   *tls.Config
+	NbConfig                 *nbconfig.Config
+	DNSDomain                string
+	MgmtSingleAccModeDomain  string
+	MgmtPort                 int
+	ListenAddress            string
+	MgmtMetricsPort          int
+	DisableMetrics           bool
+	DisableGeoliteUpdate     bool
+	UserDeleteFromIDPEnabled bool
+	AutoResolveDomains       bool
+	TLSConfig                *tls.Config
 	// LetsEncryptListenAddress is the separate Let's Encrypt challenge listener
 	// used when MgmtPort is not 443. Empty disables it.
 	LetsEncryptListenAddress string
@@ -133,20 +128,19 @@ type Config struct {
 // NewServer initializes and configures a new Server instance
 func NewServer(cfg *Config) *BaseServer {
 	s := &BaseServer{
-		Config:                      cfg.NbConfig,
-		container:                   make(map[string]any),
-		dnsDomain:                   cfg.DNSDomain,
-		mgmtSingleAccModeDomain:     cfg.MgmtSingleAccModeDomain,
-		disableMetrics:              cfg.DisableMetrics,
-		disableGeoliteUpdate:        cfg.DisableGeoliteUpdate,
-		userDeleteFromIDPEnabled:    cfg.UserDeleteFromIDPEnabled,
-		mgmtPort:                    cfg.MgmtPort,
-		listenAddress:               cfg.ListenAddress,
-		disableLegacyManagementPort: cfg.DisableLegacyManagementPort,
-		letsEncryptListenAddress:    cfg.LetsEncryptListenAddress,
-		mgmtMetricsPort:             cfg.MgmtMetricsPort,
-		autoResolveDomains:          cfg.AutoResolveDomains,
-		tlsConfig:                   cfg.TLSConfig,
+		Config:                   cfg.NbConfig,
+		container:                make(map[string]any),
+		dnsDomain:                cfg.DNSDomain,
+		mgmtSingleAccModeDomain:  cfg.MgmtSingleAccModeDomain,
+		disableMetrics:           cfg.DisableMetrics,
+		disableGeoliteUpdate:     cfg.DisableGeoliteUpdate,
+		userDeleteFromIDPEnabled: cfg.UserDeleteFromIDPEnabled,
+		mgmtPort:                 cfg.MgmtPort,
+		listenAddress:            cfg.ListenAddress,
+		letsEncryptListenAddress: cfg.LetsEncryptListenAddress,
+		mgmtMetricsPort:          cfg.MgmtMetricsPort,
+		autoResolveDomains:       cfg.AutoResolveDomains,
+		tlsConfig:                cfg.TLSConfig,
 	}
 	s.container[ContainerKeyBaseServer] = s
 
@@ -182,14 +176,10 @@ func (s *BaseServer) Start(ctx context.Context) error {
 }
 
 func (s *BaseServer) start(ctx context.Context) (err error) {
-	listenHost := ""
-	listenAddress := net.JoinHostPort("", strconv.Itoa(s.mgmtPort))
-	if s.listenAddress != "" {
-		host, port, err := nbconfig.ParseListenAddress(s.listenAddress)
-		if err != nil {
-			return fmt.Errorf("management listener: %w", err)
-		}
-		listenHost, s.mgmtPort, listenAddress = host, port, s.listenAddress
+	listenAddress := s.listenAddress
+	s.mgmtPort, err = nbconfig.ServicePort(listenAddress)
+	if err != nil {
+		return fmt.Errorf("management listener: %w", err)
 	}
 	if err := s.Config.ReverseProxy.ValidateForwardingTrust(); err != nil {
 		return fmt.Errorf("invalid Management reverse proxy settings: %w", err)
@@ -213,6 +203,15 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 	if err := s.initializeIdentity(srvCtx); err != nil {
 		return err
 	}
+	if err := s.initializeLocation(srvCtx); err != nil {
+		return err
+	}
+	geo := s.GeoLocationManager()
+	defer func() {
+		if err != nil && geo != nil {
+			_ = geo.Stop()
+		}
+	}()
 	if s.autoResolveDomains {
 		s.ResolveDomains(srvCtx)
 	}
@@ -241,12 +240,6 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 
 	s.PeersManager()
 	go s.sweepLeases(srvCtx)
-	geo := s.GeoLocationManager()
-	defer func() {
-		if err != nil && geo != nil {
-			_ = geo.Stop()
-		}
-	}()
 
 	appMetrics := s.Metrics()
 	err = appMetrics.Expose(srvCtx, s.mgmtMetricsPort, "/metrics")
@@ -258,6 +251,12 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 			_ = appMetrics.Close()
 		}
 	}()
+	return s.startServing(ctx, srvCtx, listenAddress)
+}
+
+// Start the liveness lease only after the authority and local dependencies
+// have passed commissioning. Release ownership on every startup error.
+func (s *BaseServer) startServing(ctx, srvCtx context.Context, listenAddress string) (err error) {
 	if err := s.PeerLiveness().Start(srvCtx); err != nil {
 		return fmt.Errorf("start peer liveness: %w", err)
 	}
@@ -302,17 +301,6 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 	}
 
 	rootHandler := s.handlerFunc(srvCtx, s.GRPCServer(), s.APIHandler(), s.Metrics().GetMeter())
-	var compatListener net.Listener
-	if s.mgmtPort != ManagementLegacyPort && !s.disableLegacyManagementPort {
-		// The Management gRPC server was running on port 33073 previously. Old clients that are already connected to it
-		// are using port 33073. For compatibility purposes we keep running a 2nd gRPC server on port 33073.
-		compatAddress := net.JoinHostPort(listenHost, strconv.Itoa(ManagementLegacyPort))
-		compatListener, err = s.serveGRPC(srvCtx, s.GRPCServer(), compatAddress)
-		if err != nil {
-			return err
-		}
-		log.WithContext(srvCtx).Infof("running gRPC backward compatibility server: %s", compatListener.Addr().String())
-	}
 
 	switch {
 	case s.certManager != nil:
@@ -345,18 +333,10 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
 	log.WithContext(ctx).Infof("running HTTP server and gRPC server on the same port: %s", s.listener.Addr().String())
 	if err = s.startMCP(srvCtx); err != nil {
 		_ = s.listener.Close()
-		if compatListener != nil {
-			_ = compatListener.Close()
-		}
 		return err
 	}
 	s.serveGRPCWithHTTP(ctx, s.listener, rootHandler, tlsEnabled)
 
-	s.update = version.NewUpdateAndStart("nb/management")
-	s.update.SetDaemonVersion(version.NetbirdVersion())
-	s.update.SetOnUpdateListener(func() {
-		log.WithContext(ctx).Infof("your management version, \"%s\", is outdated, a new management version is available. Learn more here: https://github.com/netbirdio/netbird/releases", version.NetbirdVersion())
-	})
 	s.startDomainCleanup(srvCtx)
 
 	return nil
@@ -464,9 +444,6 @@ func (s *BaseServer) Stop() error {
 		_ = s.Store().Close(ctx)
 		_ = s.EventStore().Close(ctx)
 	}
-	if s.update != nil {
-		s.update.StopWatch()
-	}
 
 	stopped := make(chan struct{})
 	go func() {
@@ -550,30 +527,6 @@ func (s *BaseServer) handlerFunc(_ context.Context, gRPCHandler *grpc.Server, ht
 			httpHandler.ServeHTTP(writer, request)
 		}
 	})
-}
-
-func (s *BaseServer) serveGRPC(ctx context.Context, grpcServer *grpc.Server, address string) (net.Listener, error) {
-	listener, err := net.Listen("tcp", address)
-	if err != nil {
-		return nil, err
-	}
-
-	s.wg.Add(1)
-	go func() {
-		defer s.wg.Done()
-		err := grpcServer.Serve(listener)
-
-		if ctx.Err() != nil {
-			return
-		}
-
-		select {
-		case s.errCh <- err:
-		default:
-		}
-	}()
-
-	return listener, nil
 }
 
 // serveLetsEncryptChallenges starts the separate Let's Encrypt challenge listener

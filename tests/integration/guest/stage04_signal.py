@@ -1,4 +1,4 @@
-# stage04_signal.py|tests/integration/guest/stage04_signal.py|rev 0.1.0
+# stage04_signal.py|tests/integration/guest/stage04_signal.py|rev 4.0.0
 
 """Control two isolated Signal test guests and report native HA qualification."""
 
@@ -118,9 +118,10 @@ def issuer_public():
     return base64.b64encode(der[12:]).decode("ascii")
 
 
-def standalone(config, ha_file):
+def standalone(config, ha_file, role):
+    host = put(WORK / "signal.bind", config[role] + "\n")
     return [
-        config["signal"], "run", "--signal-ha-config", str(ha_file),
+        config["signal"], "run", "--signal-ha-config", str(ha_file), "--listen-host-file", str(host),
         "--port", str(config["signal_port"]), "--metrics-port", str(config["metrics_port"]),
         "--log-level", "warn", "--log-file", "console",
         "--peer-auth-public-keys", issuer_public(), "--peer-auth-required",
@@ -166,7 +167,7 @@ def wait_ready(host, port, expected=204):
 def start_signal(config, role, mode):
     cfg = signal_config(config, role, mode)
     if mode == "bad":
-        process = subprocess.run(standalone(config, cfg), capture_output=True, timeout=12, check=False)
+        process = subprocess.run(standalone(config, cfg, role), capture_output=True, timeout=12, check=False)
         if process.returncode == 0:
             raise LabError("Signal unexpectedly accepted unavailable Redis")
         for port in (config["signal_port"], 10000, config["metrics_port"]):
@@ -175,7 +176,7 @@ def start_signal(config, role, mode):
                 if check.connect_ex((config[role], port)) == 0:
                     raise LabError("failed startup left a Signal listener behind")
         return
-    run_unit(SERVICE, combined(config, cfg) if mode == "combined" else standalone(config, cfg))
+    run_unit(SERVICE, combined(config, cfg) if mode == "combined" else standalone(config, cfg, role))
     wait_ready(config[role], config["signal_port"])
     if mode != "combined":
         with socket.socket() as check:

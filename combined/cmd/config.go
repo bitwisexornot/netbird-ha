@@ -1,3 +1,5 @@
+// config.go|combined/cmd/config.go|rev 4.0.0
+
 package cmd
 
 import (
@@ -60,7 +62,7 @@ type ServerConfig struct {
 
 	// Simplified config fields (used when relay/signal/management sections are omitted)
 	ExposedAddress string `yaml:"exposedAddress"` // Public address with protocol (e.g., "https://example.com:443")
-	StunPorts      []int  `yaml:"stunPorts"`      // STUN ports (empty to disable local STUN)
+	StunPorts      []int  `yaml:"stunPorts"`      // Local UDP ports on ListenAddress (default 3478)
 	AuthSecret     string `yaml:"authSecret"`     // Shared secret for relay authentication
 	DataDir        string `yaml:"dataDir"`        // Data directory for all services
 
@@ -436,14 +438,18 @@ func LoadConfig(configPath string) (*CombinedConfig, error) {
 	if err != nil {
 		return nil, errors.New("read Combined configuration file failed")
 	}
+	invalid := errors.New("failed to parse config file: invalid Combined YAML or field value")
 	raw, err = legacyha.CheckCombinedYAML(raw)
+	if errors.Is(err, legacyha.ErrUnavailable) {
+		return nil, legacyha.ErrUnavailable
+	}
 	if err != nil {
-		return nil, err
+		return nil, invalid
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	dec.KnownFields(true)
 	if dec.Decode(cfg) != nil || dec.Decode(&yaml.Node{}) != io.EOF {
-		return nil, errors.New("invalid Combined YAML or unsupported configuration key")
+		return nil, invalid
 	}
 	cfg.ApplySimplifiedDefaults()
 	return cfg, nil
@@ -467,9 +473,12 @@ func (c *CombinedConfig) Validate() error {
 		return fmt.Errorf("server.dataDir is required")
 	}
 	if c.Server.ManagementHAConfigFile != "" {
-		accessLogs := c.Server.AccessLogStore
-		if accessLogs.DSN != "" || accessLogs.File != "" || (accessLogs.Engine != "" && !strings.EqualFold(accessLogs.Engine, "postgres")) {
-			return errors.New("management HA requires accessLogPostgresDSNFile for a dedicated access log store; omit server.accessLogStore")
+		store := c.Server.Store
+		if store.Engine != "postgres" || store.DSN != "" || store.File != "" {
+			return errors.New("management HA requires server.store.engine postgres and postgresDSNFile in the HA file; omit server.store.dsn and server.store.file")
+		}
+		if c.Server.ActivityStore != (StoreConfig{}) || c.Server.AccessLogStore != (StoreConfig{}) || c.Server.CacheRedisURLFile != "" {
+			return errors.New("management HA requires data endpoints in the HA file; omit server.activityStore, server.accessLogStore and server.cacheRedisURLFile")
 		}
 	}
 	if c.Server.SignalHAConfigFile != "" {
@@ -487,16 +496,8 @@ func (c *CombinedConfig) Validate() error {
 		}
 	}
 
-	// Validate STUN ports
-	seen := make(map[int]bool)
-	for _, port := range c.Server.StunPorts {
-		if port <= 0 || port > 65535 {
-			return fmt.Errorf("invalid server.stunPorts value %d: must be between 1 and 65535", port)
-		}
-		if seen[port] {
-			return fmt.Errorf("duplicate STUN port %d in server.stunPorts", port)
-		}
-		seen[port] = true
+	if err := validateSTUNPorts(c.Server.StunPorts); err != nil {
+		return err
 	}
 
 	// The local relay verifies legacy tokens with authSecret until the flag day, when
@@ -512,6 +513,20 @@ func (c *CombinedConfig) Validate() error {
 		return fmt.Errorf("server.peerAuth.required needs server.peerAuth.signingKeyFile")
 	}
 
+	return nil
+}
+
+func validateSTUNPorts(ports []int) error {
+	seen := make(map[int]bool, len(ports))
+	for _, port := range ports {
+		if port <= 0 || port > 65535 {
+			return fmt.Errorf("invalid server.stunPorts value %d: must be between 1 and 65535", port)
+		}
+		if seen[port] {
+			return fmt.Errorf("duplicate STUN port %d in server.stunPorts", port)
+		}
+		seen[port] = true
+	}
 	return nil
 }
 

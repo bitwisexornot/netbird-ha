@@ -1,4 +1,4 @@
-// gateway_test.go|proxy/internal/resource/gateway_test.go|rev 2.1.0
+// gateway_test.go|proxy/internal/resource/gateway_test.go|rev 4.0.0
 package resource
 
 import (
@@ -71,12 +71,16 @@ type rpcFixture struct {
 	policy      resourcegate.Policy
 	key         ed25519.PrivateKey
 	phase       int
+	deny        bool
 	proof       *pb.ResourceProof
 	observedTTL time.Duration
 }
 
 func (f *rpcFixture) AuthorizeResource(_ context.Context, i *pb.ResourceIntent, _ ...grpc.CallOption) (*pb.ResourceProof, error) {
 	f.phase++
+	if f.deny {
+		return nil, resourcegate.ErrDenied
+	}
 	if f.phase == 1 && i.Phase == pb.ResourceIntent_RESERVE {
 		now := time.Now().UnixMilli()
 		g := &pb.ResourceProof{OperationId: i.OperationId, IssuedMs: now, ExpiresMs: now + 4900}
@@ -178,6 +182,11 @@ func TestPrivateResourceTLS(t *testing.T) {
 	})
 	server := httptest.NewUnstartedServer(handler)
 	server.TLS = &tls.Config{MinVersion: tls.VersionTLS13, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: trusted}
+	var handshakes atomic.Int32
+	server.TLS.GetConfigForClient = func(_ *tls.ClientHelloInfo) (*tls.Config, error) {
+		handshakes.Add(1)
+		return server.TLS, nil
+	}
 	server.StartTLS()
 	defer server.Close()
 	cert := server.Certificate()
@@ -205,7 +214,12 @@ func TestPrivateResourceTLS(t *testing.T) {
 		return ok, status
 	}
 	live := func() bool { return true }
-	if ok, status := send(live); !ok || calls.Load() != 1 || rpc.phase != 3 {
+	rpc.deny = true
+	if ok, _ := send(live); ok || rpc.phase != 1 || handshakes.Load() != 0 || calls.Load() != 0 {
+		t.Fatal("backend handshake before reservation")
+	}
+	rpc.phase, rpc.deny = 0, false
+	if ok, status := send(live); !ok || calls.Load() != 1 || rpc.phase != 3 || handshakes.Load() != 1 {
 		t.Fatalf("forwarding failed: %d, %d, %d", status, calls.Load(), rpc.phase)
 	}
 	rpc.phase = 0
@@ -215,10 +229,11 @@ func TestPrivateResourceTLS(t *testing.T) {
 	}
 	rpc.phase = 0
 	target.policy.Leaf = deployment.SHA([]byte("wrong"))
-	if ok, _ := send(live); ok || calls.Load() != 1 || rpc.phase != 0 {
+	if ok, _ := send(live); ok || calls.Load() != 1 || rpc.phase != 1 {
 		t.Fatal("wrong pin reached dispatch")
 	}
 	target.policy = p
+	rpc.phase = 0
 	rpc.observedTTL = -time.Second
 	if ok, _ := send(live); ok || calls.Load() != 2 || rpc.phase != 3 {
 		t.Fatal("expired observation released content")
@@ -234,6 +249,57 @@ func TestPrivateResourceTLS(t *testing.T) {
 				}
 			}()
 			send(live)
+		})
+	}
+}
+
+func TestExplicitReadID(t *testing.T) {
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		p := resourcegate.Policy{Origin: "https://service.example.test", Mode: "private", Routes: []resourcegate.Route{{Method: method, Path: "/approved"}}}
+		r := apiRequest()
+		r.Method, r.Body, r.ContentLength = method, http.NoBody, 0
+		r.Header.Del("X-Request-ID")
+		if _, _, ok := readRequest(r, p); ok {
+			t.Fatalf("accepted %s without operation UUID", method)
+		}
+		id := uuid.NewString()
+		r.Header.Set("X-Request-ID", id)
+		if _, got, ok := readRequest(r, p); !ok || got != id {
+			t.Fatalf("lost client UUID for %s", method)
+		}
+	}
+}
+
+func TestResponseBoundaries(t *testing.T) {
+	const maxBody = 1 << 20
+	const header = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+	const chunk = "Transfer-Encoding: chunked\r\n"
+	const body = "\r\n1\r\n{\r\n1\r\n}\r\n0\r\n\r\n"
+	data := strings.Repeat("x", maxBody)
+	p := resourcegate.Policy{Mode: "resource"}
+	for _, tc := range []struct {
+		name, wire string
+		size       int
+	}{
+		{"split", header + chunk + body, 2},
+		{"limit", header + chunk + "\r\n100000\r\n" + data + "\r\n0\r\n\r\n", maxBody},
+		{"oversize", header + chunk + "\r\n100001\r\n" + data + "x\r\n0\r\n\r\n", -1},
+		{"length", header + "Content-Length: 2\r\n\r\n{}", 2},
+		{"conflict", header + chunk + "Content-Length: 2\r\n" + body, -1},
+		{"double", header + chunk + chunk + body, -1},
+		{"encoding", header + chunk + "Content-Encoding: gzip\r\n" + body, -1},
+		{"declared", header + chunk + "Trailer: X-Late\r\n" + body, -1},
+		{"late", header + chunk + "\r\n2\r\n{}\r\n0\r\nX-Late: y\r\n\r\n", -1},
+		{"truncated", header + chunk + "\r\n2\r\n{}", -1},
+		{"redirect", "HTTP/1.1 307 Temporary Redirect\r\nContent-Length: 0\r\n\r\n", -1},
+		{"close", header + "\r\n{}", -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest("GET", "/approved", nil)
+			_, payload, _, err := readResponse(strings.NewReader(tc.wire), r, p, &pb.ResourceIntent{})
+			if (err == nil) != (tc.size >= 0) || err == nil && len(payload) != tc.size || err != nil && len(payload) != 0 {
+				t.Fatalf("returned %d bytes and %v", len(payload), err)
+			}
 		})
 	}
 }

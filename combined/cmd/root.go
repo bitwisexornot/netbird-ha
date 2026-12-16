@@ -1,3 +1,5 @@
+// root.go|combined/cmd/root.go|rev 4.0.0
+
 package cmd
 
 import (
@@ -61,8 +63,8 @@ var (
 All services (Management, Signal, Relay) are multiplexed on a single port.
 Optional STUN server runs on separate UDP ports.
 
-Configuration is loaded from a file specified with --config. Values can be
-overridden with NB_-prefixed environment variables, such as NB_SERVER_LOGLEVEL.`,
+Configuration is loaded from the file specified with --config.
+Embedded STUN uses the IP from server.listenAddress and server.stunPorts.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE:          execute,
@@ -219,6 +221,19 @@ type serverInstances struct {
 
 // createAllServers creates all server instances based on configuration.
 func createAllServers(ctx context.Context, cfg *CombinedConfig) (_ *serverInstances, startupErr error) {
+	if cfg.Management.Enabled {
+		if cfg.Server.DeploymentFile == "" {
+			return nil, errors.New("missing server.deploymentFile")
+		}
+		if _, err := nbconfig.ServicePort(cfg.Server.ListenAddress); err != nil {
+			return nil, fmt.Errorf("invalid server.listenAddress: %w", err)
+		}
+		if cfg.Relay.Enabled {
+			if _, err := nbconfig.ServicePort(cfg.Server.HealthcheckAddress); err != nil {
+				return nil, fmt.Errorf("invalid server.healthcheckAddress: %w", err)
+			}
+		}
+	}
 	var haConfig *distributed.Config
 	if cfg.Server.SignalHAConfigFile != "" {
 		ha, err := distributed.LoadConfig(cfg.Server.SignalHAConfigFile)
@@ -231,6 +246,7 @@ func createAllServers(ctx context.Context, cfg *CombinedConfig) (_ *serverInstan
 	if err != nil {
 		return nil, fmt.Errorf("failed to create metrics server: %w", err)
 	}
+	metricsServer.Addr = fmt.Sprintf("127.0.0.1:%d", cfg.Server.MetricsPort)
 	servers := &serverInstances{metricsServer: metricsServer}
 	defer func() {
 		if startupErr == nil {
@@ -534,17 +550,31 @@ func cleanupSTUNListeners(stunListeners []*net.UDPConn) {
 }
 
 func createSTUNListeners(cfg *CombinedConfig) ([]*net.UDPConn, error) {
-	var stunListeners []*net.UDPConn
-	if cfg.Relay.Stun.Enabled {
-		for _, port := range cfg.Relay.Stun.Ports {
-			listener, err := net.ListenUDP("udp", &net.UDPAddr{Port: port})
-			if err != nil {
-				cleanupSTUNListeners(stunListeners)
-				return nil, fmt.Errorf("failed to create STUN listener on port %d: %w", port, err)
-			}
-			stunListeners = append(stunListeners, listener)
-			log.Infof("STUN server listening on UDP port %d", port)
+	if !cfg.Relay.Stun.Enabled {
+		return nil, nil
+	}
+	// Embedded STUN shares the explicit service address. An empty IP here
+	// would publish the UDP socket on every interface, including management.
+	if _, err := nbconfig.ServicePort(cfg.Server.ListenAddress); err != nil {
+		return nil, fmt.Errorf("invalid STUN listen address: %w", err)
+	}
+	addr, err := net.ResolveUDPAddr("udp", cfg.Server.ListenAddress)
+	if err != nil {
+		return nil, fmt.Errorf("resolve STUN listen address: %w", err)
+	}
+	ports := cfg.Relay.Stun.Ports
+	if err := validateSTUNPorts(ports); err != nil {
+		return nil, err
+	}
+	stunListeners := make([]*net.UDPConn, 0, len(ports))
+	for _, port := range ports {
+		listener, err := net.ListenUDP("udp", &net.UDPAddr{IP: addr.IP, Port: port})
+		if err != nil {
+			cleanupSTUNListeners(stunListeners)
+			return nil, fmt.Errorf("failed to create STUN listener on port %d: %w", port, err)
 		}
+		stunListeners = append(stunListeners, listener)
+		log.Infof("STUN server listening on UDP %s", listener.LocalAddr())
 	}
 	return stunListeners, nil
 }

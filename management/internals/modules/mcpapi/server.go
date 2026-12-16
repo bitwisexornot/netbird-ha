@@ -1,4 +1,4 @@
-// server.go|management/internals/modules/mcpapi/server.go|rev 3.0.0
+// server.go|management/internals/modules/mcpapi/server.go|rev 4.0.0
 package mcpapi
 
 import (
@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,9 +35,9 @@ type Authenticator interface {
 
 // Controls are mandatory even for protocol negotiation and status reads.
 type Controls struct {
-	Local            func(context.Context, *mcptrust.Proof) bool
-	Admit            func(context.Context, *mcptrust.Proof) bool
-	ObservationsFile string
+	Local     func(context.Context, *mcptrust.Proof) bool
+	Admit     func(context.Context, *mcptrust.Proof) bool
+	Witnesses *Witnesses
 	// Observe returns an explicit unavailable result when values are nil and
 	// the timestamp is nonzero. Zero indicates a separately commissioned source.
 	Observe func(context.Context, *mcptrust.Proof, string) (map[string]any, int64, int64)
@@ -169,28 +170,42 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
-	if d, ok := bound.Deadline(); ok {
-		if cutoff := proof.StateDeadline(); cutoff.Before(d) {
-			d = cutoff
+	deadline, _ := bound.Deadline()
+	if freshness > 0 && time.Unix(freshness, 0).Before(deadline) {
+		deadline = time.Unix(freshness, 0)
+	}
+	protectedReply(w, raw, deadline, proof.StateDeadline, func() bool { return check(tool) })
+}
+
+// A deadline bounds blocked writes. Check authority again between chunks so a
+// revoked grant cannot release the rest of a slow reply. An interrupted JSON
+// document never satisfies Content-Length. Bytes already delivered are final.
+func protectedReply(w http.ResponseWriter, raw []byte, until time.Time, current func() time.Time, authorized func() bool) {
+	ctl := http.NewResponseController(w)
+	const limit = 8192
+	for offset := 0; offset < len(raw); offset += limit {
+		if offset > 0 && !authorized() {
+			panic(http.ErrAbortHandler)
 		}
-		if !time.Now().Before(d) {
+		if expiry := current(); expiry.Before(until) {
+			until = expiry
+		}
+		if !time.Now().Before(until) || ctl.SetWriteDeadline(until) != nil || !time.Now().Before(until) {
+			if offset > 0 {
+				panic(http.ErrAbortHandler)
+			}
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
-		if freshness > 0 && time.Unix(freshness, 0).Before(d) {
-			d = time.Unix(freshness, 0)
-			if !time.Now().Before(d) {
-				w.WriteHeader(http.StatusServiceUnavailable)
-				return
-			}
+		if offset == 0 {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
 		}
-		err := http.NewResponseController(w).SetWriteDeadline(d)
-		if err != nil || !time.Now().Before(d) {
-			w.WriteHeader(503)
-			return
+		part := raw[offset:min(offset+limit, len(raw))]
+		if n, err := w.Write(part); err != nil || n != len(part) || ctl.Flush() != nil {
+			panic(http.ErrAbortHandler)
 		}
 	}
-	emit(w, 200, raw)
 }
 
 type request struct {
@@ -259,7 +274,7 @@ func (s *server) execute(ctx context.Context, p *mcptrust.Proof, r request, chec
 		if transport.Decode(r.Params, &init) != nil || init.ClientInfo.Name == "" || init.ClientInfo.Version == "" || init.ProtocolVersion != Protocol {
 			return invalid(), "", 0
 		}
-		result = object{"protocolVersion": Protocol, "capabilities": object{"tools": object{"listChanged": false}}, "serverInfo": object{"name": "netbird-ha", "version": "3.0.0"}, "_meta": object{"catalog": CatalogSHA256()}}
+		result = object{"protocolVersion": Protocol, "capabilities": object{"tools": object{"listChanged": false}}, "serverInfo": object{"name": "netbird-ha", "version": "4.0.0"}, "_meta": object{"catalog": CatalogSHA256()}}
 	case "ping":
 		if !emptyParams(r.Params) {
 			return invalid(), "", 0

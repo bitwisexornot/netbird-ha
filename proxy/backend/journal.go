@@ -1,7 +1,7 @@
-// journal.go|proxy/backend/journal.go|rev 2.1.0
+// journal.go|proxy/backend/journal.go|rev 4.0.0
 
 // Package backend provides a receipt journal for an independently authorized
-// HTTP application. Only transactional PostgreSQL effects are supported.
+// HTTP application and an optional outbox for a second transactional service.
 package backend
 
 import (
@@ -43,14 +43,17 @@ type Outcome struct {
 }
 
 func (j Journal) trusted(r *http.Request) bool {
-	return j.DB != nil && deployment.ID(j.Deployment) && deployment.ID(j.Resource) &&
+	return r != nil && r.URL != nil && j.DB != nil && deployment.ID(j.Deployment) && deployment.ID(j.Resource) &&
 		len(j.Key) == ed25519.PrivateKeySize && deployment.ValidHash(j.GatewaySHA256) &&
 		r.TLS != nil && r.TLS.Version == tls.VersionTLS13 && !r.TLS.DidResume &&
-		len(r.TLS.VerifiedChains) > 0 && len(r.TLS.PeerCertificates) > 0 &&
+		len(r.TLS.VerifiedChains) > 0 && len(r.TLS.PeerCertificates) > 0 && r.TLS.PeerCertificates[0] != nil &&
 		deployment.SHA(r.TLS.PeerCertificates[0].Raw) == j.GatewaySHA256
 }
 
 func one(r *http.Request, name string) string {
+	if r == nil {
+		return ""
+	}
 	v := r.Header.Values(name)
 	if len(v) != 1 {
 		return ""

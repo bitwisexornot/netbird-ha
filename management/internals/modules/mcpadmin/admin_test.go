@@ -1,4 +1,4 @@
-// admin_test.go|management/internals/modules/mcpadmin/admin_test.go|rev 3.0.0
+// admin_test.go|management/internals/modules/mcpadmin/admin_test.go|rev 4.0.0
 package mcpadmin
 
 import (
@@ -86,7 +86,7 @@ func TestAdminPrimary(t *testing.T) {
 	require.Equal(t, "mcpadmin_test", dbName)
 	// CREATE without IF NOT EXISTS ensures no existing table is reused.
 	require.NoError(t, g.Exec(`CREATE TABLE public.users(id text, account_id text, role text, blocked bool, pending_approval bool, is_service_user bool);
- CREATE TABLE public.authority_bindings(user_id text, account_id text, subject uuid, approved_role text, disabled bool, conflicted bool);
+ CREATE TABLE public.authority_bindings(user_id text, account_id text, subject uuid, approved_role text, disabled bool, conflicted bool, fenced_at bigint NOT NULL DEFAULT 0);
  INSERT INTO public.users VALUES ('user','site','owner',false,false,false);
  INSERT INTO public.authority_bindings VALUES('user','site','31ac9d11-ae0d-48f2-b264-8866385ac44a','owner',false,false)`).Error)
 	defer g.Exec("DROP TABLE public.users,public.authority_bindings")
@@ -103,6 +103,7 @@ func TestAdminPrimary(t *testing.T) {
 		return mcptrust.Status{AccountID: "site", Tenant: "demo", ProfileSHA256: digest}, nil
 	}
 	handler.SuspensionBinding = binding
+	proofProfile := digest
 	count := 0
 	revoke := false
 	receiptOnly := false
@@ -113,6 +114,7 @@ func TestAdminPrimary(t *testing.T) {
 		t.Helper()
 		r, u := fixture(method, data)
 		r.Header.Set("X-Request-ID", operation)
+		u.MCPStopSHA256 = stopDigest("site", proofProfile, operation)
 		u.Subject = subject
 		u.UserId = actor
 		if receiptOnly {
@@ -137,6 +139,12 @@ func TestAdminPrimary(t *testing.T) {
 	require.Contains(t, reply, `"suspendedAt":0`)
 	require.False(t, Suspended(t.Context(), conn, "site"))
 	body := `{"accountID":"site","profileSHA256":"` + digest + `"}`
+	proofProfile = strings.Repeat("0", 64)
+	request(http.MethodPost, body, 403)
+	proofProfile = digest
+	require.NoError(t, g.Exec("UPDATE public.authority_bindings SET fenced_at=extract(epoch FROM now())::bigint").Error)
+	request(http.MethodPost, body, 403)
+	require.NoError(t, g.Exec("UPDATE public.authority_bindings SET fenced_at=0").Error)
 	request(http.MethodPost, body+" ", 400)
 	request(http.MethodPost, strings.Replace(body, "site", "other", 1), 400)
 	revoke = true
@@ -204,6 +212,7 @@ func TestAdminPrimary(t *testing.T) {
 	}
 	request(http.MethodGet, "", 403)
 	tenant = "demo"
+	proofProfile = next
 	rotated := strings.Replace(stopped, `"profileSHA256":"`+digest, `"profileSHA256":"`+next, 1)
 	require.Equal(t, rotated, request(http.MethodGet, "", 200))
 	receiptOnly = false

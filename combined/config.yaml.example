@@ -1,7 +1,9 @@
-# config.yaml.example|combined/config.yaml.example|rev 1.0.0
+# config.yaml.example|combined/config.yaml.example|rev 4.0.0
 # For a local protected edge only. Replace all example names and keys.
-# Provision STUN separately when advertising a different UDP port.
+# Forward the advertised UDP port to this local STUN socket.
+# Install the same peer signing key and distinct Signal owner IDs on both arms.
 server:
+  deploymentFile: /opt/netbird-ha/service-config/deployment.json
   listenAddress: "127.0.0.1:18080"
   exposedAddress: "https://console.example:443"
   healthcheckAddress: "127.0.0.1:19000"
@@ -12,13 +14,16 @@ server:
   dataDir: /opt/netbird-ha/service-state/netbird
   disableAnonymousMetrics: true
   disableGeoliteUpdate: true
-  authSecret: REPLACE_WITH_PRIVATE_RELAY_SECRET
   store:
     engine: postgres
     encryptionKey: REPLACE_WITH_BASE64_OF_32_RANDOM_BYTES
-  activityStore:
-    engine: postgres
   managementHAConfigFile: /etc/netbird-ha/secrets/management-ha.yaml
+  signalHAConfigFile: /etc/netbird-ha/secrets/signal-ha.yaml
+  peerAuth:
+    signingKeyFile: /etc/netbird-ha/secrets/management-signing.pem
+    hostnames: [console.example]
+    required: true
+    checkTime: true
   identity:
     version: 1
     issuer: "https://auth.example"
@@ -31,15 +36,8 @@ server:
     maxStaleSeconds: 300
     peerLeaseSeconds: 900
 
-  # For two local Signal replicas also enroll the per-host Signal HA file.
-  # signalHAConfigFile: /etc/netbird-ha/secrets/signal-ha.yaml
-  # To use standalone Signal instead, omit the Signal HA file here.
+  # To use standalone Signal instead, replace signalHAConfigFile with
   # signalUri: https://signal.example:443
-  # relay peers may use a separately enrolled signing key after coordinated cutover
-  # peerAuth:
-  #   signingKeyFile: /etc/netbird-ha/secrets/management-signing.pem
-  #   hostnames: [console.example]
-  #   required: false
   # Reverse proxy forwarding trust must match the observed proxy address.
   # reverseProxy:
   #   trustedPeers: ["127.0.0.1/32"]

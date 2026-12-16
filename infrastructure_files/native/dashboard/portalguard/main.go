@@ -1,4 +1,4 @@
-// main.go|infrastructure_files/native/dashboard/portalguard/main.go|rev 3.0.0
+// main.go|infrastructure_files/native/dashboard/portalguard/main.go|rev 4.0.0
 
 // Command portalguard protects the four public portal operations before a
 // general-purpose proxy can normalize the request target or rewrite headers.
@@ -333,25 +333,41 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.backend.ServeHTTP(w, r)
 }
 
-func hasFactor(body []byte) bool {
-	var form struct {
-		Code string `json:"totp"`
-	}
-	return json.Unmarshal(body, &form) == nil && len(form.Code) >= 6
-}
+var commitmentDigest = regexp.MustCompile("^[a-f0-9]{64}$")
 
-func credentials(b []byte) bool {
-	values, err := parseObject(b, "username", "password", "totp")
+// Parse exactly one role-specific form. Only an interactive CLI generation
+// may carry a peer digest. Dashboard step-up binds an operation instead.
+func credentials(b []byte, role string) bool {
+	var fields map[string]json.RawMessage
+	var err error
+	var commitment string
+	switch role {
+	case "cli":
+		commitment = "peer_sha256"
+		fields, err = parseObject(b, "username", "password", "totp", commitment)
+	case "dashboard":
+		fields, err = parseObject(b, "username", "password", "totp")
+		if err != nil {
+			commitment = "mcp_stop_sha256"
+			fields, err = parseObject(b, "username", "password", "totp", commitment)
+		}
+	default:
+		return false
+	}
 	if err != nil {
 		return false
 	}
 	value := make(map[string]string)
-	for k, raw := range values {
+	for k, raw := range fields {
 		var s string
 		if len(raw) < 2 || raw[0] != '"' || json.Unmarshal(raw, &s) != nil {
 			return false
 		}
 		value[k] = s
+	}
+	if commitment != "" && (len(value["totp"]) < 6 || !commitmentDigest.MatchString(value[commitment]) ||
+		value[commitment] == strings.Repeat("0", 64)) {
+		return false
 	}
 	return len(value["username"]) > 0 && len(value["username"]) <= 256 &&
 		len(value["password"]) > 0 && len(value["password"]) <= 1024 && factor.MatchString(value["totp"])
@@ -406,7 +422,8 @@ func (g *gateway) portal(w http.ResponseWriter, r *http.Request) {
 		defer releaseDeadline(rc.SetReadDeadline)
 		var err error
 		body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, 8192))
-		if err != nil || !credentials(body) || (g.cfg.Role == "cli" && !hasFactor(body)) {
+		defer clear(body)
+		if err != nil || !credentials(body, g.cfg.Role) {
 			problem(w, 400, "invalid_request")
 			return
 		}

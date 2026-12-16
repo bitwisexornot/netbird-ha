@@ -1,4 +1,4 @@
-<!-- README.md|client/internal/leaseguard/README.md|rev 2.1.0 -->
+<!-- README.md|client/internal/leaseguard/README.md|rev 4.0.0 -->
 # Short-lived policy for direct Linux peers
 
 This optional generation-two capability is for a controlled trial. The site must already require online policy enforcement. Omitting `endpointPolicy` keeps that generation's interface-wide timeout. It does not produce installation receipts.
@@ -10,6 +10,14 @@ This optional generation-two capability is for a controlled trial. The site must
 3. Fence writes and stop both Management arms. Apply [endpoint_policy.sql](../../../management/server/authority/endpoint_policy.sql) once as the schema owner on the active writer in the approved Management schema. Grant only `SELECT, INSERT, UPDATE` on `authority_endpoint_current` to the Management runtime role. Keep deletion, ownership, DDL and schema creation out of that role. Keep this table and all projection floors in the consistent database backup. Stop if the active writer or retained floors cannot be independently verified.
 4. Include `"endpointPolicy": 1` in the reviewed deployment profile **before** sealing and approving its digest. Reconcile both arms with the same approved commitment. Never edit a running site's profile in place or reuse an approval made without this field. Without an approved transition, leave the site offline. Missing projection state blocks readiness.
 5. Start with isolated peers. Check participant, boot, stream and map continuity and the unrelated peer's traffic every time a key is retired. A successful login alone cannot qualify a site. To retreat, close admission, wait for all timed grants to expire, verify packet denial and follow the approved deployment replacement procedure. Preserve the prior writer and receipt evidence.
+
+## Client 4.0.0 readiness and recovery
+
+The authenticated map and kernel gate must be installed and the first encrypted receipt accepted before the daemon reports an active direct connection. A short policy deadline can expire while an interactive extension is traveling through the authority. If Management has committed a valid renewal and the matching receipt is durable, the new user deadline remains valid for a fresh login. The expired map stays closed. Up to three consecutive recovery attempts use only peer proof, never the bearer. Recovery cannot extend an unsupported or expired grant.
+
+The engine keeps the earlier of wall, monotonic and Linux boot deadlines. A forward correction up to five seconds shortens the effective remaining time. An observed correction cannot return budget to the gate, even if a later slew is below the one-second rollback tolerance. Boot regression or a larger discontinuity closes the gate. After process death the existing independent nftables timeout and absolute cutoff still apply.
+
+Keep direct endpoint policy off mixed deployments until every participating operating system has a qualified kernel enforcement path. The Linux implementation does not authorize other platforms to substitute a process-only timer.
 
 ## Interpreting the evidence
 

@@ -1,4 +1,4 @@
-<!-- IDENTITY_TRUST.md|docs/IDENTITY_TRUST.md|rev 1.0.0 -->
+<!-- IDENTITY_TRUST.md|docs/IDENTITY_TRUST.md|rev 4.0.0 -->
 
 # Enroll the third-party identity service
 
@@ -12,6 +12,7 @@ Use [identity.example.json](../infrastructure_files/native/identity.example.json
 
 ```yaml
 server:
+  deploymentFile: /opt/netbird-ha/service-config/deployment.json
   managementHAConfigFile: /etc/netbird-ha/secrets/management-ha.yaml
   identity:
     version: 1
@@ -26,7 +27,7 @@ server:
     peerLeaseSeconds: 900
 ```
 
-This fragment needs the rest of the service settings. Both launchers require the [protected Management database and Redis profile](../infrastructure_files/native/management-ha.example.yaml), including a single-node deployment. Use `ManagementHAConfigFile` for standalone JSON. Keep the primary PostgreSQL and activity databases distinct. Omit a separate cache Redis URL. Preserve the existing 32-byte datastore encryption key as standard base64. An existing encrypted site cannot recover its data from a newly generated key.
+This fragment needs the rest of the service settings. Both launchers require the [protected Management database and Redis profile](../infrastructure_files/native/management-ha.example.yaml), including a single-node deployment. The [generation-two deployment](ISSUER_STATE.md) is mandatory alongside the public identity profile. Use `ManagementHAConfigFile` and `DeploymentFile` for standalone JSON. Supply an explicit canonical unicast IP plus port for each service listener. Collect Management metrics on the local IPv4 loopback interface. Keep the primary PostgreSQL and activity databases distinct. Omit a separate cache Redis URL. Preserve the existing 32-byte datastore encryption key as standard base64. An existing encrypted site cannot recover its data from a newly generated key.
 
 | Field | Contract |
 |---|---|
@@ -82,9 +83,9 @@ Accept 1–256 strictly ordered unique key IDs with ES256 signing keys on P-256 
 
 Each Management admission checks the issuer epoch and digest against PostgreSQL `authority_site`. A lower epoch, different bytes at the same epoch or a lost authority connection prevents admission. Secure the client epoch record and its parent. A stale `.lock` directory after an interrupted file update requires operator reconciliation with the highest confirmed issuer epoch before recovery. Never discard it and silently trust an older key set. A restarted verifier must fetch fresh authenticated keys. Keep system clocks synchronized. Investigate a clock refusal before restarting.
 
-The verifier accepts only a compact ES256 credential of at most 7,168 bytes. It checks the protected header, unique JSON names, canonical unpadded encoding, signature, immutable issuer, canonical subject and generation UUIDs, scalar route-specific audience, integer times, a 15–3,600 second signed lifetime, preferred username and a distinct string array of up to 64 groups. Names and email are optional display data. When directory group enforcement is elected, the local policy can refuse an ambiguous at-cap or unsorted group set. No name, label or email confers local ownership. An approved principal binding and current account policy are separate checks.
+The verifier accepts only a compact ES256 credential of at most 7,168 bytes. It checks the protected header, unique JSON names, canonical unpadded encoding, signature, immutable issuer, canonical subject and generation UUIDs, scalar route-specific audience, integer times, a 15–3,600 second signed lifetime, preferred username and a distinct string array of up to 64 groups. Names and email are optional display data. The CLI requires a [peer commitment](ISSUER_STATE.md#withdrawal-scope). Other audiences reject that field. Directory order carries no privilege. Management sorts a copy, refuses duplicates and checks the complete mapped generation against the local policy. No name, label or email confers local ownership. An approved principal binding and current account policy are separate checks.
 
-**Withdrawal limit.** Local signature checks cannot see a third-party logout, password reset, factor change or generation retirement immediately. An unchanged key publication can still validate an older signed token until expiry. A Management lease transition alone cannot prove that an isolated direct tunnel stopped carrying traffic. Measure real endpoint cutoff, include upstream mirror age, and withhold deployments whose required withdrawal bound is shorter than the verified result. Never enable retired callbacks or bypass a protected application when identity service is unavailable.
+**Withdrawal limit.** Signature validation alone cannot observe remote logout. The paired reader consumes generation retirement and a correlated peer event to end only the matching lease. Local erasure of the credential is independent of remote session revocation. Until a terminal record arrives, short map horizons and the original lease expiry bound access. Verify actual packet denial independently.
 
 ## Repeat the focused guest checks
 

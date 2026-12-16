@@ -1,4 +1,4 @@
-<!-- MCP.md|docs/MCP.md|rev 3.0.0 -->
+<!-- MCP.md|docs/MCP.md|rev 4.0.0 -->
 # Commissioning a private read-only Management client
 
 This release provides a restricted Model Context Protocol (MCP) interface for an independently authorized service. Use an isolated evaluation network. Keep the feature disabled at uncommissioned sites. A normal MCP client needs an adapter implementing the private authentication contract. Human credentials, service passwords, setup keys and ordinary API tokens cannot be substituted. No discovery, OAuth, device flow, browser callback or PKCE endpoint is provided.
@@ -70,3 +70,15 @@ Use `mcp-bridge handoff PINS BUNDLE` only under independent operator control whi
 4. The independent reviewer and recovery witness each sign the same compact canonical JSON decision in lexical order. Fields are `account`, `exp`, `final`, `first`, `iat`, `operation`, `previous`, `subject`, `successor`, `user` and `v`. Use the local account and user IDs, approved human UUID, new operation UUID, Unix seconds with at most 900 seconds between issue and expiry, and version 1. The final, first, previous and successor fields commit the four complete signed records by SHA-256, respectively the old final checkpoint, new initial checkpoint, old profile and new profile. Use the signed-record format above with distinct kinds `handoff-review` and `handoff-witness`. The protected `BUNDLE` object has exactly `review` and `witness` as those signed strings and `final` and `first` as the original signed checkpoint strings. Both custodians must verify all four measurements before signing. No bundled private signer or automatic approval exists.
 5. Execute separately as the UID owning each offline ledger. The command locks the directory, checks the exact floor, rejects a suspension, archives the approved bundle at `retired-<old-profile-sha256>` and durably replaces only the active floor. An interruption between writes can be reconciled by retrying the identical bundle during its authorization interval. A different retirement record, changed floor, advanced successor or expired decision stops the procedure. Preserve every record and leave the site fenced on disagreement. Never replace this procedure with a new bootstrap file.
 6. Verify all four retirement records and successor floors against external custody. Apply the reviewed deployment transition, start the receivers, then Management, and confirm a fresh successor checkpoint at both processes on both arms before opening any ingress. Reject an old grant, prove unchanged account stops, reconcile external history and obtain independent signoff. The local command cannot check a remote fence, the other three ledgers, the database stop table or the authenticity of a human approval ceremony. Full-site recovery requires separate qualification.
+
+## Owner suspension confirmation
+
+The Dashboard chooses a fresh lowercase UUID v4 before asking for credentials. The optional `mcp_stop_sha256` field on its HTTPS session request is lowercase hex SHA-256 of the byte string below. The three separators are single zero bytes. Omit a trailing separator.
+
+```text
+netbird-ha/mcp/stop/v1\0ACCOUNT_ID\0PROFILE_SHA256\0OPERATION_ID
+```
+
+An enrolled issuer verifies the ordinary interactive credentials and consumes an unused current-step factor for this exact target. Only the dedicated Dashboard token may carry the matching signed claim. Renewal, ordinary login and CLI credentials provide no confirmation. The local route checks the live owner, principal binding, commitment and token age before committing a permanent stop. The request UUID here is the same value sent as `X-Request-ID`. On an uncertain reply compare the original receipt with a fresh owner-authorized GET. Never resubmit a different operation. See the [browser procedure](../infrastructure_files/native/dashboard/README.md#receipt-reconciliation).
+
+Use [separate observer services](../management/tools/mcp-observer/README.md) for the six external metrics. Never make a private tool endpoint reachable through the public web proxy. An unavailable observer restricts inspection. It cannot authorize new traffic.

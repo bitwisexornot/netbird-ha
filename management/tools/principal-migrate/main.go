@@ -1,4 +1,4 @@
-// main.go|management/tools/principal-migrate/main.go|rev 1.0.0
+// main.go|management/tools/principal-migrate/main.go|rev 4.0.0
 
 //go:build linux
 
@@ -56,15 +56,17 @@ type retired struct {
 	User      string `json:"userID"`
 }
 type configuration struct {
-	Version   int        `json:"version"`
-	DSNFile   string     `json:"dsnFile"`
-	Operation string     `json:"operationID"`
-	Tenant    string     `json:"tenant"`
-	Issuer    string     `json:"issuer"`
-	NewSite   *principal `json:"newSite,omitempty"`
-	Bindings  []binding  `json:"bindings"`
-	Groups    []mapping  `json:"groups"`
-	Deleted   []retired  `json:"deleted,omitempty"`
+	Version      int         `json:"version"`
+	DSNFile      string      `json:"dsnFile"`
+	Operation    string      `json:"operationID"`
+	Tenant       string      `json:"tenant"`
+	Issuer       string      `json:"issuer"`
+	NewSite      *principal  `json:"newSite,omitempty"`
+	InitialUsers []principal `json:"initialUsers,omitempty"`
+	ICMPMembers  []string    `json:"icmpMembers,omitempty"`
+	Bindings     []binding   `json:"bindings"`
+	Groups       []mapping   `json:"groups"`
+	Deleted      []retired   `json:"deleted,omitempty"`
 }
 
 var errDenied = errors.New("review or approval required")

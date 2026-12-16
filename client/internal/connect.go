@@ -1,4 +1,4 @@
-// connect.go | client/internal/connect.go | rev 1.0.0
+// connect.go | client/internal/connect.go | rev 4.0.0
 package internal
 
 import (
@@ -34,6 +34,7 @@ import (
 	"github.com/netbirdio/netbird/client/internal/listener"
 	"github.com/netbirdio/netbird/client/internal/metrics"
 	"github.com/netbirdio/netbird/client/internal/peer"
+	"github.com/netbirdio/netbird/client/internal/portal"
 	"github.com/netbirdio/netbird/client/internal/pqkem"
 	"github.com/netbirdio/netbird/client/internal/profilemanager"
 	"github.com/netbirdio/netbird/client/internal/statemanager"
@@ -289,9 +290,8 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 		return wrapErr(err)
 	}
 
-	var mgmTlsEnabled bool
-	if c.config.ManagementURL.Scheme == "https" {
-		mgmTlsEnabled = true
+	if c.config.ManagementURL == nil || c.config.ManagementURL.Scheme != "https" {
+		return wrapErr(portal.ErrSite)
 	}
 
 	publicSSHKey, err := ssh.GeneratePublicKey([]byte(c.config.SSHKey))
@@ -337,12 +337,21 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 		c.statusRecorder.SetSessionExpiresAt(time.Time{})
 		c.statusRecorder.ClientStop()
 	}()
+	var proofUntil time.Time
+	remainingProofs := 0
 	operation := func() error {
 		// if context cancelled we not start new backoff cycle
 		if c.ctx.Err() != nil {
 			return nil
 		}
 
+		if !proofUntil.IsZero() {
+			if remainingProofs == 0 || !time.Now().Before(proofUntil) {
+				state.Set(StatusNeedsLogin)
+				return backoff.Permanent(gstatus.Error(codes.PermissionDenied, "online authorization unavailable"))
+			}
+			remainingProofs--
+		}
 		if c.updateManager != nil {
 			c.updateManager.ResetMode()
 		}
@@ -364,8 +373,15 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 			cancel()
 		}()
 
+		// Daemon startup and transport retries can bypass the interactive
+		// login probe. Recheck the installed origin and resolve any interrupted
+		// operation before asking for the peer map.
+		site, err := portal.Load(engineCtx, c.config.ManagementURL.String())
+		if err != nil {
+			return backoff.Permanent(wrapErr(err))
+		}
 		log.Debugf("connecting to the Management service %s", c.config.ManagementURL.Host)
-		mgmClient, err := mgm.NewClient(engineCtx, c.config.ManagementURL.Host, myPrivateKey, mgmTlsEnabled,
+		mgmClient, err := mgm.NewClient(engineCtx, c.config.ManagementURL.Host, myPrivateKey, true,
 			mgm.WithNetEvents(c.netMgr), c.config.ManagementAuthKeyOption())
 		if err != nil {
 			// On daemon shutdown / Down() the parent context is cancelled
@@ -399,16 +415,20 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 			}
 		}()
 
+		if err := mgmClient.ReconcileMutation(site.OperationContext(engineCtx, time.Time{})); err != nil {
+			return backoff.Permanent(wrapErr(err))
+		}
+
 		// connect (just a connection, no stream yet) and login to Management Service to get an initial global Netbird config
 		loginStarted := time.Now()
 		loginResp, err := loginToManagement(engineCtx, mgmClient, publicSSHKey, c.config)
 		if err != nil {
 			c.clientMetrics.RecordLoginDuration(engineCtx, time.Since(loginStarted), false)
 			log.Debug(err)
-			if s, ok := gstatus.FromError(err); ok && (s.Code() == codes.PermissionDenied) {
+			if requiresPeerLogin(err) {
 				state.Set(StatusNeedsLogin)
 				c.runCancel()
-				return backoff.Permanent(wrapErr(err)) // unrecoverable error
+				return backoff.Permanent(err)
 			}
 			return wrapErr(err)
 		}
@@ -543,10 +563,13 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 		// changes flow in through SyncResponse and are applied in handleSync.
 		engine.ApplySessionDeadline(loginResp.GetSessionExpiresAt())
 
-		log.Infof("Netbird engine started, the IP is: %s", peerConfig.GetAddress())
-		state.Set(StatusConnected)
-
-		if runningChan != nil {
+		installed := lease.waitForInstallation(engineCtx)
+		if installed {
+			proofUntil = time.Time{}
+			log.Infof("Netbird engine started, the IP is: %s", peerConfig.GetAddress())
+			state.Set(StatusConnected)
+		}
+		if installed && runningChan != nil {
 			select {
 			case <-runningChan:
 			default:
@@ -572,6 +595,13 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 		log.Info("stopped NetBird client")
 
 		if lease.remaining(time.Now()) == 0 {
+			if cutoff := lease.retryDeadline(time.Now()); c.ctx.Err() == nil && !cutoff.IsZero() {
+				if proofUntil.IsZero() {
+					proofUntil = cutoff
+					remainingProofs = 3
+				}
+				return errors.New("online policy timed out, requiring a new peer proof and map")
+			}
 			state.Set(StatusNeedsLogin)
 			return backoff.Permanent(gstatus.Error(codes.PermissionDenied, "peer lease expired"))
 		}
@@ -600,13 +630,25 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 		}
 
 		log.Debugf("exiting client retry loop due to unrecoverable error: %s", err)
-		if s, ok := gstatus.FromError(err); ok && (s.Code() == codes.PermissionDenied) {
+		if requiresPeerLogin(err) {
 			state.Set(StatusNeedsLogin)
 			c.runCancel()
 		}
 		return err
 	}
 	return nil
+}
+
+// Peer proof cannot recover a retired or expired binding. Stop the retry
+// loop so the daemon exposes NeedsLogin to its foreground credential owner.
+// A transport outage must never turn into an interactive sign-in request.
+func requiresPeerLogin(err error) bool {
+	switch gstatus.Code(err) {
+	case codes.PermissionDenied, codes.Unauthenticated:
+		return true
+	default:
+		return false
+	}
 }
 
 // authKey returns the key signing the Signal and Relay proofs, or nil when the profile has no

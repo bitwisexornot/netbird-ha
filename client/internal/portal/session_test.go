@@ -1,4 +1,4 @@
-// session_test.go | client/internal/portal/session_test.go | rev 2.0.0
+// session_test.go | client/internal/portal/session_test.go | rev 4.0.0
 package portal
 
 import (
@@ -33,7 +33,7 @@ func TestInputLimitsAndOrigin(t *testing.T) {
 		{strings.Repeat("a", 257), "p", ""}, {"a", strings.Repeat("a", 1025), ""}, {"a", "p", "00000000000"},
 		{"a", string([]byte{0xff}), ""},
 	} {
-		if _, err := bad.encode(); err == nil {
+		if _, err := bad.encode(strings.Repeat("a", 64)); err == nil {
 			t.Fatalf("invalid input accepted")
 		}
 	}
@@ -66,9 +66,10 @@ func TestNativePortalLifecycle(t *testing.T) {
 	}
 	b64 := base64.RawURLEncoding.EncodeToString
 	jwks := []byte(fmt.Sprintf("{\"keys\":[{\"alg\":\"ES256\",\"kty\":\"EC\",\"use\":\"sig\",\"crv\":\"P-256\",\"kid\":\"fixture\",\"x\":\"%s\",\"y\":\"%s\"}]}\n", b64(point[1:33]), b64(point[33:])))
+	digest := strings.Repeat("a", 64)
 	makeToken := func(aud, sub string) string {
 		now := time.Now().Unix()
-		token := gojwt.NewWithClaims(gojwt.SigningMethodES256, gojwt.MapClaims{"iss": "example", "aud": aud, "sub": sub, "iat": now, "exp": now + 900, "preferred_username": "tester", "groups": []string{"engineering"}, "jti": uuid.NewString()})
+		token := gojwt.NewWithClaims(gojwt.SigningMethodES256, gojwt.MapClaims{"peer_sha256": digest, "iss": "example", "aud": aud, "sub": sub, "iat": now, "exp": now + 900, "preferred_username": "tester", "groups": []string{"engineering"}, "jti": uuid.NewString()})
 		token.Header["kid"] = "fixture"
 		raw, err := token.SignedString(key)
 		if err != nil {
@@ -99,11 +100,11 @@ func TestNativePortalLifecycle(t *testing.T) {
 		b, _ := io.ReadAll(r.Body)
 		raw := first
 		switch n {
-		case 1:
-			if r.URL.Path != "/session" || r.Header.Get("Authorization") != "" || r.Header.Get("Content-Type") != "application/json" || strings.TrimSpace(string(b)) != "{\"username\":\"tester\",\"password\":\"p\",\"totp\":\"000123\"}" {
+		case 1, 11, 12:
+			if r.URL.Path != "/session" || r.Header.Get("Authorization") != "" || r.Header.Get("Content-Type") != "application/json" || strings.TrimSpace(string(b)) != "{\"username\":\"tester\",\"password\":\"p\",\"totp\":\"000123\",\"peer_sha256\":\""+digest+"\"}" {
 				t.Error("incorrect login")
 			}
-		case 2:
+		case 2, 13:
 			if r.URL.Path != "/session/logout" || len(b) != 0 || r.Header.Get("Authorization") != "Bearer "+first {
 				t.Error("incorrect logout")
 			}
@@ -149,7 +150,7 @@ func TestNativePortalLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	site := &Site{config: profile{Subject: subject, Identity: identity}, verifier: verifier}
-	session, err := site.NewSession()
+	session, err := site.NewSession(digest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,8 +165,17 @@ func TestNativePortalLifecycle(t *testing.T) {
 	if err := session.Login(ctx, c); err != ErrStale {
 		t.Fatalf("reused a one-shot session: %v", err)
 	}
+	backing := session.current.compact
+	if len(backing) == 0 {
+		t.Fatal("missing active credential")
+	}
 	if err := session.Logout(ctx); err != nil {
 		t.Fatal(err)
+	}
+	for _, b := range backing {
+		if b != 0 {
+			t.Fatal("session retained credential bytes")
+		}
 	}
 	if _, err := session.Capability(); err != ErrStale {
 		t.Fatal("logged out credential available")
@@ -177,7 +187,7 @@ func TestNativePortalLifecycle(t *testing.T) {
 		t.Fatal("closed session reopened")
 	}
 	for _, want := range []error{ErrFactorInvalid, ErrIdentity, ErrIdentity, ErrUnknown, ErrUnknown, ErrUnknown, ErrFactorRequired, ErrUnknown} {
-		fresh, err := site.NewSession()
+		fresh, err := site.NewSession(digest)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -191,5 +201,21 @@ func TestNativePortalLifecycle(t *testing.T) {
 	}
 	if writes.Load() != 10 {
 		t.Fatal("unexpected automatic replay")
+	}
+	approved := func(_ context.Context, raw string) error {
+		if raw != first {
+			t.Fatal("wrong peer credential submitted")
+		}
+		return nil
+	}
+	if err := site.Enroll(ctx, c, digest, approved); err != nil || writes.Load() != 11 {
+		t.Fatalf("retired the active generation after commit: %v", err)
+	}
+	rejected := func(context.Context, string) error { return ErrDenied }
+	if err := site.Enroll(ctx, c, digest, rejected); err != ErrDenied || writes.Load() != 13 {
+		t.Fatalf("failed submission did not request retirement: %v", err)
+	}
+	if err := site.Enroll(ctx, c, strings.Repeat("0", 64), approved); err != ErrInvalid || writes.Load() != 13 {
+		t.Fatal("invalid peer commitment submitted")
 	}
 }

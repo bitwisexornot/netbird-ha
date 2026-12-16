@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "readiness_timeout_seconds": 30,
+  "readiness_timeout_seconds": 180,
   "services": [
     {
       "unit": "netbird-ha-server.service",
       "ports": [
         {"address": "127.0.0.1", "port": 18080, "protocol": "tcp"},
         {"address": "127.0.0.1", "port": 19000, "protocol": "tcp"},
-        {"address": "::", "port": 19090, "protocol": "tcp"},
-        {"address": "::", "port": 13478, "protocol": "udp"}
+        {"address": "127.0.0.1", "port": 19090, "protocol": "tcp"},
+        {"address": "127.0.0.1", "port": 13478, "protocol": "udp"}
       ],
       "readiness": {"kind": "http", "address": "127.0.0.1", "port": 18080, "path": "/api/health/management"}
     }

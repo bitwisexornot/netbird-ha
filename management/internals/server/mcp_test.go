@@ -1,4 +1,4 @@
-// mcp_test.go|management/internals/server/mcp_test.go|rev 3.0.0
+// mcp_test.go|management/internals/server/mcp_test.go|rev 4.0.0
 //go:build linux
 
 package server
@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"flag"
 	"io"
 	"math/big"
@@ -48,6 +49,8 @@ var mcpQualification = flag.String("mcp-qualification", "", "protected absolute 
 //go:embed mcp_suspensions.sql
 var mcpSuspensions string
 
+const probeHost = "mcp.example"
+
 type testRecord = map[string]any
 
 func mcpBytes(t *testing.T, v any) []byte {
@@ -71,7 +74,7 @@ func mcpCertificate(t *testing.T, serial int64, ca *x509.Certificate, parent ed2
 	if e != nil {
 		t.Fatal(e)
 	}
-	crt := &x509.Certificate{SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: "fixture"}, DNSNames: []string{"localhost"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature, BasicConstraintsValid: true}
+	crt := &x509.Certificate{SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: "fixture"}, DNSNames: []string{probeHost}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature, BasicConstraintsValid: true}
 	if ca == nil {
 		crt.IsCA = true
 		crt.KeyUsage |= x509.KeyUsageCertSign
@@ -187,7 +190,20 @@ func TestMCPManagement(t *testing.T) {
 	}
 	addr := listen.Addr().String()
 	_ = listen.Close()
-	origin := "https://" + addr
+	// The signed authority is a canonical DNS name with an explicit port.
+	// Pin its one transport destination inside the disposable guest.
+	_, port, e := net.SplitHostPort(addr)
+	if e != nil {
+		t.Fatal(e)
+	}
+	host := net.JoinHostPort(probeHost, port)
+	origin := "https://" + host
+	dial := func(ctx context.Context, network, address string) (net.Conn, error) {
+		if address != host || network != "tcp" {
+			return nil, errors.New("unexpected probe destination")
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, addr)
+	}
 	root, rootKey, _ := ed25519.GenerateKey(nil)
 	online, key, _ := ed25519.GenerateKey(nil)
 	stream, dep := uuid.NewString(), uuid.NewString()
@@ -243,7 +259,7 @@ func TestMCPManagement(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer func() { _ = h.mcpServer.Close(); s.wg.Wait() }()
-	c := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, Certificates: []tls.Certificate{pair}, ServerName: "localhost", MinVersion: tls.VersionTLS13}}, Timeout: 8 * time.Second}
+	c := &http.Client{Transport: &http.Transport{DialContext: dial, TLSClientConfig: &tls.Config{RootCAs: roots, Certificates: []tls.Certificate{pair}, ServerName: probeHost, MinVersion: tls.VersionTLS13}}, Timeout: 8 * time.Second}
 	token := "MCP " + string(assertion)
 	seq := 0
 	call := func(want int, withdraw bool) {

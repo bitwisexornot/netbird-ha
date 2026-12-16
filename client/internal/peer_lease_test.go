@@ -1,11 +1,14 @@
-// peer_lease_test.go | client/internal/peer_lease_test.go | rev 2.0.0
+// peer_lease_test.go | client/internal/peer_lease_test.go | rev 4.0.0
 package internal
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	gstatus "google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	mgmProto "github.com/netbirdio/netbird/shared/management/proto"
@@ -129,6 +132,125 @@ func TestPeerLeaseManagedFirewallMarkers(t *testing.T) {
 		}
 		if !want && r.seen {
 			t.Error("invalid map advanced the policy revision")
+		}
+	}
+}
+
+func TestPeerLeaseInstalledBeforeReady(t *testing.T) {
+	l := newPeerLease()
+	l.direct = true
+	now := time.Now()
+	if !l.authorize(timestamppb.New(now.Add(time.Minute)), now.Add(10*time.Second).Unix(), true, now) {
+		t.Fatal("initial login")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if l.waitForInstallation(ctx) {
+		t.Fatal("reported ready before confirmation")
+	}
+	l.confirmInstallation()
+	l.confirmInstallation()
+	if !l.waitForInstallation(t.Context()) {
+		t.Fatal("did not report ready after confirmation")
+	}
+	l.close()
+	if l.waitForInstallation(t.Context()) || !l.retryDeadline(time.Now()).IsZero() {
+		t.Fatal("revived after explicit close")
+	}
+}
+
+func TestPeerLeasePolicyTimeoutRequiresNewLogin(t *testing.T) {
+	l := newPeerLease()
+	now := time.Now()
+	if !l.authorize(timestamppb.New(now.Add(time.Minute)), now.Add(2*time.Second).Unix(), true, now) {
+		t.Fatal("initial login")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	go l.watch(ctx, cancel)
+	<-ctx.Done()
+	if l.retryDeadline(time.Now()).IsZero() || !l.retryDeadline(now.Add(time.Minute)).IsZero() || l.remaining(time.Now()) > 0 {
+		t.Fatal("timeout exceeded the original human deadline or reused old state")
+	}
+	if l.authorize(timestamppb.New(now.Add(time.Minute)), now.Add(10*time.Second).Unix(), true, time.Now()) {
+		t.Fatal("reused expired state")
+	}
+}
+
+func TestPeerLeaseForwardClockBudget(t *testing.T) {
+	now := time.Now()
+	mk := func() *peerLease {
+		l := newPeerLease()
+		if !l.update(timestamppb.New(now.Add(time.Minute)), true, now) {
+			t.Fatal("login")
+		}
+		return l
+	}
+	l := mk()
+	if left := l.remainingAt(now.Add(5*time.Second), l.bootStart+2*time.Second); left != 55*time.Second {
+		t.Fatalf("forward step: %v", left)
+	}
+	if l.bootExpiry != l.bootStart+57*time.Second {
+		t.Fatal("forward step did not tighten boot expiry")
+	}
+	if left := l.remainingAt(now.Add(5500*time.Millisecond), l.bootStart+3*time.Second); left > 54*time.Second || left <= 0 {
+		t.Fatalf("time returned by slew: %v", left)
+	}
+	if l.remainingAt(now.Add(5600*time.Millisecond), l.bootStart+2*time.Second) > 0 {
+		t.Fatal("backward boot step")
+	}
+	for _, skew := range []time.Duration{-2 * time.Second, 6 * time.Second} {
+		l = mk()
+		if l.remainingAt(now.Add(10*time.Second+skew), l.bootStart+10*time.Second) > 0 {
+			t.Fatal("unsafe discontinuity")
+		}
+	}
+}
+
+func TestPeerLeaseCommittedRenewalNeedsFreshMap(t *testing.T) {
+	now := time.Now()
+	reply := &mgmProto.ExtendAuthSessionResponse{SessionExpiresAt: timestamppb.New(now.Add(2 * time.Minute)), PolicyExpiresAt: now.Add(14 * time.Second).Unix()}
+	for _, tc := range []struct {
+		name  string
+		close bool
+		skew  time.Duration
+		want  bool
+	}{
+		{"elapsed first", false, 0, true}, {"operator close", true, 0, false}, {"boot rollback", false, -5 * time.Second, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := newPeerLease()
+			if !l.authorize(timestamppb.New(now.Add(time.Minute)), now.Add(4*time.Second).Unix(), true, now) {
+				t.Fatal("login")
+			}
+			if tc.close {
+				l.close()
+			}
+			l.elapsed = now.Add(3 * time.Second)
+			at := now.Add(3 * time.Second)
+			if left := l.remainingAt(at, l.bootStart+3*time.Second+tc.skew); left != 0 {
+				t.Fatal("old policy still permitted")
+			}
+			l.close()
+			if l.committedAfterTimeout(reply, at) != tc.want {
+				t.Fatal("incorrect post-commit timeout classification")
+			}
+			if l.committedAfterTimeout(nil, at) || l.committedAfterTimeout(&mgmProto.ExtendAuthSessionResponse{SessionExpiresAt: reply.SessionExpiresAt}, at) {
+				t.Fatal("invalid approval accepted")
+			}
+			if l.authorize(reply.SessionExpiresAt, reply.PolicyExpiresAt, true, at) {
+				t.Fatal("revived old map")
+			}
+		})
+	}
+}
+
+func TestPeerLeaseProofRefusalStopsReconnect(t *testing.T) {
+	for _, code := range []codes.Code{codes.Unauthenticated, codes.PermissionDenied, codes.Unavailable, codes.DeadlineExceeded, codes.Aborted, codes.Canceled} {
+		err := fmt.Errorf("login: %w", gstatus.Error(code, "peer authorization required"))
+		want := code == codes.Unauthenticated || code == codes.PermissionDenied
+		if requiresPeerLogin(err) != want {
+			t.Errorf("unexpected login decision for %s", code)
 		}
 	}
 }

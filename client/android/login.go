@@ -1,9 +1,10 @@
-// login.go | client/android/login.go | rev 1.0.0
+// login.go | client/android/login.go | rev 4.0.0
 package android
 
 import (
 	"context"
 	"fmt"
+	"path"
 
 	"github.com/netbirdio/netbird/client/internal/portal"
 	"time"
@@ -83,6 +84,15 @@ func NewAuthWithConfig(ctx context.Context, config *profilemanager.Config, cfgPa
 	}
 }
 
+// The companion passes Context.getCacheDir().getAbsolutePath(). Neither
+// the VPN service nor a callback may select a different app or storage root.
+func enrollmentRoot(cache string) (string, error) {
+	if !path.IsAbs(cache) || path.Clean(cache) != cache || path.Base(cache) != "cache" || path.Dir(cache) == "/" {
+		return "", portal.ErrSite
+	}
+	return path.Join(path.Dir(cache), "no_backup"), nil
+}
+
 // PortalInput is implemented by the foreground Activity. The VPN service
 // forwards the callback, never a password, factor or remote authorization URL.
 type PortalInput interface {
@@ -112,30 +122,39 @@ func (a *Auth) Login(listener ErrListener, input PortalInput, tv bool) {
 	}()
 }
 func (a *Auth) login(input PortalInput, tv bool) error {
-	client, err := auth.NewAuth(a.ctx, a.config.PrivateKey, a.config.ManagementURL, a.config)
+	if tv || input == nil || !input.Active() {
+		return portal.ErrStale
+	}
+	root := input.NoBackupDir()
+	ctx := portal.WithMobileRoot(a.ctx, root)
+	if a.config == nil || a.config.ManagementURL == nil {
+		return portal.ErrSite
+	}
+	client, err := auth.NewAuth(ctx, a.config.PrivateKey, a.config.ManagementURL, a.config)
 	if err != nil {
 		return err
 	}
 	defer client.Close()
-	ctx := a.ctx
-	if input != nil && input.Active() {
-		ctx = portal.WithMobileRoot(ctx, input.NoBackupDir())
-	}
 	required, err := client.IsLoginRequired(ctx)
+	if !input.Active() || root != input.NoBackupDir() {
+		return portal.ErrStale
+	}
 	if err != nil || !required {
 		return err
 	}
-	return foreground(a.ctx, input, tv, a.config.ManagementURL.String(), func(ctx context.Context, proof string) error {
+	return foreground(a.ctx, input, tv, a.config.ManagementURL.String(), a.config.PrivateKey, func(ctx context.Context, proof string) error {
 		err, _ := client.Login(ctx, "", proof)
 		return err
 	})
 }
 
-func foreground(ctx context.Context, input PortalInput, tv bool, management string, submit func(context.Context, string) error) error {
+func foreground(ctx context.Context, input PortalInput, tv bool, management, private string, submit func(context.Context, string) error) error {
 	if tv || input == nil || !input.Active() {
 		return fmt.Errorf("foreground enrollment is unavailable on locked, background or TV clients")
 	}
-	ctx, cancel := context.WithCancel(portal.WithMobileRoot(ctx, input.NoBackupDir()))
+	root := input.NoBackupDir()
+	active := func() bool { return input.Active() && input.NoBackupDir() == root }
+	ctx, cancel := context.WithCancel(portal.WithMobileRoot(ctx, root))
 	defer cancel()
 	go func() {
 		ticker := time.NewTicker(250 * time.Millisecond)
@@ -145,7 +164,7 @@ func foreground(ctx context.Context, input PortalInput, tv bool, management stri
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if !input.Active() {
+				if !active() {
 					cancel()
 					return
 				}
@@ -155,11 +174,11 @@ func foreground(ctx context.Context, input PortalInput, tv bool, management stri
 	prompt := func(ctx context.Context, origin, subject string) (portal.Credentials, error) {
 		var c portal.Credentials
 		for i, v := range []*string{&c.Username, &c.Password, &c.TOTP} {
-			if ctx.Err() != nil || !input.Active() {
+			if ctx.Err() != nil || !active() {
 				return portal.Credentials{}, portal.ErrStale
 			}
 			b, err := input.ReadField(origin, subject, []string{"username", "password", "totp"}[i])
-			if err != nil || ctx.Err() != nil || !input.Active() {
+			if err != nil || ctx.Err() != nil || !active() {
 				clear(b)
 				return portal.Credentials{}, portal.ErrStale
 			}
@@ -168,8 +187,8 @@ func foreground(ctx context.Context, input PortalInput, tv bool, management stri
 		}
 		return c, nil
 	}
-	err := portal.Interactive(ctx, management, prompt, func(ctx context.Context, proof string) error {
-		if !input.Active() || ctx.Err() != nil {
+	err := portal.Interactive(ctx, management, private, prompt, func(ctx context.Context, proof string) error {
+		if !active() || ctx.Err() != nil {
 			return portal.ErrStale
 		}
 		return submit(ctx, proof)
@@ -177,7 +196,7 @@ func foreground(ctx context.Context, input PortalInput, tv bool, management stri
 	if err != nil {
 		return err
 	}
-	if !input.Active() || ctx.Err() != nil {
+	if !active() || ctx.Err() != nil {
 		return portal.ErrStale
 	}
 	return nil

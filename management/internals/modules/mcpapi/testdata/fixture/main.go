@@ -69,8 +69,7 @@ func main() {
 		Local: func(ctx context.Context, p *mcptrust.Proof) bool {
 			return p.UserID == *userid && p.AccountID == *account
 		},
-		Admit:            func(context.Context, *mcptrust.Proof) bool { return true },
-		ObservationsFile: c.ObservationsFile,
+		Admit: func(context.Context, *mcptrust.Proof) bool { return true },
 	}
 	srv, err := c.HTTPServer(mcpapi.New(v, api, controls))
 	if err != nil {

@@ -1,8 +1,9 @@
-// extractor.go|shared/auth/jwt/extractor.go|rev 2.0.0
+// extractor.go|shared/auth/jwt/extractor.go|rev 4.0.0
 
 package jwt
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"strings"
 	"time"
@@ -23,9 +24,25 @@ func extract(token *jwt.Token, issuer, audience string, now time.Time) (auth.Use
 	if !ok {
 		return auth.UserAuth{}, ErrToken
 	}
+	var stopDigest, peerDigest string
 	for key, value := range claims {
 		switch key {
 		case "iat", "exp", "groups":
+		case "peer_sha256":
+			val, ok := value.(string)
+			if !ok || audience != CLIAudience || !ValidPeerSHA256(val) {
+				return auth.UserAuth{}, ErrToken
+			}
+			peerDigest = val
+		case "mcp_stop_sha256":
+			val, ok := value.(string)
+			if !ok || audience != DashboardAudience || len(val) != 64 || val == strings.Repeat("0", 64) || strings.ToLower(val) != val {
+				return auth.UserAuth{}, ErrToken
+			}
+			if _, err := hex.DecodeString(val); err != nil {
+				return auth.UserAuth{}, ErrToken
+			}
+			stopDigest = val
 		case "iss", "sub", "aud", "jti", "preferred_username", "name", "email":
 			s, ok := value.(string)
 			if !ok || (key != "email" && s == "") || strings.ContainsRune(s, 0) {
@@ -38,7 +55,7 @@ func extract(token *jwt.Token, issuer, audience string, now time.Time) (auth.Use
 	sub, _ := claims["sub"].(string)
 	jti, _ := claims["jti"].(string)
 	preferred, _ := claims["preferred_username"].(string)
-	if claims["iss"] != issuer || claims["aud"] != audience || preferred == "" ||
+	if audience == CLIAudience && peerDigest == "" || claims["iss"] != issuer || claims["aud"] != audience || preferred == "" ||
 		!validUUID(sub) || !validUUID(jti) {
 		return auth.UserAuth{}, ErrToken
 	}
@@ -64,7 +81,7 @@ func extract(token *jwt.Token, issuer, audience string, now time.Time) (auth.Use
 	name, _ := claims["name"].(string)
 	email, _ := claims["email"].(string)
 	return auth.UserAuth{
-		Issuer: issuer, Subject: sub, Audience: audience, TokenID: jti,
+		Issuer: issuer, Subject: sub, Audience: audience, TokenID: jti, MCPStopSHA256: stopDigest, PeerSHA256: peerDigest,
 		IssuedAt: time.Unix(iat, 0).UTC(), ExpiresAt: time.Unix(exp, 0).UTC(),
 		PreferredName: preferred, Groups: groups, Name: name, Email: email,
 	}, nil

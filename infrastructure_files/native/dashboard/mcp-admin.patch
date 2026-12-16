@@ -33,14 +33,14 @@ index cfd2408..e701870 100644
 +  // A destructive owner action requires an interactive replacement session.
 +  // Retire the original session first and refuse a change of subject. A
 +  // failed or ambiguous exchange always closes the local session.
-+  confirm = async (username: string, password: string, totp: string) => {
++  confirm = async (username: string, password: string, totp: string, intent: string) => {
 +    if (
 +      this.signingOut || this.starting || this.rotating || this.pendingWrite ||
 +      this.uncertainWrite || !this.current || !this.remaining() ||
 +      !username || !password || bytes(username) > 256 || bytes(password) > 1024 ||
-+      !/^[0-9]{6,10}$/.test(totp)
++      !/^[0-9]{6,10}$/.test(totp) || !/^[0-9a-f]{64}$/.test(intent) || /^0+$/.test(intent)
 +    ) throw new SessionIssue("Interactive confirmation unavailable.");
-+    const body = JSON.stringify({ username, password, totp });
++    const body = JSON.stringify({ username, password, totp, mcp_stop_sha256: intent });
 +    if (bytes(body) > 8192) throw new SessionIssue("Confirmation too long.");
 +    clearTimeout(this.renewal);
 +    this.rotating = this.exchange("/session/logout")

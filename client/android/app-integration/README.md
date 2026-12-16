@@ -1,4 +1,4 @@
-<!-- README.md | client/android/app-integration/README.md | rev 2.1.0 -->
+<!-- README.md | client/android/app-integration/README.md | rev 4.0.0 -->
 # Android client integration
 
 The Android app is a separate upstream project. This directory contains a source patch for [netbirdio/android-client at 2370dfa80de8906dd445ea81c40c8d89931b8cea](https://github.com/netbirdio/android-client/tree/2370dfa80de8906dd445ea81c40c8d89931b8cea) and its upstream GPLv3 license. The patch does not include an app binary or third party vendor implementation. Keep this distribution separate from the Go library.
@@ -6,8 +6,9 @@ The Android app is a separate upstream project. This directory contains a source
 1. Clone the Android project and check out exactly that revision. Set `fork` to the absolute checkout path of this fork in the example below. Use a clean Android worktree.
 2. Apply the patch. Populate the Android project's `netbird` directory with this revision of the HA fork. Do not initialize that submodule from upstream over this checkout.
 3. Use Android SDK platform 36 (minimum API 26), NDK 23.1.7779620, JDK 17 and the donor Gradle 8.14.3 wrapper in an isolated build environment. Use Go 1.26.10 and build both `gomobile` and `gobind` from `golang.org/x/mobile` at `v0.0.0-20260816165457-f98cc9b3c733`. Rebuild the complete AAR from this source using the donor's `build-android-lib.sh`, then use its Gradle wrapper to assemble a debug app. Do not link a previously published AAR.
-4. Provision the private application directory returned by `getNoBackupFilesDir()` with the two approved files described in [native enrollment](../../PORTAL.md). Put both files directly in this directory, mode 0600 with a 0700 parent. Use the absolute app-private path for `caFile`. Use managed provisioning on the device. No URL, key or path is accepted through a browser callback.
-5. Do not release the app until the device qualification below passes. If profile decryption fails, stop and use the recovery procedure. Never generate another local identity to work around a lost wrapping key.
+4. Provision the private application directory returned by `getNoBackupFilesDir()` with the two approved files described in [native enrollment](../../PORTAL.md). Put both files directly in this directory, mode 0600 with a 0700 parent. Use the absolute app-private path for `caFile`. Use managed provisioning on the device. Interactive login checks the active Activity before any Management probe and again before transferring proof. The service derives the app's adjacent `no_backup` directory from the absolute `Context.getCacheDir()` returned by the pinned companion. The Activity must supply the same root. A TV or background process cannot initiate a fresh approval. An always-on reconnect rechecks the enrollment and pending receipt before requesting a new map. No URL, key or path is accepted through a browser callback.
+5. Use the peer-bound CLI contract documented in [the native enrollment guide](../../PORTAL.md). Rebuild the mobile binding from this version. Do not distribute a client in a mixed fleet requiring the direct endpoint policy until a supported enforcement implementation passes independent packet cutoff tests. Android still refuses the kernel-only policy.
+6. Do not release the app until the device qualification below passes. If profile decryption fails, stop and use the recovery procedure. Never generate another local identity to work around a lost wrapping key.
 
 ```sh
 git clone https://github.com/netbirdio/android-client.git android-client

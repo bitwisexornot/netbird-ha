@@ -1,4 +1,4 @@
-<!-- README.md|README.md|rev 3.0.0 -->
+<!-- README.md|README.md|rev 4.0.0 -->
 
 <div align="center">
   <img width="234" src="docs/media/logo-full.png" alt="NetBird logo"/>
@@ -8,9 +8,19 @@
 
 **A dockerless implementation of self-hosted NetBird for sites with a third party vendor identity service.** This fork combines the [NetBird v0.85.1 network stack](https://github.com/netbirdio/netbird/tree/v0.85.1) with native systemd deployment, active-active Management and Signal, and separate human and private service authorization paths. Administrators approve existing accounts before users sign in. The network stores no portal passwords or TOTP seeds.
 
-**Breaking change.** This revision is incompatible with stock NetBird and with the parent NetBird HA deployment. Deploy the matching Management server, browser application, CLI and daemon together. An old client cannot negotiate the new peer lease. An old server cannot enforce it. Block mixed traffic and complete the [offline transition](docs/IDENTITY_CUTOVER.md) before opening ingress. The 3.0.0 engineering release requires a coordinated clean cutover. There is no mixed-version service or compatibility fallback. Review the [current results and recovery plan](docs/QUALIFICATION-261215-v4.md) and [v3 baseline](docs/QUALIFICATION-261215-v3.md).
+**Breaking change.** This revision is incompatible with stock NetBird and with the parent NetBird HA deployment. Deploy the matching Management server, browser application, CLI and daemon together. An old client cannot negotiate the new peer lease. An old server cannot enforce it. Block mixed traffic and complete the [offline transition](docs/IDENTITY_CUTOVER.md) before opening ingress. The 4.0.0 engineering release requires a coordinated clean cutover. There is no mixed-version service or compatibility fallback. Review the [current results and recovery plan](docs/QUALIFICATION-261215-v5.md) and [v3 baseline](docs/QUALIFICATION-261215-v3.md).
 
-## What changed in 3.0.0
+## What changed in 4.0.0
+
+A CLI login now proves which WireGuard peer it authorizes. A short delay between password verification and publication of a new grant no longer forces the client to start over. Management waits before reserving the token and rechecks current authority. After registration the client discards the bearer locally. The peer can reconnect using its key within the same deadline. Only another attended sign-in can extend access.
+
+Logging out at the issuer ends the matching CLI generation. An old logout cannot remove a newer grant for the same peer. A Dashboard logout affects its own session. Key retirement targets the exact signer, and unrelated peers can keep receiving maps. Back up both databases, drain previous generations, apply the offline upgrades and enroll each service independently before restarting clients.
+
+Management supports reviewed first-account commissioning, an offline geolocation path and explicit listener checks. Signal now probes Redis before reporting readiness and requires the owning replica to acknowledge a forwarded frame. A private resource requires an operation ID even for a read, checks its shared signing epoch and authenticates the request before contacting the backend. A bounded chunked response is allowed under the same deadline. A lost reply requires status reconciliation.
+
+The Dashboard's permanent emergency stop now requires a signed commitment to the exact account, profile and operation. A renewal cannot carry that approval forward. Six external inspections use individually enrolled [read-only publishers](management/tools/mcp-observer/README.md). A failed or missing publisher supplies no healthy result.
+
+## Operating boundaries
 
 Signal HA now requires peer-bound authentication. Provision the signing key and verify every client's enrollment before the cutover. A Combined HA node refuses to create a missing signing key on its own. Standalone Signal no longer opens a second listener on TCP 10000 when another primary port is configured.
 
@@ -28,7 +38,7 @@ The Management writer now accepts signed, sequential deployment changes while th
 
 For directly connected Linux peers, a reviewed deployment can require the client to acknowledge the exact installed policy and enforce separate packet deadlines for each remote. The private proxy supports dedicated sign-in and readback tools and a durable receipt protocol for uncertain outcomes. A separate local publisher can sign short-lived placement observations for an independent site operator.
 
-Read the [rollout and recovery instructions](docs/QUALIFICATION-261215-v4.md) before installing. A tested control or receipt does not independently approve the full deployment.
+Read the [rollout and recovery instructions](docs/QUALIFICATION-261215-v5.md) before installing. A tested control or receipt does not independently approve the full deployment.
 
 ## Deployment capabilities
 
@@ -38,7 +48,7 @@ The public identity profile stays at version 1. A separate [generation-two deplo
 | --- | --- |
 | Human login | Management matches the signed bearer to an imported generation, the enrolled audience, a complete entitlement revision and the reviewed local user. The Dashboard and CLI use different origins. |
 | Native renewal | Each extension requires foreground sign-in and a fresh TOTP. Reconnection preserves the original deadline. Linux uses a separate packet deadline. Windows has a cross-build and Android has a companion source patch. Neither has device acceptance. |
-| Distributed withdrawal | A private reader verifies and commits signed events, checks continuity, acknowledges committed work and bounds policy freshness. Retiring a bearer leaves a valid peer lease intact. Withdrawing the peer targets its key. |
+| Distributed withdrawal | A private reader verifies and commits signed events, checks continuity, acknowledges committed work and bounds policy freshness. A terminal CLI generation ends only its matching lease. A separate administrative peer withdrawal fences the key. |
 | Setup, machines and personal tokens | An optional private gateway implements proof-bound single-use setup, separate machine enrollment and connection decisions, and a restricted personal-token read. Legacy credentials remain unusable. A machine decision alone cannot create an operating tunnel. |
 | Private services | Management checks private peer access for each request. An enrolled Linux listener checks both resident and caller leases. An integrated API can additionally require a signed single-request decision. The full cross-service path still requires commissioning and end-to-end acceptance. |
 | Browser access | Dashboard login and renewal are supported. Browser SSH, desktop, generic application SSO and anonymous fallback remain disabled. |
@@ -80,7 +90,7 @@ flowchart TD
 | Native client | A separately enrolled origin issues `netbird-cli` credentials. A verified token and proof of the peer key are required for enrollment or extension. Reconnecting with the same key cannot extend a lease. |
 | Authorization | Management checks the exact issuer and route audience, the enrolled tenant, local account, approved subject binding, blocked state and configured group policy. Named groups must already exist. |
 | Persistence | PostgreSQL retains local ownership, replay receipts, key publication epochs, network revisions and session deadlines. Redis supports HA notification, login throttling and Signal ownership. A cache miss grants no rights. |
-| Withdrawal | An acknowledged peer logout at Management withdraws that peer lease. Portal or Dashboard logout alone cannot revoke an existing peer lease. In generation one, a bearer may remain usable until its expiry. Generation two also checks the imported retirement state and a separate short policy deadline. Verify endpoint coverage on every supported platform. |
+| Withdrawal | Explicit Management logout withdraws the local lease. The paired reader also ends the exact CLI generation on issuer logout, expiry or retirement. Dashboard logout leaves CLI access unchanged. Verify the final packet cutoff independently of the database receipt. |
 
 Embedded Dex, discovery, browser callbacks, password administration, device grants and PKCE remain absent. The separately commissioned MCP endpoint implements a restricted private profile. The human-only profile disables personal-token authentication and setup-key enrollment. Existing local administrator rights come only from the reviewed migration. A Dashboard bearer cannot authorize a tunnel, SSH, browser RDP, or reverse-proxy single sign-on. Keep protected applications offline until the target, backend, proxy, reader and one-request authority are enrolled and tested together. Never change them to anonymous access as a workaround.
 
@@ -113,10 +123,13 @@ The [full permissions table](infrastructure_files/native/INSTALLER.md) separates
 
 ### Combined example
 
-Replace the hostnames, datastore key and relay secret. The [complete example](combined/config.yaml.example) uses local HTTP behind a protected TLS gateway. Standalone Management accepts a [JSON profile](infrastructure_files/native/management.example.json). Both require the same [database and coordination references](infrastructure_files/native/management-ha.example.yaml).
+For a two-replica deployment, replace the example hostnames and encryption key. Enroll the same protected Ed25519 signing identity on both Management replicas and use separate Signal HA profiles for their local listeners. Install the reviewed deployment file and verify both database endpoints through the HA file. Omit inline activity and access-log stores, inline database locations and the local relay secret.
+
+The [Combined example](combined/config.yaml.example) uses local HTTP behind a protected TLS gateway. Standalone Management uses a [JSON profile](infrastructure_files/native/management.example.json). Both use the same [database and coordination configuration](infrastructure_files/native/management-ha.example.yaml).
 
 ```yaml
 server:
+  deploymentFile: /opt/netbird-ha/service-config/deployment.json
   listenAddress: "127.0.0.1:18080"
   exposedAddress: "https://console.example:443"
   healthcheckAddress: "127.0.0.1:19000"
@@ -125,17 +138,18 @@ server:
   logFile: console
   logLevel: info
   dataDir: /opt/netbird-ha/service-state/netbird
-  # Add only for a reviewed and upgraded generation-two site
-  # deploymentFile: /etc/netbird-ha/deployment.json
   disableAnonymousMetrics: true
   disableGeoliteUpdate: true
-  authSecret: REPLACE_WITH_PRIVATE_RELAY_SECRET
   store:
     engine: postgres
     encryptionKey: REPLACE_WITH_BASE64_OF_32_RANDOM_BYTES
-  activityStore:
-    engine: postgres
   managementHAConfigFile: /etc/netbird-ha/secrets/management-ha.yaml
+  signalHAConfigFile: /etc/netbird-ha/secrets/signal-ha.yaml
+  peerAuth:
+    signingKeyFile: /etc/netbird-ha/secrets/management-signing.pem
+    hostnames: [console.example]
+    required: true
+    checkTime: true
   identity:
     version: 1
     issuer: "https://auth.example"

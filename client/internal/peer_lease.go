@@ -1,4 +1,4 @@
-// peer_lease.go|client/internal/peer_lease.go|rev 2.0.0
+// peer_lease.go|client/internal/peer_lease.go|rev 4.0.0
 package internal
 
 import (
@@ -25,7 +25,11 @@ type peerLease struct {
 	policy                time.Time
 	bootExpiry, bootStart time.Duration
 	wallStart             time.Time
+	bootSeen, forwardSeen time.Duration
 	expired, ready        bool
+	policyTimedOut        bool
+	confirmed             chan struct{}
+	confirmedOnce         sync.Once
 	wake                  chan struct{}
 	gate                  *leaseguard.Gate
 	revision              policyRevision
@@ -35,7 +39,44 @@ type peerLease struct {
 	epoch, cursor         uint64
 }
 
-func newPeerLease() *peerLease { return &peerLease{wake: make(chan struct{}, 1)} }
+func newPeerLease() *peerLease {
+	return &peerLease{wake: make(chan struct{}, 1), confirmed: make(chan struct{})}
+}
+
+func (l *peerLease) confirmInstallation() {
+	l.confirmedOnce.Do(func() { close(l.confirmed) })
+}
+
+// A connected Signal channel alone cannot make an uninstalled map usable.
+func (l *peerLease) waitForInstallation(ctx context.Context) bool {
+	if l.direct {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-l.confirmed:
+		}
+	}
+	return ctx.Err() == nil && l.remaining(time.Now()) > 0
+}
+
+// A policy timeout tears down the whole engine. It may justify a new
+// proof-only login but cannot reactivate any previous key, map or timer.
+func (l *peerLease) retryDeadline(now time.Time) time.Time {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.policyTimedOut && now.Before(l.wall) {
+		return l.wall
+	}
+	return time.Time{}
+}
+
+// A successful encrypted extension may arrive after the installed map's
+// horizon. The durable approval can support a new login but never the old map.
+func (l *peerLease) committedAfterTimeout(reply *mgmProto.ExtendAuthSessionResponse, now time.Time) bool {
+	end := reply.GetSessionExpiresAt()
+	return !l.retryDeadline(now).IsZero() && end.IsValid() && end.AsTime().After(now) &&
+		end.AsTime().Sub(now) <= time.Hour && reply.GetPolicyExpiresAt() > now.Unix() && reply.GetPolicyExpiresAt() <= end.GetSeconds()
+}
 
 func (l *peerLease) effective() time.Time {
 	if !l.policy.IsZero() && l.policy.Before(l.wall) {
@@ -57,6 +98,16 @@ func (l *peerLease) expireLocked() bool {
 	return false
 }
 
+// Permit modest forward synchronization while treating a larger step or
+// a reversal as an unsafe discontinuity. Take a high-water mark so even a
+// subsecond backward slew cannot return time to the authorization budget.
+const maxForwardCorrection = 5 * time.Second
+const clockSampleTolerance = time.Second
+
+func (l *peerLease) budgetNow(now time.Time, boot time.Duration) time.Time {
+	return now.Round(0).Add(max(0, l.forwardSeen-(now.Round(0).Sub(l.wallStart)-(boot-l.bootStart))))
+}
+
 func (l *peerLease) remainingAt(now time.Time, boot time.Duration) time.Duration {
 	if l.expired || l.wall.IsZero() {
 		return 0
@@ -65,10 +116,23 @@ func (l *peerLease) remainingAt(now time.Time, boot time.Duration) time.Duration
 	// intervals. Refuse rollback, reboot, or a material clock discontinuity.
 	wallDelta := now.Round(0).Sub(l.wallStart)
 	bootDelta := boot - l.bootStart
-	if bootDelta < 0 || wallDelta < 0 || (wallDelta-bootDelta).Abs() > time.Second {
+	skew := wallDelta - bootDelta
+	if bootDelta < 0 || boot < l.bootSeen || wallDelta < 0 || skew > maxForwardCorrection || skew < l.forwardSeen-clockSampleTolerance {
 		return 0
 	}
-	return max(0, min(l.effective().Sub(now.Round(0)), l.elapsed.Sub(now), l.bootExpiry-boot))
+	l.bootSeen = boot
+	l.forwardSeen = max(l.forwardSeen, skew)
+	left := max(0, min(l.effective().Sub(l.budgetNow(now, boot)), l.elapsed.Sub(now), l.bootExpiry-boot))
+	if t := now.Add(left); t.Before(l.elapsed) {
+		l.elapsed = t
+	}
+	// Any one of the three budgets can run out first. Only classify a
+	// timeout after the clock checks, never on explicit closure or rollback.
+	if left == 0 && !l.policy.IsZero() && l.policy.Before(l.wall) && l.budgetNow(now, boot).Before(l.wall) {
+		l.policyTimedOut = true
+	}
+	l.bootExpiry = min(l.bootExpiry, boot+left)
+	return left
 }
 
 func (l *peerLease) update(ts *timestamppb.Timestamp, renew bool, now time.Time) bool {
@@ -119,7 +183,7 @@ func (l *peerLease) authorize(ts *timestamppb.Timestamp, policy int64, renew boo
 	}
 	bound := l.effective()
 	if !bound.Equal(previous) {
-		delta := bound.Sub(now.Round(0))
+		delta := bound.Sub(l.budgetNow(now, boot))
 		if delta <= 0 {
 			return l.expireLocked()
 		}
@@ -288,8 +352,11 @@ func (l *peerLease) remaining(now time.Time) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	boot, err := leaseguard.Clock()
-	d := l.remainingAt(now, boot)
-	if err != nil || d <= 0 {
+	var d time.Duration
+	if err == nil {
+		d = l.remainingAt(now, boot)
+	}
+	if d <= 0 {
 		l.expireLocked()
 		return 0
 	}

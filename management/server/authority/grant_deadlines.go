@@ -1,4 +1,4 @@
-// grant_deadlines.go|management/server/authority/grant_deadlines.go|rev 2.1.0
+// grant_deadlines.go|management/server/authority/grant_deadlines.go|rev 4.0.0
 package authority
 
 import (
@@ -70,13 +70,17 @@ func (s *Store) OfferEndpoint(ctx context.Context, key string, hello *rpc.Endpoi
 	}
 	e := s.transaction(ctx, func(db gorm.ConnPool) error {
 		var account string
-		if e := db.QueryRowContext(ctx, `SELECT p.account_id,i.acknowledged,i.epoch FROM authority_live_peers p
+		var latest int64
+		if e := db.QueryRowContext(ctx, `SELECT p.account_id,i.acknowledged,i.epoch,a.network_serial FROM authority_live_peers p
     JOIN accounts a ON a.id=p.account_id JOIN authority_deployment d ON d.active
     JOIN issuer_scope i ON i.stream_id=d.cli_stream
-    WHERE p.peer_key=$1 AND d.config_digest=$2 AND a.network_serial=$3
-      AND p.policy_deadline>=to_timestamp($4) AND to_timestamp($4)>clock_timestamp()
-      AND NOT pg_is_in_recovery() FOR SHARE OF a,d,i`, key, s.profile.Digest, serial, until).Scan(&account, &f.Cursor, &f.Epoch); e != nil {
+    WHERE p.peer_key=$1 AND d.config_digest=$2
+      AND p.policy_deadline>=to_timestamp($3) AND to_timestamp($3)>clock_timestamp()
+      AND NOT pg_is_in_recovery() FOR SHARE OF a,d,i`, key, s.profile.Digest, until).Scan(&account, &f.Cursor, &f.Epoch, &latest); e != nil {
 			return ErrDenied
+		}
+		if latest != int64(serial) {
+			return ErrStaleMap
 		}
 		if previous != nil && (f.Cursor < previous.Cursor || f.Epoch < previous.Epoch) {
 			return ErrDenied
@@ -153,6 +157,20 @@ func (s *Store) AcknowledgeEndpoint(ctx context.Context, key string, r *rpc.Endp
    AND e.serial=a.network_serial AND i.epoch>=e.epoch AND i.acknowledged>=e.cursor_floor
    AND p.policy_deadline>=e.deadline AND e.deadline>clock_timestamp()`, key, s.profile.Digest, r.Challenge, r.FrameDigest, r.InstalledMap, endpoint.Digest(r))
 	if !changedOne(result, e) {
+		// The writer may have advanced between the last send check and the
+		// receipt. Identify only a matching, live, unapplied offer. Do not
+		// acknowledge its superseded serial or change its deadline.
+		var stale bool
+		if e == nil && s.db.Statement.ConnPool.QueryRowContext(ctx, `SELECT EXISTS(
+   SELECT FROM authority_endpoint_current e JOIN authority_live_peers p ON p.peer_key=e.peer_key
+   JOIN accounts a ON a.id=p.account_id
+   WHERE e.peer_key=$1 AND e.deployment_digest=$2 AND e.challenge=$3 AND e.frame_digest=$4
+     AND e.map_digest=$5 AND e.applied_at IS NULL AND e.serial<>a.network_serial
+     AND p.policy_deadline>=e.deadline AND e.deadline>clock_timestamp())`,
+			key, s.profile.Digest, r.Challenge, r.FrameDigest, r.InstalledMap).Scan(&stale) == nil && stale {
+			return ErrStaleMap
+		}
+
 		return ErrDenied
 	}
 	return nil

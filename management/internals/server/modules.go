@@ -1,8 +1,11 @@
+// modules.go|management/internals/server/modules.go|rev 4.0.0
+
 package server
 
 import (
 	"context"
-	"os"
+	"errors"
+	"fmt"
 
 	log "github.com/sirupsen/logrus"
 
@@ -29,29 +32,36 @@ import (
 
 	"github.com/netbirdio/netbird/management/server/permissions"
 	"github.com/netbirdio/netbird/management/server/settings"
+	"github.com/netbirdio/netbird/management/server/store"
 	"github.com/netbirdio/netbird/management/server/users"
 )
 
-const (
-	geolocationDisabledKey = "NB_DISABLE_GEOLOCATION"
-)
-
 func (s *BaseServer) GeoLocationManager() geolocation.Geolocation {
-	if os.Getenv(geolocationDisabledKey) == "true" {
-		log.Info("geolocation service is disabled, skipping initialization")
+	return s.geo
+}
+
+// Missing local data is safe only on installations with no geolocation
+// requirement. Never evaluate a stored policy against yesterday's location.
+func (s *BaseServer) initializeLocation(ctx context.Context) error {
+	geo, err := geolocation.NewGeolocation(ctx, s.Config.Datadir, !s.disableGeoliteUpdate)
+	if errors.Is(err, geolocation.ErrLocalUnavailable) {
+		sql, ok := s.Store().(*store.SqlStore)
+		if !ok {
+			return errors.New("cannot review geolocation dependencies")
+		}
+		var required bool
+		err = sql.GetDB().WithContext(ctx).Raw(`SELECT EXISTS(SELECT FROM posture_checks WHERE checks::jsonb -> 'GeoLocationCheck' IS NOT NULL)`).Scan(&required).Error
+		if err != nil || required {
+			return errors.New("install reviewed location databases before starting with a location policy")
+		}
+		log.Info("offline geolocation unavailable, location policies disabled")
 		return nil
 	}
-
-	return Create(s, func() geolocation.Geolocation {
-		geo, err := geolocation.NewGeolocation(context.Background(), s.Config.Datadir, !s.disableGeoliteUpdate)
-		if err != nil {
-			log.Fatalf("could not initialize geolocation service: %v", err)
-		}
-
-		log.Infof("geolocation service has been initialized from %s", s.Config.Datadir)
-
-		return geo
-	})
+	if err != nil {
+		return fmt.Errorf("initialize location databases: %w", err)
+	}
+	s.geo = geo
+	return nil
 }
 
 func (s *BaseServer) PermissionsManager() permissions.Manager {

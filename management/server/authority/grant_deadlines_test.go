@@ -1,4 +1,4 @@
-// grant_deadlines_test.go|management/server/authority/grant_deadlines_test.go|rev 2.1.0
+// grant_deadlines_test.go|management/server/authority/grant_deadlines_test.go|rev 4.0.0
 package authority
 
 import (
@@ -77,8 +77,8 @@ func exerciseEndpoint(t *testing.T, s *Store, db *gorm.DB, keys []string, horizo
 		t.Helper()
 		s.profile.EndpointPolicy = 1
 		defer func() { s.profile.EndpointPolicy = 0 }()
-		if _, e := offer(f); e == nil {
-			t.Fatal("stale account serial accepted")
+		if _, e := offer(f); e != ErrStaleMap {
+			t.Fatal("stale account serial misclassified", e)
 		}
 		snapshot.Serial = 78
 		digest = endpoint.Digest(snapshot)

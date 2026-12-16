@@ -1,4 +1,4 @@
-// postgres_test.go|management/server/issuerstate/postgres_test.go|rev 2.1.0
+// postgres_test.go|management/server/issuerstate/postgres_test.go|rev 4.0.0
 
 package issuerstate
 
@@ -69,6 +69,9 @@ func (f *synthetic) push(e Event) {
 		e.Previous = f.rows[e.Cursor-2].Digest
 	}
 	e.Effective = nowMS() - 1
+	if e.Scope == "peer" {
+		e.Revision = e.Cursor
+	}
 	if e.Revision == 0 {
 		e.Revision = 1
 	}
@@ -222,6 +225,13 @@ func TestIssuerWriter(t *testing.T) {
 	digest := transport.Hash(domain, "entitlement", s.OrgID, who, "0", "0", "true", "")
 	f := synthetic{scope: s, lost: true, revision: Entitlement{who, 1, digest, 0, true, 0, []Member{}}}
 	f.push(Event{Scope: "generation", Reason: "issued", Subject: &who, Target: corr, Group: &digest, Complete: true, Horizon: u.ExpiresAt.UnixMilli()})
+	tokens := []string{transport.SHA256([]byte("token a")), transport.SHA256([]byte("token b")), corr, transport.SHA256([]byte("token d"))}
+	for i, token := range tokens {
+		if i == 2 {
+			continue
+		}
+		f.push(Event{Scope: "generation", Reason: "issued", Subject: &who, Target: token, Group: &digest, Complete: true, Horizon: u.ExpiresAt.UnixMilli()})
+	}
 	w := worker{&reader{scope: s, client: &f, margin: 1000, start: time.Now()}, c, cfg}
 	if e = w.init(ctx); e != nil {
 		t.Fatal("init", e)
@@ -239,11 +249,18 @@ func TestIssuerWriter(t *testing.T) {
 		t.Fatal("correlated bearer", err)
 	}
 	var keys []string
-	for _, peerID := range []string{"a", "b"} {
+	var peers []string
+	oldKid := transport.SHA256([]byte("old-key"))
+	for i, peerID := range []string{"a", "b", "c", "d"} {
 		h := sha256.Sum256([]byte(peerID))
 		keys = append(keys, base64.StdEncoding.EncodeToString(h[:]))
-		exec(`INSERT INTO authority_leases(subject,account_id,peer_id,peer_key,deadline,dirty,withdrawn_at,revision,issuer_stream_id,issuer_revision,issuer_token,issuer_signer)
-   VALUES($1,'account',$2,$3,clock_timestamp()+interval '1 hour',false,0,1,$4,1,$5,$6)`, who, peerID, keys[len(keys)-1], s.StreamID, corr, transport.SHA256([]byte("issuer-key")))
+		peers = append(peers, transport.SHA256(append([]byte("netbird-ha/v1/resource-peer\x00"), h[:]...)))
+		kid := transport.SHA256([]byte("issuer-key"))
+		if i == 3 {
+			kid = oldKid
+		}
+		exec(`INSERT INTO authority_leases(subject,account_id,peer_id,peer_key,deadline,dirty,withdrawn_at,revision,issuer_stream_id,issuer_revision,issuer_token,issuer_signer,issuer_peer_sha256)
+   VALUES($1,'account',$2,$3,clock_timestamp()+interval '2 minutes',false,0,1,$4,1,$5,$6,$7)`, who, peerID, keys[len(keys)-1], s.StreamID, tokens[i], kid, peers[i])
 	}
 	count := func(n int) {
 		t.Helper()
@@ -252,8 +269,46 @@ func TestIssuerWriter(t *testing.T) {
 			t.Fatalf("got %d expected %d %v", observed, n, e)
 		}
 	}
-	count(2)
-	f.push(Event{Scope: "generation", Reason: "bearer_retired", Target: corr, Subject: &who})
+	count(4)
+	for _, reason := range []string{"grant_withdrawn", "registry_withdrawn"} {
+		f.push(Event{Scope: "application", Reason: reason, Target: transport.SHA256([]byte(s.Audience))})
+	}
+	f.push(Event{Scope: "resource", Reason: "resource_withdrawn", Target: transport.SHA256([]byte(s.Audience))})
+	if e = w.cycle(ctx, false); e != nil {
+		t.Fatal("registry retirement", e)
+	}
+	count(4)
+	f.push(Event{Scope: "application", Reason: "signer_withdrawn", Target: oldKid})
+	if e = w.cycle(ctx, false); e != nil {
+		t.Fatal("signer retirement", e)
+	}
+	count(3)
+	if _, err := CheckBearer(ctx, c, u); err != nil {
+		t.Fatal("unrelated signer blocked", err)
+	}
+	f.push(Event{Scope: "generation", Reason: "bearer_retired", Target: corr, Subject: &who, Horizon: u.ExpiresAt.UnixMilli(), Group: &digest})
+	f.push(Event{Scope: "peer", Reason: "peer_withdrawn", Target: peers[2], Subject: &who, Horizon: u.ExpiresAt.UnixMilli(), Group: &corr})
+	exec(`INSERT INTO authority_receipts(subject,token_sha256,peer_key,outcome) VALUES($1,$2,$3,'committed')`, who, corr, keys[2])
+	// A validly framed but inconsistent tag must block the complete prefix.
+	for _, mutate := range []func(*Event){
+		func(x *Event) { x.Revision++ }, func(x *Event) { x.Target = peers[1] }, func(x *Event) { x.Horizon++ },
+	} {
+		tx, err := c.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = apply(ctx, tx, s, f.rows[len(f.rows)-2]); err != nil {
+			_ = tx.Rollback()
+			t.Fatal(err)
+		}
+		tag := f.rows[len(f.rows)-1]
+		mutate(&tag)
+		tag.Digest = tag.hash(s)
+		err = apply(ctx, tx, s, tag)
+		if tx.Rollback() != nil || !errors.Is(err, ErrGap) {
+			t.Fatal("inconsistent logout tag", err)
+		}
+	}
 	if e = w.cycle(ctx, false); e != nil {
 		t.Fatal("bearer retirement", e)
 	}
@@ -261,6 +316,24 @@ func TestIssuerWriter(t *testing.T) {
 		t.Fatal("retired bearer accepted")
 	}
 	count(2)
+	// Closing a superseded token cannot tombstone a later grant on the same key.
+	old := transport.SHA256([]byte("earlier issuance for b"))
+	f.push(Event{Scope: "generation", Reason: "issued", Target: old, Subject: &who, Horizon: u.ExpiresAt.UnixMilli(), Group: &digest, Complete: true})
+	exec(`INSERT INTO authority_receipts(subject,token_sha256,peer_key,outcome) VALUES($1,$2,$3,'committed')`, who, old, keys[1])
+	f.push(Event{Scope: "generation", Reason: "rotated", Target: old, Subject: &who, Horizon: u.ExpiresAt.UnixMilli(), Group: &digest})
+	f.push(Event{Scope: "peer", Reason: "peer_withdrawn", Target: peers[1], Subject: &who, Horizon: u.ExpiresAt.UnixMilli(), Group: &old})
+	if e = w.cycle(ctx, false); e != nil {
+		t.Fatal("late rotation", e)
+	}
+	count(2)
+	var scoped bool
+	if e = c.QueryRowContext(ctx, `SELECT (SELECT network_serial=3 FROM accounts WHERE id='account')
+ AND (SELECT count(*)=2 FROM authority_leases WHERE deadline IS NULL AND dirty AND peer_id IN ('c','d'))
+ AND (SELECT revision=3 FROM authority_notifications WHERE account_id='account')
+ AND NOT EXISTS(SELECT FROM issuer_fence WHERE scope IN ('peer','application'))
+ AND EXISTS(SELECT FROM issuer_fence WHERE scope='signer' AND reason='signer_withdrawn')`).Scan(&scoped); e != nil || !scoped {
+		t.Fatal("target, serial, or retirement scope", e)
+	}
 	raw, _ := base64.StdEncoding.DecodeString(keys[0])
 	target := transport.SHA256(append([]byte("netbird-ha/v1/resource-peer\x00"), raw...))
 	// A service withdrawal is confined to the service, even when its target
@@ -368,4 +441,33 @@ func TestIssuerWriter(t *testing.T) {
 		t.Fatal(e)
 	}
 	count(0)
+}
+
+func TestScopedPeerDiscriminator(t *testing.T) {
+	s := sample()
+	who := uuid.NewString()
+	corr := transport.SHA256([]byte("sample-correlation"))
+	f := synthetic{scope: s}
+	f.push(Event{Scope: "peer", Reason: "peer_withdrawn", Target: transport.SHA256([]byte("sample-peer")), Subject: &who, Horizon: nowMS() + 5000, Group: &corr})
+	ev := f.rows[0]
+	valid := func(want bool) {
+		t.Helper()
+		ev.Digest = ev.hash(s)
+		if ev.valid(s, Checkpoint{Issued: nowMS()}) != want {
+			t.Fatal("incorrect scoped peer discrimination")
+		}
+	}
+	valid(true)
+	ev.Complete = true
+	valid(false)
+	ev.Complete = false
+	ev.Horizon = 0
+	valid(false)
+	ev.Group = nil
+	valid(true)
+	ev.Horizon = nowMS()
+	valid(false)
+	ev.Group = &corr
+	s.Audience = "netbird-dashboard"
+	valid(false)
 }

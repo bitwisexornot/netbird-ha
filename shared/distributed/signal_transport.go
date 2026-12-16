@@ -1,9 +1,11 @@
-// signal_transport.go|shared/distributed/signal_transport.go|rev 1.0.0
+// signal_transport.go|shared/distributed/signal_transport.go|rev 4.0.0
 
 package distributed
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
 	"hash/fnv"
 	"math/rand/v2"
@@ -27,6 +29,8 @@ const (
 	signalDispatchers    = 4
 	signalQueueDepth     = 16
 	signalQueueBytesMax  = 16 * 1024 * 1024
+	signalMaxPending     = 4096
+	signalReceiptVersion = "NBA\x02"
 )
 
 var (
@@ -48,19 +52,22 @@ type SignalTransport struct {
 	queues  [signalDispatchers]chan queuedSignal
 	bytes   atomic.Int64
 	replays signalReplayWindow
-	handler func(context.Context, Owner, bool, *signal.EncryptedMessage)
+	handler func(context.Context, Owner, bool, *signal.EncryptedMessage) bool
+	mu      sync.Mutex
+	pending map[[sha256.Size]byte]chan bool
 }
 
 type queuedSignal struct {
 	envelope signalEnvelope
 	size     int64
+	deadline time.Time
 }
 
 // NewSignalTransport waits for the exact Redis subscription acknowledgement
 // before returning. The caller owns the Redis client and closes it after Close.
 // The handler must honor its context. Frames for the same recipient are handled
 // in receive order, with separate workers for independent recipient groups.
-func NewSignalTransport(ctx context.Context, client *redis.Client, namespace, node string, secret []byte, handler func(context.Context, Owner, bool, *signal.EncryptedMessage)) (*SignalTransport, error) {
+func NewSignalTransport(ctx context.Context, client *redis.Client, namespace, node string, secret []byte, handler func(context.Context, Owner, bool, *signal.EncryptedMessage) bool) (*SignalTransport, error) {
 	if client == nil || handler == nil {
 		return nil, errors.New("HA Signal requires a Redis client and a message handler")
 	}
@@ -76,6 +83,7 @@ func NewSignalTransport(ctx context.Context, client *redis.Client, namespace, no
 		ctx:     lifetime,
 		cancel:  cancel,
 		handler: handler,
+		pending: make(map[[sha256.Size]byte]chan bool),
 	}
 	sub, err := transport.subscribe()
 	if err != nil {
@@ -105,11 +113,10 @@ func (t *SignalTransport) Close() error {
 	return nil
 }
 
-// Publish submits a verified ingress message to the recipient owner's inbox.
-// Redis acknowledgement establishes inbox availability, and delivery remains
-// best-effort. A message is never retried by this transport after submission.
+// Publish waits for an authenticated owner receipt after the stream write.
+// On timeout the result is uncertain. Never retry an ambiguous dispatch here.
 func (t *SignalTransport) Publish(ctx context.Context, recipient Owner, senderAuthenticated bool, msg *signal.EncryptedMessage) error {
-	if !t.Available() {
+	if !t.Available() || ctx.Err() != nil {
 		return ErrSignalTransportUnavailable
 	}
 	frame, err := t.codec.seal(time.Now(), recipient, senderAuthenticated, msg)
@@ -120,6 +127,20 @@ func (t *SignalTransport) Publish(ctx context.Context, recipient Owner, senderAu
 	defer cancel()
 	stop := context.AfterFunc(t.ctx, cancel)
 	defer stop()
+	id := [sha256.Size]byte(frame[len(frame)-sha256.Size:])
+	receipt := make(chan bool, 1)
+	t.mu.Lock()
+	if len(t.pending) >= signalMaxPending || t.pending[id] != nil {
+		t.mu.Unlock()
+		return ErrSignalTransportUnavailable
+	}
+	t.pending[id] = receipt
+	t.mu.Unlock()
+	defer func() {
+		t.mu.Lock()
+		delete(t.pending, id)
+		t.mu.Unlock()
+	}()
 	count, err := t.client.Publish(publishCtx, signalInbox(t.codec.namespace, recipient.Node), frame).Result()
 	if err != nil {
 		return ErrSignalTransportUnavailable
@@ -127,7 +148,52 @@ func (t *SignalTransport) Publish(ctx context.Context, recipient Owner, senderAu
 	if count == 0 {
 		return ErrSignalNoSubscriber
 	}
-	return nil
+	if count != 1 {
+		return ErrSignalTransportUnavailable
+	}
+	select {
+	case accepted := <-receipt:
+		if accepted && t.Available() && publishCtx.Err() == nil {
+			return nil
+		}
+	case <-publishCtx.Done():
+	}
+	return ErrSignalTransportUnavailable
+}
+
+// The request MAC covers the origin, namespace, destination lease, nonce,
+// timestamp, authentication flags and encrypted message. A different domain
+// binds this receipt to that exact frame without echoing the message.
+func (t *SignalTransport) receipt(id [sha256.Size]byte, accepted bool) []byte {
+	buf := make([]byte, 0, len(signalReceiptVersion)+2*sha256.Size+1)
+	buf = append(buf, signalReceiptVersion...)
+	buf = append(buf, id[:]...)
+	var status byte
+	if accepted {
+		status = 1
+	}
+	buf = append(buf, status)
+	mac := hmac.New(sha256.New, t.codec.key[:])
+	_, _ = mac.Write(buf)
+	return mac.Sum(buf)
+}
+
+func (t *SignalTransport) resolveReceipt(payload string) {
+	const status = len(signalReceiptVersion) + sha256.Size
+	if len(payload) != status+1+sha256.Size || payload[status] > 1 {
+		return
+	}
+	id := [sha256.Size]byte([]byte(payload[len(signalReceiptVersion):status]))
+	accepted := payload[status] == 1
+	if !hmac.Equal([]byte(payload), t.receipt(id, accepted)) {
+		return
+	}
+	t.mu.Lock()
+	if ch := t.pending[id]; ch != nil {
+		delete(t.pending, id)
+		ch <- accepted
+	}
+	t.mu.Unlock()
 }
 
 func signalInbox(namespace, node string) string {
@@ -224,6 +290,10 @@ func (t *SignalTransport) receive(sub *redis.PubSub) {
 }
 
 func (t *SignalTransport) enqueue(payload string) {
+	if len(payload) >= len(signalReceiptVersion) && payload[:len(signalReceiptVersion)] == signalReceiptVersion {
+		t.resolveReceipt(payload)
+		return
+	}
 	if len(payload) > signalEnvelopeMax {
 		return
 	}
@@ -241,7 +311,7 @@ func (t *SignalTransport) enqueue(payload string) {
 	_, _ = index.Write([]byte(envelope.message.RemoteKey))
 	queue := t.queues[index.Sum32()%signalDispatchers]
 	select {
-	case queue <- queuedSignal{envelope: envelope, size: size}:
+	case queue <- queuedSignal{envelope: envelope, size: size, deadline: now.Add(signalDeliveryLimit)}:
 	case <-t.ctx.Done():
 		t.bytes.Add(-size)
 	default:
@@ -254,13 +324,18 @@ func (t *SignalTransport) deliver(queue <-chan queuedSignal) {
 	for item := range queue {
 		if t.ctx.Err() == nil {
 			envelope := item.envelope
-			deadline := time.Now().Add(signalDeliveryLimit)
+			deadline := item.deadline
 			if envelope.expires.Before(deadline) {
 				deadline = envelope.expires
 			}
 			ctx, cancel := context.WithDeadline(t.ctx, deadline)
 			if ctx.Err() == nil {
-				t.handler(ctx, envelope.owner, envelope.senderAuthenticated, envelope.message)
+				accepted := t.handler(ctx, envelope.owner, envelope.senderAuthenticated, envelope.message)
+				if ctx.Err() == nil {
+					// A lost reply becomes Unavailable at the caller's deadline.
+					reply := t.receipt(envelope.requestMAC, accepted)
+					_ = t.client.Publish(ctx, signalInbox(t.codec.namespace, envelope.origin), reply).Err()
+				}
 			}
 			cancel()
 		}

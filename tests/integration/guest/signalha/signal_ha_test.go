@@ -1,4 +1,4 @@
-// signal_ha_test.go|tests/integration/guest/signalha/signal_ha_test.go|rev 0.1.0
+// signal_ha_test.go|tests/integration/guest/signalha/signal_ha_test.go|rev 4.0.0
 
 //go:build stage04_signal && linux
 
@@ -359,7 +359,7 @@ func TestSignalQEMUPair(t *testing.T) {
 	isolatedStream := right.open(t, isolated, codes.OK)
 	require.Positive(t, registryTTL(t, r, leaseKey(cfg.IsolatedNamespace, isolated)))
 	require.Negative(t, registryTTL(t, r, leaseKey(cfg.PrimaryNamespace, isolated)))
-	require.NoError(t, left.send(t, stable, isolated, "wrong-namespace"))
+	require.Equal(t, codes.Unavailable, status.Code(left.send(t, stable, isolated, "wrong-namespace")))
 	expectNoMessage(t, isolatedStream)
 	require.NoError(t, right.send(t, isolated, isolated, "isolated-local"))
 	expectMessage(t, isolatedStream, isolated, isolated, "isolated-local")

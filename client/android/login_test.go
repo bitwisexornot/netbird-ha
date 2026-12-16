@@ -1,8 +1,11 @@
+// login_test.go | client/android/login_test.go | rev 4.0.0
 package android
 
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/netbirdio/netbird/client/internal/portal"
 )
 
 // NewAuth must reuse the configuration already at cfgPath rather than building a fresh one.
@@ -47,5 +50,39 @@ func TestNewAuth_CreatesConfigWhenAbsent(t *testing.T) {
 	}
 	if auth.cfgPath != cfgPath {
 		t.Errorf("cfgPath = %q, want %q", auth.cfgPath, cfgPath)
+	}
+}
+
+func TestAndroidEnrollmentRoot(t *testing.T) {
+	root, err := enrollmentRoot("/data/user/10/example/cache")
+	if err != nil || root != "/data/user/10/example/no_backup" {
+		t.Fatal("inconsistent service and activity trust roots")
+	}
+	for _, path := range []string{"", "cache", "/cache", "/data/cache/", "/data/user/10/example/cache/../cache", "/data/user/10/example/tmp"} {
+		if _, err := enrollmentRoot(path); err == nil {
+			t.Fatal("accepted untrusted cache directory")
+		}
+	}
+}
+
+type blockedInput struct{ active bool }
+
+func (in blockedInput) Active() bool     { return in.active }
+func (blockedInput) NoBackupDir() string { panic("blocked activity accessed enrollment") }
+func (blockedInput) ReadField(string, string, string) ([]byte, error) {
+	panic("blocked activity prompted")
+}
+
+func TestNoBackgroundLoginProbe(t *testing.T) {
+	var a Auth
+	for _, tc := range []struct {
+		input PortalInput
+		tv    bool
+	}{
+		{nil, false}, {blockedInput{}, false}, {blockedInput{active: true}, true},
+	} {
+		if err := a.login(tc.input, tc.tv); err != portal.ErrStale {
+			t.Fatalf("unattended login allowed: %v", err)
+		}
 	}
 }

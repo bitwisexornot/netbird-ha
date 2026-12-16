@@ -64,6 +64,23 @@ On a new, empty database choose an explicit local account ID, local owner ID and
 }
 ```
 
+### Enroll additional people at first installation
+
+On an empty site only, the same plan can include up to 128 additional reviewed identities as ordinary users. The `newSite` record remains the sole owner. The following two optional fields sit beside `newSite`. Each account ID must match the owner's account. The local user IDs and issuer subject UUIDs must be unique, including against the owner. Supply no other role or issuer in a new binding.
+
+```json
+{
+  "initialUsers": [
+    {"accountID": "new-account-id", "userID": "engineer-site-a", "subject": "73955187-c4c5-47b4-aafc-ae634ce47348"}
+  ],
+  "icmpMembers": ["new-owner-id", "engineer-site-a"]
+}
+```
+
+Omit `icmpMembers` for a site without an initial traffic policy. A list of at least two distinct enrolled local IDs creates one manual group named **Commissioned ICMP** with one bidirectional ICMP rule scoped to that group. The named users' enrolled peers inherit this membership, including future peers. Keep this in mind when approving the list. The rule conveys no route, forwarding, TCP, UDP or administrative access. Remove the policy through a reviewed Management operation when commissioning ends. The installer never adds the All group to the policy.
+
+Compare both lists, every ID, group scope and intended policy with the signed dry run. The approval digest binds both lists. A role change after commissioning requires separately reviewed maintenance. Management refuses local role drift at sign-in. A new grant cannot correct a mismatched local binding.
+
 ## Review, apply and recover
 
 Run the following with a restrictive umask in a root shell. Check the database and schema identity, every row, every target mapping and `blockers` in the protected report. The digest ties the reviewed configuration to the ordered inventory and database. It is an integrity check. Independent owner approval is an operational requirement.

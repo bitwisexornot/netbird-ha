@@ -1,4 +1,4 @@
-// gateway.go|management/server/workload/gateway.go|rev 2.0.0
+// gateway.go|management/server/workload/gateway.go|rev 4.0.0
 package workload
 
 import (
@@ -370,18 +370,28 @@ func (s *Gateway) disclosure(ctx context.Context, w http.ResponseWriter, r Resul
     AND until_utc=$3 AND until_utc>clock_timestamp())`, s.cfg.Grant.ID, r.Operation, time.UnixMilli(r.Until)).Scan(&ok); e != nil || !ok {
 			return errDenied
 		}
-		limit := min(r.Until, time.Now().UnixMilli()+250)
-		ctl := http.NewResponseController(w)
-		if ctl.SetWriteDeadline(time.UnixMilli(limit)) != nil || time.Now().UnixMilli() >= limit {
-			return errDenied
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Content-Length", dec(int64(len(data))))
-		if _, err := w.Write(data); err != nil {
-			return errDenied
-		}
-		return ctl.Flush()
+		return deliver(ctx, w, data, r.Until, s.current)
 	})
+}
+
+// Never retry or append an error to a partially written protected result.
+// After a transport failure the original operation remains authoritative.
+func deliver(ctx context.Context, w http.ResponseWriter, data []byte, until int64, current func() bool) error {
+	limit := min(until, time.Now().UnixMilli()+250)
+	if end, ok := ctx.Deadline(); ok {
+		limit = min(limit, end.UnixMilli())
+	}
+	ctl := http.NewResponseController(w)
+	active := func() bool { return ctx.Err() == nil && time.Now().UnixMilli() < limit }
+	if !active() || !current() || ctl.SetWriteDeadline(time.UnixMilli(limit)) != nil || !active() {
+		return errDenied
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Length", dec(int64(len(data))))
+	if n, err := w.Write(data); n != len(data) || err != nil || !active() || ctl.Flush() != nil || !active() {
+		return errDenied
+	}
+	return nil
 }
 
 func (s *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -394,21 +404,22 @@ func (s *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if result, ok := answer.(Result); ok && result.Until != 0 {
-		if !s.current() {
-			w.WriteHeader(http.StatusForbidden)
-			return
-		}
 		if result.Action == "pat_access" {
-			if s.disclosure(r.Context(), w, result) != nil && w.Header().Get("Content-Length") == "" {
-				w.WriteHeader(http.StatusForbidden)
+			err = s.disclosure(r.Context(), w, result)
+		} else {
+			var data []byte
+			data, err = json.Marshal(result)
+			if err == nil {
+				err = deliver(r.Context(), w, data, result.Until, s.current)
 			}
-			return
 		}
-		deadline := time.UnixMilli(result.Until)
-		if !time.Now().Before(deadline) || http.NewResponseController(w).SetWriteDeadline(deadline) != nil {
+		if err != nil {
+			if w.Header().Get("Content-Length") != "" {
+				panic(http.ErrAbortHandler)
+			}
 			w.WriteHeader(http.StatusForbidden)
-			return
 		}
+		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(answer)

@@ -1,4 +1,4 @@
-// query.go|management/server/issuerstate/query.go|rev 2.1.0
+// query.go|management/server/issuerstate/query.go|rev 4.0.0
 
 package issuerstate
 
@@ -22,7 +22,10 @@ var baseDDL string
 //go:embed reader_upgrade.sql
 var readerDDL string
 
-var Schema = baseDDL + "\n" + readerDDL
+//go:embed scope_upgrade.sql
+var scopeDDL string
+
+var Schema = baseDDL + "\n" + readerDDL + "\n" + scopeDDL
 
 type Queryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row

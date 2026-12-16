@@ -1,4 +1,4 @@
-// protocol.go|management/server/issuerstate/protocol.go|rev 2.0.0
+// protocol.go|management/server/issuerstate/protocol.go|rev 4.0.0
 
 // Package issuerstate consumes a signed private stream on the Management writer.
 package issuerstate
@@ -123,7 +123,11 @@ func (e Event) valid(s Scope, cp Checkpoint) bool {
 			return true
 		}
 	case "peer":
-		return e.Subject != nil && transport.Digest(e.Target) && e.Reason == "peer_withdrawn"
+		if e.Subject == nil || !transport.Digest(e.Target) || e.Target == Zero || e.Reason != "peer_withdrawn" || e.Complete {
+			return false
+		}
+		// Administrative commands are durable. Logout names a single generation.
+		return e.Group == nil && e.Horizon == 0 || s.Audience == nbjwt.CLIAudience && e.Group != nil && *e.Group != Zero && e.Horizon > 0
 	case "resource":
 		return e.Subject == nil && e.Target == audience && e.Reason == "resource_withdrawn"
 	case "application":

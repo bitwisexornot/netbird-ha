@@ -1,4 +1,4 @@
-// session.go | client/internal/portal/session.go | rev 2.0.0
+// session.go | client/internal/portal/session.go | rev 4.0.0
 package portal
 
 import (
@@ -22,20 +22,19 @@ type Failure string
 func (e Failure) Error() string { return string(e) }
 
 const (
-	ErrRejected          Failure = "invalid credentials"
-	ErrFactorRequired    Failure = "a current second factor is required"
-	ErrFactorInvalid     Failure = "second factor rejected, sign in again with a fresh current code"
-	ErrLogoutUnconfirmed Failure = "peer operation succeeded, portal logout unconfirmed, reconnect with the existing peer key and reconcile the portal"
-	ErrLocked            Failure = "account locked"
-	ErrDenied            Failure = "access denied"
-	ErrInvalid           Failure = "invalid enrollment request"
-	ErrMedia             Failure = "unsupported media type"
-	ErrRate              Failure = "sign-in rate limited"
-	ErrOffline           Failure = "sign-in temporarily unavailable"
-	ErrIdentity          Failure = "invalid identity or unexpected account"
-	ErrUnknown           Failure = "session outcome unknown, reconcile before signing in again"
-	ErrStale             Failure = "sign-in attempt expired or superseded"
-	ErrBusy              Failure = "a sign-in is already in progress"
+	ErrRejected       Failure = "invalid credentials"
+	ErrFactorRequired Failure = "a current second factor is required"
+	ErrFactorInvalid  Failure = "second factor rejected, sign in again with a fresh current code"
+	ErrLocked         Failure = "account locked"
+	ErrDenied         Failure = "access denied"
+	ErrInvalid        Failure = "invalid enrollment request"
+	ErrMedia          Failure = "unsupported media type"
+	ErrRate           Failure = "sign-in rate limited"
+	ErrOffline        Failure = "sign-in temporarily unavailable"
+	ErrIdentity       Failure = "invalid identity or unexpected account"
+	ErrUnknown        Failure = "session outcome unknown, reconcile before signing in again"
+	ErrStale          Failure = "sign-in attempt expired or superseded"
+	ErrBusy           Failure = "a sign-in is already in progress"
 )
 
 type Credentials struct {
@@ -44,7 +43,10 @@ type Credentials struct {
 	TOTP     string `json:"totp"`
 }
 
-func (c Credentials) encode() ([]byte, error) {
+func (c Credentials) encode(peer string) ([]byte, error) {
+	if !jwt.ValidPeerSHA256(peer) {
+		return nil, ErrInvalid
+	}
 	if c.TOTP == "" {
 		return nil, ErrFactorRequired
 	}
@@ -59,14 +61,17 @@ func (c Credentials) encode() ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(c); err != nil || buf.Len() > 4096 {
+	if err := enc.Encode(struct {
+		Credentials
+		PeerSHA256 string `json:"peer_sha256"`
+	}{c, peer}); err != nil || buf.Len() > 4096 {
 		return nil, ErrInvalid
 	}
 	return buf.Bytes(), nil
 }
 
 type grant struct {
-	compact          string
+	compact          []byte
 	deadline, signed time.Time
 }
 
@@ -74,6 +79,7 @@ type grant struct {
 // A write consumes the only generation before it leaves the process.
 type Session struct {
 	site     *Site
+	peer     string
 	client   *http.Client
 	mu       sync.Mutex
 	current  grant
@@ -82,18 +88,22 @@ type Session struct {
 	cancel   context.CancelFunc
 }
 
-func (s *Site) NewSession() (*Session, error) {
-	client, err := jwt.NewTLSClient(s.Origin(), s.config.Identity.CAFile)
+func (s *Site) NewSession(peer string) (*Session, error) {
+	if !jwt.ValidPeerSHA256(peer) {
+		return nil, ErrInvalid
+	}
+	client, err := jwt.NewPortalTLSClient(s.Origin(), s.config.Identity.CAFile)
 	if err != nil {
 		return nil, ErrSite
 	}
-	return &Session{site: s, client: client}, nil
+	return &Session{site: s, client: client, peer: peer}, nil
 }
 
 func (s *Session) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.serial++
+	clear(s.current.compact)
 	s.current = grant{}
 	if s.cancel != nil {
 		s.cancel()
@@ -102,7 +112,7 @@ func (s *Session) Close() {
 }
 
 func (s *Session) Login(ctx context.Context, c Credentials) error {
-	payload, err := c.encode()
+	payload, err := c.encode(s.peer)
 	if err != nil {
 		return err
 	}
@@ -111,6 +121,8 @@ func (s *Session) Login(ctx context.Context, c Credentials) error {
 }
 
 func (s *Session) Logout(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	err := s.write(ctx, "/session/logout", nil)
 	s.Close()
 	return err
@@ -122,7 +134,7 @@ func (s *Session) Capability() (string, error) {
 	if !time.Now().Before(s.current.deadline) || !time.Now().Before(s.current.signed) {
 		return "", ErrStale
 	}
-	return s.current.compact, nil
+	return string(s.current.compact), nil
 }
 
 func (s *Session) write(ctx context.Context, path string, body []byte) error {
@@ -137,7 +149,8 @@ func (s *Session) write(ctx context.Context, path string, body []byte) error {
 		s.mu.Unlock()
 		return ErrStale
 	}
-	if path != "/session" && (!started.Before(old.deadline) || !started.Before(old.signed) || old.compact == "") {
+	if path != "/session" && (!started.Before(old.deadline) || !started.Before(old.signed) || len(old.compact) == 0) {
+		clear(s.current.compact)
 		s.current = grant{}
 		s.mu.Unlock()
 		return ErrStale
@@ -152,11 +165,13 @@ func (s *Session) write(ctx context.Context, path string, body []byte) error {
 	s.mu.Unlock()
 
 	next, err := s.exchange(ctx, path, body, old, started)
+	clear(old.compact)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.cancel = nil
 	s.inflight = false
 	if n != s.serial || ctx.Err() != nil {
+		clear(next.compact)
 		return ErrUnknown
 	}
 	if err == nil {
@@ -184,7 +199,7 @@ func (s *Session) exchange(ctx context.Context, path string, body []byte, old gr
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	} else {
-		req.Header.Set("Authorization", "Bearer "+old.compact)
+		req.Header.Set("Authorization", "Bearer "+string(old.compact))
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {
@@ -201,6 +216,7 @@ func (s *Session) exchange(ctx context.Context, path string, body []byte, old gr
 		return grant{}, ErrUnknown
 	}
 	fields, err := decodeObject(b)
+	defer clear(fields["access_token"])
 	if err != nil {
 		return grant{}, ErrUnknown
 	}
@@ -219,14 +235,14 @@ func (s *Session) exchange(ctx context.Context, path string, body []byte, old gr
 		return grant{}, ErrUnknown
 	}
 	claims, err := s.site.Verify(ctx, raw)
-	if err != nil {
+	if err != nil || claims.PeerSHA256 != s.peer {
 		return grant{}, ErrIdentity
 	}
 	remaining := min(time.Duration(seconds)*time.Second, claims.ExpiresAt.Sub(started))
 	if remaining <= 0 || !time.Now().Before(started.Add(remaining)) || !time.Now().Before(claims.ExpiresAt) || claims.ExpiresAt.After(started.Add(time.Hour+time.Second)) {
 		return grant{}, ErrStale
 	}
-	return grant{compact: raw, deadline: started.Add(remaining), signed: claims.ExpiresAt}, nil
+	return grant{compact: []byte(raw), deadline: started.Add(remaining), signed: claims.ExpiresAt}, nil
 }
 
 // Decode exactly one flat JSON object and reject duplicate keys before typing.
@@ -287,10 +303,11 @@ func refusal(status int, m map[string]json.RawMessage) error {
 	return ErrUnknown
 }
 
-// Enroll submits one verified capability and immediately requests portal logout.
-// Remote logout never substitutes for withdrawing the independent peer lease.
-func (s *Site) Enroll(ctx context.Context, credentials Credentials, submit func(context.Context, string) error) error {
-	session, err := s.NewSession()
+// Enroll redeems a single peer-bound generation. On success, discard local
+// credential state without retiring the generation that backs the active lease.
+// On failure or uncertainty, request retirement and reconcile the journal.
+func (s *Site) Enroll(ctx context.Context, credentials Credentials, peer string, submit func(context.Context, string) error) error {
+	session, err := s.NewSession(peer)
 	if err != nil {
 		return err
 	}
@@ -304,12 +321,12 @@ func (s *Site) Enroll(ctx context.Context, credentials Credentials, submit func(
 		err = submit(s.OperationContext(bounded, session.current.signed), raw)
 		cancel()
 	}
+	if err == nil {
+		return nil
+	}
 	logout, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if session.Logout(logout) != nil {
-		if err == nil {
-			return ErrLogoutUnconfirmed
-		}
 		return errors.Join(err, errors.New("portal logout also unconfirmed, reconcile before signing in again"))
 	}
 	return err

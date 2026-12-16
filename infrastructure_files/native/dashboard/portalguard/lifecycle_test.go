@@ -1,4 +1,4 @@
-// lifecycle_test.go|infrastructure_files/native/dashboard/portalguard/lifecycle_test.go|rev 2.1.0
+// lifecycle_test.go|infrastructure_files/native/dashboard/portalguard/lifecycle_test.go|rev 4.0.0
 package main
 
 import (
@@ -15,7 +15,7 @@ import (
 func TestGuardLifecycle(t *testing.T) {
 	var calls atomic.Int32
 	const origin = "https://example.com"
-	const credentials = `{"username":"fixture","password":"synthetic","totp":"000001"}`
+	const credentials = `{"username":"fixture","password":"synthetic","totp":"000001","peer_sha256":"abababababababababababababababababababababababababababababababab"}`
 	const issued = `{"token_type":"Bearer","expires_in":30,"access_token":"aa.bb.cc"}`
 	portal := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -78,6 +78,8 @@ func TestGuardLifecycle(t *testing.T) {
 	send(login, "https://other.example", credentials, "", 403, "")
 	send(login, origin, strings.Replace(credentials, "000001", "", 1), "", 400, "")
 	send(login, origin, strings.Replace(credentials, "000001", "1", 1), "", 400, "")
+	send(login, origin, `{"username":"fixture","password":"synthetic","totp":"000001"}`, "", 400, "")
+	send(login, origin, strings.Replace(credentials, "peer_sha256", "mcp_stop_sha256", 1), "", 400, "")
 	send(login, origin, credentials, "", 200, issued)
 	send(renew, origin, "", "Bearer aa.bb.cc", 404, "")
 	send(logout, origin, "", "Bearer aa.bb.cc", 200, `{"revoked":true}`)

@@ -171,6 +171,11 @@ func TestAuthorityBindingAndGroups(t *testing.T) {
 		t.Fatal("nontransactional reconciliation permitted")
 	}
 	reconcile(t, db, user)
+	a.Groups = []string{"Unknown", "Engineering", "Admin"}
+	normalized, err := s.Resolve(ctx, a)
+	if err != nil || len(normalized.Groups) != 1 || normalized.Groups[0] != "Engineering" || a.Groups[0] != "Unknown" || a.Groups[2] != "Admin" {
+		t.Fatal("permutation must not change the snapshot or mutate the assertion", err)
+	}
 	a.Groups = nil
 	denied, err := s.Resolve(ctx, a)
 	if !errors.Is(err, ErrGroupWithdrawal) || len(denied.Groups) != 0 {
@@ -480,5 +485,24 @@ func TestAuthoritySuspensionFence(t *testing.T) {
 	}
 	if _, err := s.Resolve(ctx, a); err == nil {
 		t.Fatal("pre-disablement bearer accepted")
+	}
+}
+
+func TestUnreviewedRoleDrift(t *testing.T) {
+	s, db := fixture(t)
+	// A binding can drift without directly changing the local user. In
+	// this case neither the age fence nor user-change trigger can save us.
+	if err := db.Exec(`UPDATE authority_bindings SET approved_role='user' WHERE subject=?`, subject).Error; err != nil {
+		t.Fatal(err)
+	}
+	if s.Ready(t.Context()) == nil {
+		t.Fatal("unreviewed owner accepted at startup")
+	}
+	for _, audience := range []string{"netbird-dashboard", "netbird-cli"} {
+		user := assertion()
+		user.Audience = audience
+		if _, err := s.Resolve(t.Context(), user); !errors.Is(err, ErrDenied) {
+			t.Fatalf("%s accepted mismatched role or unexpected error: %v", audience, err)
+		}
 	}
 }

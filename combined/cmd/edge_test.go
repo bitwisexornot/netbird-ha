@@ -1,4 +1,4 @@
-// edge_test.go | combined/cmd/edge_test.go | rev 0.85.1
+// edge_test.go | combined/cmd/edge_test.go | rev 4.0.0
 
 package cmd
 
@@ -21,7 +21,7 @@ func TestStage06CombinedTrustedProxyConfig(t *testing.T) {
   listenAddress: "192.0.2.50:8443"
   exposedAddress: "https://netbird.example.test"
   authSecret: "fixture-relay-secret"
-  reverseProxy:
+` + enrolledIdentity + `  reverseProxy:
 `
 	t.Run("finite IPv4 and IPv6", func(t *testing.T) {
 		clearCombinedConfigEnvironment(t)

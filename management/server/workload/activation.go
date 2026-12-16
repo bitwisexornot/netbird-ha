@@ -1,4 +1,4 @@
-// activation.go|management/server/workload/activation.go|rev 2.0.0
+// activation.go|management/server/workload/activation.go|rev 4.0.0
 package workload
 
 import (
@@ -87,15 +87,45 @@ func (r release) matches(doc boundary) bool {
 		r.Proxy == doc.Evidence["proxyBinary"] && r.Client == doc.Evidence["nativeClient"]
 }
 
+// Each arm attests the exact reviewed boundary and the retained artifacts
+// for a single family. The site signature covers these commitments too.
+type qualification struct {
+	Family   string            `json:"family"`
+	Boundary string            `json:"boundarySHA256"`
+	Stream   string            `json:"streamID"`
+	Epoch    int64             `json:"epoch"`
+	Observed int64             `json:"observed"`
+	Expires  int64             `json:"expires"`
+	Evidence map[string]string `json:"evidence"`
+}
+
+func (q qualification) valid(b boundary, hash string, seen map[string]bool, now int64) bool {
+	a := b.Activation
+	if len(a.Scopes) != 1 || q.Family == "" || a.Scopes[q.Family].Family != q.Family || q.Boundary != hash ||
+		q.Stream != a.Stream || q.Epoch != a.Epoch || q.Observed <= 0 || q.Observed > now || q.Expires <= now ||
+		q.Expires > a.ValidUntil || q.Expires-q.Observed > 86400 ||
+		!validSet(q.Evidence, []string{"statusRequest", "statusResponse", "wrongCallerRefused", "peerWithdrawal", "scopeValidation", "reservationRecovery", "exclusiveStream"}) {
+		return false
+	}
+	for _, h := range q.Evidence {
+		if seen[h] || h == hash || h == a.Gates[families[q.Family].Gate] {
+			return false
+		}
+		seen[h] = true
+	}
+	return true
+}
+
 type enrollment struct {
-	ReleaseFile    string               `json:"releaseFile"`
-	ReleaseKey     string               `json:"releaseKey"`
-	Version        int                  `json:"version"`
-	Archive        string               `json:"archiveSHA256"`
-	ReviewKeys     map[string]string    `json:"reviewKeys"`
-	Boundaries     map[string]string    `json:"boundaries"`
-	BoundaryHashes map[string]string    `json:"boundarySHA256"`
-	Duties         map[string]reference `json:"duties"`
+	Qualification  map[string]qualification `json:"qualification"`
+	ReleaseFile    string                   `json:"releaseFile"`
+	ReleaseKey     string                   `json:"releaseKey"`
+	Version        int                      `json:"version"`
+	Archive        string                   `json:"archiveSHA256"`
+	ReviewKeys     map[string]string        `json:"reviewKeys"`
+	Boundaries     map[string]string        `json:"boundaries"`
+	BoundaryHashes map[string]string        `json:"boundarySHA256"`
+	Duties         map[string]reference     `json:"duties"`
 }
 type reference struct {
 	Arm    string `json:"arm"`
@@ -213,8 +243,8 @@ func signed(path, domain string, b []byte, keys map[string]string, owners []stri
 func loadEnrollment(p deployment.Profile, family string) (boundary, reference, error) {
 	var e enrollment
 	data, err := deployment.Read(p.CredentialFile)
-	if err != nil || digest(data) != p.CredentialSHA256 || transport.Decode(data, &e) != nil || e.Version != 2 ||
-		len(e.Boundaries) != 2 || len(e.BoundaryHashes) != 2 || !signed(p.CredentialFile, domain+"/site", data, e.ReviewKeys, reviewers) {
+	if err != nil || digest(data) != p.CredentialSHA256 || transport.Decode(data, &e) != nil || e.Version != 3 || len(e.Qualification) != 2 || len(e.Duties) != 1 ||
+		len(e.Boundaries) != 2 || len(e.BoundaryHashes) != 2 || !signed(p.CredentialFile, domain+"/site-v3", data, e.ReviewKeys, reviewers) {
 		return boundary{}, reference{}, errDenied
 	}
 	var accepted release
@@ -236,7 +266,8 @@ func loadEnrollment(p deployment.Profile, family string) (boundary, reference, e
 		body, err := deployment.Read(path)
 		var doc boundary
 		if err != nil || digest(body) != e.BoundaryHashes[arm] || !signed(path, boundaryVersion, body, e.ReviewKeys, reviewers) ||
-			transport.Decode(body, &doc) != nil || !doc.check(p, arm, e.Archive, seen) || doc.Release != digest(releaseData) || !accepted.matches(doc) {
+			transport.Decode(body, &doc) != nil || !doc.check(p, arm, e.Archive, seen) || doc.Release != digest(releaseData) || !accepted.matches(doc) ||
+			!e.Qualification[arm].valid(doc, e.BoundaryHashes[arm], seen, time.Now().Unix()) {
 			return boundary{}, reference{}, errDenied
 		}
 		arms[arm] = doc
@@ -250,14 +281,19 @@ func loadEnrollment(p deployment.Profile, family string) (boundary, reference, e
 		}
 		seen[r.Digest] = true
 	}
-	if setup, ok := e.Duties["setup"]; ok && setup.Arm != e.Duties["machine"].Arm {
-		return boundary{}, reference{}, errDenied
-	}
 	ref, ok := e.Duties[family]
 	if !ok {
 		return boundary{}, reference{}, errDenied
 	}
-	return arms[ref.Arm], ref, nil
+	// Both independent approvals constrain every downstream deadline, even
+	// when only the other arm has the shorter qualification. Narrow the
+	// runtime copy after checking the original signed bytes for both arms.
+	selected := arms[ref.Arm]
+	selected.Activation.ValidUntil = min(selected.Activation.ValidUntil, e.Qualification["A"].Expires, e.Qualification["B"].Expires)
+	if selected.Activation.ValidUntil <= time.Now().Unix() {
+		return boundary{}, reference{}, errDenied
+	}
+	return selected, ref, nil
 }
 
 // Canonical rights bytes are part of the signed local approval packet.

@@ -1,4 +1,4 @@
-// policy_test.go|management/server/resourcegate/policy_test.go|rev 2.1.0
+// policy_test.go|management/server/resourcegate/policy_test.go|rev 4.0.0
 package resourcegate
 
 import (
@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"flag"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,7 +35,7 @@ func fixture(t *testing.T) (*Manager, Policy, *pb.ResourceIntent, *pb.ResourcePr
 	p := Policy{ListenerAddress: "100.89.0.9:8443", ListenerDevice: "wt0", ListenerKey: base64.StdEncoding.EncodeToString(listener), Mode: "resource", Account: "a", Service: "s", Proxy: "proxy", Cluster: "proxy.example.test", ProxyTokenID: "registered",
 		ClientLeaf: deployment.SHA([]byte("caller")), ManagementKey: hex.EncodeToString(pub), Origin: "https://api.example.test:8443",
 		Deployment: uuid.NewString(), Org: uuid.NewString(), Resource: uuid.NewString(), Stream: uuid.NewString(), Epoch: 1,
-		Issuer: "https://auth.example", DecisionKey: deployment.SHA([]byte("decision")), ReceiptKey: deployment.SHA([]byte("receipt")), Audience: "netbird-proxy-sales", Revision: 17, Until: now + 60000, BackendIP: "10.22.5.9", BackendPort: 8443, SAN: "app.example.test", Leaf: deployment.SHA([]byte("server")),
+		Issuer: "https://auth.example", DecisionKey: deployment.SHA([]byte("decision")), ReceiptKey: deployment.SHA([]byte("receipt")), Audience: "netbird-proxy-sales", Revision: 17, Until: now + 60000, BackendIP: "10.22.5.9", BackendPrefixes: []string{"10.22.5.0/24"}, BackendPlan: deployment.SHA([]byte("10.22.5.0/24\n")), BackendPort: 8443, SAN: "app.example.test", Leaf: deployment.SHA([]byte("server")),
 		Routes: []Route{{"POST", "/api/v2/dispatch"}}}
 	if e = p.Validate(); e != nil {
 		t.Fatal(e)
@@ -142,6 +143,10 @@ var schema string
 
 //go:embed resource_evidence.sql
 var evidenceSQL string
+
+//go:embed resource_recovery.sql
+var recoverySQL string
+
 var pg = flag.Bool("resource-local-pg", false, "use an isolated disposable PostgreSQL database named nbha_resource_v3_test")
 
 func TestDurableResource(t *testing.T) {
@@ -157,7 +162,10 @@ func TestDurableResource(t *testing.T) {
 	if _, e = db.Exec(schema); e != nil || journalReady(db) {
 		t.Fatalf("old journal readiness: %v", e)
 	}
-	if _, e = db.Exec(evidenceSQL); e != nil || !journalReady(db) {
+	if _, e = db.Exec(evidenceSQL); e != nil || journalReady(db) {
+		t.Fatalf("partial upgrade readiness: %v", e)
+	}
+	if _, e = db.Exec(recoverySQL); e != nil || !journalReady(db) {
 		t.Fatalf("upgraded journal readiness: %v", e)
 	}
 	if _, e = db.Exec(`CREATE TABLE authority_leases(subject uuid, peer_id text,peer_key text);
@@ -201,9 +209,23 @@ func TestDurableResource(t *testing.T) {
 	if e != nil || !p.Verify(i, g, time.Now().UnixMilli()) {
 		t.Fatalf("initial reserve rejected: %v", e)
 	}
-	if _, e = call(); e == nil {
-		t.Fatal("duplicate reserve")
+	if again, err := call(); err != nil || !bytes.Equal(again.Signature, g.Signature) || again.IssuedMs != g.IssuedMs || again.ExpiresMs != g.ExpiresMs {
+		t.Fatal("retry lost original reservation")
 	}
+	i.ProofSha256 = deployment.SHA([]byte("wrong-proof"))
+	if _, err := call(); err == nil {
+		t.Fatal("wrong reservation proof")
+	}
+	i.ProofSha256 = g.ProofSha256
+	if again, err := call(); err != nil || !bytes.Equal(again.Signature, g.Signature) {
+		t.Fatal("explicit proof recovery")
+	}
+	i.ProofSha256 = ""
+	i.BodySha256 = deployment.SHA([]byte("[]"))
+	if _, err := call(); err == nil {
+		t.Fatal("changed reservation intent")
+	}
+	i.BodySha256 = deployment.SHA([]byte("{}"))
 	i.Phase = pb.ResourceIntent_DISPATCH
 	i.ProofSha256 = g.ProofSha256
 	i.BodySha256 = deployment.SHA([]byte("[]"))
@@ -211,6 +233,9 @@ func TestDurableResource(t *testing.T) {
 		t.Fatal("changed dispatch")
 	}
 	i.BodySha256 = deployment.SHA([]byte("{}"))
+	// The dispatch is shorter than the original reservation. Subsequent lease
+	// renewal cannot extend this operation or its historical readback.
+	lease = time.UnixMilli(g.ExpiresMs - 100)
 	type attempt struct {
 		actor int
 		won   bool
@@ -234,6 +259,7 @@ func TestDurableResource(t *testing.T) {
 	if _, e = call(); e == nil {
 		t.Fatal("duplicate dispatch")
 	}
+	lease = time.Now().Add(30 * time.Second)
 	i.Phase = pb.ResourceIntent_OBSERVED
 	i.ObservedStatus = 201
 	if _, e = call(); e == nil {
@@ -245,8 +271,14 @@ func TestDurableResource(t *testing.T) {
 	if _, e = call(); e != nil {
 		t.Fatal(e)
 	}
-	if _, e = call(); e == nil {
-		t.Fatal("duplicate observation")
+	if seen, err := call(); err != nil || seen.ExpiresMs != g.ExpiresMs-100 {
+		t.Fatal("exact observation readback extended deadline")
+	}
+	if _, err := db.Exec(`UPDATE resource_dispatch SET phase_until_ms=management_issued_ms+1 WHERE operation_id=$1`, i.OperationId); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(); err == nil {
+		t.Fatal("accepted expired observation")
 	}
 	if _, e = db.Exec(`DELETE FROM authority_live_peers WHERE peer_id='listener'`); e != nil {
 		t.Fatal(e)
@@ -399,11 +431,49 @@ func testDecisionJournal(t *testing.T, db *sql.DB) {
 	}
 	i.Phase = pb.ResourceIntent_OBSERVED
 	i.ObservedStatus = 200
-	if !advance() || advance() {
-		t.Fatal("one observation required")
+	if !advance() {
+		t.Fatal("first observation")
+	}
+	if !advance() {
+		t.Fatal("exact observation recovery")
 	}
 	var count int
 	if e := db.QueryRow("SELECT count(*) FROM resource_dispatch WHERE decision_id=$1 AND owner_request_sha256=$2 AND decision_reply_sha256=$3 AND decision_request_sha256=$4", d.ID, commitment, deployment.SHA(original), i.DecisionRequestSha256).Scan(&count); e != nil || count != 1 {
 		t.Fatal("signed outcome not retained")
+	}
+}
+
+func TestReviewedNetworks(t *testing.T) {
+	_, p, _, _, _ := fixture(t)
+	for _, sample := range []struct {
+		host, plan string
+		ok         bool
+	}{
+		{"100.64.1.10", "100.64.0.0/10", true},
+		{"10.240.0.11", "10.240.0.0/20", true},
+		{"10.240.0.11", "10.240.0.0/24", true},
+		{"10.240.0.11", "10.240.0.0/16", false},
+		{"10.240.0.11", "10.0.0.0/8", false},
+		{"100.64.1.10", "100.0.0.0/8", false},
+		{"10.22.5.9", "10.22.5.9/24", false},
+		{"10.22.5.9", "10.22.5.0/24 10.22.5.0/24", false},
+		{"10.22.5.9", "10.22.5.0/24 10.22.5.0/25", false},
+		{"10.22.5.9", "10.22.6.0/24 10.22.5.0/24", false},
+		{"10.22.5.9", "10.22.5.0/24 10.22.6.0/24", true},
+		{"10.22.5.9", "10.22.6.0/24", false},
+		{"100.89.0.9", "100.89.0.9/32", false},
+		{"10.22.5.9", "10.22.5.0/24 ::/0", false},
+		{"8.8.8.8", "8.8.8.8/32", false},
+	} {
+		p.BackendIP = sample.host
+		p.BackendPrefixes = strings.Fields(sample.plan)
+		p.BackendPlan = deployment.SHA([]byte(strings.Join(p.BackendPrefixes, "\n") + "\n"))
+		if (p.Validate() == nil) != sample.ok {
+			t.Fatalf("%s / %s", sample.host, sample.plan)
+		}
+		p.BackendPlan = deployment.SHA([]byte(sample.plan))
+		if p.Validate() == nil {
+			t.Fatal("missing plan approval")
+		}
 	}
 }

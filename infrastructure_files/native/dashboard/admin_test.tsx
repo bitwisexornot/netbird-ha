@@ -1,4 +1,4 @@
-// admin_test.tsx|infrastructure_files/native/dashboard/admin_test.tsx|rev 3.0.0
+// admin_test.tsx|infrastructure_files/native/dashboard/admin_test.tsx|rev 4.0.0
 // Standalone browser fixture. The live React settings component and Radix
 // tab run against an in-memory session double. Never include in the export.
 import * as Tabs from "@radix-ui/react-tabs";
@@ -50,7 +50,8 @@ const api = async (endpoint:string, init:any) => {
     suspendedAt:phase==="stopped"?now-5:0,localStop:false,secret:proof});
 };
 
-const confirm = async (u:string,p:string,c:string) => {
+const confirm = async (u:string,p:string,c:string,intent:string) => {
+  require(/^[a-f0-9]{64}$/.test(intent));
   require(u==="test" && p===proof && c==="123456");
   confirms++;
   await Promise.resolve();

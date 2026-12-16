@@ -1,4 +1,4 @@
-# test_deployment_tools.py|infrastructure_files/native/test_deployment_tools.py|rev 3.0.0
+# test_deployment_tools.py|infrastructure_files/native/test_deployment_tools.py|rev 4.0.0
 """Run as root in a disposable Debian or Ubuntu QEMU guest. No services are started."""
 
 import hashlib
@@ -27,11 +27,26 @@ class DeploymentTools(unittest.TestCase):
         self.build = self.base / "artifacts"
         (self.build / "bin").mkdir(parents=True)
         self.install = {"schema": 1, "install_root": str(self.root), "artifact_dir": str(self.build),
-                        "release": "3.0.0", "tools": sorted(install.TOOLS), "postgresql": "/root/preflight.json"}
+                        "release": "4.0.0", "tools": sorted(install.TOOLS), "postgresql": "/root/preflight.json"}
         self.deployment = {"version": 2, "issuer": "https://issuer.example", "tenant": "test", "minimumEpoch": 1,
                            "admissionWaitMS": 500, "publicSHA256": "1" * 64, "minimumKeyset": "2" * 64}
         self.deployment.update({field: str(uuid.uuid4()) for field in
                                 ("organizationID", "deploymentID", "dashboardStream", "cliStream")})
+
+        self.identity = dict(version=1, issuer=self.deployment["issuer"],
+            jwksURL="https://keys.example/.well-known/jwks.json",
+            caFile="/etc/ssl/certs/ca-certificates.crt", dashboardOrigin="https://console.example",
+            clientOrigin="https://login.example", tenant=self.deployment["tenant"],
+            refreshSeconds=240, maxStaleSeconds=300, peerLeaseSeconds=900)
+        self.deployment["publicSHA256"] = hashlib.sha256(
+            json.dumps(self.identity, separators=(",", ":")).encode()).hexdigest()
+
+    def server_yaml(self):
+        return (f"server:\n  deploymentFile: {self.root}/service-config/deployment.json\n"
+                "  listenAddress: 127.0.0.1:18080\n  healthcheckAddress: 127.0.0.1:19000\n"
+                "  managementHAConfigFile: /etc/netbird-ha/secrets/management-ha.yaml\n"
+                "  store: {engine: postgres}\n"
+                f"  identity: {json.dumps(self.identity)}\n")
 
     def write(self, basename, obj):
         dest = self.base / basename
@@ -156,7 +171,9 @@ class DeploymentTools(unittest.TestCase):
             services_by_role[role] = self.write(name + ".json", reader)
             entry = {"policy": {"mode": "resource", "audience": scope["audience"], "streamID": scope["stream_id"],
                                 "resourceID": str(uuid.uuid4()), "epoch": 1, "origin": f"https://{name}.example",
-                                "backendIP": f"192.0.2.{n + 10}", "backendPort": 443}}
+                                "backendIP": f"10.22.5.{n + 10}", "backendPort": 443,
+                                "backendPrefixes": ["10.22.5.0/24"],
+                                "backendPlanSHA256": hashlib.sha256(b"10.22.5.0/24\n").hexdigest()}}
             entries.extend([dict(entry, arm="A"), dict(entry, arm="B")])
 
         def update(entries):
@@ -164,8 +181,7 @@ class DeploymentTools(unittest.TestCase):
             return self.write("deployment.json", dict(self.deployment, resourceFile=ref,
                 resourceSHA256=hashlib.sha256(Path(ref).read_bytes()).hexdigest(), mcpSHA256="f"*64, mcpEpoch=1))
 
-        services_by_role["netbird"] = self.write("server.yaml",
-            f"server:\n  deploymentFile: {self.root}/service-config/deployment.json\n")
+        services_by_role["netbird"] = self.write("server.yaml", self.server_yaml())
         profile = {"schema": 1, "install_root": str(self.root), "postgresql": "/root/pg.json",
                    "deployment": update(entries), "services": services_by_role}
         path = self.write("site.json", profile)
@@ -203,11 +219,33 @@ class DeploymentTools(unittest.TestCase):
                     "readiness": {"kind":"tcp","address":"127.0.0.1","port":1234}}]})
 
 
+    def test_server_requires_deployment(self):
+        profile = {"schema": 1, "install_root": str(self.root), "postgresql": "/root/pg.json",
+                   "services": {"netbird": self.write("server.yaml", "server: {}\n")}}
+        with self.assertRaisesRegex(services.ServiceError, "generation-two deployment"):
+            services.load_profile(self.write("services.json", profile))
+
+    def test_combined_contract(self):
+        destination = str(self.root / "service-config" / "deployment.json")
+        valid = self.server_yaml()
+        services.check_combined(valid.encode(), destination, self.deployment)
+        for listener in ("0.0.0.0:80", "[::]:80", "bad:7000", ":80", "127.0.0.1:018080",
+                         "[::ffff:127.0.0.1]:80", "224.0.0.1:99", "127.0.0.1:9090", "127.0.0.1:19000"):
+            with self.subTest(listener=listener), self.assertRaises(services.ServiceError):
+                services.check_combined(valid.replace("127.0.0.1:18080", listener).encode(),
+                                         destination, self.deployment)
+        for extra in ("  listenAddress: 127.0.0.1:18080", "  auth: {}", "  metricsPort: false",
+                      "  host: alias", "  stunPorts: [1, 1]", "  identity: &bad {}"):
+            with self.subTest(extra=extra), self.assertRaises(services.ServiceError):
+                services.check_combined((valid + extra).encode(), destination, self.deployment)
+        with self.assertRaises(services.ServiceError):
+            services.check_combined(valid.replace("login.example", "different.example").encode(),
+                                     destination, self.deployment)
+
     def test_reader_scoping(self):
         profile = {"schema": 1, "install_root": str(self.root), "postgresql": "/root/pg.json",
                    "deployment": self.write("deployment.json", self.deployment),
-                   "services": {"netbird": self.write("server.yaml",
-                       f"server:\n  deploymentFile: {self.root}/service-config/deployment.json\n")}}
+                   "services": {"netbird": self.write("server.yaml", self.server_yaml())}}
         cfg = {"dsnFile": "/root/connection", "floorFile": "/root/reader-floor", "transport": {
             "keyFile": "/root/k", "certFile": "/root/c", "clientSHA256": "a" * 64}, "scope": {
             "audience": "netbird-cli", "deployment_id": self.deployment["deploymentID"],

@@ -1,4 +1,4 @@
-// grpc.go | shared/management/client/grpc.go | rev 1.0.0
+// grpc.go | shared/management/client/grpc.go | rev 4.0.0
 package client
 
 import (
@@ -34,6 +34,16 @@ import (
 )
 
 const ConnectTimeout = 10 * time.Second
+
+// Only a fresh, journaled bearer may wait for propagation to Management.
+// Allow 12 seconds for visibility, 3 for admission and 10 for the operation.
+// Neither the caller's foreground deadline nor the signed expiry may move.
+func admissionContext(ctx context.Context, op *pendingMutation) (context.Context, context.CancelFunc) {
+	if op == nil {
+		return context.WithTimeout(ctx, ConnectTimeout)
+	}
+	return context.WithTimeout(ctx, min(25*time.Second, time.Until(time.Unix(op.Deadline, 0))))
+}
 
 const healthCheckTimeout = 5 * time.Second
 
@@ -640,7 +650,7 @@ func (c *GrpcClient) login(ctx context.Context, req *proto.LoginRequest) (*proto
 		return nil, err
 	}
 
-	mgmCtx, cancel := context.WithTimeout(ctx, ConnectTimeout)
+	mgmCtx, cancel := admissionContext(ctx, op)
 	defer cancel()
 	resp, err := c.realClient.Login(mgmCtx, &proto.EncryptedMessage{WgPubKey: c.key.PublicKey().String(), Body: loginReq})
 	if err != nil {
@@ -739,7 +749,7 @@ func (c *GrpcClient) ExtendAuthSessionContext(ctx context.Context, sysInfo *syst
 		return nil, err
 	}
 
-	mgmCtx, cancel := context.WithTimeout(ctx, ConnectTimeout)
+	mgmCtx, cancel := admissionContext(ctx, op)
 	defer cancel()
 
 	resp, err := c.realClient.ExtendAuthSession(mgmCtx, &proto.EncryptedMessage{

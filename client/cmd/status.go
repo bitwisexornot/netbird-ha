@@ -1,3 +1,4 @@
+// status.go | client/cmd/status.go | rev 4.0.0
 package cmd
 
 import (
@@ -90,11 +91,7 @@ func statusFunc(cmd *cobra.Command, args []string) error {
 
 	if needsAuth && !jsonFlag && !yamlFlag {
 		cmd.Printf("Daemon status: %s\n\n"+
-			"Run UP command to log in with SSO (interactive login):\n\n"+
-			" netbird up \n\n"+
-			"If you are running a self-hosted version and no SSO provider has been configured in your Management Server,\n"+
-			"you can use a setup-key:\n\n netbird up --management-url <YOUR_MANAGEMENT_URL> --setup-key <YOUR_SETUP_KEY>\n\n"+
-			"More info: https://docs.netbird.io/how-to/register-machines-using-setup-keys\n\n",
+			"Run netbird up from the enrolled local session. If prompted, use the approved portal account and a current unused one-time code.\n",
 			resp.GetStatus(),
 		)
 		return nil

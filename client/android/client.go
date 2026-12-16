@@ -1,4 +1,4 @@
-// client.go | client/android/client.go | rev 1.0.0
+// client.go | client/android/client.go | rev 4.0.0
 //go:build android
 
 package android
@@ -24,6 +24,7 @@ import (
 	"github.com/netbirdio/netbird/client/internal/dns"
 	"github.com/netbirdio/netbird/client/internal/listener"
 	"github.com/netbirdio/netbird/client/internal/peer"
+	"github.com/netbirdio/netbird/client/internal/portal"
 	"github.com/netbirdio/netbird/client/internal/profilemanager"
 	"github.com/netbirdio/netbird/client/internal/routemanager"
 	"github.com/netbirdio/netbird/client/internal/stdnet"
@@ -202,6 +203,11 @@ func (c *Client) Run(platformFiles PlatformFiles, input PortalInput, isAndroidTV
 	defer c.ctxCancel()
 	c.ctxCancelLock.Unlock()
 
+	root, err := enrollmentRoot(cacheDir)
+	if err != nil || input == nil || input.NoBackupDir() != root {
+		return portal.ErrSite
+	}
+	ctx = portal.WithMobileRoot(ctx, root)
 	auth := NewAuthWithConfig(ctx, cfg, cfgFile)
 	err = auth.login(input, isAndroidTV)
 	if err != nil {
@@ -252,8 +258,13 @@ func (c *Client) RunWithoutLogin(platformFiles PlatformFiles, dns *DNSList, dnsR
 	defer c.ctxCancel()
 	c.ctxCancelLock.Unlock()
 
-	// todo do not throw error in case of cancelled context
-	ctx = internal.CtxInitState(ctx)
+	// Always-on reconnect receives the same private trust directory even
+	// though there is no foreground Activity to authorize a new lease.
+	root, err := enrollmentRoot(cacheDir)
+	if err != nil {
+		return err
+	}
+	ctx = internal.CtxInitState(portal.WithMobileRoot(ctx, root))
 	connectClient := internal.NewConnectClient(ctx, cfg, c.recorder,
 		internal.WithNetEvents(c.netMgr))
 	c.setState(cfg, cacheDir, cfgFile, connectClient)

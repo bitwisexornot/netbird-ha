@@ -1,4 +1,4 @@
-// store.go|management/server/authority/store.go|rev 1.0.0
+// store.go|management/server/authority/store.go|rev 4.0.0
 
 // Package authority binds verified third party assertions to reviewed local
 // principals. Only the offline administrator command creates these tables.
@@ -10,6 +10,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 var (
 	ErrUnavailable     = errors.New("authority state unavailable")
 	ErrDenied          = errors.New("authority admission denied")
+	ErrEvidence        = fmt.Errorf("issuer evidence unavailable: %w", ErrDenied)
 	ErrGroupWithdrawal = errors.New("group withdrawal requires reconciliation")
 	ErrPending         = errors.New("peer admission pending reconciliation")
 )
@@ -32,13 +34,14 @@ type Store struct {
 	db             *gorm.DB
 	tenant, issuer string
 	maxLease       time.Duration
+	publications   chan struct{}
 }
 
 func New(db *gorm.DB, tenant, issuer string, maxLease time.Duration) (*Store, error) {
 	if db == nil || db.Name() != "postgres" || tenant == "" || issuer == "" || maxLease <= 0 || maxLease > time.Hour {
 		return nil, ErrUnavailable
 	}
-	return &Store{db: db, tenant: tenant, issuer: issuer, maxLease: maxLease}, nil
+	return &Store{db: db, tenant: tenant, issuer: issuer, maxLease: maxLease, publications: make(chan struct{}, 16)}, nil
 }
 
 func (s *Store) Ready(ctx context.Context) error {
@@ -51,7 +54,7 @@ func (s *Store) Ready(ctx context.Context) error {
               SELECT FROM accounts a WHERE NOT EXISTS (
                  SELECT FROM authority_bindings b JOIN users u
                    ON u.id=b.user_id AND u.account_id=b.account_id
-                 WHERE b.account_id=a.id AND NOT b.disabled AND u.role='owner'
+                 WHERE b.account_id=a.id AND NOT b.disabled AND u.role='owner' AND b.approved_role=u.role
                    AND NOT u.blocked AND NOT u.pending_approval AND NOT u.is_service_user))
            AND to_regclass('authority_live_peers') IS NOT NULL
            AND to_regclass('authority_notifications') IS NOT NULL
@@ -137,7 +140,7 @@ func (s *Store) transaction(ctx context.Context, fn func(gorm.ConnPool) error) e
 		return fn(tx.Statement.ConnPool)
 	})
 	switch err {
-	case nil, ErrDenied, ErrPending:
+	case nil, ErrStaleMap, ErrDenied, ErrPending:
 		return err
 	default:
 		return ErrUnavailable

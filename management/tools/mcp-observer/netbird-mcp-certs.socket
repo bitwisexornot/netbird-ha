@@ -1,0 +1,15 @@
+# netbird-mcp-certs.socket|management/tools/mcp-observer/netbird-mcp-certs.socket|rev 4.0.0
+[Unit]
+Description=Certificate inventory queries from Management
+
+[Socket]
+ListenStream=/run/netbird-mcp-certs.sock
+SocketUser=root
+SocketGroup=netbird-management
+SocketMode=0660
+RemoveOnStop=true
+Accept=false
+Backlog=4
+
+[Install]
+WantedBy=sockets.target

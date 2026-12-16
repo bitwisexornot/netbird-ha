@@ -1,4 +1,4 @@
-// handoff_test.go|client/internal/portal/handoff_test.go|rev 2.0.0
+// handoff_test.go|client/internal/portal/handoff_test.go|rev 4.0.0
 package portal
 
 import (
@@ -10,11 +10,12 @@ import (
 
 func TestHandoffVersionAndDeadline(t *testing.T) {
 	now := time.Now()
-	good := NewHandoff(true, now.Add(time.Minute))
+	digest := strings.Repeat("c", 64)
+	good := NewHandoff(true, now.Add(time.Minute), digest)
 	if _, err := handoffDeadline(good, true, now); err != nil {
 		t.Fatal(err)
 	}
-	for _, stale := range []string{"", strings.Split(good, ".")[3], strings.Replace(good, "native-v2", "native-v1", 1), NewHandoff(false, now.Add(time.Minute)), NewHandoff(true, now.Add(125*time.Second)), NewHandoff(true, now)} {
+	for _, stale := range []string{"", strings.Split(good, ".")[3], strings.Replace(good, "native-v3", "native-v2", 1), NewHandoff(false, now.Add(time.Minute), digest), NewHandoff(true, now.Add(125*time.Second), digest), NewHandoff(true, now, digest), NewHandoff(true, now.Add(time.Minute), ""), strings.TrimSuffix(good, "."+digest)} {
 		if _, err := handoffDeadline(stale, true, now); err == nil {
 			t.Fatal("accepted stale or mismatched handoff")
 		}

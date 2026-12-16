@@ -1,4 +1,4 @@
-// admin.go|management/internals/modules/mcpadmin/admin.go|rev 3.0.0
+// admin.go|management/internals/modules/mcpadmin/admin.go|rev 4.0.0
 
 // Package mcpadmin exposes an owner-only readout and a deny-only stop.
 // It must run behind the Dashboard JWT and write-authority middleware.
@@ -68,6 +68,12 @@ type summary struct {
 	Suspended     int64    `json:"suspendedAt"`
 }
 
+// stopDigest binds the signed, fresh confirmation to a single terminal operation.
+// NUL separators are unambiguous for the approved ASCII identifiers.
+func stopDigest(account, profile, operation string) string {
+	return deployment.SHA([]byte("netbird-ha/mcp/stop/v1\x00" + account + "\x00" + profile + "\x00" + operation))
+}
+
 func validRequest(r *http.Request, p nbjwt.Profile, u auth.UserAuth, now time.Time) bool {
 	if headers := r.Header.Values("X-MCP-Stop-Only"); len(headers) > 0 &&
 		(r.Method != http.MethodGet || len(headers) != 1 || headers[0] != "1") {
@@ -87,7 +93,7 @@ func validRequest(r *http.Request, p nbjwt.Profile, u auth.UserAuth, now time.Ti
 	case http.MethodPost:
 		id := r.Header.Get("X-Request-ID")
 		op, err := uuid.Parse(id)
-		return !now.After(u.IssuedAt.Add(time.Minute)) &&
+		return now.Before(u.IssuedAt.Add(time.Minute)) &&
 			err == nil && op.String() == id && op.Version() == 4 && op.Variant() == uuid.RFC4122 &&
 			len(r.Header.Values("X-Request-ID")) == 1 && r.Header.Get("Origin") == p.DashboardOrigin &&
 			len(r.Header.Values("Content-Type")) == 1 && r.Header.Get("Content-Type") == "application/json" &&
@@ -136,6 +142,10 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Issued: st.IssuedAt, Expires: st.ExpiresAt, ProfileExpiry: st.ProfileExpiry, LocalStop: st.Suspended,
 	}
 	if stop {
+		if u.MCPStopSHA256 != stopDigest(st.AccountID, st.ProfileSHA256, r.Header.Get("X-Request-ID")) {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
 		expected, _ := json.Marshal(value.confirmation)
 		got, readErr := io.ReadAll(io.LimitReader(r.Body, 513))
 		if readErr != nil || int64(len(got)) != r.ContentLength || !bytes.Equal(got, expected) {
@@ -153,7 +163,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
    SELECT FROM public.users u JOIN public.authority_bindings b ON u.id=b.user_id AND u.account_id=b.account_id
    WHERE u.id=$1 AND u.account_id=$2 AND b.subject=$3 AND b.approved_role='owner'
    AND u.role='owner' AND NOT u.blocked AND NOT u.pending_approval AND NOT u.is_service_user
-   AND NOT b.disabled AND NOT b.conflicted AND NOT pg_is_in_recovery() FOR SHARE)`, u.UserId, u.AccountId, u.Subject).Scan(&owner)
+   AND NOT b.disabled AND NOT b.conflicted AND b.fenced_at<$4 AND NOT pg_is_in_recovery() FOR SHARE)`, u.UserId, u.AccountId, u.Subject, u.IssuedAt.Unix()).Scan(&owner)
 		if e != nil {
 			return e
 		}

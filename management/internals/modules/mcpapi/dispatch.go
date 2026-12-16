@@ -1,4 +1,4 @@
-// dispatch.go|management/internals/modules/mcpapi/dispatch.go|rev 3.0.0
+// dispatch.go|management/internals/modules/mcpapi/dispatch.go|rev 4.0.0
 package mcpapi
 
 import (
@@ -84,7 +84,10 @@ func (s *server) call(ctx context.Context, p *mcptrust.Proof, o operation, a arg
 				return projectSample(out, o, sample{at, expiry, fields}, time.Now().Unix(), true), nil
 			}
 		}
-		return observation(s.controls.ObservationsFile, p, o, time.Now().Unix()), nil
+		if s.controls.Witnesses != nil {
+			return s.controls.Witnesses.query(ctx, p, o), nil
+		}
+		return unavailable(), nil
 	}
 	path := strings.Replace(o.Path, "{peerId}", a.Peer, 1)
 	current := func() bool {
@@ -176,15 +179,6 @@ func (s *server) call(ctx context.Context, p *mcptrust.Proof, o operation, a arg
 	return out, nil
 }
 
-// An independently administered observer writes an atomic, private snapshot
-// after verifying its source. Responses never include arbitrary source labels.
-type snapshot struct {
-	Version int               `json:"version"`
-	Account string            `json:"accountID"`
-	User    string            `json:"userID"`
-	Catalog string            `json:"catalog"`
-	Samples map[string]sample `json:"samples"`
-}
 type sample struct {
 	ObservedAt int64                      `json:"observedAt"`
 	ExpiresAt  int64                      `json:"expiresAt"`
@@ -193,20 +187,6 @@ type sample struct {
 
 func unavailable() object {
 	return object{"status": "unavailable", "scope": "enrolled-principal", "source": "commissioned-observer", "observedAt": nil, "expiresAt": nil, "partial": true}
-}
-func observation(path string, p *mcptrust.Proof, o operation, now int64) object {
-	out := unavailable()
-	data, e := transport.ReadFile(path, true)
-	var doc snapshot
-	if e != nil || len(data) > 64<<10 || transport.Decode(data, &doc) != nil || doc.Account != p.AccountID || doc.User != p.UserID || doc.Version != 1 || doc.Catalog != CatalogSHA256() {
-		return out
-	}
-	for key := range doc.Samples {
-		if op, ok := lookup(key); !ok || op.Path != "" {
-			return out
-		}
-	}
-	return projectSample(out, o, doc.Samples[o.Name], now, false)
 }
 func projectSample(out object, o operation, s sample, now int64, partial bool) object {
 	if s.ObservedAt <= 0 || s.ObservedAt > now || s.ExpiresAt <= s.ObservedAt || s.ExpiresAt-s.ObservedAt > 15 {
@@ -239,7 +219,10 @@ func projectSample(out object, o operation, s sample, now int64, partial bool) o
 			vals[field] = n
 		}
 	}
-	if (o.Name == "get_gateway_health" && vals["eligible"] == true && vals["draining"] == true) ||
+	if o.Name == "get_cluster_health" && (vals["arms"].(int64) > 2 || vals["ready"] == true && vals["arms"].(int64) == 0) ||
+		o.Name == "list_management_replicas" && vals["generation"] == int64(0) ||
+		o.Name == "get_resource_authorization_status" && vals["policyEpoch"] == int64(0) ||
+		(o.Name == "get_gateway_health" && vals["eligible"] == true && vals["draining"] == true) ||
 		(o.Name == "get_placement_status" && (s.ExpiresAt-s.ObservedAt > 5 || vals["expiresAt"] != s.ExpiresAt)) {
 		return out
 	}

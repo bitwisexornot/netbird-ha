@@ -1,3 +1,4 @@
+// logout.go | client/cmd/logout.go | rev 4.0.0
 package cmd
 
 import (
@@ -14,8 +15,8 @@ import (
 var logoutCmd = &cobra.Command{
 	Use:     "deregister",
 	Aliases: []string{"logout"},
-	Short:   "Deregister from the NetBird management service and delete this peer",
-	Long:    "This command will deregister the current peer from the NetBird management service and all associated configuration. Use with caution as this will remove the peer from the network.",
+	Short:   "Withdraw the active peer lease and disconnect",
+	Long:    "Request withdrawal of the peer lease and disconnect locally. The peer identity and key binding stay reserved. Fresh foreground approval is required to sign back in.",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cmd.SetOut(cmd.OutOrStdout())
 
@@ -47,7 +48,7 @@ var logoutCmd = &cobra.Command{
 			return daemonCallError("deregister", err)
 		}
 
-		cmd.Println("Deregistered successfully")
+		cmd.Println("Peer lease withdrawn")
 		return nil
 	},
 }

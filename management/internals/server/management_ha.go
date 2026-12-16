@@ -1,4 +1,4 @@
-// management_ha.go|management/internals/server/management_ha.go|rev 3.0.0
+// management_ha.go|management/internals/server/management_ha.go|rev 4.0.0
 
 package server
 
@@ -39,6 +39,7 @@ import (
 const (
 	managementHABootstrapLock = int64(0x4e424d474d544841)
 	managementHABootstrapWait = 45 * time.Second
+	managementHASchemaWait    = 2 * time.Minute
 	managementHAProbeTimeout  = 5 * time.Second
 )
 
@@ -119,6 +120,12 @@ func readManagementHAInputs(cfg nbconfig.ManagementHA) (managementHAInputs, erro
 func (s *BaseServer) prepareManagementHA(parent context.Context) (_ func(), resultErr error) {
 	if s.Config.ManagementHAConfigFile == "" {
 		return nil, errors.New("file-backed PostgreSQL and Redis settings are required")
+	}
+
+	// Offline conversion still has to read the predecessor fingerprint.
+	// Runtime startup must never initialize a marker for that predecessor.
+	if s.Config.DeploymentFile == "" {
+		return nil, errors.New("reviewed generation-two deployment file is required")
 	}
 
 	cfg, err := nbconfig.LoadManagementHA(s.Config.ManagementHAConfigFile)
@@ -204,29 +211,43 @@ func (s *BaseServer) prepareManagementHA(parent context.Context) (_ func(), resu
 			return nil, err
 		}
 	}
-	h.activity, err = activitystore.NewPostgresStore(ctx, inputs.activityDSN, s.Config.DataStoreEncryptionKey)
+	// Schema inspection of a populated primary is not a client operation.
+	// Give it a separate bound after lock acquisition. No listener is open.
+	if ctx.Err() != nil {
+		return nil, errors.New("management HA startup checks timed out")
+	}
+	schemaCtx, stopSchema := context.WithTimeout(parent, managementHASchemaWait)
+	defer stopSchema()
+	h.activity, err = activitystore.NewPostgresStore(schemaCtx, inputs.activityDSN, s.Config.DataStoreEncryptionKey)
 	if err != nil {
 		return nil, errors.New("management HA could not initialize the PostgreSQL activity store")
 	}
 	h.accessLogs = h.authority
 	if inputs.accessDSN != "" {
-		if !probeWritableDatabase(ctx, inputs.accessDSN) {
+		if !probeWritableDatabase(schemaCtx, inputs.accessDSN) {
 			return nil, errors.New("management HA access log store must be a reachable writable PostgreSQL database")
 		}
-		h.accessLogs, err = db.OpenPostgresWithoutPool(ctx, inputs.accessDSN)
+		h.accessLogs, err = db.OpenPostgresWithoutPool(schemaCtx, inputs.accessDSN)
 		if err != nil {
 			return nil, errors.New("management HA could not initialize the PostgreSQL access log store")
 		}
 	}
-	if err := h.accessLogs.DB(nil).WithContext(ctx).AutoMigrate(&accesslogs.AccessLogEntry{}); err != nil {
+	if err := h.accessLogs.DB(nil).WithContext(schemaCtx).AutoMigrate(&accesslogs.AccessLogEntry{}); err != nil {
 		return nil, errors.New("management HA could not migrate the PostgreSQL access log store")
 	}
 
 	// Migrations run while the startup lock is held. Reuse the resulting
 	// store throughout Management and its domain repositories.
-	mainStore, err := s.newMainStore(ctx, h.authority)
+	mainStore, err := s.newMainStore(schemaCtx, h.authority)
 	if err != nil {
 		return nil, errors.New("management HA could not initialize the primary store")
+	}
+	// A lost lock session or a demoted primary cannot publish a writer.
+	if primary, err := postgresWritablePrimary(schemaCtx, lockConn); err != nil || !primary || schemaCtx.Err() != nil {
+		return nil, errors.New("management HA lost the primary during schema initialization")
+	}
+	if endpoints, ok := inputs.endpointDigest(opts); ok {
+		log.WithField("endpoint_sha256", endpoints).Info("Management HA storage endpoints")
 	}
 	s.managementHA = h
 	Inject[store.Store](s, mainStore)
@@ -341,6 +362,30 @@ func digest(fields ...string) string {
 
 func endpointFingerprint(opts *redis.Options) string {
 	return digest(strings.ToLower(opts.Addr), strconv.Itoa(opts.DB), strconv.FormatBool(opts.TLSConfig != nil))
+}
+
+// endpointDigest reports effective storage targets without the deployment
+// fingerprint, credentials, raw DSNs or paths to protected files.
+func (in managementHAInputs) endpointDigest(opts *redis.Options) (string, bool) {
+	if in.accessDSN == "" {
+		in.accessDSN = in.primaryDSN
+	}
+	if in.mapDSN == "" {
+		in.mapDSN = in.primaryDSN
+	}
+	fields := []string{"storage-v1", endpointFingerprint(opts)}
+	for _, dsn := range []string{in.primaryDSN, in.activityDSN, in.accessDSN, in.mapDSN, in.replicaDSN} {
+		if dsn == "" {
+			fields = append(fields, "")
+			continue
+		}
+		endpoint, err := postgresEndpoint(dsn)
+		if err != nil {
+			return "", false
+		}
+		fields = append(fields, endpoint)
+	}
+	return digest(fields...), true
 }
 
 func probeWritableDatabase(parent context.Context, dsn string) bool {

@@ -1,4 +1,4 @@
-# convert_identity.py|infrastructure_files/native/convert_identity.py|rev 3.0.0
+# convert_identity.py|infrastructure_files/native/convert_identity.py|rev 4.0.0
 
 """Plan an offline identity migration. Never emit a copy of a service configuration."""
 
@@ -20,13 +20,13 @@ import yaml
 COMBINED = frozenset("""
 listenAddress metricsPort healthcheckAddress logLevel logFile tls exposedAddress stunPorts
 authSecret dataDir stuns relays signalUri turnConfigFile signalHAConfigFile disableAnonymousMetrics
-disableGeoliteUpdate auth authStore identity store cacheRedisURLFile managementHAConfigFile
+disableGeoliteUpdate auth authStore identity store cacheRedisURLFile managementHAConfigFile deploymentFile
 activityStore accessLogStore reverseProxy supportedSyncMessageVersions
 perAccountSupportedSyncMessageVersions agentNetwork peerAuth
 """.split())
 STANDALONE = frozenset("""
 Stuns TURNConfig Relay Signal TURNConfigFile PeerAuth Datadir DataStoreEncryptionKey ListenAddress
-HttpConfig Identity StoreConfig CacheRedisURLFile ManagementHAConfigFile ReverseProxy AgentNetwork
+HttpConfig Identity StoreConfig CacheRedisURLFile ManagementHAConfigFile DeploymentFile ReverseProxy AgentNetwork
 DisableDefaultPolicy HighestSupportedSyncMessageVersion PerAccountHighestSupportedSyncMessageVersion
 """.split())
 RETIRED = ("EmbeddedIdP", "IdpManagerConfig", "DeviceAuthorizationFlow", "PKCEAuthorizationFlow")
@@ -35,7 +35,7 @@ HTTP_RETIRED = ("AuthClientID", "AuthAudience", "CLIAuthAudience", "AuthIssuer",
                 "ExtraAuthAudience", "AuthCallbackURL")
 PROFILE = {"version", "issuer", "jwksURL", "caFile", "dashboardOrigin", "clientOrigin", "tenant",
            "refreshSeconds", "maxStaleSeconds", "peerLeaseSeconds"}
-MANUAL = ["owner_and_principal_bindings", "group_provenance_and_withdrawals",
+MANUAL = ["generation_two_deployment_and_listener", "owner_and_principal_bindings", "group_provenance_and_withdrawals",
           "credentials_and_session_retirement", "cluster_fingerprint_transition",
           "service_validation_and_live_trust"]
 
@@ -201,6 +201,11 @@ def plan(kind, source, identity, requested_ha):
     require(not requested_ha or not existing_ha or requested_ha == existing_ha, "ha_reference_conflict")
     selected = requested_ha or existing_ha
     check_ha(selected)
+    sidecar = "deploymentFile" if kind == "combined" else "DeploymentFile"
+    if sidecar in target:
+        path(target[sidecar])
+        require(target[sidecar] not in (selected, identity["caFile"]), "deployment_reference_conflict")
+
     if ident in target:
         check_profile(target[ident])
         require(not removed and target[ident] == identity, "identity_conflict")

@@ -1,4 +1,4 @@
-// lease.go|management/server/authority/lease.go|rev 1.0.0
+// lease.go|management/server/authority/lease.go|rev 4.0.0
 
 package authority
 
@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/netbirdio/netbird/shared/auth"
+	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
 )
 
 // Claim is a durable reservation, never a session. A pending receipt is not
@@ -50,6 +51,12 @@ func (s *Store) Begin(ctx context.Context, user auth.UserAuth, operationID, peer
 	if !s.profile.Placed() || user.Issuer != s.issuer || user.Audience != "netbird-cli" || !validID(operationID) || !validID(user.TokenID) ||
 		peerKey == "" || (kind != "register" && kind != "extend") || len(intent) == 0 {
 		return nil, ErrDenied
+	}
+	if s.Version() == 2 {
+		digest, e := nbjwt.PeerSHA256(peerKey)
+		if e != nil || digest != user.PeerSHA256 {
+			return nil, ErrDenied
+		}
 	}
 	c := &Claim{store: s, user: user, operation: operationID, peerKey: peerKey, kind: kind,
 		token:    fingerprint("token", user.Issuer, user.Audience, user.TokenID),

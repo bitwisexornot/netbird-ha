@@ -30,7 +30,7 @@ python3 tests/integration/qemu/run.py \
   --output /absolute/path/to/new-evidence-directory --accel auto
 ```
 
-The standalone probe compares the Management server key through TLS-verified HTTP/2 and the scoped `33073` listener. It exchanges an encrypted test frame through Signal at the edge, checks that the unconfigured TCP port `10000` refuses connections, and verifies the Relay WebSocket handshake. The paired fixture separately exercises authenticated Relay traffic between real peers. The run manifest records the staged inputs and image hashes, and the guest log names each pass or failure.
+The standalone probe reads the Management server key through TLS-verified HTTP/2 and verifies that TCP `33073` refuses connections. It exchanges an encrypted test frame through Signal at the edge, checks that the unconfigured TCP port `10000` refuses connections, and verifies the Relay WebSocket handshake. The paired fixture separately exercises authenticated Relay traffic between real peers. The run manifest records the staged inputs and image hashes, and the guest log names each pass or failure.
 
 ## Paired edge and Dashboard
 

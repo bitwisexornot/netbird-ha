@@ -1,0 +1,24 @@
+# netbird-mcp-certs@.service|management/tools/mcp-observer/netbird-mcp-certs@.service|rev 4.0.0
+[Unit]
+Requires=netbird-mcp-certs.socket
+After=netbird-mcp-certs.socket
+Description=Answer scoped certificate inventory questions
+
+[Service]
+User=nb-observe-certs
+Group=nb-observe-certs
+ExecStart=/opt/netbird-ha/bin/mcp-observer /etc/netbird-ha/mcp/certs/role.json
+StandardOutput=null
+Restart=on-failure
+RestartSec=2s
+StandardError=null
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes

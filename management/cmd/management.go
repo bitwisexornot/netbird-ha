@@ -1,3 +1,5 @@
+// management.go|management/cmd/management.go|rev 4.0.0
+
 package cmd
 
 import (
@@ -126,16 +128,15 @@ var (
 			agentnetworkpricing.StartReloader(ctx, agentnetworkpricing.ReloadInterval)
 
 			srv := newServer(&server.Config{
-				NbConfig:                    config,
-				DNSDomain:                   dnsDomain,
-				MgmtSingleAccModeDomain:     mgmtSingleAccModeDomain,
-				MgmtPort:                    mgmtPort,
-				ListenAddress:               config.ListenAddress,
-				MgmtMetricsPort:             mgmtMetricsPort,
-				DisableLegacyManagementPort: disableLegacyManagementPort,
-				LetsEncryptListenAddress:    mgmtLetsencryptListen,
-				DisableMetrics:              disableMetrics,
-				DisableGeoliteUpdate:        disableGeoliteUpdate,
+				NbConfig:                 config,
+				DNSDomain:                dnsDomain,
+				MgmtSingleAccModeDomain:  mgmtSingleAccModeDomain,
+				MgmtPort:                 mgmtPort,
+				ListenAddress:            config.ListenAddress,
+				MgmtMetricsPort:          mgmtMetricsPort,
+				LetsEncryptListenAddress: mgmtLetsencryptListen,
+				DisableMetrics:           disableMetrics,
+				DisableGeoliteUpdate:     disableGeoliteUpdate,
 			})
 			stopCtx, stopSignal := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 			defer stopSignal()

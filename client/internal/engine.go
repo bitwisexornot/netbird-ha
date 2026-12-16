@@ -1,4 +1,4 @@
-// engine.go | client/internal/engine.go | rev 1.0.0
+// engine.go | client/internal/engine.go | rev 4.0.0
 package internal
 
 import (
@@ -877,7 +877,11 @@ func (e *Engine) Start(netbirdConfig *mgmProto.NetbirdConfig, mgmtURL *url.URL) 
 		return err
 	}
 	e.receiveManagementEvents()
-	e.receiveJobEvents()
+	// A disabled remote executor has no reason to open an independently
+	// authenticated stream or compete with the initial policy installation.
+	if e.config.RemoteJobsAllowed {
+		e.receiveJobEvents()
+	}
 
 	// starting network monitor at the very last to avoid disruptions
 	e.startNetworkMonitor()
@@ -1772,7 +1776,7 @@ func (e *Engine) receiveManagementEvents() {
 		}
 		syncCtx := e.ctx
 		if e.lease != nil && e.lease.direct {
-			syncCtx = mgm.WithInstallation(syncCtx)
+			syncCtx = mgm.WithInstallationConfirmed(syncCtx, e.lease.confirmInstallation)
 		}
 		err := e.mgmClient.Sync(syncCtx, e.syncInfoFunc(info), e.handleSync)
 		if err != nil {

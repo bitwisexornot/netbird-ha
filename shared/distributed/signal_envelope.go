@@ -1,4 +1,4 @@
-// signal_envelope.go|shared/distributed/signal_envelope.go|rev 1.0.0
+// signal_envelope.go|shared/distributed/signal_envelope.go|rev 4.0.0
 
 package distributed
 
@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	signalWireVersion     = "NBS\x01"
+	signalWireVersion     = "NBS\x02"
 	signalNonceSize       = 16
 	signalComponentMax    = 128
 	signalMessageMax      = 4 * 1024 * 1024 // gRPC's default receive limit
@@ -31,6 +31,8 @@ const (
 var errInvalidSignalEnvelope = errors.New("invalid HA Signal envelope")
 
 type signalEnvelope struct {
+	origin              string
+	requestMAC          [sha256.Size]byte
 	owner               Owner
 	senderAuthenticated bool
 	message             *signal.EncryptedMessage
@@ -133,6 +135,8 @@ func (c signalEnvelopeCodec) open(now time.Time, frame []byte) (signalEnvelope, 
 		return signalEnvelope{}, errInvalidSignalEnvelope
 	}
 	envelope := signalEnvelope{
+		origin:              components[1],
+		requestMAC:          [sha256.Size]byte(signature),
 		owner:               Owner{Node: c.node, Token: token, Authenticated: flags&1 != 0},
 		senderAuthenticated: flags&2 != 0,
 		message:             msg,

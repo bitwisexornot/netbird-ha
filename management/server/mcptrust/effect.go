@@ -1,4 +1,4 @@
-// effect.go|management/server/mcptrust/effect.go|rev 3.0.0
+// effect.go|management/server/mcptrust/effect.go|rev 4.0.0
 package mcptrust
 
 import (
@@ -122,7 +122,9 @@ func Apply(path, change, token, out string) error {
 	if e != nil || len(seed) != 32 {
 		return errDenied
 	}
+	defer clear(seed)
 	key := ed25519.NewKeyFromSeed(seed)
+	defer clear(key)
 	pub := hex.EncodeToString(key[32:])
 	if pub == v.c.RootKey || pub == v.p.Key {
 		return errDenied
@@ -180,21 +182,38 @@ func Apply(path, change, token, out string) error {
 	if db.QueryRow(ctx, "select mcp_review.apply($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", args...).Scan(&ok) != nil || !ok {
 		return errDenied
 	}
-	return publish(out, []byte(wire))
+	// Verify the exact committed row using the login-scoped history path.
+	// A lost response must be reconciled by immutable identity, never by
+	// assuming the label change failed or generating a second proposal.
+	var committed *string
+	if db.QueryRow(ctx, "select mcp_review.lookup($1,$2,$3,$4,$5)", args[:5]...).Scan(&committed) != nil || committed == nil || *committed != wire {
+		return errDenied
+	}
+	return publish(out, []byte(*committed))
 }
+
+// publish makes a complete signed receipt visible without overwriting an
+// existing path. A crash after linking may leave an alias. Reconcile from
+// PostgreSQL to a fresh path and quarantine any abandoned temporary names.
 func publish(path string, data []byte) error {
-	f, e := os.OpenFile(path, os.O_EXCL|os.O_CREATE|os.O_WRONLY, 0600)
-	if e != nil {
+	parent := filepath.Dir(path)
+	f, err := os.CreateTemp(parent, ".pending-receipt-*")
+	if err != nil {
 		return errDenied
 	}
-	_, e = f.Write(data)
-	if e == nil {
-		e = f.Sync()
+	tmp := f.Name()
+	defer func() { _ = os.Remove(tmp) }()
+	n, err := f.Write(data)
+	if err == nil && n == len(data) {
+		err = f.Sync()
 	}
-	if c := f.Close(); e != nil || c != nil {
+	if closeErr := f.Close(); err != nil || n != len(data) || closeErr != nil {
 		return errDenied
 	}
-	dir, err := os.Open(filepath.Dir(path))
+	if os.Link(tmp, path) != nil || os.Remove(tmp) != nil {
+		return errDenied
+	}
+	dir, err := os.Open(parent)
 	if err != nil {
 		return errDenied
 	}
