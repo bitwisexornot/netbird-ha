@@ -1,4 +1,4 @@
-// main.go|management/internals/modules/mcpapi/testdata/fixture/main.go|rev 4.1.0
+// main.go|management/internals/modules/mcpapi/testdata/fixture/main.go|rev 4.2.0
 // Test-only listener. It exposes the real MCP transport and verifier over
 // synthetic inventory. It neither touches a site nor implements Management.
 package main
@@ -28,6 +28,7 @@ func main() {
 	catalog := flag.Bool("catalog", false, "print catalog digest")
 	expected := flag.Bool("expected", false, "print expected REST projection")
 	full := flag.Bool("all-projections", false, "exercise all test-only read and inspection shapes")
+	expanded := flag.Bool("expanded-inventory", false, "exercise multiple pages and negative observations")
 	flag.Parse()
 	if *catalog {
 		fmt.Println(mcpapi.CatalogSHA256())
@@ -57,6 +58,14 @@ func main() {
 			return
 		}
 		// The projection must drop the extra marker before returning a tool result.
+		if *expanded {
+			_, _ = fmt.Fprint(w, "[")
+			for i := 0; i < 52; i++ {
+				_, _ = fmt.Fprintf(w, `{"id":"peer-%03d","name":"other","connected":true,"private":"excluded"},`, i)
+			}
+			_, _ = fmt.Fprint(w, row+"]")
+			return
+		}
 		_, _ = fmt.Fprint(w, `[{"id":"peer-demo","name":"test","connected":true,"private":"excluded"}]`)
 	}).Methods("GET")
 	api.HandleFunc("/api/peers/{peerId}", func(w http.ResponseWriter, r *http.Request) {
@@ -105,6 +114,16 @@ func main() {
 				"get_peer_lease_status":             {"expiresAt": now + 60, "active": 1},
 				"get_pending_operations":            {"pending": 0},
 				"get_audit_status":                  {"continuous": true, "ageSeconds": 1},
+			}
+			if *expanded {
+				switch tool {
+				case "get_cluster_health":
+					return map[string]any{"ready": false, "arms": 1}, now, now + 5
+				case "get_gateway_health":
+					return rows[tool], now - 7, now - 2
+				case "get_audit_status":
+					return nil, 1, 0
+				}
 			}
 			return rows[tool], now, now + 5
 		}

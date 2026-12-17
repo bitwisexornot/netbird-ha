@@ -1,4 +1,4 @@
-<!-- ALTERATIONS.md|ALTERATIONS.md|rev 4.1.0 -->
+<!-- ALTERATIONS.md|ALTERATIONS.md|rev 4.2.0 -->
 # NetBranch source comparison
 
 The reference is [NetBird v0.85.1](https://github.com/netbirdio/netbird/tree/v0.85.1), tag object `cb2780ab4d6ccacabc82bf37a5dac83bc5168cd2`, commit `27ae3fa4dd0a6de7e9ace81dffa3b87d6de74c31`. Reconstructing the Git index from the upstream archive yielded tree `881592761860d8b9dbfbd3fbdb453a104b720ec4`.
@@ -7,12 +7,41 @@ The comparison uses every tracked path, file mode and Git blob in the complete d
 
 See [commissioning](docs/COMMISSIONING.md), [host access](docs/Host_Access.md), [qualification](docs/QUALIFICATION.md) and [license provenance](docs/ha-parity/licenses-v0.85.1.md). The list records differences, without implying that each inherited component was exercised in a guest.
 
+
+
 ## .devcontainer
 
 | Change | Path |
 | --- | --- |
 | D | `.devcontainer/Dockerfile` |
 | D | `.devcontainer/devcontainer.json` |
+
+## Project root
+
+| Change | Path |
+| --- | --- |
+| D | `.dockerignore` |
+| D | `.dockerignore-client` |
+| M | `.gitignore` |
+| M | `.golangci.yaml` |
+| M | `.goreleaser.yaml` |
+| M | `.goreleaser_ui.yaml` |
+| M | `.goreleaser_ui_darwin.yaml` |
+| M | `.goreleaser_ui_gtk3.yaml` |
+| M | `.goreleaser_ui_linux_arm64.yaml` |
+| M | `AGENTS.md` |
+| A | `ALTERATIONS.md` |
+| M | `CODE_OF_CONDUCT.md` |
+| M | `CONTRIBUTING.md` |
+| M | `Makefile` |
+| M | `README.md` |
+| A | `README_FORK.md` |
+| M | `SECURITY.md` |
+| M | `SUPPORT.md` |
+| D | `funding.json` |
+| M | `go.mod` |
+| M | `go.sum` |
+| M | `sonar-project.properties` |
 
 ## .github
 
@@ -63,33 +92,6 @@ See [commissioning](docs/COMMISSIONING.md), [host access](docs/Host_Access.md), 
 | D | `.github/workflows/ui-translations.yml` |
 | D | `.github/workflows/update-docs.yml` |
 | M | `.github/workflows/wasm-build-validation.yml` |
-
-## Project root
-
-| Change | Path |
-| --- | --- |
-| D | `.dockerignore` |
-| D | `.dockerignore-client` |
-| M | `.gitignore` |
-| M | `.golangci.yaml` |
-| M | `.goreleaser.yaml` |
-| M | `.goreleaser_ui.yaml` |
-| M | `.goreleaser_ui_darwin.yaml` |
-| M | `.goreleaser_ui_gtk3.yaml` |
-| M | `.goreleaser_ui_linux_arm64.yaml` |
-| M | `AGENTS.md` |
-| A | `ALTERATIONS.md` |
-| M | `CODE_OF_CONDUCT.md` |
-| M | `CONTRIBUTING.md` |
-| M | `Makefile` |
-| M | `README.md` |
-| A | `README_FORK.md` |
-| M | `SECURITY.md` |
-| M | `SUPPORT.md` |
-| D | `funding.json` |
-| M | `go.mod` |
-| M | `go.sum` |
-| M | `sonar-project.properties` |
 
 ## client
 
@@ -509,6 +511,7 @@ See [commissioning](docs/COMMISSIONING.md), [host access](docs/Host_Access.md), 
 | M | `client/internal/elevate/trusted_unix.go` |
 | M | `client/internal/elevate/trusted_unix_test.go` |
 | M | `client/internal/elevate/trusted_windows_test.go` |
+| A | `client/internal/endpoint_receipt_linux_test.go` |
 | A | `client/internal/endpoint_test.go` |
 | M | `client/internal/engine.go` |
 | M | `client/internal/engine_authsession.go` |
@@ -721,6 +724,8 @@ See [commissioning](docs/COMMISSIONING.md), [host access](docs/Host_Access.md), 
 | M | `client/internal/profilemanager/service.go` |
 | M | `client/internal/profilemanager/service_test.go` |
 | M | `client/internal/profilemanager/state.go` |
+| A | `client/internal/proof_reconnect.go` |
+| A | `client/internal/proof_reconnect_test.go` |
 | M | `client/internal/relay/relay.go` |
 | M | `client/internal/relay/relay_test.go` |
 | M | `client/internal/rosenpass/manager.go` |
@@ -1369,6 +1374,7 @@ See [commissioning](docs/COMMISSIONING.md), [host access](docs/Host_Access.md), 
 | A | `docs/QUALIFICATION-261215.md` |
 | A | `docs/QUALIFICATION.md` |
 | A | `docs/REBASE_GUIDE.md` |
+| A | `docs/RECOVERY_QUALIFICATION.md` |
 | A | `docs/SITE_OBSERVATION_V1.md` |
 | A | `docs/TESTING.md` |
 | M | `docs/agent-networks/01-end-to-end-flows.md` |
@@ -1584,6 +1590,7 @@ See [commissioning](docs/COMMISSIONING.md), [host access](docs/Host_Access.md), 
 | A | `infrastructure_files/native/dashboard/portalguard/host_test.go` |
 | A | `infrastructure_files/native/dashboard/portalguard/lifecycle_test.go` |
 | A | `infrastructure_files/native/dashboard/portalguard/main.go` |
+| A | `infrastructure_files/native/dashboard/portalguard/operation_test.go` |
 | A | `infrastructure_files/native/dashboard/portalguard/role_test.go` |
 | A | `infrastructure_files/native/dashboard/prepare-browser.py` |
 | A | `infrastructure_files/native/dashboard/public.example.json` |
@@ -1629,6 +1636,7 @@ See [commissioning](docs/COMMISSIONING.md), [host access](docs/Host_Access.md), 
 | A | `infrastructure_files/native/test_export_boundary.py` |
 | A | `infrastructure_files/native/test_observation.py` |
 | A | `infrastructure_files/native/test_placement_pull.py` |
+| A | `infrastructure_files/native/test_service_front_guest.py` |
 | A | `infrastructure_files/native/test_site_networks.py` |
 | A | `infrastructure_files/native/test_underlay.py` |
 | A | `infrastructure_files/native/time-sync/README.md` |
@@ -2008,6 +2016,7 @@ See [commissioning](docs/COMMISSIONING.md), [host access](docs/Host_Access.md), 
 | M | `management/internals/network_map_db/pgsql/dns_settings.go` |
 | M | `management/internals/network_map_db/pgsql/domain.go` |
 | M | `management/internals/network_map_db/pgsql/group.go` |
+| A | `management/internals/network_map_db/pgsql/map_views_test.go` |
 | M | `management/internals/network_map_db/pgsql/nameserver.go` |
 | M | `management/internals/network_map_db/pgsql/network.go` |
 | M | `management/internals/network_map_db/pgsql/network_resource.go` |
@@ -2185,6 +2194,7 @@ See [commissioning](docs/COMMISSIONING.md), [host access](docs/Host_Access.md), 
 | A | `management/server/authority/lease.go` |
 | A | `management/server/authority/objects.go` |
 | A | `management/server/authority/objects_test.go` |
+| A | `management/server/authority/peer_observation.go` |
 | A | `management/server/authority/publication.go` |
 | A | `management/server/authority/schema.go` |
 | A | `management/server/authority/schema.sql` |
@@ -2341,6 +2351,9 @@ See [commissioning](docs/COMMISSIONING.md), [host access](docs/Host_Access.md), 
 | A | `management/server/issuerstate/protocol_test.go` |
 | A | `management/server/issuerstate/query.go` |
 | A | `management/server/issuerstate/reader.go` |
+| A | `management/server/issuerstate/reader_startup_test.go` |
+| A | `management/server/issuerstate/recovery_integrity.go` |
+| A | `management/server/issuerstate/recovery_network_test.go` |
 | A | `management/server/issuerstate/recovery_prefix_test.go` |
 | A | `management/server/issuerstate/recovery_restart_test.go` |
 | A | `management/server/issuerstate/recovery_scale_test.go` |
@@ -2361,6 +2374,7 @@ See [commissioning](docs/COMMISSIONING.md), [host access](docs/Host_Access.md), 
 | M | `management/server/management_test.go` |
 | A | `management/server/mcptrust/bridge.go` |
 | A | `management/server/mcptrust/effect.go` |
+| A | `management/server/mcptrust/effect_guest_test.go` |
 | A | `management/server/mcptrust/handoff.go` |
 | A | `management/server/mcptrust/handoff_test.go` |
 | A | `management/server/mcptrust/lineage.go` |
@@ -2597,6 +2611,8 @@ See [commissioning](docs/COMMISSIONING.md), [host access](docs/Host_Access.md), 
 | A | `management/tools/issuer-sync/access.sql` |
 | A | `management/tools/issuer-sync/main.go` |
 | A | `management/tools/issuer-sync/ready.go` |
+| A | `management/tools/issuer-sync/supervisor.go` |
+| A | `management/tools/issuer-sync/supervisor_test.go` |
 | A | `management/tools/issuer-sync/writer_isolation.sql` |
 | A | `management/tools/issuer-sync/writer_isolation_test.sql` |
 | A | `management/tools/mcp-bridge/label.sql` |

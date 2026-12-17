@@ -1,4 +1,4 @@
-// journal.go|proxy/backend/journal.go|rev 4.1.0
+// journal.go|proxy/backend/journal.go|rev 4.2.0
 
 // Package backend provides a receipt journal for an independently authorized
 // HTTP application and an optional outbox for a second transactional service.
@@ -17,9 +17,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/bitwisexornot/netbranch/management/server/deployment"
 	"github.com/bitwisexornot/netbranch/management/server/resourcegate"
+	"github.com/google/uuid"
 )
 
 // Schema is the application owner migration for a new dedicated schema.
@@ -91,7 +91,10 @@ func (j Journal) Apply(r *http.Request, effect func(context.Context, *sql.Tx) (i
 		return Outcome{}, ErrUnavailable
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "nb-application:"+op); err != nil {
+	// Contending deliveries must reconcile the original attempt. Do not
+	// spend their signed delivery lifetime waiting to execute the same effect.
+	var locked bool
+	if err = tx.QueryRowContext(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1,0))`, "nb-application:"+op).Scan(&locked); err != nil || !locked {
 		return Outcome{}, ErrUnavailable
 	}
 	var ready bool

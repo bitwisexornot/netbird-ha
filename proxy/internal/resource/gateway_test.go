@@ -21,10 +21,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/bitwisexornot/netbranch/management/server/deployment"
 	"github.com/bitwisexornot/netbranch/management/server/resourcegate"
 	pb "github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/google/uuid"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/proto"
 )
@@ -299,6 +299,33 @@ func TestResponseBoundaries(t *testing.T) {
 			_, payload, _, err := readResponse(strings.NewReader(tc.wire), r, p, &pb.ResourceIntent{})
 			if (err == nil) != (tc.size >= 0) || err == nil && len(payload) != tc.size || err != nil && len(payload) != 0 {
 				t.Fatalf("returned %d bytes and %v", len(payload), err)
+			}
+		})
+	}
+}
+
+func TestStatusReceiptFraming(t *testing.T) {
+	const base = "HTTP/1.1 204 No Content\r\nCache-Control: no-store\r\nX-NetBranch-Receipt: signed-receipt\r\n"
+	request := httptest.NewRequest(http.MethodGet, "/.well-known/netbranch-outcome", nil)
+	for _, tc := range []struct {
+		name, wire string
+		allow      bool
+	}{
+		{"bodyless", base + "\r\n", true},
+		{"content length", base + "Content-Length: 0\r\n\r\n", false},
+		{"positive length", base + "Content-Length: 4\r\n\r\ndata", false},
+		{"chunked", base + "Transfer-Encoding: chunked\r\n\r\n0\r\n\r\n", false},
+		{"compression", base + "Content-Encoding: gzip\r\n\r\n", false},
+		{"trailer", base + "Trailer: X-Other\r\n\r\n", false},
+		{"duplicate receipt", base + "X-NetBranch-Receipt: signed-receipt\r\n\r\n", false},
+		{"conflicting cache", base + "Cache-Control: public\r\n\r\n", false},
+		{"redirect", base + "Location: https://elsewhere.example\r\n\r\n", false},
+		{"oversize", base + "X-Long: " + strings.Repeat("a", 8192) + "\r\n\r\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := readStatusReceipt(strings.NewReader(tc.wire), request)
+			if tc.allow && (err != nil || got != "signed-receipt") || !tc.allow && (err == nil || got != "") {
+				t.Fatalf("unexpected status receipt: %q, %v", got, err)
 			}
 		})
 	}

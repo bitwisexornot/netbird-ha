@@ -6,11 +6,11 @@ import (
 	"reflect"
 	"time"
 
+	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
-	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
 )
 
 const (
@@ -75,6 +75,15 @@ func (p *PgStore) Exec(ctx context.Context, query string, args ...any) error {
 func (p *PgStore) BeginTx(ctx context.Context) (networkmapdb.NetworkMapDBStoreConn, error) {
 	tx, err := p.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
+		return nil, err
+	}
+	// This dedicated repeatable-read map transaction evaluates nested
+	// authority projections. Bound optimizer join enumeration, without
+	// changing any visibility predicate or settings on other connections.
+	// SET LOCAL is reset on either transaction completion; these utility
+	// statements do not read the account before its network serial.
+	if _, err := tx.Exec(ctx, `SET LOCAL join_collapse_limit=1; SET LOCAL from_collapse_limit=1`); err != nil {
+		_ = tx.Rollback(ctx)
 		return nil, err
 	}
 	if p.Location != nil {

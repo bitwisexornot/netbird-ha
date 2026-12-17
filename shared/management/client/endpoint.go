@@ -1,4 +1,4 @@
-// endpoint.go|shared/management/client/endpoint.go|rev 4.0.0
+// endpoint.go|shared/management/client/endpoint.go|rev 4.2.0
 package client
 
 import (
@@ -11,21 +11,46 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/bitwisexornot/netbranch/encryption"
 	"github.com/bitwisexornot/netbranch/shared/management/endpoint"
 	rpc "github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/google/uuid"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	pb "google.golang.org/protobuf/proto"
 )
 
 type requireInstallation struct{}
-type installedCallback struct{}
+type installationCallbacks struct{}
+type installationLifecycle struct {
+	confirmed   func()
+	interrupted func(error)
+}
 
 // WithInstallationConfirmed requests the direct encrypted protocol and
 // notifies the engine only after Management accepts an installation receipt.
-func WithInstallationConfirmed(ctx context.Context, confirmed func()) context.Context {
-	return context.WithValue(WithInstallation(ctx), installedCallback{}, confirmed)
+// An interrupted receipt closes the applied gate before a new stream may
+// attempt to install a current, independently authorized map.
+func WithInstallationConfirmed(ctx context.Context, confirmed func(), interrupted func(error)) context.Context {
+	return context.WithValue(WithInstallation(ctx), installationCallbacks{}, installationLifecycle{confirmed, interrupted})
+}
+
+func installationInterrupted(ctx context.Context, err error) {
+	if callbacks, ok := ctx.Value(installationCallbacks{}).(installationLifecycle); ok && callbacks.interrupted != nil {
+		callbacks.interrupted(err)
+	}
+}
+
+// InstallationRetryable describes only transport and current-state races.
+// It authorizes no local map, receipt, or extension of a signed deadline.
+func InstallationRetryable(err error) bool {
+	switch status.Code(err) {
+	case codes.Unavailable, codes.DeadlineExceeded, codes.Aborted, codes.Canceled:
+		return true
+	default:
+		return false
+	}
 }
 
 // WithInstallation enables an encrypted receipt after each successful map
@@ -73,8 +98,11 @@ func (c *GrpcClient) confirm(ctx context.Context, server wgtypes.Key, f *rpc.End
 	}
 	msg := &rpc.SyncMetaRequest{Applied: &rpc.EndpointReceipt{Challenge: f.Challenge, FrameDigest: endpoint.Digest(f), InstalledMap: f.MapDigest}}
 	body, e := encryption.EncryptMessage(server, c.key, msg)
-	if e != nil || time.Now().Unix() >= f.Deadline {
+	if e != nil {
 		return endpoint.ErrPolicy
+	}
+	if time.Now().Unix() >= f.Deadline {
+		return status.Error(codes.DeadlineExceeded, "endpoint receipt deadline elapsed")
 	}
 	deadline := time.Unix(f.Deadline, 0)
 	if limit := time.Now().Add(2 * time.Second); limit.Before(deadline) {
@@ -83,13 +111,33 @@ func (c *GrpcClient) confirm(ctx context.Context, server wgtypes.Key, f *rpc.End
 	query, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	if _, e = c.realClient.SyncMeta(query, &rpc.EncryptedMessage{WgPubKey: c.key.PublicKey().String(), Body: body}); e != nil {
-		return endpoint.ErrPolicy
+		// Preserve only the status code. Do not disclose untrusted remote
+		// error text, peer metadata, or receipt content in client logs.
+		if InstallationRetryable(e) {
+			return status.Error(status.Code(e), "endpoint receipt temporarily unconfirmed")
+		}
+		switch status.Code(e) {
+		case codes.PermissionDenied, codes.Unauthenticated:
+			return status.Error(codes.PermissionDenied, "endpoint receipt refused")
+		default:
+			return endpoint.ErrPolicy
+		}
 	}
-	if ctx.Err() != nil || time.Now().Unix() >= f.Deadline {
-		return endpoint.ErrPolicy
+	// The RPC may incorrectly report success after its own shorter budget
+	// has elapsed (for example a transport completing during cancellation).
+	// The child's actual deadline includes any earlier caller limit. Use
+	// its monotonic comparison even if cancellation delivery is delayed.
+	if err := query.Err(); err != nil {
+		return status.FromContextError(err).Err()
 	}
-	if notify, ok := ctx.Value(installedCallback{}).(func()); ok && notify != nil {
-		notify()
+	if cutoff, ok := query.Deadline(); !ok || !time.Now().Before(cutoff) {
+		return status.Error(codes.DeadlineExceeded, "endpoint receipt deadline elapsed")
+	}
+	if time.Now().Unix() >= f.Deadline {
+		return status.Error(codes.DeadlineExceeded, "endpoint receipt deadline elapsed")
+	}
+	if callbacks, ok := ctx.Value(installationCallbacks{}).(installationLifecycle); ok && callbacks.confirmed != nil {
+		callbacks.confirmed()
 	}
 	return nil
 }

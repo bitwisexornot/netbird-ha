@@ -6,20 +6,22 @@ import (
 	"encoding/json"
 	"reflect"
 
-	"github.com/jackc/pgx/v5"
 	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
 	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	"github.com/jackc/pgx/v5"
 )
 
 const (
 	GetGroupsQuery = `
-	select id, name, public_id, resources,
-	(
-	  select array_agg(group_peers.peer_id)
-      from authority_policy_members group_peers
-	  where group_peers.group_id = groups.id
-	) as peers
-	from groups where account_id=$1
+	with members as materialized (
+	  select group_id, array_agg(peer_id) as peers
+	  from authority_policy_members
+	  where account_id=$1
+	  group by group_id
+	)
+	select g.id, g.name, g.public_id, g.resources, members.peers
+	from groups g left join members on members.group_id=g.id
+	where g.account_id=$1
 	`
 )
 

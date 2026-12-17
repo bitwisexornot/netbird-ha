@@ -1,4 +1,4 @@
-# service_front.py|infrastructure_files/native/service_front.py|rev 4.1.0
+# service_front.py|infrastructure_files/native/service_front.py|rev 4.2.0
 """One approved TLS application per direct endpoint socket. No subnet forwarding."""
 import asyncio
 import contextlib
@@ -95,10 +95,12 @@ def bound(device):
         raise
 
 
-async def transfer(reader, writer):
+async def transfer(reader, writer, admit):
     while chunk := await asyncio.wait_for(reader.read(32768), 180):
+        admit()
         writer.write(chunk)
         await asyncio.wait_for(writer.drain(), 10)
+    admit()
     writer.write_eof()
 
 
@@ -107,6 +109,8 @@ async def serve(name, path):
     p, fingerprint = approved(name)
     subnet = validate(p, name)
     start, wall = boot(), time.time()
+    end = start + max(0, p["expires"] - wall)
+    checked = None
     clients = set()
     devices = (p["interface"], p["path"]["interface"])
     indices = tuple(socket.if_nametoindex(x) for x in devices)
@@ -116,15 +120,37 @@ async def serve(name, path):
         # only via a clean restart after tunnel recreation.
         site.need(tuple(socket.if_nametoindex(x) for x in devices) == indices, "device replaced")
 
-    def current():
+    def lifetime():
         bound_devices()
-        age = boot() - start
+        now = boot()
+        age = now - start
         stamp = time.time()
-        site.need(0 <= age and abs(stamp - wall - age) < 1 and stamp < p["expires"],
+        site.need(0 <= age and now < end and abs(stamp - wall - age) < 1 and stamp < p["expires"],
                   "clock or approval changed")
+
+    def current():
+        lifetime()
         site.need(site.strict_json(site.read(path)) == dict(generation=p["generation"], digest=fingerprint)
                   and approved(name)[1] == fingerprint, "recommission on changed approval")
         inspect(p)
+        lifetime()
+
+    def admission():
+        lifetime()
+        site.need(checked is not None and 0 <= boot()-checked < 3, "service verification unavailable")
+
+    async def monitor():
+        nonlocal checked
+        while True:
+            observed = boot()
+            await asyncio.wait_for(asyncio.to_thread(current), 3)
+            checked = observed
+            await asyncio.sleep(1)
+
+    async def expiry():
+        while True:
+            admission()
+            await asyncio.sleep(min(0.2, max(0, end-boot())))
 
     async def session(reader, writer):
         task = asyncio.current_task()
@@ -134,6 +160,7 @@ async def serve(name, path):
         clients.add(task)
         upstream = None
         try:
+            admission()
             peer = site.addr(writer.get_extra_info("peername")[0])
             if peer not in subnet or str(peer) == p["listen"]:
                 return
@@ -143,41 +170,66 @@ async def serve(name, path):
                 first = await reader.readexactly(6)
                 if first[:2] != b"\x16\x03" or first[2] not in (1, 2, 3) or first[5] != 1:
                     return
-                bound_devices()
+                admission()
                 with contextlib.ExitStack() as pending:
                     s = bound(p["path"]["interface"])
                     pending.callback(s.close)
                     s.bind((p["path"]["source"], 0))
                     await asyncio.get_running_loop().sock_connect(s, (p["path"]["destinations"][0], p["target"]))
+                    admission()
                     remote, upstream = await asyncio.open_connection(sock=s)
                     pending.pop_all()
+                admission()
                 upstream.write(first)
                 await upstream.drain()
             async with asyncio.TaskGroup() as pair:
-                pair.create_task(transfer(reader, upstream))
-                pair.create_task(transfer(remote, writer))
+                pair.create_task(transfer(reader, upstream, admission))
+                pair.create_task(transfer(remote, writer, admission))
         except (OSError, ValueError, asyncio.IncompleteReadError):
-            pass
+            writer.transport.abort()
+            if upstream:
+                upstream.transport.abort()
         except ExceptionGroup as errors:
-            unexpected = errors.subgroup(lambda ex: not isinstance(ex, (BaseExceptionGroup, OSError)))
+            writer.transport.abort()
+            if upstream:
+                upstream.transport.abort()
+            unexpected = errors.subgroup(lambda ex: not isinstance(ex, (BaseExceptionGroup, OSError, ValueError)))
             if unexpected:
                 raise unexpected
+        except asyncio.CancelledError:
+            writer.transport.abort()
+            if upstream:
+                upstream.transport.abort()
+            raise
         finally:
             clients.discard(task)
             writer.close()
             if upstream:
                 upstream.close()
 
+    observed = boot()
     current()
+    checked = observed
+    admission()
     with bound(p["interface"]) as listener:
+        # A cleanly withdrawn generation may have TCP TIME_WAIT entries.
+        # Permit immediate restart of this listener without sharing it with
+        # any concurrently running process (do not use SO_REUSEPORT).
+        listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
         bound_devices()
         listener.bind((p["listen"], p["port"]))
         srv = await asyncio.start_server(session, sock=listener, backlog=32, limit=65536)
         async with srv:
             print("direct service verified", name, fingerprint, flush=True)
-            while True:
-                await asyncio.sleep(1)
-                await asyncio.wait_for(asyncio.to_thread(current), 3)
+            tasks = [asyncio.create_task(monitor()), asyncio.create_task(expiry())]
+            try:
+                await asyncio.gather(*tasks)
+            finally:
+                srv.close()
+                outstanding=[*tasks,*clients]
+                for task in outstanding:
+                    task.cancel()
+                await asyncio.gather(*outstanding, return_exceptions=True)
 
 
 if __name__ == "__main__":
@@ -191,6 +243,8 @@ if __name__ == "__main__":
             asyncio.run(serve(instance, receipt))
         else:
             raise ValueError()
-    except (OSError, TypeError, KeyError, ValueError, AttributeError, IndexError, RecursionError,
+    except OSError as error:
+        sys.exit("service withheld: operating system error %s" % (error.errno if error.errno is not None else "unknown"))
+    except (TypeError, KeyError, ValueError, AttributeError, IndexError, RecursionError,
             subprocess.SubprocessError, site.InvalidSignature):
         sys.exit("service withheld, verify approvals, deployment, time and path")

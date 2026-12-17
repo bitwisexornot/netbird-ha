@@ -34,6 +34,9 @@ func (s *NetworkMapDBStoreImpl) GetNetworkMapData(ctx context.Context, accountId
 		return nil, err
 	}
 
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	return toret, nil
 }
 
@@ -217,7 +220,10 @@ func readFromTx(ctx context.Context, tx NetworkMapDBStoreConn, accountId string,
 	}
 
 	if err = tx.CommitTx(ctx); err != nil {
-		log.WithContext(ctx).Warnf("failed to commit network map read transaction: %v", err)
+		return nil, fmt.Errorf("commit network map read: %w", err)
+	}
+	if err = ctx.Err(); err != nil {
+		return nil, err
 	}
 
 	resourcePolicies := buildResourcePolicies(
@@ -245,7 +251,9 @@ func readFromTx(ctx context.Context, tx NetworkMapDBStoreConn, accountId string,
 		ProxyTargetedDomainResourceIDs: proxyTargetedDomainResourceIDs,
 	}
 	types.SetRunningPQMLKEMModes(&toret)
-
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	return &toret, nil
 }
 

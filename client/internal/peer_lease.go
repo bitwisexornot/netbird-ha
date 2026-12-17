@@ -1,4 +1,4 @@
-// peer_lease.go|client/internal/peer_lease.go|rev 4.1.0
+// peer_lease.go|client/internal/peer_lease.go|rev 4.2.0
 package internal
 
 import (
@@ -50,6 +50,28 @@ func newPeerLease() *peerLease {
 
 func (l *peerLease) confirmInstallation() {
 	l.confirmedOnce.Do(func() { close(l.confirmed) })
+}
+
+// The writer did not confirm the exact installed frame. Close the current
+// packet gate immediately; a new Sync must install a current full map again.
+// A temporary readback race can reconnect before the old signed deadline;
+// malformed or explicitly refused receipts terminate the lease locally.
+func (l *peerLease) interruptInstallation(retryable bool) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !retryable {
+		l.policyTimedOut = false
+		return l.expireLocked()
+	}
+	if l.expired || !l.direct || l.gate == nil {
+		return l.expireLocked()
+	}
+	now, boot, err := leaseClocks(time.Time{})
+	if err != nil || l.remainingAt(now, boot) <= 0 || l.gate.Suspend() != nil {
+		return l.expireLocked()
+	}
+	l.ready = false
+	return true
 }
 
 // A connected Signal channel alone cannot make an uninstalled map usable.

@@ -1,4 +1,4 @@
-// connect.go | client/internal/connect.go | rev 4.1.0
+// connect.go | client/internal/connect.go | rev 4.2.0
 package internal
 
 import (
@@ -22,6 +22,7 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	"google.golang.org/grpc/codes"
 	gstatus "google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/bitwisexornot/netbranch/client/iface/wgaddr"
 
@@ -348,20 +349,25 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 		c.statusRecorder.SetSessionExpiresAt(time.Time{})
 		c.statusRecorder.ClientStop()
 	}()
-	var proofUntil time.Time
-	remainingProofs := 0
+	var proofWindow *proofReconnectWindow
+	checkProof := func(attempt bool) error {
+		if err := c.ctx.Err(); err != nil {
+			return backoff.Permanent(err)
+		}
+		if proofWindow != nil && !proofWindow.permit(attempt) {
+			state.Set(StatusNeedsLogin)
+			return backoff.Permanent(gstatus.Error(codes.PermissionDenied, "peer proof recovery deadline elapsed"))
+		}
+		return nil
+	}
 	operation := func() error {
 		// if context cancelled we not start new backoff cycle
 		if c.ctx.Err() != nil {
 			return nil
 		}
 
-		if !proofUntil.IsZero() {
-			if remainingProofs == 0 || !time.Now().Before(proofUntil) {
-				state.Set(StatusNeedsLogin)
-				return backoff.Permanent(gstatus.Error(codes.PermissionDenied, "online authorization unavailable"))
-			}
-			remainingProofs--
+		if err := checkProof(true); err != nil {
+			return err
 		}
 		if c.updateManager != nil {
 			c.updateManager.ResetMode()
@@ -374,6 +380,9 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 			backOff.Reset()
 		}
 
+		if err := checkProof(false); err != nil {
+			return err
+		}
 		state.Set(StatusConnecting)
 
 		engineCtx, cancel := context.WithCancel(c.ctx)
@@ -437,6 +446,9 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 
 		}
 		// connect (just a connection, no stream yet) and login to Management Service to get an initial global Netbranch config
+		if err := checkProof(false); err != nil {
+			return err
+		}
 		loginStarted := time.Now()
 		loginResp, err := loginToManagement(engineCtx, mgmClient, publicSSHKey, c.config, c.browserGeneration)
 		if err != nil {
@@ -448,6 +460,25 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 				return backoff.Permanent(err)
 			}
 			return wrapErr(err)
+		}
+		if err := checkProof(false); err != nil {
+			return err
+		}
+		if proofWindow != nil && proofWindow.direct {
+			if loginResp.GetEndpointPolicy() != 1 {
+				state.Set(StatusNeedsLogin)
+				return backoff.Permanent(gstatus.Error(codes.PermissionDenied, "peer proof policy changed"))
+			}
+			// Recovered proof is not interactive renewal. While recovering the
+			// fresh map, the earlier absolute/suspend-aware bound still applies.
+			cutoff := proofWindow.cutoffNow()
+			if cutoff.IsZero() || !loginResp.GetSessionExpiresAt().IsValid() {
+				state.Set(StatusNeedsLogin)
+				return backoff.Permanent(gstatus.Error(codes.PermissionDenied, "peer proof recovery deadline elapsed"))
+			}
+			if loginResp.GetSessionExpiresAt().AsTime().After(cutoff) {
+				loginResp.SessionExpiresAt = timestamppb.New(cutoff)
+			}
 		}
 		lease := newPeerLease()
 		if loginResp.GetEndpointPolicy() > 1 || loginResp.GetEndpointPolicy() != 0 && loginResp.GetPolicyExpiresAt() <= 0 {
@@ -582,8 +613,13 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 		engine.ApplySessionDeadline(loginResp.GetSessionExpiresAt())
 
 		installed := lease.waitForInstallation(engineCtx)
+		if installed && checkProof(false) != nil {
+			lease.close()
+			cancel()
+			installed = false
+		}
 		if installed {
-			proofUntil = time.Time{}
+			proofWindow = nil
 			log.Infof("Netbranch engine started, the IP is: %s", peerConfig.GetAddress())
 			state.Set(StatusConnected)
 		}
@@ -608,15 +644,18 @@ func (c *ConnectClient) run(mobileDependency MobileDependency, runningChan chan 
 		}
 		c.statusRecorder.ClientTeardown()
 
-		backOff.Reset()
+		// Do not restart the exponential retry budget after an engine that
+		// never installed a current map (e.g. prolonged writer outage).
+		if installed {
+			backOff.Reset()
+		}
 
 		log.Info("stopped NetBranch client")
 
 		if lease.remainingNow() == 0 {
-			if cutoff := lease.retryDeadline(time.Now()); c.ctx.Err() == nil && !cutoff.IsZero() {
-				if proofUntil.IsZero() {
-					proofUntil = cutoff
-					remainingProofs = 3
+			if next := lease.newProofReconnectWindow(); c.ctx.Err() == nil && next != nil {
+				if proofWindow == nil {
+					proofWindow = next
 				}
 				return errors.New("online policy timed out, requiring a new peer proof and map")
 			}

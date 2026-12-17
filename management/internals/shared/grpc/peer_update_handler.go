@@ -255,7 +255,7 @@ func (pu *PeerUpdateHandler) SendUpdate(ctx context.Context, update *network_map
 				return err
 			}
 			if current < message.PolicyExpiresAt || message.PolicyExpiresAt <= time.Now().Unix() {
-				return deniedPeer()
+				return unavailablePeer()
 			}
 		}
 		return pu.srv.Send(&proto.EncryptedMessage{

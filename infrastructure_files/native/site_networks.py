@@ -1,4 +1,4 @@
-# site_networks.py|infrastructure_files/native/site_networks.py|rev 4.1.0
+# site_networks.py|infrastructure_files/native/site_networks.py|rev 4.2.0
 # SPDX-License-Identifier: BSD-3-Clause
 """Read an enrolled set of Management overlays. Publish one signed inventory."""
 import argparse
@@ -96,7 +96,11 @@ def read_file(name, limit, *, private=False, destination=False):
         require(stat.S_IMODE(info.st_mode) in ((0o400, 0o600) if private else
                                                (0o400, 0o440, 0o444, 0o600, 0o640, 0o644)))
         data = fp.read(limit + 1)
-        require(len(data) == info.st_size)
+        def identity(st):
+            return st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns
+        require(len(data) == info.st_size and
+                identity(info) == identity(os.fstat(fp.fileno())) == identity(p.lstat()),
+                "file changed during observation")
         return data
 
 
@@ -225,7 +229,8 @@ def predecessor(cfg, dest, signer):
 
 def publish(config):
     require(os.geteuid() != 0, "use a dedicated unprivileged exporter")
-    cfg = decode(read_file(config, 262144))
+    profile = read_file(config, 262144)
+    cfg = decode(profile)
     exact(cfg, "revision previousSHA256 lifetimeSeconds keyFile destination sources")
     require(integer(cfg["revision"], 1, MAXINT) and integer(cfg["lifetimeSeconds"], 30, 3600))
     dest = path_for(cfg["destination"], destination=True)
@@ -249,7 +254,10 @@ def publish(config):
         expires = issued + cfg["lifetimeSeconds"]
         elapsed = time.monotonic() - started
         require(elapsed < budget
-                and abs(time.time() - issued - elapsed) < 2, "stale observation")
+                and abs(time.time() - issued - elapsed) < 2
+                and read_file(config, 262144) == profile
+                and read_file(cfg["keyFile"], 32, private=True) == seed,
+                "stale or changed observation")
         payload = dict(kind=KIND, revision=cfg["revision"], issued=issued, expires=expires, sites=sites)
         data = canonical(dict(payload=payload, signature=signer.sign(DOMAIN + canonical(payload)).hex())) + b"\n"
         require(len(data) <= LIMIT)

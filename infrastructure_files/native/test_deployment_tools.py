@@ -259,6 +259,7 @@ class DeploymentTools(unittest.TestCase):
         _, user, _, _, unit = services.native_layout(root, "issuer-cli", files["issuer-cli"])
         self.assertEqual(user, "nb-issuer-cli")
         self.assertIn(b"issuer-sync --action run --config", unit)
+        self.assertIn(b"RestartPreventExitStatus=2", unit)
         self.assertNotIn(b"--action init", unit)
         cfg["scope"]["stream_id"] = self.deployment["dashboardStream"]
         self.write("reader.json", cfg)

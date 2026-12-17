@@ -1,13 +1,12 @@
 #!/bin/bash
-# mcp_certificate_service.sh|tests/integration/guest/mcp_certificate_service.sh|rev 4.1.0
+# mcp_certificate_service.sh|tests/integration/guest/mcp_certificate_service.sh|rev 4.2.0
 # Disposable systemd guest only. The input leaf is public. Never copy the TLS key.
 set -euo pipefail
 umask 077
 test "$EUID" = 0 && test "$(systemd-detect-virt --vm)" = qemu || exit 2
 expected=current
 if test "$#" = 6; then
-    test "$6" = degraded || exit 2
-    expected=degraded
+    case "$6" in degraded|unavailable) expected="$6";; *) exit 2;; esac
 elif test "$#" != 3 && test "$#" != 5; then
     exit 2
 fi

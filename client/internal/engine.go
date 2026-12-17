@@ -1,4 +1,4 @@
-// engine.go | client/internal/engine.go | rev 4.0.0
+// engine.go | client/internal/engine.go | rev 4.2.0
 package internal
 
 import (
@@ -1774,7 +1774,11 @@ func (e *Engine) receiveManagementEvents() {
 		}
 		syncCtx := e.ctx
 		if e.lease != nil && e.lease.direct {
-			syncCtx = mgm.WithInstallationConfirmed(syncCtx, e.lease.confirmInstallation)
+			syncCtx = mgm.WithInstallationConfirmed(syncCtx, e.lease.confirmInstallation, func(err error) {
+				if !e.lease.interruptInstallation(mgm.InstallationRetryable(err)) {
+					e.clientCancel()
+				}
+			})
 		}
 		err := e.mgmClient.Sync(syncCtx, e.syncInfoFunc(info), e.handleSync)
 		if err != nil {

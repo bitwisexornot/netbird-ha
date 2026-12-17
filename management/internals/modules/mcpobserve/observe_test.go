@@ -1,4 +1,4 @@
-// observe_test.go|management/internals/modules/mcpobserve/observe_test.go|rev 3.0.0
+// observe_test.go|management/internals/modules/mcpobserve/observe_test.go|rev 4.2.0
 package mcpobserve
 
 import (
@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/bitwisexornot/netbranch/management/server/deployment"
 	"github.com/bitwisexornot/netbranch/management/server/mcptrust"
+	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
 var guest = flag.Bool("local-peer-fixture", false, "Use PostgreSQL peer authentication in a disposable guest")
@@ -34,6 +34,7 @@ func TestAuthorizedProjections(t *testing.T) {
 	_, e = tx.ExecContext(ctx, `SET LOCAL search_path=pg_temp,pg_catalog;
  CREATE TEMP TABLE authority_leases(peer_key text,subject text,account_id text,user_id text,issuer_stream_id text);
  INSERT INTO authority_leases VALUES('a','s','acct','u','cli'),('b','other','acct','v','cli'),('c','s','else','u','else');
+ CREATE TEMP TABLE authority_bindings AS SELECT subject,user_id,account_id,false disabled,false conflicted FROM authority_leases;
  CREATE TEMP TABLE authority_receipts AS SELECT peer_key,subject,'pending'::text outcome FROM authority_leases;
  CREATE TEMP TABLE authority_live_peers AS SELECT peer_key,account_id,now()+interval '1 minute' policy_deadline FROM authority_leases;
  CREATE TEMP TABLE issuer_scope AS SELECT floor(extract(epoch FROM now())*1000)::bigint issued_ms,
@@ -53,6 +54,11 @@ func TestAuthorizedProjections(t *testing.T) {
 		}
 	}
 	verify("get_peer_lease_status", "active", 1)
+	if _, e = tx.ExecContext(ctx, "DELETE FROM authority_live_peers WHERE peer_key='a'"); e != nil {
+		t.Fatal(e)
+	}
+	verify("get_peer_lease_status", "active", 0)
+	verify("get_peer_lease_status", "expiresAt", 0)
 	verify("get_pending_operations", "pending", 1)
 	verify("get_issuer_sync_status", "ack", 8)
 	verify("get_withdrawal_status", "pending", 2)

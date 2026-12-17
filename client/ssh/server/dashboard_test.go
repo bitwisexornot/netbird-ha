@@ -1,4 +1,4 @@
-// dashboard_test.go|client/ssh/server/dashboard_test.go|rev 4.1.0
+// dashboard_test.go|client/ssh/server/dashboard_test.go|rev 4.2.0
 package server
 
 import (
@@ -17,11 +17,13 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	cryptossh "golang.org/x/crypto/ssh"
 
@@ -44,6 +46,18 @@ type dashboardFixture struct {
 	raw      string
 	key      cryptossh.PublicKey
 	auth     *sessionauth.Config
+	profile  jwt.Profile
+	signKey  *ecdsa.PrivateKey
+}
+
+func signDashboardFixture(t *testing.T, key *ecdsa.PrivateKey, subject, jti string) string {
+	t.Helper()
+	now := time.Now()
+	token := gojwt.NewWithClaims(gojwt.SigningMethodES256, gojwt.MapClaims{"iss": fixtureIssuer, "sub": subject, "aud": jwt.DashboardAudience, "iat": now.Unix(), "exp": now.Unix() + 900, "jti": jti, "preferred_username": "admin", "groups": []string{}})
+	token.Header["kid"] = "test"
+	raw, err := token.SignedString(key)
+	require.NoError(t, err)
+	return raw
 }
 
 // The detached protocol fixture serves a dedicated local TCP socket and an
@@ -73,18 +87,14 @@ func fixtureKeys(t *testing.T, hostPEM []byte) *dashboardFixture {
 	verifier, err := jwt.NewVerifier(profile, jwt.NewFileEpochStore(filepath.Join(dir, "keys.epoch")))
 	require.NoError(t, err)
 	require.NoError(t, verifier.Refresh(t.Context()))
-	now := time.Now()
-	token := gojwt.NewWithClaims(gojwt.SigningMethodES256, gojwt.MapClaims{"iss": fixtureIssuer, "sub": fixtureSubject, "aud": jwt.DashboardAudience, "iat": now.Unix(), "exp": now.Unix() + 900, "jti": fixtureJTI, "preferred_username": "admin", "groups": []string{}})
-	token.Header["kid"] = "test"
-	raw, err := token.SignedString(key)
-	require.NoError(t, err)
+	raw := signDashboardFixture(t, key, fixtureSubject, fixtureJTI)
 	id, err := sshauth.HashUserID(fixtureSubject)
 	require.NoError(t, err)
 	cfg := &sessionauth.Config{UserIDClaim: "sub", AuthorizedUsers: []sshauth.UserIDHash{id}, MachineUsers: map[string][]uint32{"*": {0}},
 		Generations: map[[32]byte]sshauth.UserIDHash{dashboardGeneration(fixtureIssuer, fixtureJTI): id}}
 	signer, err := cryptossh.ParsePrivateKey(hostPEM)
 	require.NoError(t, err)
-	return &dashboardFixture{verifier, raw, signer.PublicKey(), cfg}
+	return &dashboardFixture{verifier, raw, signer.PublicKey(), cfg, profile, key}
 }
 
 func fixtureFor(addr string) *dashboardFixture {
@@ -94,7 +104,11 @@ func fixtureFor(addr string) *dashboardFixture {
 
 func StartTestServer(t *testing.T, s *Server) string {
 	t.Helper()
-	f := fixtureKeys(t, s.hostKeyPEM)
+	return startDashboardFixture(t, s, fixtureKeys(t, s.hostKeyPEM))
+}
+
+func startDashboardFixture(t *testing.T, s *Server, f *dashboardFixture) string {
+	t.Helper()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.wgAddress = wgaddr.Address{IP: netip.MustParseAddr("127.0.0.2"), Network: netip.MustParsePrefix("127.0.0.0/8")}
@@ -113,6 +127,94 @@ func StartTestServer(t *testing.T, s *Server) string {
 	t.Cleanup(func() { fixtures.Delete(addr); _ = s.Stop() })
 	go func() { _ = srv.Serve(ln) }()
 	return addr
+}
+
+// Two listeners in one test process use distinct host keys, separate enrollment
+// caches and the same publisher and map grant. A second
+// valid Dashboard generation for the same subject must survive retiring the
+// first generation, including actual OS-user execution on both listeners.
+func TestDashboardTwoDestinationScopedRetirement(t *testing.T) {
+	operator, err := user.Lookup("operator")
+	if err != nil || operator.Uid == "0" {
+		t.Skip("requires a disposable Debian guest with a nonroot operator account")
+	}
+	firstKey, err := nbssh.GeneratePrivateKey(nbssh.ED25519)
+	require.NoError(t, err)
+	secondKey, err := nbssh.GeneratePrivateKey(nbssh.ED25519)
+	require.NoError(t, err)
+	first := New(&Config{HostKeyPEM: firstKey})
+	second := New(&Config{HostKeyPEM: secondKey})
+	f := fixtureKeys(t, firstKey)
+	g := *f
+	host, err := cryptossh.ParsePrivateKey(secondKey)
+	require.NoError(t, err)
+	g.key = host.PublicKey()
+	dir := t.TempDir()
+	require.NoError(t, os.Chmod(dir, 0700))
+	g.verifier, err = jwt.NewVerifier(f.profile, jwt.NewFileEpochStore(filepath.Join(dir, "keys.epoch")))
+	require.NoError(t, err)
+	require.NoError(t, g.verifier.Refresh(t.Context()))
+	liveGeneration := uuid.NewString()
+	live := signDashboardFixture(t, f.signKey, fixtureSubject, liveGeneration)
+	f.auth.MachineUsers = map[string][]uint32{operator.Username: {0}}
+	f.auth.Generations[dashboardGeneration(fixtureIssuer, liveGeneration)] = f.auth.AuthorizedUsers[0]
+	addr1 := startDashboardFixture(t, first, f)
+	addr2 := startDashboardFixture(t, second, &g)
+	dial := func(addr, raw string, key cryptossh.PublicKey) (*cryptossh.Client, error) {
+		return cryptossh.Dial("tcp", addr, &cryptossh.ClientConfig{
+			User: operator.Username, HostKeyCallback: cryptossh.FixedHostKey(key),
+			Auth: []cryptossh.AuthMethod{cryptossh.Password(raw)}, Timeout: 12 * time.Second,
+		})
+	}
+	c, err := dial(addr2, f.raw, f.key)
+	require.Error(t, err, "an unrelated host key was accepted")
+	require.Nil(t, c)
+	retiring := make([]*cryptossh.Client, 0, 2)
+	unaffected := make([]*cryptossh.Client, 0, 2)
+	accountCommand := func(c *cryptossh.Client) {
+		t.Helper()
+		sess, err := c.NewSession()
+		require.NoError(t, err)
+		defer sess.Close()
+		out, err := sess.CombinedOutput("id -un")
+		require.NoError(t, err)
+		require.Equal(t, operator.Username, strings.TrimSpace(string(out)))
+	}
+	for _, addr := range []string{addr1, addr2} {
+		key := fixtureFor(addr).key
+		c, err := dial(addr, f.raw, key)
+		require.NoError(t, err)
+		defer c.Close()
+		accountCommand(c)
+		retiring = append(retiring, c)
+		c, err = dial(addr, live, key)
+		require.NoError(t, err)
+		defer c.Close()
+		accountCommand(c)
+		unaffected = append(unaffected, c)
+	}
+	for _, s := range []*Server{first, second} {
+		cfg := s.AuthConfig()
+		delete(cfg.Generations, dashboardGeneration(fixtureIssuer, fixtureJTI))
+		s.UpdateSSHAuth(cfg)
+	}
+	for _, c := range retiring {
+		ended := make(chan error, 1)
+		go func() { ended <- c.Wait() }()
+		select {
+		case err := <-ended:
+			require.Error(t, err)
+		case <-time.After(5 * time.Second):
+			t.Fatal("retired session remained authenticated")
+		}
+	}
+	for _, c := range unaffected {
+		accountCommand(c)
+	}
+	foreign := signDashboardFixture(t, f.signKey, uuid.NewString(), uuid.NewString())
+	c, err = dial(addr2, foreign, g.key)
+	require.Error(t, err)
+	require.Nil(t, c)
 }
 
 func dialFixture(ctx context.Context, addr, login string) (*sshclient.Client, error) {

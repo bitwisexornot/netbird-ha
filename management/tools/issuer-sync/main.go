@@ -6,11 +6,12 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"flag"
 	"fmt"
-	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/bitwisexornot/netbranch/management/server/issuerstate"
 	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
+	_ "github.com/jackc/pgx/v5/stdlib"
 	"net/url"
 	"os"
 	"os/signal"
@@ -28,6 +29,9 @@ func main() {
 	flag.Parse()
 	if err := run(*path, *action); err != nil {
 		fmt.Fprintln(os.Stderr, "issuer reader:", err)
+		if *action == "run" && !errors.Is(err, issuerstate.ErrUnavailable) {
+			os.Exit(2) // terminal configuration, refusal, or retained-state fault
+		}
 		os.Exit(1)
 	}
 }
@@ -69,7 +73,7 @@ func run(path, action string) error {
 	}
 	db, e := sql.Open("pgx", dsn)
 	if e != nil {
-		return issuerstate.ErrUnavailable
+		return issuerstate.ErrInvalid // driver validates connection syntax here; dialing happens in Run
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
@@ -79,7 +83,9 @@ func run(path, action string) error {
 		defer cancel()
 		return ready(now, db, cfg.Scope, cfg.Anchor())
 	}
-	return issuerstate.Run(ctx, db, cfg, action)
+	return superviseReader(ctx, action, func(attempt context.Context) error {
+		return issuerstate.Run(attempt, db, cfg, action)
+	})
 }
 
 // Match peer identity to the service account and reject replaceable socket paths.

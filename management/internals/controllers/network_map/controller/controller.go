@@ -303,6 +303,9 @@ func (c *Controller) buildUpdatesFromData(ctx context.Context, accountID string,
 
 func (c *Controller) getNetworkMapData(ctx context.Context, accountID string) (*networkmap.NetworkMapData, error) {
 	nmData, err := c.nmdataBuffer.Get(ctx, accountID)
+	if err == nil {
+		err = ctx.Err()
+	}
 	if err != nil {
 		// we swallow errors in several callsites, logging here must stay or now
 		log.WithContext(ctx).Errorf("failed to get network map data for account %s: %v", accountID, err)
@@ -317,6 +320,11 @@ func (c *Controller) getNetworkMapData(ctx context.Context, accountID string) (*
 // it is handed out: the twin the callers see is read-only. Posture checks are
 // evaluated lazily by the components calculation.
 func (c *Controller) fetchNetworkMapData(ctx context.Context, accountID string) (*networkmap.NetworkMapData, error) {
+	// The serialized buffer uses the controller lifetime, not a particular
+	// caller's deadline. A stalled fetch must not block every later snapshot
+	// for this account beyond the existing map operation budget.
+	ctx, cancel := context.WithTimeout(ctx, mapOperationTimeout)
+	defer cancel()
 	nmData, err := c.nmdataStore.GetNetworkMapData(ctx, accountID)
 	if err != nil {
 		return nil, err
@@ -325,7 +333,9 @@ func (c *Controller) fetchNetworkMapData(ctx context.Context, accountID string) 
 	nmData.Services = c.proxyServicesFromRepo(ctx, accountID)
 	nmData.BuildPrivateServiceCandidates()
 	nmData.InjectProxyPolicies()
-
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	return nmData, nil
 }
 

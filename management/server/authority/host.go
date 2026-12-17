@@ -1,8 +1,9 @@
-// host.go|management/server/authority/host.go|rev 4.1.0
+// host.go|management/server/authority/host.go|rev 4.2.0
 package authority
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"github.com/bitwisexornot/netbranch/shared/auth"
 	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
@@ -41,6 +42,9 @@ func (a BrowserAccess) Bind(ctx context.Context, db *gorm.DB, id, key string) er
 		return ErrDenied
 	}
 	tx := db.Statement.ConnPool
+	if err := setExactPlan(ctx, tx); err != nil {
+		return err
+	}
 	if confirmRevision(ctx, tx, u) != nil {
 		return ErrDenied
 	}
@@ -62,7 +66,10 @@ func (a BrowserAccess) Bind(ctx context.Context, db *gorm.DB, id, key string) er
 func (s *Store) Browser(ctx context.Context, key string) (bool, error) {
 	var ok bool
 	e := s.db.Statement.ConnPool.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM authority_browser_peers WHERE peer_key=$1)`, key).Scan(&ok)
-	return ok, e
+	if e != nil || ctx.Err() != nil {
+		return false, ErrUnavailable
+	}
+	return ok, nil
 }
 
 // AdmitBrowser activates a pre-created row only. The first encrypted Login
@@ -72,6 +79,9 @@ func (s *Store) AdmitBrowser(ctx context.Context, u auth.UserAuth, key, authKey,
 		return ErrDenied
 	}
 	return s.transaction(ctx, func(tx gorm.ConnPool) error {
+		if err := setExactPlan(ctx, tx); err != nil {
+			return err
+		}
 		if confirmRevision(ctx, tx, u) != nil {
 			return ErrDenied
 		}
@@ -100,24 +110,36 @@ type HostRule struct {
 // HostRules is evaluated by the writer at final map delivery. Generic ACLs,
 // temporary rules and directory groups do not independently grant login.
 func (s *Store) HostRules(ctx context.Context, key string) ([]HostRule, error) {
-	rows, e := s.db.Statement.ConnPool.QueryContext(ctx, `SELECT p.protocol,coalesce(h.user_id,''),coalesce(h.correlation,''),coalesce(b.vnc_key,''),p.machine_users
+	var out []HostRule
+	err := withExactReadPlan(ctx, s.db.Statement.ConnPool, func(tx gorm.ConnPool) error {
+		rows, e := tx.QueryContext(ctx, `SELECT p.protocol,coalesce(h.user_id,''),coalesce(h.correlation,''),coalesce(b.vnc_key,''),p.machine_users
  FROM authority_host_policies p LEFT JOIN authority_host_grants h USING(account_id,group_id)
  LEFT JOIN authority_current_browser b ON b.target_id=p.target_id AND b.account_id=h.account_id AND b.correlation=h.correlation AND b.activated AND p.protocol='netbranch-vnc'
  WHERE p.target_key=$1 ORDER BY 1,2,3,4 LIMIT 4097`, key)
-	if e != nil {
-		return nil, e
-	}
-	defer rows.Close()
-	var out []HostRule
-	for rows.Next() {
-		var item HostRule
-		var raw []byte
-		if rows.Scan(&item.Protocol, &item.Subject, &item.Generation, &item.SessionKey, &raw) != nil || json.Unmarshal(raw, &item.Users) != nil || len(out) >= 4096 {
-			return nil, ErrDenied
+		if e != nil {
+			return ErrUnavailable
 		}
-		out = append(out, item)
+		defer rows.Close()
+		for rows.Next() {
+			var item HostRule
+			var raw []byte
+			if rows.Scan(&item.Protocol, &item.Subject, &item.Generation, &item.SessionKey, &raw) != nil || json.Unmarshal(raw, &item.Users) != nil || len(out) >= 4096 {
+				return ErrDenied
+			}
+			out = append(out, item)
+		}
+		if rows.Err() != nil || ctx.Err() != nil {
+			return ErrUnavailable
+		}
+		return nil
+	})
+	if ctx.Err() != nil {
+		return nil, ErrUnavailable
 	}
-	return out, rows.Err()
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // HostChanges publishes new and retired host capabilities independently of
@@ -145,6 +167,11 @@ func (s *Store) HostChanges(ctx context.Context) (map[string]string, error) {
 	if !pending {
 		return stale, nil
 	}
+	// Work from a single writer snapshot. A new benign issuance can commit
+	// between publication and browser reconciliation; READ COMMITTED would
+	// then see a transitional empty view and destroy unaffected peers.
+	// Serialization failures leave both publications and deletions pending
+	// for the next tick, which will acquire a fresh snapshot.
 	err := s.transaction(ctx, func(tx gorm.ConnPool) error {
 		// While acknowledging an issuance-only prefix the live Dashboard
 		// view is intentionally empty. Do not mistake this short interval
@@ -176,6 +203,9 @@ func (s *Store) HostChanges(ctx context.Context) (map[string]string, error) {
 		}
 		if issuing {
 			return nil
+		}
+		if err := setExactPlan(ctx, tx); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `WITH current_grants AS MATERIALIZED (
     SELECT account_id,correlation AS item FROM authority_host_grants
@@ -212,7 +242,10 @@ func (s *Store) HostChanges(ctx context.Context) (map[string]string, error) {
 			stale[peer] = account
 		}
 		return rows.Err()
-	})
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	if err != nil {
+		return nil, err
+	}
 	return stale, err
 }
 
@@ -223,9 +256,14 @@ func HostGrant(ctx context.Context, db *gorm.DB, u auth.UserAuth, targetID strin
 		return false
 	}
 	var ok bool
-	e := db.Statement.ConnPool.QueryRowContext(ctx, `SELECT EXISTS(
+	e := withExactReadPlan(ctx, db.Statement.ConnPool, func(tx gorm.ConnPool) error {
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(
  SELECT FROM authority_host_grants h JOIN authority_host_policies p USING(account_id,group_id)
  WHERE h.subject=$1 AND h.account_id=$2 AND h.correlation=$3 AND p.target_id=$4)`,
-		u.Subject, u.AccountId, generation(u), targetID).Scan(&ok)
-	return e == nil && ok
+			u.Subject, u.AccountId, generation(u), targetID).Scan(&ok); err != nil {
+			return ErrUnavailable
+		}
+		return nil
+	})
+	return e == nil && ctx.Err() == nil && ok
 }

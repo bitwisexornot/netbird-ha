@@ -1,4 +1,4 @@
-// observe.go|management/internals/modules/mcpobserve/observe.go|rev 3.0.0
+// observe.go|management/internals/modules/mcpobserve/observe.go|rev 4.2.0
 // Package mcpobserve derives small private metrics from authorized views.
 package mcpobserve
 
@@ -14,10 +14,13 @@ type Reader interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-const peers = `SELECT floor(extract(epoch FROM min(v.policy_deadline)))::bigint,count(*)
+const peers = `SELECT COALESCE(floor(extract(epoch FROM min(v.policy_deadline)))::bigint,0),count(*)
  FROM authority_live_peers v JOIN authority_leases l USING(peer_key,account_id)
  WHERE l.subject=$1 AND l.user_id=$2 AND v.account_id=$3 AND l.issuer_stream_id=$4
- AND NOT pg_is_in_recovery() AND v.policy_deadline>clock_timestamp()`
+ AND v.policy_deadline>clock_timestamp()
+ HAVING NOT pg_is_in_recovery() AND EXISTS(
+ SELECT FROM authority_bindings b WHERE b.subject=$1 AND b.user_id=$2 AND b.account_id=$3
+ AND NOT b.disabled AND NOT b.conflicted)`
 
 const unresolved = `SELECT count(*) FROM authority_receipts r
  JOIN authority_leases l USING(peer_key,subject)
@@ -54,11 +57,13 @@ func Read(ctx context.Context, db Reader, p *mcptrust.Proof, d deployment.Profil
 	data := make(map[string]any, 2)
 	switch tool {
 	case "get_peer_lease_status":
-		if db.QueryRowContext(q, peers, p.Subject, p.UserID, p.AccountID, d.CLIStream).Scan(&a, &b) != nil || a <= now || b < 1 {
+		if db.QueryRowContext(q, peers, p.Subject, p.UserID, p.AccountID, d.CLIStream).Scan(&a, &b) != nil || b < 0 || b == 0 && a != 0 || b > 0 && a <= now {
 			return missing()
 		}
 		data["expiresAt"], data["active"] = a, b
-		until = min(until, a)
+		if b > 0 {
+			until = min(until, a)
+		}
 	case "get_pending_operations":
 		if db.QueryRowContext(q, unresolved, p.Subject, p.UserID, p.AccountID).Scan(&a) != nil || a < 0 {
 			return missing()

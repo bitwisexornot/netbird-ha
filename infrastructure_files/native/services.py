@@ -674,6 +674,8 @@ def native_layout(root, name, files):
     if name == "redis":
         arguments += f" --daemonize no --supervised no --dir {state}"
     capability = "CapabilityBoundingSet="
+    if ISSUER_ROLE.fullmatch(name):
+        capability += "\nRestartPreventExitStatus=2"
     if bind:
         capability = "AmbientCapabilities=CAP_NET_BIND_SERVICE\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE"
     if name == "roster":

@@ -1,5 +1,7 @@
-<!-- README.md|README.md|rev 4.1.0 -->
-# NetBranch 4.1.0
+<!-- README.md|README.md|rev 4.2.0 -->
+# NetBranch 4.2.0
+
+**Qualification candidate:** the [qualification report](docs/QUALIFICATION.md) records the observed controls and outstanding acceptance gates. Do not commission production duties from an incomplete qualification.
 
 NetBranch is a self-hosted WireGuard network for Linux sites. It is a fork of [NetBird v0.85.1](https://github.com/netbirdio/netbird/tree/v0.85.1) descended from NetBird HA. It runs as native systemd services on Debian and Ubuntu. PostgreSQL stores the authoritative site state. Redis coordinates replicas and Signal delivery. A third party vendor operates the sole identity authority.
 
@@ -49,11 +51,11 @@ There is no embedded identity system, identity discovery, device grant, PKCE, si
 
 Use a [signed site inventory](infrastructure_files/native/site_networks.md) to plan distinct site networks inside an account. Keep site identifiers stable when adding a location. Limit each approved [application listener](infrastructure_files/native/SERVICE_FRONTS.md) to its enrolled overlay interface and one fixed protected destination. Authorize the client group to reach only the receiving peer and TCP port. This supports an application on another site without distributing a general subnet route to managed endpoints.
 
-Delegate just the reviewed private suffix to the two approved DNS servers through a non-primary nameserver group. Check collisions with existing DNS zones, disable search expansion, verify group membership, and read the saved configuration back before activating the pilot. A name or address never replaces certificate verification or application authorization. Remove the TCP policy when a service is retired even if DNS has already been withdrawn.
+Delegate just the reviewed private suffix to the two approved DNS servers through a non-primary nameserver group. Check collisions with existing DNS zones, disable search expansion, verify group membership, and read the saved configuration back before activating the pilot. A name or address never replaces certificate verification or application authorization. Remove the TCP policy when a service is retired even if DNS has already been withdrawn. A direct application front stops accepting traffic when its protected approval expires or becomes unavailable; verified TLS application authorization remains independent.
 
 ## Tested platforms
 
-Host-built Linux binaries ran in full-system Debian 13 and Ubuntu 26.04 guests with PostgreSQL 17.12. Debian covered the controlled primary losses, the SSH and view-only desktop sessions, and the recovery work. Ubuntu covered the installer, signed Dashboard, private service observers, standalone and Combined listeners and authenticated Signal traffic with Debian. Review [the measured scope](docs/QUALIFICATION.md) before commissioning a site.
+Current-release qualification targets full-system Debian 13 (Trixie) guests with the standard PostgreSQL 17.12 package. The earlier 4.1.0 release also exercised Ubuntu 26.04; that prior result is not a test of this release. Review [the measured scope](docs/QUALIFICATION.md) before commissioning a site. Linux kernel enforcement is required for managed native clients.
 
 ## Fresh installation
 

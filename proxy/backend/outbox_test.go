@@ -1,4 +1,4 @@
-// outbox_test.go|proxy/backend/outbox_test.go|rev 4.1.0
+// outbox_test.go|proxy/backend/outbox_test.go|rev 4.2.0
 package backend
 
 import (
@@ -261,12 +261,17 @@ func TestDurableDelivery(t *testing.T) {
 			continue
 		}
 		// Two independently executing consumers race. Drop the original answer.
+		started := time.Now()
+		budget := time.Until(time.UnixMilli(d.ExpiresMS))
 		answers := make(chan error, 2)
 		for range 2 {
 			go func() { _, e := recipient.Apply(ctx, d, effect); answers <- e }()
 		}
 		if first, second := <-answers, <-answers; (first == nil) == (second == nil) || calls.Load() != 1 {
-			t.Fatal("recipient did not fence duplicate")
+			var retained int
+			err := to.QueryRow("SELECT count(*) FROM nb_recipient.deliveries WHERE operation=$1", operation).Scan(&retained)
+			t.Fatalf("recipient duplicate trial %s: accepted=%t,%t callbacks=%d retained=%d read_error=%v budget=%v elapsed=%v",
+				mode, first == nil, second == nil, calls.Load(), retained, err, budget, time.Since(started))
 		}
 		if _, e = recipient.Lookup(ctx, operation, other.Commitment()); e == nil {
 			t.Fatal("wrong commitment recovered")

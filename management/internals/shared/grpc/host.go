@@ -112,7 +112,7 @@ func (p *endpointSession) hostMap(ctx context.Context, key string, m *rpc.SyncRe
 	}
 	rules, err := p.store.HostRules(ctx, key)
 	if err != nil {
-		return deniedPeer()
+		return peerAuthorityError(err)
 	}
 	cfg, err := projectHostRules(*p.identity, rules, m.NetworkMap)
 	if err != nil {

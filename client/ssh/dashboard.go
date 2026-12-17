@@ -1,4 +1,4 @@
-// dashboard.go|client/ssh/dashboard.go|rev 4.1.0
+// dashboard.go|client/ssh/dashboard.go|rev 4.2.0
 package ssh
 
 import (
@@ -34,8 +34,22 @@ func RequestJWTToken(ctx context.Context, daemon proto.DaemonServiceClient, show
 		start.GetExpiresIn() != 120 || start.GetMaxTokenAge() != 600 || start.GetManagementOrigin() == "" {
 		return "", nil, portal.ErrDenied
 	}
+	// Give the operator a correlation before any request can commit. The
+	// independent review path can retire only that issuance if its response
+	// or the eventual logout reply is lost. This reference grants no access.
+	// A private terminal is required and stdout belongs to ProxyCommand.
+	operation := uuid.NewString()
+	tty, err := os.OpenFile("/dev/tty", os.O_WRONLY, 0)
+	if err != nil {
+		return "", nil, portal.ErrDenied
+	}
+	_, err = fmt.Fprintf(tty, "Dashboard sign-in reference %s (keep for reconciliation if interrupted)\n", operation)
+	closeErr := tty.Close()
+	if err != nil || closeErr != nil {
+		return "", nil, portal.ErrDenied
+	}
 	var token string
-	session, err := portal.InteractiveSSH(ctx, start.GetManagementOrigin(), sshPrompt, func(ctx context.Context, raw string) error {
+	session, err := portal.InteractiveSSH(ctx, start.GetManagementOrigin(), operation, sshPrompt, func(ctx context.Context, raw string) error {
 		out, err := daemon.WaitJWTToken(ctx, &proto.WaitJWTTokenRequest{Operation: start.GetOperation(), DashboardToken: raw})
 		if err != nil {
 			return portal.ErrDenied

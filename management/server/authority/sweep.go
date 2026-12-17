@@ -8,16 +8,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// Sweep publishes visibility transitions, including those driven only by
-// elapsed time. The map query itself enforces the deadline immediately.
-// A durable notification survives a node dying between incrementing the
-// serial and scheduling the account refresh. Repeated refreshes are safe.
-func (s *Store) Sweep(ctx context.Context) (map[string]int64, error) {
-	result := make(map[string]int64)
-	err := s.transaction(ctx, func(tx gorm.ConnPool) error {
-		_, err := tx.ExecContext(ctx, `WITH visibility AS MATERIALIZED (
+const sweepPrefix = `WITH visibility AS MATERIALIZED (
               SELECT l.peer_key,l.account_id,(v.peer_id IS NOT NULL) AS visible
-              FROM authority_leases l LEFT JOIN authority_live_peers v ON v.peer_key=l.peer_key
+              FROM authority_leases l LEFT JOIN `
+const sweepSuffix = ` v ON v.peer_key=l.peer_key
               WHERE (l.dirty OR l.advertised<>(v.peer_id IS NOT NULL))
                 AND EXISTS (SELECT FROM authority_site WHERE tenant=$1 AND issuer=$2 AND version=$3)
             ), locked AS MATERIALIZED (
@@ -32,7 +26,28 @@ func (s *Store) Sweep(ctx context.Context) (map[string]int64, error) {
               RETURNING id,network_serial
             ) INSERT INTO authority_notifications(account_id,revision)
               SELECT id,network_serial FROM revisions
-              ON CONFLICT(account_id) DO UPDATE SET revision=excluded.revision`, s.tenant, s.issuer, s.Version())
+              ON CONFLICT(account_id) DO UPDATE SET revision=excluded.revision`
+const sweepBaseSQL = sweepPrefix + "authority_live_peers" + sweepSuffix
+const sweepPlacedSQL = sweepPrefix + "authority_live_cli" + sweepSuffix
+
+// Sweep publishes visibility transitions, including those driven only by
+// elapsed time. The map query itself enforces the deadline immediately.
+// A durable notification survives a node dying between incrementing the
+// serial and scheduling the account refresh. Repeated refreshes are safe.
+func (s *Store) Sweep(ctx context.Context) (map[string]int64, error) {
+	result := make(map[string]int64)
+	err := s.transaction(ctx, func(tx gorm.ConnPool) error {
+		// Only normal leases have an advertised/dirty state. Temporary browser
+		// peers are disjoint and reconciled by HostChanges, so they can never
+		// match this join. Keep the simpler schema for unplaced primitive tests.
+		query := sweepBaseSQL
+		if s.Version() == 2 {
+			query = sweepPlacedSQL
+			if err := setExactPlan(ctx, tx); err != nil {
+				return err
+			}
+		}
+		_, err := tx.ExecContext(ctx, query, s.tenant, s.issuer, s.Version())
 		if err != nil {
 			return err
 		}

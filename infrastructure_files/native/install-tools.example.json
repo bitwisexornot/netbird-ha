@@ -2,7 +2,7 @@
   "schema": 1,
   "install_root": "/opt/netbranch",
   "artifact_dir": "/srv/netbranch-build",
-  "release": "4.1.0",
+  "release": "4.2.0",
   "tools": [
     "netbranch-commission", "netbranch-management", "netbranch-signal", "netbranch-relay", "authority-maintain",
     "issuer-sync", "mcp-bridge", "mcp-observer", "credential-agent", "credential-gateway", "netbranch", "netbranch-proxy", "netbranch-roster", "resource-client", "resource-status", "portalguard"

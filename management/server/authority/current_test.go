@@ -4,6 +4,7 @@ package authority
 
 import (
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -30,6 +31,15 @@ func upgradedSite(t *testing.T) (*Store, *gorm.DB, func(string, ...any)) {
 	}
 	// Install the commissioned scope objects.
 	exec(DeploymentSQL())
+	exec(`ALTER TABLE peers ADD ephemeral boolean, ADD ssh_enabled boolean,
+ ADD meta_go_os text, ADD meta_flags text;
+ CREATE TABLE policies(id text,account_id text,enabled boolean);
+ CREATE TABLE group_peers(group_id text,peer_id text,account_id text);
+ CREATE TABLE policy_rules(policy_id text,enabled boolean,action text,protocol text,
+ authorized_user text,sources text,destinations text,authorized_groups text,
+ source_resource text,destination_resource text,session_pub_key text);`)
+	exec(hostDDL)
+
 	exec("UPDATE authority_site SET version=2")
 	if s.Ready(ctx) == nil {
 		t.Fatal("old binary could still admit")
@@ -47,6 +57,54 @@ func upgradedSite(t *testing.T) (*Store, *gorm.DB, func(string, ...any)) {
 		t.Fatal(e)
 	}
 	return s, db, exec
+}
+
+// A least-privileged read role exercises the same bounded query path as
+// a runtime connection, without superuser query privileges. Its schema and
+// role are unique to this disposable PostgreSQL guest fixture.
+func boundedObservation(t *testing.T, s *Store, db *gorm.DB, exec func(string, ...any)) func(string, string, string) (peerObservation, error) {
+	t.Helper()
+	var schema string
+	if err := db.Statement.ConnPool.QueryRowContext(t.Context(), "SELECT current_schema()").Scan(&schema); err != nil {
+		t.Fatal(err)
+	}
+	role := "authority_reader_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	exec("CREATE ROLE " + role + " NOLOGIN")
+	t.Cleanup(func() {
+		if err := db.Exec("DROP OWNED BY " + role + "; DROP ROLE " + role).Error; err != nil {
+			t.Error(err)
+		}
+	})
+	exec("GRANT USAGE ON SCHEMA " + schema + " TO " + role)
+	exec("GRANT SELECT ON ALL TABLES IN SCHEMA " + schema + " TO " + role)
+	return func(key, operation, kind string) (peerObservation, error) {
+		t.Helper()
+		tx := db.Begin(&sql.TxOptions{ReadOnly: true})
+		if tx.Error != nil {
+			t.Fatal(tx.Error)
+		}
+		defer tx.Rollback()
+		if err := tx.Exec("SET LOCAL ROLE " + role).Error; err != nil {
+			t.Fatal(err)
+		}
+		var joinBefore, fromBefore, joinAfter, fromAfter string
+		settings := `SELECT current_setting('join_collapse_limit'),current_setting('from_collapse_limit')`
+		if err := tx.Statement.ConnPool.QueryRowContext(t.Context(), settings).Scan(&joinBefore, &fromBefore); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
+		defer cancel()
+		observed, err := s.observePeer(ctx, tx.Statement.ConnPool, key, operation, kind)
+		if ctx.Err() != nil && !errors.Is(err, ErrUnavailable) {
+			t.Fatalf("expired bounded authority read returned %v", err)
+		}
+		if ctx.Err() == nil {
+			if e := tx.Statement.ConnPool.QueryRowContext(t.Context(), settings).Scan(&joinAfter, &fromAfter); e != nil || joinBefore != joinAfter || fromBefore != fromAfter {
+				t.Fatalf("exact planner settings escaped read: %v", e)
+			}
+		}
+		return observed, err
+	}
 }
 
 func TestAuthorityLiveGeneration(t *testing.T) {
@@ -95,7 +153,7 @@ func TestAuthorityLiveGeneration(t *testing.T) {
 		t.Fatalf("resolve %v", e)
 	}
 	reconcile(t, db, u)
-	var keys []string
+	var keys, operations []string
 	for i := 0; i < 2; i++ {
 		if i == 1 {
 			next := original
@@ -115,7 +173,9 @@ func TestAuthorityLiveGeneration(t *testing.T) {
 			t.Fatal("peer mismatch admitted")
 		}
 		u.PeerSHA256 = deployment.SHA([]byte("netbranch/resource-peer\x00" + strings.Repeat(string(rune('a'+i)), 32)))
-		c, err := s.Begin(ctx, u, uuid.NewString(), key, "register", []byte("fixture"))
+		operation := uuid.NewString()
+		operations = append(operations, operation)
+		c, err := s.Begin(ctx, u, operation, key, "register", []byte("fixture"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -137,9 +197,22 @@ func TestAuthorityLiveGeneration(t *testing.T) {
 	if err := s.CheckAccess(ctx, u); err != nil {
 		t.Fatalf("current writer: %v", err)
 	}
+	readBounded := boundedObservation(t, s, db, exec)
+	// Complete setup before observing the first fixture checkpoint, so
+	// installing test peers does not consume the first offer's lifetime.
+	exec(`UPDATE issuer_scope SET
+ issued_ms=extract(epoch FROM clock_timestamp())*1000-100,
+ expires_ms=extract(epoch FROM clock_timestamp())*1000+14500,
+ deadline=clock_timestamp()+interval '13 seconds' WHERE stream_id=?`, p.CLIStream)
 	grant, e := s.Lease(ctx, keys[0])
 	if e != nil {
 		t.Fatal(e)
+	}
+	if observed, err := readBounded(keys[0], operations[0], "register"); err != nil || !observed.deadline.Equal(grant) || !observed.policy.After(time.Now()) {
+		t.Fatalf("bounded runtime role changed or refused current receipt: %v", err)
+	}
+	if observed, err := readBounded("unknown", "", ""); !errors.Is(err, ErrDenied) || !observed.deadline.IsZero() {
+		t.Fatalf("bounded runtime role unknown: %v", err)
 	}
 	horizon, e := s.PolicyHorizon(ctx, keys[0])
 	if e != nil || horizon >= grant.Unix() {
@@ -150,6 +223,10 @@ func TestAuthorityLiveGeneration(t *testing.T) {
 		t.Fatal("matching map refused", e)
 	}
 	afterWithdrawal := exerciseEndpoint(t, s, db, keys, horizon)
+	exec(`UPDATE issuer_scope SET
+ issued_ms=extract(epoch FROM clock_timestamp())*1000-100,
+ expires_ms=extract(epoch FROM clock_timestamp())*1000+14500,
+ deadline=clock_timestamp()+interval '13 seconds' WHERE stream_id=?`, p.CLIStream)
 	exec(`UPDATE accounts SET network_serial=78 WHERE id='account'`)
 	if _, e := s.MapHorizon(ctx, keys[0], 77); !errors.Is(e, ErrStaleMap) {
 		t.Fatal("stale heartbeat authorized")
@@ -170,6 +247,9 @@ func TestAuthorityLiveGeneration(t *testing.T) {
 	if _, e := s.Lease(ctx, keys[0]); e == nil {
 		t.Fatal("terminal bearer left a live peer")
 	}
+	if observed, err := readBounded(keys[0], operations[0], "register"); !errors.Is(err, ErrDenied) || !observed.deadline.IsZero() {
+		t.Fatalf("bounded runtime role retired receipt was not terminal: %v", err)
+	}
 	exec(`INSERT INTO issuer_fence(stream_id,scope,target,subject,reason) VALUES(?,'peer',?,?,'peer_withdrawn')`, p.CLIStream, deployment.SHA([]byte("netbranch/resource-peer\x00"+strings.Repeat("a", 32))), subject)
 	if _, e := s.Lease(ctx, keys[0]); e == nil {
 		t.Fatal("named withdrawal failed")
@@ -177,10 +257,114 @@ func TestAuthorityLiveGeneration(t *testing.T) {
 	if _, e := s.Lease(ctx, keys[1]); e != nil {
 		t.Fatal("unrelated peer withdrawn")
 	}
+	exec(`UPDATE issuer_scope SET
+ issued_ms=extract(epoch FROM clock_timestamp())*1000-100,
+ expires_ms=extract(epoch FROM clock_timestamp())*1000+14500,
+ deadline=clock_timestamp()+interval '13 seconds' WHERE stream_id=?`, p.CLIStream)
 	afterWithdrawal()
 	exec(`UPDATE issuer_scope SET acknowledged=1 WHERE stream_id=?`, p.CLIStream)
-	if _, e := s.Lease(ctx, keys[1]); e == nil {
-		t.Fatal("unacknowledged head accepted")
+	if _, e := s.Lease(ctx, keys[1]); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("unacknowledged head not withheld as retryable", e)
+	}
+	if _, e := s.Lease(ctx, keys[0]); !errors.Is(e, ErrDenied) {
+		t.Fatal("terminal peer not denied during unavailable scope", e)
+	}
+	// Separate classification observations from the preceding endpoint's
+	// never-extended offer deadline. Observe a new signed fixture boundary.
+	exec(`UPDATE issuer_scope SET blocked=false,acknowledged=2,
+ issued_ms=extract(epoch FROM clock_timestamp())*1000-100,
+ expires_ms=extract(epoch FROM clock_timestamp())*1000+14500,
+ deadline=clock_timestamp()+interval '13 seconds' WHERE stream_id=?`, p.CLIStream)
+	grant, e = s.Lease(ctx, keys[1])
+	if e != nil {
+		t.Fatal(e)
+	}
+	// Verify both the known-lease/unknown-owner distinction and zero
+	// deadlines from a recoverable authority projection. The underlying
+	// original committed grant must not be changed or extended.
+	checkUnavailable := func() {
+		t.Helper()
+		if end, err := s.Lease(ctx, keys[1]); !errors.Is(err, ErrUnavailable) || !end.IsZero() {
+			t.Fatalf("missing projection misclassified: %v", err)
+		}
+		if end, err := s.ReceiptStatus(ctx, keys[1], operations[1], "register"); !errors.Is(err, ErrUnavailable) || !end.IsZero() {
+			t.Fatalf("committed receipt absence misclassified: %v", err)
+		}
+		if end, err := s.PolicyHorizon(ctx, keys[1]); !errors.Is(err, ErrUnavailable) || end != 0 {
+			t.Fatalf("unavailable policy conveyed a horizon: %v", err)
+		}
+		if end, err := s.MapHorizon(ctx, keys[1], 0); !errors.Is(err, ErrUnavailable) || end != 0 {
+			t.Fatalf("unavailable map conveyed a horizon: %v", err)
+		}
+		if _, err := s.Lease(ctx, "unknown"); !errors.Is(err, ErrDenied) {
+			t.Fatalf("missing identity was not denied: %v", err)
+		}
+		if _, err := s.ReceiptStatus(ctx, keys[1], operations[0], "register"); !errors.Is(err, ErrDenied) {
+			t.Fatalf("foreign receipt was not denied: %v", err)
+		}
+	}
+	exec(`UPDATE issuer_scope SET blocked=true WHERE stream_id=?`, p.CLIStream)
+	if observed, err := readBounded(keys[1], operations[1], "register"); !errors.Is(err, ErrUnavailable) || !observed.deadline.IsZero() {
+		t.Fatalf("bounded runtime role pending receipt: %v", err)
+	}
+	checkUnavailable()
+	exec(`UPDATE issuer_scope SET blocked=false,deadline=clock_timestamp()-interval '1 second' WHERE stream_id=?`, p.CLIStream)
+	checkUnavailable()
+	// A known withdrawn or no longer reconciled subject is not an
+	// otherwise-current lease even if the checkpoint is also unavailable.
+	exec(`UPDATE issuer_subject SET mapped=false WHERE stream_id=? AND subject=?`, p.CLIStream, subject)
+	if _, err := s.Lease(ctx, keys[1]); !errors.Is(err, ErrDenied) {
+		t.Fatalf("unmapped entitlement misclassified: %v", err)
+	}
+	exec(`UPDATE issuer_subject SET mapped=true WHERE stream_id=? AND subject=?`, p.CLIStream, subject)
+	// The known terminal first generation stays denied even while the
+	// unrelated second generation has an unavailable checkpoint.
+	if _, err := s.Lease(ctx, keys[0]); !errors.Is(err, ErrDenied) {
+		t.Fatalf("retired generation was not terminal: %v", err)
+	}
+	// A real PostgreSQL lock must cause unavailable, not a permanent login
+	// expired state. No successful deadline can escape the query context.
+	tx := db.Begin()
+	if tx.Error != nil {
+		t.Fatal(tx.Error)
+	}
+	if err := tx.Exec("LOCK TABLE authority_site IN ACCESS EXCLUSIVE MODE").Error; err != nil {
+		tx.Rollback()
+		t.Fatal(err)
+	}
+	q, cancel := context.WithTimeout(ctx, 120*time.Millisecond)
+	end, err := s.Lease(q, keys[1])
+	cancel()
+	tx.Rollback()
+	if !errors.Is(err, ErrUnavailable) || !end.IsZero() {
+		t.Fatalf("database timeout misclassified: %v", err)
+	}
+	exec(`UPDATE issuer_scope SET blocked=false,
+ issued_ms=extract(epoch FROM clock_timestamp())*1000-100,
+ expires_ms=extract(epoch FROM clock_timestamp())*1000+14500,
+ deadline=clock_timestamp()+interval '13 seconds' WHERE stream_id=?`, p.CLIStream)
+	if restored, err := s.Lease(ctx, keys[1]); err != nil || !restored.Equal(grant) {
+		t.Fatalf("fresh observation altered the original lease: %v", err)
+	}
+	horizon, e = s.PolicyHorizon(ctx, keys[1])
+	if e != nil || horizon >= grant.Unix() {
+		t.Fatal("restored horizon not bounded", e)
+	}
+	// The placed lease sweep never treats a temporary browser peer as a CLI
+	// lease. It must retain the unaffected current key and fence the retired
+	// one using the exact canonical CLI view.
+	if _, err := s.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var oldVisible, newVisible bool
+	if e := db.Statement.ConnPool.QueryRowContext(ctx, `SELECT advertised FROM authority_leases WHERE peer_key=$1`, keys[0]).Scan(&oldVisible); e != nil {
+		t.Fatal(e)
+	}
+	if e := db.Statement.ConnPool.QueryRowContext(ctx, `SELECT advertised FROM authority_leases WHERE peer_key=$1`, keys[1]).Scan(&newVisible); e != nil {
+		t.Fatal(e)
+	}
+	if oldVisible || !newVisible {
+		t.Fatal("placed sweep diverged from canonical CLI leases")
 	}
 	var n int64
 	if db.Table("authority_audit").Count(&n).Error != nil || n != 4 {

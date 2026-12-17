@@ -242,7 +242,10 @@ func (s Recipient) Apply(ctx context.Context, d Delivery, effect func(context.Co
 		return Confirmation{}, ErrUnavailable
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "nb-recipient:"+d.Operation); err != nil {
+	// Contending deliveries must reconcile the original attempt. Do not
+	// spend their signed delivery lifetime waiting to execute the same effect.
+	var locked bool
+	if err = tx.QueryRowContext(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1,0))`, "nb-recipient:"+d.Operation).Scan(&locked); err != nil || !locked {
 		return Confirmation{}, ErrUnavailable
 	}
 	var ready bool

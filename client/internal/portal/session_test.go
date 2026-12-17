@@ -1,4 +1,4 @@
-// session_test.go | client/internal/portal/session_test.go | rev 4.0.0
+// session_test.go | client/internal/portal/session_test.go | rev 4.2.0
 package portal
 
 import (
@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -88,6 +89,8 @@ func TestNativePortalLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	var writes atomic.Int32
+	dashboardOperation := uuid.NewString()
+	staleOperation := uuid.NewString()
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.TLS == nil || r.TLS.Version != tls.VersionTLS13 || len(r.TLS.PeerCertificates) != 0 {
@@ -102,6 +105,17 @@ func TestNativePortalLifecycle(t *testing.T) {
 			return
 		}
 		n := writes.Add(1)
+		if n == 14 || n == 16 {
+			want := dashboardOperation
+			if n == 16 {
+				want = staleOperation
+			}
+			if values := r.Header.Values("X-NetBranch-Operation-ID"); len(values) != 1 || values[0] != want {
+				t.Error("Dashboard issuance not bound to its operation")
+			}
+		} else if len(r.Header.Values("X-NetBranch-Operation-ID")) != 0 {
+			t.Error("Dashboard operation escaped its issuance request")
+		}
 		if r.Method != "POST" || r.Header.Get("Origin") != "https://"+r.Host || r.Header.Get("Accept") != "application/json" || r.Header.Get("Cookie") != "" {
 			t.Error("invalid public request")
 		}
@@ -150,6 +164,12 @@ func TestNativePortalLifecycle(t *testing.T) {
 				t.Error("wrong Dashboard logout")
 			}
 			fmt.Fprint(w, `{"revoked":true}`)
+			return
+		case 16:
+			// The issuer committed a signed generation, but the client
+			// received an unusably short declared remaining lifetime.
+			time.Sleep(1100 * time.Millisecond)
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": dashboard, "expires_in": 1, "token_type": "Bearer"})
 			return
 		case 10:
 			fmt.Fprint(w, strings.Repeat("a", maxResponse+1))
@@ -212,7 +232,7 @@ func TestNativePortalLifecycle(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := fresh.Login(ctx, c); got != want {
+		if got := fresh.Login(ctx, c); !errors.Is(got, want) || want == ErrIdentity && !errors.Is(got, ErrUnknown) {
 			t.Fatalf("got %v, want %v", got, want)
 		}
 		if _, err := fresh.Capability(); err != ErrStale {
@@ -246,7 +266,7 @@ func TestNativePortalLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	host := &Session{site: site, dashboard: true, client: client}
+	host := &Session{site: site, dashboard: true, client: client, operation: dashboardOperation}
 	defer host.Close()
 	body, err := c.encodeFor("", true)
 	if err != nil {
@@ -260,5 +280,70 @@ func TestNativePortalLifecycle(t *testing.T) {
 	}
 	if err = host.Logout(ctx); err != nil || host.DashboardID() != "" || writes.Load() != 15 {
 		t.Fatalf("Dashboard logout failed: %v", err)
+	}
+	stale := &Session{site: site, dashboard: true, client: client, operation: staleOperation}
+	defer stale.Close()
+	if got := stale.Login(ctx, c); !errors.Is(got, ErrStale) || !errors.Is(got, ErrUnknown) {
+		t.Fatalf("stale issuance outcome: %v", got)
+	}
+	if _, err := stale.Capability(); err != ErrStale || stale.DashboardID() != "" {
+		t.Fatal("stale issuance retained a bearer")
+	}
+	if err := stale.Login(ctx, c); err != ErrStale || writes.Load() != 16 {
+		t.Fatal("stale issuance replayed", err)
+	}
+}
+
+// A lost issuance response must leave no credential and must not silently
+// resend the operation or collect a new password for the same generation.
+// The terminal's pre-request reference survives independently of the server
+// response and local grant state.
+func TestDashboardOperationLostResponse(t *testing.T) {
+	const operation = "d7ace27a-0fde-4f1b-8eb7-7ad1eddbd74f"
+	var sent atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/session" || r.Method != http.MethodPost ||
+			r.Header.Get("X-NetBranch-Operation-ID") != operation ||
+			r.Header.Get("Authorization") != "" {
+			t.Error("unexpected operation binding")
+		}
+		sent.Add(1)
+		// The request has reached the issuer, but this incomplete response
+		// provides no authoritative outcome or usable token to the caller.
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Length", "100")
+		_, _ = io.WriteString(w, "{")
+	}))
+	defer srv.Close()
+	ca := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	site := &Site{config: profile{Identity: jwt.Profile{DashboardOrigin: srv.URL, CAFile: ca}}}
+	client, err := jwt.NewPortalTLSClient(srv.URL, ca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := &Session{site: site, dashboard: true, client: client, operation: operation}
+	defer session.Close()
+	credentials := Credentials{"tester", "p", "000123"}
+	if got := session.Login(t.Context(), credentials); got != ErrUnknown {
+		t.Fatalf("unknown outcome: got %v", got)
+	}
+	if _, err := session.Capability(); err != ErrStale {
+		t.Fatal("interrupted issuance retained a bearer")
+	}
+	if err := session.Login(t.Context(), credentials); err != ErrStale || sent.Load() != 1 {
+		t.Fatal("ambiguous issuance was repeated", err)
+	}
+	if session.operation != operation || session.DashboardID() != "" {
+		t.Fatal("operation reference or terminal grant state changed")
+	}
+	for _, invalid := range []string{"", strings.ToUpper(operation), "d7ace27a-0fde-1f1b-8eb7-7ad1eddbd74f", "d7ace27a-0fde-4f1b-1eb7-7ad1eddbd74f"} {
+		fresh := &Session{site: site, dashboard: true, client: client, operation: invalid}
+		if err := fresh.Login(t.Context(), credentials); err != ErrInvalid || sent.Load() != 1 {
+			t.Fatal("invalid operation reached the server", err)
+		}
+		fresh.Close()
 	}
 }

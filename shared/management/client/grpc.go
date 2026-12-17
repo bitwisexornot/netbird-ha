@@ -1,4 +1,4 @@
-// grpc.go | shared/management/client/grpc.go | rev 4.1.0
+// grpc.go | shared/management/client/grpc.go | rev 4.2.0
 package client
 
 import (
@@ -460,11 +460,12 @@ func (c *GrpcClient) handleSyncStream(ctx context.Context, serverPubKey wgtypes.
 	}
 	stream, err := c.connectToSyncStream(ctx, serverPubKey, getInfo(ctx), hello)
 	if err != nil {
+		err = syncRefusal(ctx, err)
 		log.Debugf("failed to open Management Service stream: %s", err)
 		c.notifyDisconnected(err)
 		c.setSyncStreamDisconnected(err)
-		if s, ok := gstatus.FromError(err); ok && s.Code() == codes.PermissionDenied {
-			return backoff.Permanent(err) // unrecoverable error, propagate to the upper layer
+		if syncTerminal(err) {
+			return backoff.Permanent(err) // explicit terminal authority, never proof retry
 		}
 		return err
 	}
@@ -491,12 +492,12 @@ func (c *GrpcClient) handleSyncStream(ctx context.Context, serverPubKey wgtypes.
 	if err != nil {
 		c.notifyDisconnected(err)
 		c.setSyncStreamDisconnected(err)
+		if syncTerminal(err) {
+			return backoff.Permanent(err) // gate already closed by the receipt or Recv path
+		}
 		if ctx.Err() != nil {
 			log.Debugf("management connection context has been canceled, this usually indicates shutdown")
 			return nil
-		}
-		if s, ok := gstatus.FromError(err); ok && s.Code() == codes.PermissionDenied {
-			return backoff.Permanent(err) // unrecoverable error, propagate to the upper layer
 		}
 		log.Warnf("disconnected from the Management service but will retry silently. Reason: %v", err)
 		return err
@@ -524,6 +525,22 @@ func (c *GrpcClient) connectToSyncStream(ctx context.Context, serverPubKey wgtyp
 	return sync, nil
 }
 
+// The authenticated Management stream distinguishes an explicitly terminal
+// peer from temporary reader/transport unavailability. Close the managed gate
+// before reporting terminal status; only temporary failures retain its existing
+// signed cutoff. Do not log a remote refusal's untrusted diagnostic text.
+func syncTerminal(err error) bool {
+	return gstatus.Code(err) == codes.PermissionDenied || gstatus.Code(err) == codes.Unauthenticated
+}
+
+func syncRefusal(ctx context.Context, err error) error {
+	if syncTerminal(err) {
+		err = gstatus.Error(gstatus.Code(err), "endpoint synchronization refused")
+		installationInterrupted(ctx, err)
+	}
+	return err
+}
+
 func (c *GrpcClient) receiveUpdatesEvents(stream proto.ManagementService_SyncClient, serverPubKey wgtypes.Key, msgHandler func(msg *proto.SyncResponse) error, hello *proto.EndpointHello) error {
 	var previous *proto.EndpointFrame
 	for {
@@ -533,6 +550,7 @@ func (c *GrpcClient) receiveUpdatesEvents(stream proto.ManagementService_SyncCli
 			return err
 		}
 		if err != nil {
+			err = syncRefusal(stream.Context(), err)
 			log.Debugf("disconnected from Management Service sync stream: %v", err)
 			return err
 		}
@@ -541,16 +559,28 @@ func (c *GrpcClient) receiveUpdatesEvents(stream proto.ManagementService_SyncCli
 		decryptedResp := &proto.SyncResponse{}
 		err = encryption.DecryptMessage(serverPubKey, c.key, update.Body, decryptedResp)
 		if err != nil {
-			log.Errorf("failed decrypting update message from Management Service: %s", err)
+			if hello != nil {
+				// A managed peer cannot retain a live gate after receiving an
+				// unauthenticated endpoint update. Never classify it as a
+				// temporary readback failure or expose cryptographic details.
+				err = errors.New("invalid encrypted endpoint update")
+				installationInterrupted(stream.Context(), err)
+			}
+			log.Error("failed decrypting update message from Management Service")
 			return err
 		}
 
 		frame := decryptedResp.GetEndpoint()
 		if !acceptFrame(hello, previous, frame, c.key.PublicKey().String()) {
-			return errors.New("invalid endpoint stream binding")
+			err := errors.New("invalid endpoint stream binding")
+			installationInterrupted(stream.Context(), err)
+			return err
 		}
 		if err := msgHandler(decryptedResp); err != nil {
 			if hello != nil {
+				// The managed engine owns application and its fail-closed
+				// cleanup; it closes the gate before returning an error.
+				// Do not overwrite its genuine deadline-expiry classification.
 				return err
 			}
 			log.Errorf("failed handling an update message received from Management Service: %v", err.Error())
@@ -558,6 +588,7 @@ func (c *GrpcClient) receiveUpdatesEvents(stream proto.ManagementService_SyncCli
 		}
 		if frame != nil {
 			if err := c.confirm(stream.Context(), serverPubKey, frame); err != nil {
+				installationInterrupted(stream.Context(), err)
 				return err
 			}
 			previous = frame

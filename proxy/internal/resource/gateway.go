@@ -564,7 +564,7 @@ func response(conn io.Reader, req *http.Request) (*http.Response, error) {
 		first := header.Len() == 0
 		header.Write(line)
 		if first {
-			empty = bytes.HasPrefix(line, []byte("HTTP/1.1 204 "))
+			empty = bytes.HasPrefix(line, []byte("HTTP/1.1 204 ")) || bytes.Equal(line, []byte("HTTP/1.1 204\r\n"))
 			if !bytes.HasPrefix(line, []byte("HTTP/1.1 ")) {
 				return nil, resourcegate.ErrDenied
 			}
@@ -591,7 +591,9 @@ func response(conn io.Reader, req *http.Request) (*http.Response, error) {
 			return nil, resourcegate.ErrDenied
 		}
 	}
-	if fields["transfer-encoding"] && (empty || fields["content-length"] || req.Method == http.MethodHead) {
+	// A 204 carries no content framing, even when Content-Length is zero.
+	// Reject it before net/http can normalize it (RFC 9110, section 8.6).
+	if empty && fields["content-length"] || fields["transfer-encoding"] && (empty || fields["content-length"] || req.Method == http.MethodHead) {
 		return nil, resourcegate.ErrDenied
 	}
 	return http.ReadResponse(bufio.NewReader(io.MultiReader(&header, raw)), req)

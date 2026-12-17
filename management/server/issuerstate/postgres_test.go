@@ -1,4 +1,4 @@
-// postgres_test.go|management/server/issuerstate/postgres_test.go|rev 4.1.0
+// postgres_test.go|management/server/issuerstate/postgres_test.go|rev 4.2.0
 
 package issuerstate
 
@@ -12,6 +12,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +24,7 @@ import (
 )
 
 var guestFixture = flag.Bool("issuer-guest-fixture", false, "use disposable guest database issuer_reader_fixture")
+var issuerWriterDatabase = flag.String("issuer-writer-database", "issuer_reader_fixture", "disposable database for TestIssuerWriter; default issuer_reader_fixture")
 
 const baseSchema = `
  CREATE TABLE authority_site(singleton bool,version int,issuer text,jwks_epoch bigint,jwks_sha256 text);
@@ -190,7 +192,10 @@ func TestIssuerWriter(t *testing.T) {
 		t.Skip("requires isolated issuer_reader_fixture in a Debian guest")
 	}
 	ctx := context.Background()
-	db, e := sql.Open("pgx", "user=postgres host=/var/run/postgresql dbname=issuer_reader_fixture sslmode=disable")
+	if !regexp.MustCompile(`^issuer_[a-z0-9_]{1,48}_fixture$`).MatchString(*issuerWriterDatabase) {
+		t.Fatal("disposable issuer database name required")
+	}
+	db, e := sql.Open("pgx", "user=postgres host=/var/run/postgresql dbname="+*issuerWriterDatabase+" sslmode=disable")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -444,6 +449,65 @@ func TestIssuerWriter(t *testing.T) {
 		t.Fatal(e)
 	}
 	count(0)
+	if err := w.transaction(ctx, func(tx *sql.Tx) error {
+		return verifyRetainedProjection(ctx, tx, s)
+	}); err != nil {
+		t.Fatal("retained startup projection", err)
+	}
+	// A test database restored from mismatched table snapshots can still
+	// have the correct stream cursor. It must fail the startup check
+	// before the blocked reader is allowed to contact its normal feed.
+	for _, corrupt := range []string{
+		`DELETE FROM issuer_fence WHERE stream_id=$1 AND scope='peer'`,
+		`UPDATE issuer_generation SET retired=false WHERE stream_id=$1 AND retired`,
+		`DELETE FROM issuer_subject WHERE stream_id=$1`,
+		`DELETE FROM issuer_outbox WHERE stream_id=$1`,
+		`DELETE FROM issuer_events WHERE stream_id=$1 AND cursor=2`,
+	} {
+		tx, err := c.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = tx.ExecContext(ctx, corrupt, s.StreamID); err != nil {
+			t.Fatal(err)
+		}
+		err = verifyRetainedProjection(ctx, tx, s)
+		if tx.Rollback() != nil || !errors.Is(err, ErrGap) {
+			t.Fatalf("selective restore admitted: %s: %v", corrupt, err)
+		}
+	}
+	// Recovery materialization may legitimately extend above the accepted
+	// cursor, while the immutable snapshot operation remains present.
+	// Emulate the durable state after one completed replay transaction,
+	// leaving accepted cursor and outbox at their earlier checkpoint.
+	partial := newRecoverySeries(s, f.rows, 2)
+	pt, err := c.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := partial.page(uuid.NewString(), 0)
+	if _, err = pt.ExecContext(ctx, `INSERT INTO issuer_snapshot(stream_id,operation_id) VALUES($1,$2)`, s.StreamID, page.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pt.ExecContext(ctx, `UPDATE issuer_scope SET head_cursor=$1,head_digest=$2 WHERE stream_id=$3`, partial.head.Cursor, partial.head.Digest, s.StreamID); err != nil {
+		t.Fatal(err)
+	}
+	// Select the first unapplied event in the snapshot, retaining exact
+	// ordering and predecessor as the real materialization transaction.
+	next := int64(len(f.rows))
+	ev := partial.page(page.ID, next/32).Items[next%32]
+	if err = apply(ctx, pt, s, ev); err != nil {
+		t.Fatal(err)
+	}
+	if err = verifyRetainedProjection(ctx, pt, s); err != nil {
+		t.Fatal("valid interrupted replay refused", err)
+	}
+	if _, err = pt.ExecContext(ctx, `DELETE FROM issuer_snapshot WHERE stream_id=$1`, s.StreamID); err != nil {
+		t.Fatal(err)
+	}
+	if err = verifyRetainedProjection(ctx, pt, s); !errors.Is(err, ErrGap) || pt.Rollback() != nil {
+		t.Fatal("partial replay accepted without its operation", err)
+	}
 	if e = w.cycle(ctx, true); e != nil {
 		t.Fatal("consistent snapshot", e)
 	}
@@ -458,6 +522,19 @@ func TestIssuerWriter(t *testing.T) {
 	f.push(Event{Scope: "generation", Reason: "issued", Revision: 2, Subject: &who, Target: corr, Group: &digest, Complete: true, Horizon: u.ExpiresAt.UnixMilli()})
 	if e = w.cycle(ctx, false); e != nil {
 		t.Fatal("current entitlement", e)
+	}
+	// A newer valid entitlement supersedes the old subject projection.
+	// Startup must not reject legitimate history after a policy change.
+	if e = w.close(false); e != nil {
+		t.Fatal(e)
+	}
+	if err := w.transaction(ctx, func(tx *sql.Tx) error {
+		return verifyRetainedProjection(ctx, tx, s)
+	}); err != nil {
+		t.Fatal("superseded startup projection", err)
+	}
+	if e = w.cycle(ctx, false); e != nil {
+		t.Fatal(e)
 	}
 	count(0)
 	ids, e := Groups(ctx, c, u)
