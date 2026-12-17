@@ -1,4 +1,4 @@
-// store.go|management/server/workload/store.go|rev 2.1.0
+// store.go|management/server/workload/store.go|rev 4.2.0
 package workload
 
 import (
@@ -52,7 +52,9 @@ func (s *Gateway) tx(ctx context.Context, f func(*sql.Tx) error) error {
 			log.Print("credential transaction rollback unconfirmed")
 		}
 	}()
-	if _, e = t.ExecContext(ctx, "SET LOCAL lock_timeout='400ms'"); e != nil {
+	// Point lookups repeat the same indexed joins for each grant. Reuse the
+	// plan, never the rows. Scope these controls to this transaction only.
+	if _, e = t.ExecContext(ctx, "SET LOCAL lock_timeout='400ms'; SET LOCAL jit=off; SET LOCAL plan_cache_mode=force_generic_plan"); e != nil {
 		return errDenied
 	}
 	if e = f(t); e != nil {
@@ -129,21 +131,25 @@ func (s *Gateway) guard(ctx context.Context, t *sql.Tx, action string) (Head, bo
 func (s *Gateway) limit(ctx context.Context, source string) bool {
 	// Scope keys are fixed by enrollment. No attacker-controlled key cardinality.
 	g := s.cfg.Grant
-	prefix := s.binding.Deployment
+	bucket := func(name string) string { return transport.Hash(domain, "bucket", s.binding.Deployment, name) }
+	// One clock sample and one round trip for all five scopes. Every writer
+	// locks the common site first. A refusal rolls back all five counters.
 	return s.tx(ctx, func(t *sql.Tx) error {
-		for _, item := range []struct {
-			name string
-			cap  int
-		}{
-			{"site", 90}, {"family/" + g.Family, 24}, {"source/" + source, 18}, {"subject/" + g.Subject, 18}, {"grant/" + g.ID, 15},
-		} {
-			var hits int
-			if e := t.QueryRowContext(ctx, `INSERT INTO credential_v2.budget AS b(bucket,window_utc,hits)
-     VALUES($1,date_trunc('second',statement_timestamp()),1) ON CONFLICT(bucket) DO UPDATE
-     SET hits=CASE WHEN excluded.window_utc>b.window_utc THEN 1 ELSE least(b.hits+1,1000) END,
-      window_utc=greatest(excluded.window_utc,b.window_utc) RETURNING hits`, transport.Hash(domain, "bucket", prefix, item.name)).Scan(&hits); e != nil || hits > item.cap {
-				return errDenied
-			}
+		var accepted bool
+		err := t.QueryRowContext(ctx, `WITH limits(ord,bucket,cap) AS (VALUES
+            (1,$1::text,90),(2,$2::text,24),(3,$3::text,18),(4,$4::text,18),(5,$5::text,15)
+        ), charged AS (
+            INSERT INTO credential_v2.budget AS b(bucket,window_utc,hits)
+            SELECT bucket,date_trunc('second',statement_timestamp()),1 FROM limits ORDER BY ord
+            ON CONFLICT(bucket) DO UPDATE SET
+              hits=CASE WHEN excluded.window_utc>b.window_utc THEN 1 ELSE least(b.hits+1,1000) END,
+              window_utc=greatest(excluded.window_utc,b.window_utc)
+            RETURNING bucket,hits
+        )
+        SELECT count(*)=5 AND bool_and(charged.hits<=limits.cap) FROM charged JOIN limits USING(bucket)`,
+			bucket("site"), bucket("family/"+g.Family), bucket("source/"+source), bucket("subject/"+g.Subject), bucket("grant/"+g.ID)).Scan(&accepted)
+		if err != nil || !accepted {
+			return errDenied
 		}
 		return nil
 	}) == nil
@@ -172,8 +178,9 @@ func (s *Gateway) challenge(ctx context.Context, op Operation) (Operation, error
 		}
 		if !one(t.ExecContext(ctx, `INSERT INTO credential_v2.challenges(operation,credential,challenge,until_utc)
    SELECT $1,$2,$3,$4 WHERE (SELECT count(*) FROM credential_v2.challenges WHERE credential=$2 AND NOT spent)<4
-    AND NOT EXISTS (SELECT FROM credential_v2.operations WHERE operation=$1 OR
-    (credential=$2 AND (outcome<>'committed' OR (action=$5 AND action IN ('machine_enroll','setup_redeem')))))`,
+    AND NOT EXISTS (SELECT FROM credential_v2.operations WHERE operation=$1)
+    AND NOT EXISTS (SELECT FROM credential_v2.operations WHERE credential=$2 AND outcome IN ('pending','unconfirmed'))
+    AND NOT EXISTS (SELECT FROM credential_v2.operations WHERE credential=$2 AND action IN ('machine_enroll','setup_redeem') AND action=$5)`,
 			op.ID, g.ID, op.hash(), time.UnixMilli(op.Expires), op.Action)) {
 			return errDenied
 		}
@@ -217,25 +224,36 @@ func (s *Gateway) use(ctx context.Context, p Proof, secret []byte) (Result, erro
 		if err != nil {
 			return errDenied
 		}
-		if !one(t.ExecContext(ctx, `INSERT INTO credential_v2.operations(operation,credential,revision,action,commitment,request_hash)
-   VALUES($1,$2,$3,$4,$5,$6)`, op.ID, g.ID, g.Revision, op.Action, intent, reservation.Expected)) {
-			return errDenied
-		}
 		proof, err := json.Marshal(p)
-		if err != nil || !one(t.ExecContext(ctx, `INSERT INTO credential_v2.submissions(operation,credential,wire_sha256,proof_sha256,client_sha256)
-  VALUES($1,$2,$3,$4,$5)`, op.ID, g.ID, digest(reservation.Wire), digest(proof), s.signer.Leaf)) {
+		if err != nil {
 			return errDenied
 		}
-		return s.audit(ctx, t, op.Action, "pending", op.ID, "")
+		// Keep pending intent, proof and audit together. The last INSERT must
+		// consume exactly one submission before any request may leave the site.
+		if !one(t.ExecContext(ctx, `WITH pending AS (
+   INSERT INTO credential_v2.operations(operation,credential,revision,action,commitment,request_hash)
+   VALUES($1,$2,$3,$4,$5,$6) RETURNING operation,credential,action,revision
+  ), submitted AS (
+   INSERT INTO credential_v2.submissions(operation,credential,wire_sha256,proof_sha256,client_sha256)
+   SELECT operation,credential,$7,$8,$9 FROM pending RETURNING operation,credential
+  )
+  INSERT INTO credential_v2.outbox(credential,operation,action,outcome,revision)
+   SELECT credential,operation,action,'pending',revision FROM pending JOIN submitted USING(operation,credential)`,
+			op.ID, g.ID, g.Revision, op.Action, intent, reservation.Expected, digest(reservation.Wire), digest(proof), s.signer.Leaf)) {
+			return errDenied
+		}
+		return nil
 	}); e != nil {
 		return Result{}, errDenied
 	}
 	// No Management writer lock is held during the issuer exchange.
 	d, e := reservation.send(ctx, s.remote, g, op)
-	if e != nil || !s.current() {
+	if e != nil {
 		s.unconfirmed(op)
 		return Result{}, errDenied
 	}
+	// fresh checks current ownership both before issuing the check and
+	// after recording it. No additional checkout between decision and check.
 	freshUntil, e := s.fresh(ctx, op.ID, intent, d.Request, d.ID)
 	if e != nil {
 		s.unconfirmed(op)
@@ -280,16 +298,21 @@ func (s *Gateway) use(ctx context.Context, p Proof, secret []byte) (Result, erro
 		default:
 			return errDenied
 		}
-		if !s.current() || time.Now().UnixMilli() >= result.Until {
+		if s.audit(ctx, t, op.Action, "committed", op.ID, d.ID) != nil || !s.current() {
 			return errDenied
 		}
-		return s.audit(ctx, t, op.Action, "committed", op.ID, d.ID)
+		now := time.Now()
+		if !withinDeadline(ctx, now) || now.UnixMilli() >= result.Until {
+			return errDenied
+		}
+		return nil
 	})
 	if e != nil {
 		s.unconfirmed(op)
 		return Result{}, errDenied
 	}
-	if time.Now().UnixMilli() >= result.Until {
+	now := time.Now()
+	if !withinDeadline(ctx, now) || now.UnixMilli() >= result.Until {
 		return Result{}, errDenied
 	}
 	return result, nil

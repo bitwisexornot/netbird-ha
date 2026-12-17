@@ -189,13 +189,48 @@ func (l *peerLease) remainingNow() time.Duration {
 	return l.remaining(time.Time{})
 }
 
+// authorizeSync samples the clocks after both engine and lease lock waits.
+// If an incoming direct frame expired in the queue, return it to the stream
+// for the same full validation as a frame already late on receipt. Neither
+// consume the initial drop-only window nor change any of the prior cutoffs.
+func (l *peerLease) authorizeSync(update *mgmProto.SyncResponse) (authorized, queuedExpiry bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now, boot, err := leaseClocks(time.Time{})
+	if err != nil {
+		return l.expireLocked(), false
+	}
+	ts, policy := update.GetSessionExpiresAt(), update.GetPolicyExpiresAt()
+	f := update.GetEndpoint()
+	if l.direct && !l.browser && l.gate != nil && !l.policy.IsZero() &&
+		f != nil && policy > 0 && f.Deadline == policy && policy <= now.Unix() &&
+		ts.IsValid() && !ts.AsTime().Before(l.wall) && l.remainingAt(now, boot) > 0 {
+		// A live previous map may still be installed. Close it before doing
+		// any potentially expensive revalidation. No failed suspend can retry.
+		if l.ready && l.gate.Suspend() != nil {
+			return l.expireLocked(), false
+		}
+		l.ready = false
+		return false, true
+	}
+	return l.authorizeLocked(ts, policy, false, now, boot), false
+}
+
 // Only interactive renewal can increase the underlying login deadline. A
 // verified Sync may replace the shorter online horizon of an unexpired lease.
 func (l *peerLease) authorize(ts *timestamppb.Timestamp, policy int64, renew bool, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now, boot, err := leaseClocks(now)
-	if err != nil || l.expired || !l.wall.IsZero() && l.remainingAt(now, boot) <= 0 {
+	if err != nil {
+		return l.expireLocked()
+	}
+	return l.authorizeLocked(ts, policy, renew, now, boot)
+}
+
+// Caller holds mu and sampled both clocks under the same lock.
+func (l *peerLease) authorizeLocked(ts *timestamppb.Timestamp, policy int64, renew bool, now time.Time, boot time.Duration) bool {
+	if l.expired || !l.wall.IsZero() && l.remainingAt(now, boot) <= 0 {
 		return l.expireLocked()
 	}
 	if l.browser && (runtime.GOOS != "js" || runtime.GOARCH != "wasm" || policy <= 0 || l.direct || (renew && !l.wall.IsZero())) {
@@ -403,8 +438,11 @@ func (l *peerLease) publish(mapApplied bool, frame *mgmProto.EndpointFrame) bool
 	}
 	if l.direct {
 		peers, ok := l.directPeers(frame)
-		if !ok || !l.ready || l.gate.AllowPeers(l.effective(), remaining, l.local, peers) != nil {
+		if !ok || !l.ready {
 			return l.expireLocked()
+		}
+		if err := l.gate.AllowPeers(l.effective(), remaining, l.local, peers); err != nil {
+			return l.failDirectPublication(err)
 		}
 		l.epoch, l.cursor = frame.Epoch, frame.Cursor
 		return true
@@ -413,6 +451,14 @@ func (l *peerLease) publish(mapApplied bool, frame *mgmProto.EndpointFrame) bool
 		return l.expireLocked()
 	}
 	return true
+}
+
+// Caller holds mu. Only a verified, suspended map whose short kernel
+// cutoff elapsed can enter the existing bounded proof recovery path.
+func (l *peerLease) failDirectPublication(err error) bool {
+	l.policyTimedOut = err == leaseguard.ErrPolicyWindow && l.direct && !l.browser &&
+		!l.policy.IsZero() && l.policy.Before(l.wall)
+	return l.expireLocked()
 }
 
 func (l *peerLease) directPeers(frame *mgmProto.EndpointFrame) ([]leaseguard.Peer, bool) {

@@ -1,7 +1,9 @@
 <!-- README.md|README.md|rev 4.2.0 -->
 # NetBranch 4.2.0
 
-**Qualification candidate:** the [qualification report](docs/QUALIFICATION.md) records the observed controls and outstanding acceptance gates. Do not commission production duties from an incomplete qualification.
+**Qualification candidate 4.2.0-rc.3**. The [qualification report](docs/QUALIFICATION.md) records the observed controls and outstanding acceptance gates. Do not commission production duties from an incomplete qualification.
+
+To reproduce the guest setup, start with the [QEMU lab guide](docs/qemu-lab.md), [role profiles](docs/qemu/profiles.tsv) and [native installation and failover runbook](docs/qemu-native.md). The [native caller](management/server/workload/README.md) measures actual client calls and issuer requests separately.
 
 NetBranch is a self-hosted WireGuard network for Linux sites. It is a fork of [NetBird v0.85.1](https://github.com/netbirdio/netbird/tree/v0.85.1) descended from NetBird HA. It runs as native systemd services on Debian and Ubuntu. PostgreSQL stores the authoritative site state. Redis coordinates replicas and Signal delivery. A third party vendor operates the sole identity authority.
 
@@ -95,7 +97,9 @@ sudo python3 infrastructure_files/native/install.py --config /etc/netbranch/inst
 
 ## Licenses and acknowledgements
 
-NetBird is credited to NetBird GmbH and the upstream AUTHORS. The root BSD 3-Clause license applies outside the `management/`, `signal/`, `relay/` and `combined/` trees. Those components use AGPLv3 under their respective license files. Third-party assets and libraries carry their own notices. [LICENSE](LICENSE) · [AUTHORS](AUTHORS) · [Upstream and asset notices](docs/ha-parity/licenses-v0.85.1.md)
+NetBranch retains the attribution to NetBird GmbH and the upstream [AUTHORS](AUTHORS). The [root license](LICENSE) names BSD 3-Clause as the default and identifies `management/`, `signal/`, `relay/` and `combined/` as AGPLv3 components. The [proxy](proxy/LICENSE) and [IDP migration tool](tools/idp-migrate/LICENSE) also carry AGPLv3 license texts.
+
+The [Android integration](client/android/app-integration/LICENSE) and [Management integrations](management/internals/integrations/LICENSE) carry GPLv3 texts. The [Signal dispatcher](signal/dispatcher/LICENSE) carries its own BSD 3-Clause notice. See [upstream provenance and asset notices](docs/ha-parity/licenses-v0.85.1.md) for the corresponding source paths, local adaptations and third-party terms.
 
 NetBird builds on WireGuard, Pion ICE and Rosenpass. WireGuard and its logo are registered trademarks of Jason A. Donenfeld. [WireGuard](https://www.wireguard.com/) · [Pion ICE](https://github.com/pion/ice) · [Rosenpass](https://rosenpass.eu) · [WireGuard trademark policy](https://www.wireguard.com/trademark-policy/)
 

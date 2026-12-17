@@ -21,6 +21,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	pb "google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type receiptTransport struct {
@@ -29,6 +30,141 @@ type receiptTransport struct {
 	got          []*rpc.SyncMetaRequest
 	failure      error
 	lateSuccess  bool
+}
+
+func TestLateEndpointFrameNeverApplied(t *testing.T) {
+	peer, err := wgtypes.GeneratePrivateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := wgtypes.GeneratePrivateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hello := &rpc.EndpointHello{Version: 1, Connection: bytes.Repeat([]byte{1}, 32), Boot: bytes.Repeat([]byte{2}, 32)}
+	nm := &rpc.NetworkMap{Serial: 4, RemotePeersIsEmpty: true, FirewallRulesIsEmpty: true, RoutesFirewallRulesIsEmpty: true}
+	now := time.Now()
+	f := &rpc.EndpointFrame{Hello: hello, Recipient: peer.PublicKey().String(), Sequence: 1, Serial: 4, Epoch: 1, Cursor: 3,
+		Deadline: now.Unix() - 1, MapDigest: endpoint.Digest(nm), Challenge: bytes.Repeat([]byte{4}, 32)}
+	base := &rpc.SyncResponse{NetworkMap: nm, Endpoint: f, PolicyExpiresAt: f.Deadline, SessionExpiresAt: timestamppb.New(now.Add(time.Minute))}
+	for _, tc := range []struct {
+		name   string
+		change func(*rpc.SyncResponse)
+		retry  bool
+	}{
+		{"late", func(*rpc.SyncResponse) {}, true},
+		{"user expired", func(m *rpc.SyncResponse) { m.SessionExpiresAt = timestamppb.New(now.Add(-time.Second)) }, false},
+		{"other session", func(m *rpc.SyncResponse) { m.Endpoint.Hello.Connection[0]++ }, false},
+		{"changed digest", func(m *rpc.SyncResponse) { m.Endpoint.MapDigest[0]++ }, false},
+		{"wrong sequence", func(m *rpc.SyncResponse) { m.Endpoint.Sequence++ }, false},
+		{"missing initial map", func(m *rpc.SyncResponse) { m.NetworkMap = nil }, false},
+		{"policy mismatch", func(m *rpc.SyncResponse) { m.PolicyExpiresAt-- }, false},
+		{"wrong version", func(m *rpc.SyncResponse) { m.Version++ }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := pb.Clone(base).(*rpc.SyncResponse)
+			tc.change(m)
+			body, err := encryption.EncryptMessage(peer.PublicKey(), server, m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			transport := &receiptTransport{peer: peer.PublicKey(), server: server}
+			c := &GrpcClient{key: peer, realClient: transport}
+			stops := 0
+			ctx := WithInstallationConfirmed(t.Context(), func() { t.Fatal("confirmed") }, func(err error) {
+				stops++
+				if InstallationRetryable(err) != tc.retry {
+					t.Error("incorrect gate interruption")
+				}
+			})
+			stream := &receiptStream{ctx: ctx, msgs: []*rpc.EncryptedMessage{{Body: body}}}
+			err = c.receiveUpdatesEvents(stream, server.PublicKey(), func(*rpc.SyncResponse) error {
+				t.Fatal("applied late frame")
+				return nil
+			}, hello)
+			if err == nil || (status.Code(err) == codes.DeadlineExceeded) != tc.retry || stops != 1 || len(transport.got) != 0 {
+				t.Fatal("wrong late frame disposition")
+			}
+		})
+	}
+}
+
+func TestQueuedEndpointFrameNeverApplied(t *testing.T) {
+	peer, err := wgtypes.GeneratePrivateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := wgtypes.GeneratePrivateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hello := &rpc.EndpointHello{Version: 1, Connection: bytes.Repeat([]byte{1}, 32), Boot: bytes.Repeat([]byte{2}, 32)}
+	for _, tc := range []struct {
+		name      string
+		heartbeat bool
+		malformed bool
+	}{
+		{"map", false, false},
+		{"heartbeat", true, false},
+		{"map digest mismatch", false, true},
+		{"heartbeat grant mismatch", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			transport := &receiptTransport{peer: peer.PublicKey(), server: server}
+			c := &GrpcClient{key: peer, realClient: transport}
+			confirmed, interrupted, handlers := 0, 0, 0
+			ctx := WithInstallationConfirmed(t.Context(), func() { confirmed++ }, func(err error) {
+				interrupted++
+				if InstallationRetryable(err) == tc.malformed {
+					t.Error("wrong suspension classification")
+				}
+			})
+			stream := &receiptStream{ctx: ctx}
+			enqueue := func(update *rpc.SyncResponse) {
+				body, err := encryption.EncryptMessage(peer.PublicKey(), server, update)
+				if err != nil {
+					t.Fatal(err)
+				}
+				stream.msgs = append(stream.msgs, &rpc.EncryptedMessage{Body: body})
+			}
+			nm := &rpc.NetworkMap{Serial: 4, RemotePeersIsEmpty: true, FirewallRulesIsEmpty: true, RoutesFirewallRulesIsEmpty: true}
+			now := time.Now()
+			f := &rpc.EndpointFrame{Hello: hello, Recipient: peer.PublicKey().String(), Sequence: 1, Serial: 4, Epoch: 1, Cursor: 3,
+				Deadline: now.Unix() + 14, MapDigest: endpoint.Digest(nm), Challenge: bytes.Repeat([]byte{4}, 32)}
+			m := &rpc.SyncResponse{NetworkMap: nm, Endpoint: f, PolicyExpiresAt: f.Deadline, SessionExpiresAt: timestamppb.New(now.Add(time.Minute))}
+			wantACK := 0
+			if tc.heartbeat {
+				enqueue(m)
+				wantACK = 1
+				m.NetworkMap = nil
+				f.Sequence++
+				f.Challenge[0]++
+				if tc.malformed {
+					f.Grants = []*rpc.EndpointGrant{{PeerKey: server.PublicKey().String()}}
+				}
+			} else if tc.malformed {
+				f.MapDigest[0]++
+			}
+			deadline := time.Now().Unix() + 2
+			f.Deadline, m.PolicyExpiresAt = deadline, deadline
+			enqueue(m)
+			err := c.receiveUpdatesEvents(stream, server.PublicKey(), func(update *rpc.SyncResponse) error {
+				handlers++
+				if tc.heartbeat && handlers == 1 {
+					return nil // Only the preceding full map was installed.
+				}
+				if time.Now().Unix() >= deadline {
+					t.Fatal("delivery was already late before entering the handler")
+				}
+				time.Sleep(time.Until(time.Unix(deadline, 0)))
+				return ErrFrameExpiredBeforeApply
+			}, hello)
+			if err == nil || (status.Code(err) == codes.DeadlineExceeded) == tc.malformed ||
+				interrupted != 1 || handlers != wantACK+1 || confirmed != wantACK || len(transport.got) != wantACK {
+				t.Fatal("queued frame advanced the stream or returned the wrong disposition")
+			}
+		})
+	}
 }
 
 func (m *receiptTransport) SyncMeta(ctx context.Context, in *rpc.EncryptedMessage, _ ...grpc.CallOption) (*rpc.Empty, error) {

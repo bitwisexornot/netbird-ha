@@ -1,4 +1,4 @@
-# test_deployment_tools.py|infrastructure_files/native/test_deployment_tools.py|rev 4.0.0
+# test_deployment_tools.py|infrastructure_files/native/test_deployment_tools.py|rev 4.2.0
 """Run as root in a disposable Debian or Ubuntu QEMU guest. No services are started."""
 
 import hashlib
@@ -269,6 +269,25 @@ class DeploymentTools(unittest.TestCase):
         self.write("reader.json", cfg)
         with self.assertRaises(services.ServiceError):
             services.load_profile(path)
+
+    def test_credential_preparation(self):
+        deployment = self.write("gateway.json", self.deployment)
+        profile = {"schema": 1, "install_root": str(self.root), "postgresql": "/root/preflight.json",
+                   "services": {"credential-setup": deployment, "credential-machine": deployment}}
+        with self.assertRaisesRegex(services.ServiceError, "only one private"):
+            services.load_profile(self.write("services.json", profile))
+        del profile["services"]["credential-machine"]
+        with self.assertRaisesRegex(services.ServiceError, "signed site"):
+            services.load_profile(self.write("services.json", profile))
+        self.deployment["credentialFile"] = self.write("site.json", {"duties": {"setup": {}}})
+        self.deployment["credentialSHA256"] = hashlib.sha256(Path(self.deployment["credentialFile"]).read_bytes()).hexdigest()
+        self.write("gateway.json", self.deployment)
+        with self.assertRaisesRegex(services.ServiceError, "immutable credential"):
+            services.load_profile(self.write("services.json", profile))
+        (self.root / "releases" / "one").mkdir(parents=True)
+        (self.root / "releases" / "two").mkdir()
+        with self.assertRaisesRegex(services.ServiceError, "unambiguous"):
+            services.load_profile(self.write("services.json", profile))
 
     def test_profiles_and_units(self):
         for name in services.GATEWAYS:

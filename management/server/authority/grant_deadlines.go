@@ -186,6 +186,22 @@ func (s *Store) offerEndpoint(ctx context.Context, key string, hello *rpc.Endpoi
 				return ErrUnavailable
 			}
 			if !changedOne(result, nil) {
+				// A serial update can outlive a definitely unsent offer. Only
+				// classify that exact expired reservation as retryable. This
+				// transaction never revives it or hands out a replacement.
+				var elapsed bool
+				err := db.QueryRowContext(ctx, `SELECT EXISTS (
+                  SELECT FROM authority_endpoint_current
+                  WHERE peer_key=$1 AND deployment_digest=$2 AND connection_id=$3 AND boot_digest=$4
+                    AND sequence=$5 AND challenge=$6 AND frame_digest=$7 AND map_digest=$8
+                    AND serial=$9 AND cursor_floor=$10 AND epoch=$11 AND applied_at IS NULL
+                    AND deadline=to_timestamp($12) AND deadline<=clock_timestamp()
+                    AND NOT pg_is_in_recovery())`, key, s.profile.Digest, hello.Connection, hello.Boot,
+					previous.Sequence, prior, endpoint.Digest(previous), previous.MapDigest,
+					previous.Serial, previous.Cursor, previous.Epoch, previous.Deadline).Scan(&elapsed)
+				if err != nil || elapsed {
+					return ErrUnavailable
+				}
 				return ErrDenied
 			}
 			return nil

@@ -1,4 +1,4 @@
-// roles_test.go|management/server/workload/roles_test.go|rev 2.1.0
+// roles_test.go|management/server/workload/roles_test.go|rev 4.2.0
 package workload
 
 import (
@@ -7,6 +7,8 @@ import (
 	_ "embed"
 	"strings"
 	"testing"
+
+	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 )
 
 //go:embed roles.sql
@@ -62,7 +64,7 @@ func TestDatabaseDuties(t *testing.T) {
 	must(t, s.Import(ctx))
 	assume("executor")
 	assert(t, s.Import(ctx) != nil)
-	assert(t, s.limit(ctx, "10.20.30.40"))
+	checkBudget(t, s, "10.20.30.40")
 	g := s.cfg.Grant
 	for _, act := range []string{"machine_enroll", "machine_connect"} {
 		op, e := s.challenge(ctx, newOperation(g, act))
@@ -130,4 +132,40 @@ func TestCredentialReadiness(t *testing.T) {
 	_, err = db.Exec("ALTER FUNCTION credential_v2.terminal() RESET search_path")
 	must(t, err)
 	assert(t, !VerifySchema(ctx, db))
+}
+
+// Exercise the live executor permission set and all ceilings independently.
+// A future window keeps a slow guest or a second boundary from resetting a
+// counter during this test. Earlier clock samples must not move it backwards.
+func checkBudget(t *testing.T, s *Gateway, source string) {
+	t.Helper()
+	ctx, g := t.Context(), s.cfg.Grant
+	assert(t, s.limit(ctx, source))
+	var ok bool
+	must(t, s.db.QueryRow(`SELECT count(*)=5 AND count(DISTINCT window_utc)=1 AND bool_and(hits=1)
+         FROM credential_v2.budget`).Scan(&ok))
+	assert(t, ok)
+	for _, scope := range []struct {
+		name  string
+		limit int
+	}{
+		{"site", 90}, {"family/" + g.Family, 24}, {"source/" + source, 18}, {"subject/" + g.Subject, 18}, {"grant/" + g.ID, 15},
+	} {
+		bucket := transport.Hash(domain, "bucket", s.binding.Deployment, scope.name)
+		_, err := s.db.Exec(`UPDATE credential_v2.budget SET window_utc=statement_timestamp()+interval '1 hour',
+            hits=CASE WHEN bucket=$1 THEN $2::int ELSE 1 END`, bucket, scope.limit-1)
+		must(t, err)
+		assert(t, s.limit(ctx, source))
+		assert(t, !s.limit(ctx, source))
+		must(t, s.db.QueryRow(`SELECT count(*)=5 AND bool_and(window_utc>clock_timestamp()
+            AND hits=CASE WHEN bucket=$1 THEN $2::int ELSE 2 END) FROM credential_v2.budget`, bucket, scope.limit).Scan(&ok))
+		if !ok {
+			t.Fatalf("denied budget reservation changed counters for %s", scope.name)
+		}
+	}
+	_, err := s.db.Exec(`UPDATE credential_v2.budget SET window_utc=statement_timestamp()-interval '1 hour'`)
+	must(t, err)
+	assert(t, s.limit(ctx, source))
+	must(t, s.db.QueryRow(`SELECT count(*)=5 AND bool_and(hits=1) FROM credential_v2.budget`).Scan(&ok))
+	assert(t, ok)
 }

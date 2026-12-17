@@ -1192,9 +1192,15 @@ func (e *Engine) handleSync(update *mgmProto.SyncResponse) (syncErr error) {
 		return e.ctx.Err()
 	}
 
-	if e.lease != nil && !e.lease.authorizeNow(update.GetSessionExpiresAt(), update.GetPolicyExpiresAt(), false) {
-		e.clientCancel()
-		return errors.New("peer lease withdrawn")
+	if e.lease != nil {
+		authorized, queuedExpiry := e.lease.authorizeSync(update)
+		if queuedExpiry {
+			return mgm.ErrFrameExpiredBeforeApply
+		}
+		if !authorized {
+			e.clientCancel()
+			return errors.New("peer lease withdrawn")
+		}
 	}
 	if e.lease.managed() {
 		defer func() {
@@ -1693,12 +1699,9 @@ func (e *Engine) receiveJobEvents() {
 }
 
 func (e *Engine) handleBundle(params *mgmProto.BundleParameters) (*mgmProto.JobResponse_Bundle, error) {
-	// The upload URL can carry a host, credentials, or query tokens, so it is
-	// kept out of the info-level line; the full parameters stay available at
-	// debug level for troubleshooting.
+	// Signed upload URLs may contain credentials. Never serialize the request into logs.
 	log.Infof("handle remote debug bundle request: anonymize=%v anonymize_level=%q log_file_count=%d bundle_for=%v bundle_for_time=%d",
 		params.GetAnonymize(), params.GetAnonymizeLevel(), params.GetLogFileCount(), params.GetBundleFor(), params.GetBundleForTime())
-	log.Debugf("remote debug bundle request parameters: %s", params.String())
 
 	// Resolve the upload destination: an MDM override, when set, takes
 	// precedence over the management-supplied URL. Both are validated the same

@@ -1,4 +1,4 @@
-// live_test.go|management/server/workload/live_test.go|rev 4.0.0
+// live_test.go|management/server/workload/live_test.go|rev 4.2.0
 package workload
 
 import (
@@ -65,6 +65,7 @@ func TestLiveCredential(t *testing.T) {
 			g := m.makeDuty(f).cfg.Grant
 			g.Revision = 1
 			g.ID = ids[f]
+			g.Origin = "https://private.example:" + dec(int64(families[f].Port))
 			if f == "machine" {
 				g.Link = ids["setup"]
 			}
@@ -107,7 +108,9 @@ func TestLiveCredential(t *testing.T) {
 	_, e = db.Exec("UPDATE authority_site SET issuer=$1,jwks_sha256=$2", b.Issuer, keys)
 	must(t, e)
 	reader := issuerstate.Config{Transport: rollout.Reader, Scope: issuerstate.Scope{Protocol: 1, StreamID: b.Stream, DeploymentID: b.Deployment, OrgID: b.Org, Issuer: b.Issuer, Audience: "netbranch-cli", Epoch: b.Epoch}, UncertaintyMS: 500, FloorFile: local("reader-floor.json")}
-	save("reader-floor.json", issuerstate.Floor{Scope: reader.Scope, DeploymentSHA256: profile, MinimumDigest: issuerstate.Zero, MinimumEpoch: 1, MinimumKeyset: keys, ValidUntil: time.Now().Add(3 * time.Minute).UnixMilli()})
+	// Use one fixed reader enrollment for the whole supervised sequence.
+	// Every call still requires a current short-lived issuer checkpoint.
+	save("reader-floor.json", issuerstate.Floor{Scope: reader.Scope, DeploymentSHA256: profile, MinimumDigest: issuerstate.Zero, MinimumEpoch: 1, MinimumKeyset: keys, ValidUntil: time.Now().Add(7 * time.Minute).UnixMilli()})
 	for _, f := range []string{"machine", "setup", "pat"} {
 		g := fixture.Grants[f]
 		x := issuerstate.Sponsor{ID: g.ID, Subject: g.Subject, Revision: g.Revision, Policy: rollout.Duties[f].Policy}
@@ -137,7 +140,7 @@ func TestLiveCredential(t *testing.T) {
 	must(t, db.QueryRow("SELECT (SELECT count(*) FROM issuer_live_sponsor),(SELECT count(*) FROM issuer_generation WHERE subject=$1),(SELECT count(*) FROM issuer_subject WHERE subject=$1 AND mapped)", m.subject).Scan(&active, &gen, &subjects))
 	t.Log("live sponsored credentials, sponsor generations, mapped login subjects", active, gen, subjects)
 	assert(t, active == 3 && gen == 0 && subjects == 0)
-	secrets := map[string][]byte{}
+	devices := map[string]*pairedDevice{}
 	gateways := map[string]*Gateway{}
 	ctx := context.Background()
 	for _, f := range []string{"machine", "setup", "pat"} {
@@ -154,54 +157,47 @@ func TestLiveCredential(t *testing.T) {
 		s.profileHash = profile
 		s.remote, e = transport.New(cfg.Transport)
 		must(t, e)
-		if f != "machine" {
-			secrets[f] = random()
-			s.cfg.Verifier = hex.EncodeToString(verifyTag(s.pepper, s.cfg.Grant, secrets[f]))
-		}
+		devices[f] = preparePairedDevice(t, m, s, base, cfg.Transport.SourceIP)
 		must(t, s.Import(ctx))
 		gateways[f] = s
 	}
-	apply := func(f, action string) {
+	apply := func(f, action, phase string) {
+		control(t, phase)
 		refresh()
-		t.Log("requesting", action)
-		s := gateways[f]
-		op, e := s.challenge(ctx, newOperation(s.cfg.Grant, action))
-		must(t, e)
-		proof, e := op.sign(m.binding, s.cfg.Grant, m.sign, m.peer)
-		must(t, e)
-		started := time.Now()
-		result, e := s.use(ctx, proof, secrets[f])
-		if e != nil {
-			var reserved, uncertain, live int
-			must(t, db.QueryRow(`SELECT
-				(SELECT count(*) FROM credential_v2.operations WHERE operation=$1),
-				(SELECT count(*) FROM credential_v2.operations WHERE operation=$1 AND outcome='unconfirmed'),
-				(SELECT count(*) FROM issuer_live_scope)`, op.ID).Scan(&reserved, &uncertain, &live))
-			t.Log("use milliseconds, reserved, unconfirmed, live scopes", time.Since(started).Milliseconds(), reserved, uncertain, live)
-		}
-		must(t, e)
-		assert(t, result.Outcome == "committed" && result.Until > time.Now().UnixMilli())
-		if f == "pat" {
-			assert(t, result.Online != nil && !*result.Online)
-		}
-		_, e = s.use(ctx, proof, secrets[f])
-		assert(t, e != nil)
-		t.Log("committed and replay rejected", action)
+		devices[f].apply(t, ctx, m, gateways[f], phase, action)
+		t.Log("committed and replay rejected", phase)
 	}
-	apply("setup", "setup_redeem")
-	apply("machine", "machine_enroll")
-	apply("machine", "machine_connect")
-	apply("pat", "pat_access")
-	refresh()
+	apply("setup", "setup_redeem", "setup_redeem")
+	apply("machine", "machine_enroll", "machine_enroll")
+	apply("machine", "machine_connect", "machine_connect")
+	apply("pat", "pat_access", "pat_access")
 	s := gateways["pat"]
+	if *nativeSeries {
+		for _, phase := range []string{"pat_warm", "pat_replacement", "pat_terminated", "pat_reconnect", "pat_expired", "pat_fresh", "pat_recovery"} {
+			switch phase {
+			case "pat_terminated", "pat_expired":
+				refresh()
+				probeNative(t, ctx, s, phase, refresh)
+			default:
+				apply("pat", "pat_access", phase)
+			}
+		}
+	}
+	control(t, "pat_loss")
+	refresh()
+	sample := beginNative(t, "pat_loss")
+	start := time.Now()
 	op, err := s.challenge(ctx, newOperation(s.cfg.Grant, "pat_access"))
 	must(t, err)
 	p, err := op.sign(m.binding, s.cfg.Grant, m.sign, m.peer)
 	must(t, err)
-	loss := &droppedReply{exchange: s.remote}
+	observed := &timedExchange{exchange: s.remote}
+	loss := &droppedReply{exchange: observed}
 	s.remote = loss
-	_, err = s.use(ctx, p, secrets["pat"])
+	_, err = s.use(ctx, p, devices["pat"].secret)
 	assert(t, err != nil && loss.sent)
+	sample.Total = time.Since(start).Microseconds()
+	start = time.Now()
 	result, err := s.status(ctx, op.ID)
 	must(t, err)
 	assert(t, result.Outcome == "unconfirmed" && result.Until == 0 && result.Online == nil)
@@ -211,6 +207,8 @@ func TestLiveCredential(t *testing.T) {
 	assert(t, n == 1)
 	_, err = s.challenge(ctx, newOperation(s.cfg.Grant, "pat_access"))
 	assert(t, err != nil)
+	sample.Status = time.Since(start).Microseconds()
+	sample.finish(t, observed, op.ID, "lost")
 	t.Log("signed approval independently recovered after lost response, without local authorization or replay")
 }
 

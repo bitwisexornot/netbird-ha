@@ -1,4 +1,4 @@
-// disposition.go|management/server/workload/disposition.go|rev 2.1.0
+// disposition.go|management/server/workload/disposition.go|rev 4.2.0
 package workload
 
 import (
@@ -63,12 +63,15 @@ func (s *Gateway) reconcile(ctx context.Context, r Result) error {
 	defer cancel()
 	body, ev, err := s.remote.PostEvidence(ctx, lookupPath, raw)
 	var d ownerReceipt
-	now := time.Now()
 	if err != nil || len(body) > 4096 || ev.ClientSHA256 != s.signer.Leaf || len(ev.Signature) != 86 || !pin(ev.SigningSHA256) ||
 		transport.Decode(body, &d) != nil || d.lookupRequest != req || !id(d.ID) || d.Revision != g.Revision || !pin(d.Audit) ||
 		(d.Disposition != "approved" && d.Disposition != "denied") || d.Recorded <= 0 || d.Recorded > d.Issued ||
-		d.Issued > now.UnixMilli() || d.Expires <= now.UnixMilli() || d.Expires-d.Issued > 5000 ||
-		now.Sub(start) >= time.Duration(d.Expires-d.Issued)*time.Millisecond || !s.current() {
+		d.Expires <= d.Issued || d.Expires-d.Issued > 5000 || !s.current() {
+		return errDenied
+	}
+	now := time.Now()
+	if !withinDeadline(ctx, now) || d.Issued > now.UnixMilli() || d.Expires <= now.UnixMilli() ||
+		now.Sub(start) >= time.Duration(d.Expires-d.Issued)*time.Millisecond {
 		return errDenied
 	}
 	return s.tx(ctx, func(t *sql.Tx) error {

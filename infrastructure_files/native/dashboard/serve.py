@@ -1,4 +1,4 @@
-# serve.py|infrastructure_files/native/dashboard/serve.py|rev 4.1.0
+# serve.py|infrastructure_files/native/dashboard/serve.py|rev 4.2.0
 
 """Serve the pinned NetBranch Dashboard export behind the native TLS edge."""
 
@@ -11,6 +11,7 @@ import mimetypes
 import os
 import re
 import shutil
+import socket
 import stat
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
@@ -248,8 +249,28 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
 
+def notify_ready():
+    # systemd supplies this IPC endpoint to the main process. All Dashboard
+    # settings still come from the protected file and explicit arguments.
+    address = os.environ.pop("NOTIFY_SOCKET", "")
+    if len(address) < 2 or address[0] not in "/@":
+        raise DashboardConfigError("missing or invalid systemd readiness endpoint")
+    if address.startswith("@"):
+        address = "\0" + address[1:]
+    message = b"READY=1"
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as notifier:
+            notifier.settimeout(1)
+            sent = notifier.sendto(message, address)
+    except OSError:
+        raise DashboardConfigError("systemd readiness notification failed") from None
+    if sent != len(message):
+        raise DashboardConfigError("incomplete systemd readiness notification")
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--notify-ready", action="store_true", help="require systemd readiness notification")
     parser.add_argument("--site", type=Path, required=True)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--port", type=int, default=19647)
@@ -272,6 +293,8 @@ def main():
             srv.config_tag = RUNTIME_TAG.replace(b"<script ", b'<script integrity="sha384-' + digest + b'" ')
             srv.csp = csp
             srv.host_csp = host_policy
+            if args.notify_ready:
+                notify_ready()
             print("Dashboard static export ready", flush=True)
             srv.serve_forever()
     except (OSError, UnicodeError, json.JSONDecodeError):

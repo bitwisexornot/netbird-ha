@@ -1,4 +1,4 @@
-// decision.go|management/server/workload/decision.go|rev 2.0.0
+// decision.go|management/server/workload/decision.go|rev 4.2.0
 package workload
 
 import (
@@ -142,6 +142,14 @@ func (req signedRequest) verify(body []byte, g Grant, op Operation, now int64) (
 	}
 	return d, nil
 }
+
+// Context cancellation is scheduled independently of the goroutine that
+// decodes an already buffered response. Check the absolute bound as well.
+func withinDeadline(ctx context.Context, now time.Time) bool {
+	end, ok := ctx.Deadline()
+	return ctx.Err() == nil && (!ok || now.Before(end))
+}
+
 func (req signedRequest) send(ctx context.Context, x exchange, g Grant, op Operation) (decision, error) {
 	ctx, cancel := context.WithDeadline(ctx, time.UnixMilli(req.Until))
 	defer cancel()
@@ -153,7 +161,14 @@ func (req signedRequest) send(ctx context.Context, x exchange, g Grant, op Opera
 		return decision{}, errDenied
 	}
 	d, e := req.verify(body, g, op, time.Now().UnixMilli())
+	if e != nil {
+		return decision{}, errDenied
+	}
 	d.evidence = evidence
 	d.replySHA256 = digest(body)
-	return d, e
+	now := time.Now()
+	if now.UnixMilli() >= d.Expires || !withinDeadline(ctx, now) {
+		return decision{}, errDenied
+	}
+	return d, nil
 }

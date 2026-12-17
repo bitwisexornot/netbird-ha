@@ -3,20 +3,24 @@ package client
 import (
 	"context"
 	"net"
+	"os"
 	"time"
+
+	"github.com/pion/transport/v3/deadline"
 
 	"github.com/bitwisexornot/netbranch/shared/relay/messages"
 )
 
 // Conn represent a connection to a relayed remote peer.
 type Conn struct {
-	dstID       messages.PeerID
-	messageChan chan Msg
-	instanceURL *RelayAddr
-	ctx         context.Context
-	writeFn     func(messages.PeerID, []byte) (int, error)
-	closeFn     func(messages.PeerID) error
-	localAddrFn func() net.Addr
+	readDeadline *deadline.Deadline
+	dstID        messages.PeerID
+	messageChan  chan Msg
+	instanceURL  *RelayAddr
+	ctx          context.Context
+	writeFn      func(messages.PeerID, []byte) (int, error)
+	closeFn      func(messages.PeerID) error
+	localAddrFn  func() net.Addr
 }
 
 // Context returns a context that is cancelled when the connection is torn down,
@@ -32,14 +36,24 @@ func (c *Conn) Write(p []byte) (n int, err error) {
 }
 
 func (c *Conn) Read(b []byte) (n int, err error) {
-	m, ok := <-c.messageChan
-	if !ok {
-		return 0, net.ErrClosed
+	expired := c.readDeadline.Done()
+	select {
+	case <-expired:
+		return 0, os.ErrDeadlineExceeded
+	default:
 	}
+	select {
+	case <-expired:
+		return 0, os.ErrDeadlineExceeded
+	case m, ok := <-c.messageChan:
+		if !ok {
+			return 0, net.ErrClosed
+		}
 
-	n = copy(b, m.Payload)
-	m.Free()
-	return n, nil
+		n = copy(b, m.Payload)
+		m.Free()
+		return n, nil
+	}
 }
 
 func (c *Conn) Close() error {
@@ -54,17 +68,18 @@ func (c *Conn) RemoteAddr() net.Addr {
 	return c.instanceURL
 }
 
-func (c *Conn) SetDeadline(t time.Time) error {
-	//TODO implement me
-	panic("SetDeadline is not implemented")
-}
+// Writes share a transport. Refuse an unsupported operation atomically
+// to avoid interrupting other peers or reporting a possibly delivered timeout.
+func (c *Conn) SetDeadline(time.Time) error      { return os.ErrNoDeadline }
+func (c *Conn) SetWriteDeadline(time.Time) error { return os.ErrNoDeadline }
 
 func (c *Conn) SetReadDeadline(t time.Time) error {
-	//TODO implement me
-	panic("SetReadDeadline is not implemented")
-}
-
-func (c *Conn) SetWriteDeadline(t time.Time) error {
-	//TODO implement me
-	panic("SetReadDeadline is not implemented")
+	c.readDeadline.Set(t)
+	// Closing cancels the context first. If Set raced teardown, remove
+	// any newly installed timer even after the transport has been lost.
+	if c.ctx.Err() != nil {
+		c.readDeadline.Set(time.Time{})
+		return net.ErrClosed
+	}
+	return nil
 }

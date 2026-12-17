@@ -298,4 +298,5 @@ func TestDurableDelivery(t *testing.T) {
 	if e := to.QueryRow("SELECT count(*) FROM effects").Scan(&effects); e != nil || effects != 2 {
 		t.Fatal("unexpected target effects", e, effects)
 	}
+	t.Run("sender-after-commit", func(t *testing.T) { exerciseSender(t, out, recipient, entry, dispatch, dispatchTrust) })
 }

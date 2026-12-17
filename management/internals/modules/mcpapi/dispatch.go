@@ -62,7 +62,8 @@ func (s *server) call(ctx context.Context, p *mcptrust.Proof, o operation, a arg
 		if observe := s.controls.Observe; observe != nil {
 			bounded, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
 			values, at, expiry := observe(bounded, p, o.Name)
-			finished := bounded.Err() == nil
+			deadline, _ := bounded.Deadline()
+			finished := bounded.Err() == nil && time.Now().Before(deadline)
 			cancel()
 			if !finished {
 				return unavailable(), nil
@@ -87,7 +88,11 @@ func (s *server) call(ctx context.Context, p *mcptrust.Proof, o operation, a arg
 				if e != nil || len(raw) > 2048 || transport.Decode(raw, &fields) != nil {
 					return out, nil
 				}
-				return projectSample(out, o, sample{at, expiry, fields}, time.Now().Unix(), true), nil
+				projected := projectSample(out, o, sample{at, expiry, fields}, time.Now().Unix(), true)
+				if ctx.Err() != nil || !time.Now().Before(deadline) {
+					return unavailable(), nil
+				}
+				return projected, nil
 			}
 		}
 		if s.controls.Witnesses != nil {
@@ -227,7 +232,7 @@ func projectSample(out object, o operation, s sample, now int64, partial bool) o
 			vals[field] = n
 		}
 	}
-	if o.Name == "get_cluster_health" && (vals["arms"].(int64) > 2 || vals["ready"] == true && vals["arms"].(int64) == 0) ||
+	if o.Name == "get_cluster_health" && (vals["arms"].(int64) > 2 || vals["ready"] != (vals["arms"].(int64) == 2)) ||
 		o.Name == "list_management_replicas" && vals["generation"] == int64(0) ||
 		o.Name == "get_resource_authorization_status" && vals["policyEpoch"] == int64(0) ||
 		(o.Name == "get_gateway_health" && vals["eligible"] == true && vals["draining"] == true) ||

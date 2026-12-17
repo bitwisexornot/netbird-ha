@@ -1,4 +1,4 @@
-// server.go | client/ssh/server/server.go | rev 4.1.0
+// server.go|client/ssh/server/server.go|rev 4.2.0
 package server
 
 import (
@@ -122,7 +122,7 @@ type connState struct {
 	expiry       *time.Timer
 	username     string
 	remoteAddr   net.Addr
-	portForwards []string
+	portForwards map[string]int
 	jwtUsername  string
 	// conn is the network connection, closed when jwtUsername loses authorization.
 	conn net.Conn
@@ -497,7 +497,7 @@ func (s *Server) GetStatus() (enabled bool, sessions []SessionInfo) {
 			RemoteAddress: remoteAddr,
 			Command:       cmd,
 			JWTUsername:   connState.jwtUsername,
-			PortForwards:  connState.portForwards,
+			PortForwards:  connState.forwardSnapshot(),
 		})
 	}
 
@@ -524,7 +524,7 @@ func (s *Server) buildSessionInfo(state *sessionState) SessionInfo {
 		return info
 	}
 
-	info.PortForwards = connState.portForwards
+	info.PortForwards = connState.forwardSnapshot()
 	if len(connState.portForwards) > 0 && (cmd == cmdInteractiveShell || cmd == cmdNonInteractive) {
 		info.Command = cmdPortForwarding
 	}
@@ -591,39 +591,42 @@ func (s *Server) AuthConfig() *sshauth.Config {
 	return authorizer.Config()
 }
 
-func (s *Server) addConnectionPortForward(username string, remoteAddr net.Addr, forwardAddr string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	key := connKey(remoteAddr.String())
-	if state, exists := s.connections[key]; exists {
-		if !slices.Contains(state.portForwards, forwardAddr) {
-			state.portForwards = append(state.portForwards, forwardAddr)
-		}
-		return
+// The caller holds the server read lock. No mutable connection state
+// escapes to concurrent status consumers.
+func (c *connState) forwardSnapshot() []string {
+	if len(c.portForwards) == 0 {
+		return nil
 	}
-
-	// Connection not in connections (non-JWT auth path)
-	s.connections[key] = &connState{
-		username:     username,
-		remoteAddr:   remoteAddr,
-		portForwards: []string{forwardAddr},
-		jwtUsername:  s.pendingAuthJWT[newAuthKey(username, remoteAddr)],
-	}
+	addresses := maps.Keys(c.portForwards)
+	slices.Sort(addresses)
+	return addresses
 }
 
-func (s *Server) removeConnectionPortForward(remoteAddr net.Addr, forwardAddr string) {
+// Count active channels to the same destination independently. Bind each
+// release to the authenticated connection, even if its address is reused.
+func (s *Server) trackForward(ctx ssh.Context, address string) (func(), bool) {
+	conn, ok := ctx.Value(netConnContextKey{}).(*trackedConn)
+	if !ok || conn == nil {
+		return nil, false
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-
-	state, exists := s.connections[connKey(remoteAddr.String())]
-	if !exists {
-		return
+	state := s.connections[connKey(conn.remoteAddr)]
+	if state == nil || state.conn != conn || s.sshServer == nil || ctx.Err() != nil {
+		return nil, false
 	}
-
-	state.portForwards = slices.DeleteFunc(state.portForwards, func(addr string) bool {
-		return addr == forwardAddr
-	})
+	if state.portForwards == nil {
+		state.portForwards = make(map[string]int)
+	}
+	state.portForwards[address]++
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		state.portForwards[address]--
+		if state.portForwards[address] == 0 {
+			delete(state.portForwards, address)
+		}
+	}, true
 }
 
 // trackedConn wraps a net.Conn to detect when it closes
@@ -900,7 +903,12 @@ func (s *Server) directTCPIPHandler(srv *ssh.Server, conn *cryptossh.ServerConn,
 
 	hostPort := net.JoinHostPort(payload.Host, strconv.Itoa(int(payload.Port)))
 	forwardAddr := "-L " + hostPort
-	s.addConnectionPortForward(ctx.User(), ctx.RemoteAddr(), forwardAddr)
+	untrack, ok := s.trackForward(ctx, forwardAddr)
+	if !ok {
+		_ = newChan.Reject(cryptossh.Prohibited, "connection closed")
+		return
+	}
+	defer untrack()
 	logger.Infof("local port forwarding: %s", hostPort)
 
 	s.relayDirectTCPIP(ctx, newChan, payload.Host, int(payload.Port), logger)

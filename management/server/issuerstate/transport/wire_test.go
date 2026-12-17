@@ -1,4 +1,4 @@
-// wire_test.go|management/server/issuerstate/transport/wire_test.go|rev 2.1.0
+// wire_test.go|management/server/issuerstate/transport/wire_test.go|rev 4.2.0
 
 package transport
 
@@ -62,13 +62,31 @@ func TestExactResponse(t *testing.T) {
 			_, _ = io.WriteString(b, body)
 		}()
 		var evidence Evidence
-		_, e = c.reply(a, time.Now().Add(time.Second), path, req, &evidence)
+		end := time.Now().Add(2 * time.Second)
+		var times exchangeTimes
+		_, e = c.reply(a, end, end, path, req, &evidence, &times)
 		a.Close()
-		if i == 0 && evidence.Signature != sig {
+		if i == 0 && (evidence.Signature != sig || times.status != 200 || times.headers.IsZero() || times.eof.IsZero()) {
 			t.Fatal("missing signature")
 		}
 		if (e == nil) != (i == 0) {
 			t.Fatal("case", i, e)
+		}
+	}
+	for _, late := range []string{"header", "body"} {
+		end := time.Now().Add(100 * time.Millisecond)
+		headerEnd := end
+		conn := bufferedResponse{source: strings.NewReader(raw)}
+		if late == "header" {
+			headerEnd = time.Now()
+		} else {
+			conn.delayEOF = end
+		}
+		var proof Evidence
+		var times exchangeTimes
+		got, err := c.reply(conn, headerEnd, end, path, req, &proof, &times)
+		if err != ErrUnavailable || got != nil || proof != (Evidence{}) || (late == "header") != (times.status == 0) {
+			t.Fatalf("accepted buffered late %s: %v", late, err)
 		}
 	}
 	if Verify(key, path, c.c.ClientSHA256, []byte("{}"), []byte(reply), sig) || Verify(key, "/private/ack", c.c.ClientSHA256, req, []byte(reply), sig) {
@@ -100,8 +118,56 @@ func TestInterruptedHeaders(t *testing.T) {
 	a, b := net.Pipe()
 	defer a.Close()
 	go func() { defer b.Close(); _, _ = io.WriteString(b, "HTTP/1.1 200 OK\r\nContent-Length: ") }()
-	_, err := (&Client{}).reply(a, time.Now().Add(time.Second), "/private/poll", nil, &Evidence{})
+	end := time.Now().Add(time.Second)
+	_, err := (&Client{}).reply(a, end, end, "/private/poll", nil, &Evidence{}, &exchangeTimes{})
 	if err != ErrUnavailable {
 		t.Fatal("interruption must not consume or latch", err)
+	}
+}
+
+// Like decrypted records in tls.Conn, these bytes are already in memory.
+// Updating an underlying socket deadline cannot take them away.
+type bufferedResponse struct {
+	net.Conn
+	source   *strings.Reader
+	delayEOF time.Time
+}
+
+func (r bufferedResponse) SetReadDeadline(time.Time) error { return nil }
+func (r bufferedResponse) Read(b []byte) (int, error) {
+	if r.source.Len() == 0 && !r.delayEOF.IsZero() {
+		time.Sleep(time.Until(r.delayEOF))
+	}
+	return r.source.Read(b)
+}
+
+func TestExchangeTiming(t *testing.T) {
+	var observed []Timing
+	ctx := WithTiming(t.Context(), func(s Timing) { observed = append(observed, s) })
+	c := &Client{}
+	_, evidence, err := c.PostEvidence(ctx, "/unapproved", []byte("{}"))
+	if err != ErrInvalid || evidence != (Evidence{}) || len(observed) != 1 || observed[0].Err != err ||
+		observed[0].HTTPStatus != 0 || observed[0].TLSWrite != observed[0].Total {
+		t.Fatal("unexpected failed exchange timing")
+	}
+	start := time.Now()
+	times := exchangeTimes{start: start, written: start.Add(time.Millisecond)}
+	conn := bufferedResponse{source: strings.NewReader("HTTP/1.1 503 Service Unavailable\r\n")}
+	end := time.Now().Add(time.Second)
+	_, err = c.reply(conn, end, end, "/private/poll", nil, &Evidence{}, &times)
+	s := times.sample(start.Add(3*time.Millisecond), err)
+	if err != ErrUnavailable || s.HTTPStatus != 503 || s.Header != 2*time.Millisecond || s.Body != 0 || s.Verify != 0 {
+		t.Fatal("failed status classified as a decision")
+	}
+	times.headers = start.Add(3 * time.Millisecond)
+	times.eof = start.Add(6 * time.Millisecond)
+	s = times.sample(start.Add(10*time.Millisecond), nil)
+	if s.TLSWrite != time.Millisecond || s.Header != 2*time.Millisecond || s.Body != 3*time.Millisecond ||
+		s.Verify != 4*time.Millisecond || s.Total != 10*time.Millisecond {
+		t.Fatal("phase accounting")
+	}
+	c.notBefore, c.expires = start.Add(time.Minute), start.Add(time.Hour)
+	if c.active() {
+		t.Fatal("pre-valid trust after clock rollback")
 	}
 }

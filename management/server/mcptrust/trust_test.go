@@ -1,4 +1,4 @@
-// trust_test.go|management/server/mcptrust/trust_test.go|rev 3.0.0
+// trust_test.go|management/server/mcptrust/trust_test.go|rev 4.2.0
 //go:build linux
 
 package mcptrust
@@ -67,7 +67,7 @@ func fixtureFor(t *testing.T) *fixture {
 	f.root = rk
 	online, key, _ := ed25519.GenerateKey(nil)
 	f.key = key
-	leaf := &x509.Certificate{Raw: []byte("synthetic")}
+	leaf := &x509.Certificate{Raw: []byte("synthetic"), NotBefore: time.Unix(now-60, 0), NotAfter: time.Unix(now+120, 0)}
 	p := profile{V: 1, Aud: audience, Client: "agent", Deployment: sid, Epoch: 1, Origin: "https://manager.example:8443", Path: "/api/mcp", Policy: 1, Key: hex.EncodeToString(online), Previous: strings.Repeat("0", 64), Catalog: sum([]byte("list")), Leaf: sum(leaf.Raw), Tenant: "tenant", Issuer: "https://issuer.example", Stream: "44444444-4444-4444-8444-444444444444", Mode: 1, Tools: []string{"list_peers"}, Iat: now - 20, Exp: now + 600}
 	profileWire := signTest(rk, "profile", p)
 	c := config{Version: 1, Client: p.Client, Subject: sid, UserID: "local", AccountID: "account", Origin: p.Origin, RootKey: hex.EncodeToString(root), Tenant: p.Tenant, Deployment: p.Deployment, Issuer: p.Issuer, Epoch: 1, ProfileSHA256: sum(profileWire), Mode: 1, Tools: p.Tools, ProfileFile: dir + "/profile", StateFile: dir + "/state", LedgerDir: dir + "/ledger"}
@@ -89,6 +89,31 @@ func fixtureFor(t *testing.T) *fixture {
 	f.r.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{leaf}, VerifiedChains: [][]*x509.Certificate{{leaf}}, Version: tls.VersionTLS13}
 	return f
 }
+func TestPeerChainCapsDisclosure(t *testing.T) {
+	for _, intermediate := range []bool{false, true} {
+		f := fixtureFor(t)
+		at := f.now()
+		leaf := f.r.TLS.PeerCertificates[0]
+		short := leaf
+		if intermediate {
+			short = &x509.Certificate{Raw: []byte("issuer"), IsCA: true, NotBefore: at.Add(-time.Minute)}
+			f.r.TLS.VerifiedChains[0] = append(f.r.TLS.VerifiedChains[0], short)
+		}
+		short.NotAfter = at.Add(2 * time.Second)
+		p, err := f.Authenticate(f.r)
+		if err != nil || !p.StateDeadline().Equal(short.NotAfter) {
+			t.Fatal("identity lifetime lost", err)
+		}
+		f.now = func() time.Time { return short.NotAfter }
+		if p.Recheck(t.Context(), "list_peers") == nil {
+			t.Fatal("disclosed after identity expiry")
+		}
+		if _, err = f.Authenticate(f.r); err == nil {
+			t.Fatal("admitted a previously verified expired TLS identity")
+		}
+	}
+}
+
 func TestWithdrawalAndPersistence(t *testing.T) {
 	f := fixtureFor(t)
 	proof, err := f.Authenticate(f.r)

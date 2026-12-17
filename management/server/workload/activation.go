@@ -1,9 +1,10 @@
-// activation.go|management/server/workload/activation.go|rev 4.1.0
+// activation.go|management/server/workload/activation.go|rev 4.2.0
 package workload
 
 import (
 	"crypto/ed25519"
 	"encoding/json"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"time"
@@ -100,7 +101,7 @@ type qualification struct {
 
 func (q qualification) valid(b boundary, hash string, seen map[string]bool, now int64) bool {
 	a := b.Activation
-	if len(a.Scopes) != 1 || q.Family == "" || a.Scopes[q.Family].Family != q.Family || q.Boundary != hash ||
+	if q.Family == "" || a.Scopes[q.Family].Family != q.Family || q.Boundary != hash ||
 		q.Stream != a.Stream || q.Epoch != a.Epoch || q.Observed <= 0 || q.Observed > now || q.Expires <= now ||
 		q.Expires > a.ValidUntil || q.Expires-q.Observed > 86400 ||
 		!validSet(q.Evidence, []string{"statusRequest", "statusResponse", "wrongCallerRefused", "peerWithdrawal", "scopeValidation", "reservationRecovery", "exclusiveStream"}) {
@@ -127,9 +128,41 @@ type enrollment struct {
 	Duties         map[string]reference     `json:"duties"`
 }
 type reference struct {
-	Arm    string `json:"arm"`
-	File   string `json:"file"`
-	Digest string `json:"sha256"`
+	Arm        string `json:"arm"`
+	File       string `json:"file"`
+	Digest     string `json:"sha256"`
+	Credential string `json:"credentialID,omitempty"`
+	Partner    string `json:"partnerID,omitempty"`
+}
+
+// Only a reciprocal setup and its designated successor may share a site
+// approval. They do not share duty files, execution keys or listeners.
+func (e enrollment) validDuties() bool {
+	if len(e.Qualification) != 2*len(e.Duties) {
+		return false
+	}
+	for _, ref := range e.Duties {
+		if !pin(ref.Digest) || (ref.Arm != "A" && ref.Arm != "B") ||
+			!filepath.IsAbs(ref.File) || filepath.Clean(ref.File) != ref.File {
+			return false
+		}
+	}
+	switch len(e.Duties) {
+	case 1:
+		for f, r := range e.Duties {
+			return (f == "machine" || f == "pat") && r.Credential == "" && r.Partner == ""
+		}
+	case 2:
+		s, m := e.Duties["setup"], e.Duties["machine"]
+		return id(s.Credential) && id(m.Credential) && s.Credential != m.Credential &&
+			s.Partner == m.Credential && m.Partner == s.Credential && s.Arm == m.Arm &&
+			s.Digest != m.Digest && s.File != m.File
+	}
+	return false
+}
+
+func (r reference) matches(g Grant) bool {
+	return r.Partner == g.Link && (r.Credential == "" || r.Credential == g.ID)
 }
 
 func validSet(pins map[string]string, want []string) bool {
@@ -153,7 +186,7 @@ func (a activation) check(p deployment.Profile, seen map[string]bool, now int64)
 	if len(a.Scopes) > 1 {
 		gates = append(gates, "N4")
 	}
-	if _, setup := a.Scopes["setup"]; setup && a.Scopes["machine"].Family != "machine" {
+	if setup, ok := a.Scopes["setup"]; ok && (a.Scopes["machine"].Family != "machine" || a.Scopes["machine"].Account != setup.Account) {
 		return false
 	}
 	local := map[string]bool{}
@@ -175,6 +208,12 @@ func (a activation) check(p deployment.Profile, seen map[string]bool, now int64)
 		}
 		local[v.Denial] = true
 		gates = append(gates, rules.Gate)
+	}
+	for _, key := range a.Gates {
+		if local[key] || seen[key] {
+			return false
+		}
+		local[key] = true
 	}
 	return validSet(a.Gates, gates)
 }
@@ -224,31 +263,69 @@ func compatible(a, b boundary) bool {
 	return true
 }
 
-func signed(path, domain string, b []byte, keys map[string]string, owners []string) bool {
+// approvalSnapshot holds only static commitments. It is published once, after
+// verification of both arms. Every gate still checks protected files, time,
+// the placement witness, database ownership and the live authorization state.
+type approvalSnapshot struct {
+	files                 []approvalFile
+	observedMS, expiresMS int64
+}
+type approvalFile struct {
+	path, digest string
+}
+
+func (a *approvalSnapshot) signed(path, domain string, b []byte, keys map[string]string, owners []string) bool {
 	seen := map[string]bool{}
 	if len(keys) != len(owners) {
 		return false
 	}
 	for _, owner := range owners {
 		pub := bytes64(keys[owner], 32)
-		sig, err := deployment.Read(path + "." + owner + ".sig")
+		sigPath := path + "." + owner + ".sig"
+		sig, err := deployment.Read(sigPath)
 		if pub == nil || seen[keys[owner]] || err != nil || !ed25519.Verify(pub, append([]byte(domain+"/"+owner+"\x00"), b...), sig) {
 			return false
 		}
+		// Pin the actual verified bytes, never a subsequent read of this path.
+		a.files = append(a.files, approvalFile{sigPath, digest(sig)})
 		seen[keys[owner]] = true
+	}
+	a.files = append(a.files, approvalFile{path, digest(b)})
+	return true
+}
+
+func (a approvalSnapshot) sameFiles() bool {
+	if len(a.files) == 0 {
+		return false
+	}
+	for _, f := range a.files {
+		b, err := deployment.Read(f.path)
+		if err != nil || digest(b) != f.digest {
+			return false
+		}
 	}
 	return true
 }
+
+func (a approvalSnapshot) active(g Grant, now int64) bool {
+	return a.observedMS > 0 && now >= max(a.observedMS, g.Staged) && now < min(a.expiresMS, g.Expires)
+}
+
 func loadEnrollment(p deployment.Profile, family string) (boundary, reference, error) {
+	return new(approvalSnapshot).load(p, family)
+}
+
+func (dst *approvalSnapshot) load(p deployment.Profile, family string) (boundary, reference, error) {
+	var approved approvalSnapshot
 	var e enrollment
 	data, err := deployment.Read(p.CredentialFile)
-	if err != nil || digest(data) != p.CredentialSHA256 || transport.Decode(data, &e) != nil || e.Version != 3 || len(e.Qualification) != 2 || len(e.Duties) != 1 ||
-		len(e.Boundaries) != 2 || len(e.BoundaryHashes) != 2 || !signed(p.CredentialFile, domain+"/site-v3", data, e.ReviewKeys, reviewers) {
+	if err != nil || digest(data) != p.CredentialSHA256 || transport.Decode(data, &e) != nil || e.Version != 3 || !e.validDuties() ||
+		len(e.Boundaries) != 2 || len(e.BoundaryHashes) != 2 || !approved.signed(p.CredentialFile, domain+"/site-v3", data, e.ReviewKeys, reviewers) {
 		return boundary{}, reference{}, errDenied
 	}
 	var accepted release
 	releaseData, er := deployment.Read(e.ReleaseFile)
-	if er != nil || transport.Decode(releaseData, &accepted) != nil || !signed(e.ReleaseFile, releaseVersion, releaseData,
+	if er != nil || transport.Decode(releaseData, &accepted) != nil || !approved.signed(e.ReleaseFile, releaseVersion, releaseData,
 		map[string]string{"release": e.ReleaseKey, "commissioning": e.ReviewKeys["commissioning"]}, []string{"release", "commissioning"}) {
 		return boundary{}, reference{}, errDenied
 	}
@@ -264,35 +341,66 @@ func loadEnrollment(p deployment.Profile, family string) (boundary, reference, e
 		path := e.Boundaries[arm]
 		body, err := deployment.Read(path)
 		var doc boundary
-		if err != nil || digest(body) != e.BoundaryHashes[arm] || !signed(path, boundaryVersion, body, e.ReviewKeys, reviewers) ||
-			transport.Decode(body, &doc) != nil || !doc.check(p, arm, e.Archive, seen) || doc.Release != digest(releaseData) || !accepted.matches(doc) ||
-			!e.Qualification[arm].valid(doc, e.BoundaryHashes[arm], seen, time.Now().Unix()) {
+		if err != nil || digest(body) != e.BoundaryHashes[arm] || !approved.signed(path, boundaryVersion, body, e.ReviewKeys, reviewers) ||
+			transport.Decode(body, &doc) != nil || !doc.check(p, arm, e.Archive, seen) || doc.Release != digest(releaseData) || !accepted.matches(doc) || len(doc.Activation.Scopes) != len(e.Duties) {
 			return boundary{}, reference{}, errDenied
 		}
 		arms[arm] = doc
 	}
-	if !compatible(arms["A"], arms["B"]) || len(e.Duties) != len(arms["A"].Activation.Scopes) {
+	if !compatible(arms["A"], arms["B"]) {
 		return boundary{}, reference{}, errDenied
-	}
-	for f, r := range e.Duties {
-		if !pin(r.Digest) || r.File == "" || seen[r.Digest] || arms[r.Arm].Activation.Scopes[f].Family != f || f == "" {
-			return boundary{}, reference{}, errDenied
-		}
-		seen[r.Digest] = true
 	}
 	ref, ok := e.Duties[family]
 	if !ok {
 		return boundary{}, reference{}, errDenied
 	}
-	// Both independent approvals constrain every downstream deadline, even
-	// when only the other arm has the shorter qualification. Narrow the
-	// runtime copy after checking the original signed bytes for both arms.
+	// Validate the complete signed evidence matrix, including the other
+	// family and arm, before narrowing the selected runtime deadline.
 	selected := arms[ref.Arm]
-	selected.Activation.ValidUntil = min(selected.Activation.ValidUntil, e.Qualification["A"].Expires, e.Qualification["B"].Expires)
-	if selected.Activation.ValidUntil <= time.Now().Unix() {
+	until := selected.Activation.ValidUntil
+	for _, h := range selected.Activation.Gates {
+		seen[h] = true
+	}
+	for _, h := range e.BoundaryHashes {
+		seen[h] = true
+	}
+	for f, r := range e.Duties {
+		if seen[r.Digest] {
+			return boundary{}, reference{}, errDenied
+		}
+		seen[r.Digest] = true
+		for arm, doc := range arms {
+			key := arm
+			if len(e.Duties) == 2 {
+				key += "/" + f
+			}
+			q := e.Qualification[key]
+			if q.Family != f || !q.valid(doc, e.BoundaryHashes[arm], seen, time.Now().Unix()) {
+				return boundary{}, reference{}, errDenied
+			}
+			approved.observedMS = max(approved.observedMS, q.Observed*1000)
+			until = min(until, q.Expires)
+		}
+	}
+	selected.Activation.ValidUntil = until
+	approved.expiresMS = until * 1000
+	now := time.Now().UnixMilli()
+	if now < approved.observedMS || now >= approved.expiresMS {
 		return boundary{}, reference{}, errDenied
 	}
+	*dst = approved
 	return selected, ref, nil
+}
+
+// ReviewEnrollment checks the exact deployment bytes and signed approvals
+// during native installation. It opens no listener, secrets or database.
+func ReviewEnrollment(path, family string) error {
+	p, err := deployment.Load(path)
+	if err != nil || p.CredentialFile == "" {
+		return errDenied
+	}
+	_, _, err = loadEnrollment(p, family)
+	return err
 }
 
 // Canonical rights bytes are part of the signed local approval packet.

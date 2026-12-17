@@ -1,4 +1,4 @@
-// server_test.go|management/internals/modules/mcpapi/server_test.go|rev 4.1.0
+// server_test.go|management/internals/modules/mcpapi/server_test.go|rev 4.2.0
 package mcpapi
 
 import (
@@ -352,6 +352,8 @@ func TestCommissionedObservations(t *testing.T) {
 			switch key {
 			case "ready", "readyA", "readyB", "eligible", "continuous":
 				vals[key] = []byte("true")
+			case "arms":
+				vals[key] = []byte("2")
 			case "draining":
 				vals[key] = []byte("false")
 			case "expiresAt":

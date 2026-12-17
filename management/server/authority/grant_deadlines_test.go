@@ -188,6 +188,46 @@ func exerciseEndpoint(t *testing.T, s *Store, db *gorm.DB, keys []string, horizo
 		if e := db.Raw("SELECT applied_at IS NOT NULL FROM authority_endpoint_current WHERE peer_key=?", observer).Scan(&applied).Error; e != nil || applied {
 			t.Fatal("unavailable scope consumed the authentic receipt", e)
 		}
+		if e := s.AcknowledgeEndpoint(ctx, observer, r); e != nil {
+			t.Fatal("scope recovery failed to confirm original installation", e)
+		}
+		// Allow a real, short second offer to expire without ever dispatching
+		// it. The live user did not log out. A fresh stream remains required.
+		horizon = time.Now().Unix() + 3
+		next, e = offer(f)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e := db.Exec("UPDATE accounts SET network_serial=81 WHERE id='account'").Error; e != nil {
+			t.Fatal(e)
+		}
+		time.Sleep(time.Until(time.Unix(next.Deadline, 0)))
+		if e := db.Exec(`UPDATE issuer_scope SET
+ issued_ms=extract(epoch FROM clock_timestamp())*1000-100,
+ expires_ms=extract(epoch FROM clock_timestamp())*1000+14500,
+ deadline=clock_timestamp()+interval '13 seconds' WHERE audience='netbranch-cli'`).Error; e != nil {
+			t.Fatal(e)
+		}
+		snapshot.Serial = 81
+		digest = endpoint.Digest(snapshot)
+		horizon, e = s.MapHorizon(ctx, observer, 81)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if issued, err := replace(); issued != nil || !errors.Is(err, ErrUnavailable) {
+			t.Fatal("elapsed unsent offer authorized or classified as logout", err)
+		}
+		next.Challenge[0] ^= 1
+		if issued, err := replace(); issued != nil || !errors.Is(err, ErrDenied) {
+			t.Fatal("changed expired offer treated as recoverable", err)
+		}
+		next.Challenge[0] ^= 1
+		var intact bool
+		if e := db.Raw(`SELECT EXISTS(SELECT FROM authority_endpoint_current
+ WHERE peer_key=? AND challenge=? AND sequence=? AND applied_at IS NULL AND deadline<=clock_timestamp())`,
+			observer, next.Challenge, next.Sequence).Scan(&intact).Error; e != nil || !intact {
+			t.Fatal("rejected replacement modified the offer", e)
+		}
 		t.Log("current observer retained a zero grant after targeted peer withdrawal, one-use receipt, changed map and wrong recipient refusal")
 	}
 }

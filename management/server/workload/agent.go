@@ -1,4 +1,4 @@
-// agent.go|management/server/workload/agent.go|rev 2.0.0
+// agent.go|management/server/workload/agent.go|rev 4.2.0
 package workload
 
 import (
@@ -18,8 +18,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
+	"github.com/google/uuid"
 )
 
 // ClientProfile is an independently installed, private device file. Authority
@@ -150,7 +150,7 @@ func (c device) call(ctx context.Context, method, path string, payload any, proo
 		return errDenied
 	}
 	b, e := io.ReadAll(io.LimitReader(resp.Body, 4097))
-	if e != nil || int64(len(b)) != resp.ContentLength || transport.Decode(b, result) != nil {
+	if e != nil || int64(len(b)) != resp.ContentLength || transport.Decode(b, result) != nil || !withinDeadline(ctx, time.Now()) {
 		return errDenied
 	}
 	return nil

@@ -1,4 +1,4 @@
-// client.go|management/server/issuerstate/transport/client.go|rev 4.1.0
+// client.go|management/server/issuerstate/transport/client.go|rev 4.2.0
 
 package transport
 
@@ -44,6 +44,7 @@ type Client struct {
 	tlsConfig  *tls.Config
 	key        ed25519.PublicKey
 	local      *net.TCPAddr
+	notBefore  time.Time
 	expires    time.Time
 	pins       map[string]string
 	clientSPKI string
@@ -200,14 +201,18 @@ func newEndpoint(c Config, exchange bool) (*Client, error) {
 	if _, err := leaf.Verify(x509.VerifyOptions{Roots: roots, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
 		return nil, ErrInvalid
 	}
-	expires := crl.NextUpdate
-	for _, end := range []time.Time{leaf.NotAfter, ca.NotAfter} {
-		if end.Before(expires) {
-			expires = end
+	notBefore, expires := crl.ThisUpdate, crl.NextUpdate
+	for _, cert := range []*x509.Certificate{leaf, ca} {
+		if cert.NotBefore.After(notBefore) {
+			notBefore = cert.NotBefore
+		}
+		if cert.NotAfter.Before(expires) {
+			expires = cert.NotAfter
 		}
 	}
 	check := func(cert *x509.Certificate) bool {
-		if cert.IsCA || cert.CheckSignatureFrom(ca) != nil || !time.Now().Add(5*time.Second).Before(cert.NotAfter) {
+		now := time.Now()
+		if cert.IsCA || now.Before(cert.NotBefore) || !now.Add(5*time.Second).Before(cert.NotAfter) || cert.CheckSignatureFrom(ca) != nil {
 			return false
 		}
 		for _, bad := range crl.RevokedCertificateEntries {
@@ -238,12 +243,12 @@ func newEndpoint(c Config, exchange bool) (*Client, error) {
 		}
 		return nil
 	}
-	return &Client{c: c, tlsConfig: tc, key: pub, local: &net.TCPAddr{IP: source.AsSlice()}, expires: expires, pins: pins,
+	return &Client{c: c, tlsConfig: tc, key: pub, local: &net.TCPAddr{IP: source.AsSlice()}, notBefore: notBefore, expires: expires, pins: pins,
 		clientSPKI: SHA256(leaf.RawSubjectPublicKeyInfo)}, nil
 }
 
 func (c *Client) active() bool {
-	if time.Until(c.expires) <= 5*time.Second {
+	if time.Now().Before(c.notBefore) || time.Until(c.expires) <= 5*time.Second {
 		return false
 	}
 	for p, h := range c.pins {
@@ -254,7 +259,8 @@ func (c *Client) active() bool {
 			return false
 		}
 	}
-	return true
+	now := time.Now()
+	return !now.Before(c.notBefore) && now.Add(5*time.Second).Before(c.expires)
 }
 
 func (c *Client) Post(ctx context.Context, path string, request []byte) ([]byte, error) {
@@ -271,15 +277,29 @@ type Evidence struct {
 }
 
 func (c *Client) PostEvidence(ctx context.Context, path string, request []byte) ([]byte, Evidence, error) {
+	x := exchangeTimes{start: time.Now()}
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	end, _ := ctx.Deadline()
 	proof := Evidence{ClientSHA256: c.c.ClientSHA256, SigningSHA256: c.c.SigningSHA256}
-	raw, err := c.post(ctx, path, request, &proof)
+	raw, err := c.post(ctx, path, request, &proof, &x)
+	finish := time.Now()
+	if err == nil && (ctx.Err() != nil || !finish.Before(end)) {
+		err = ErrUnavailable
+	}
+	if observe, _ := ctx.Value(timingKey{}).(func(Timing)); observe != nil {
+		observe(x.sample(finish, err))
+		if err == nil && (ctx.Err() != nil || !time.Now().Before(end)) {
+			err = ErrUnavailable
+		}
+	}
 	if err != nil {
 		return nil, Evidence{}, err
 	}
 	return raw, proof, nil
 }
 
-func (c *Client) post(ctx context.Context, path string, request []byte, evidence *Evidence) ([]byte, error) {
+func (c *Client) post(ctx context.Context, path string, request []byte, evidence *Evidence, x *exchangeTimes) ([]byte, error) {
 	limit := 4096
 	switch path {
 	case "/private/decide":
@@ -291,8 +311,6 @@ func (c *Client) post(ctx context.Context, path string, request []byte, evidence
 	if len(request) == 0 || len(request) > limit || !c.active() {
 		return nil, ErrInvalid
 	}
-	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
-	defer cancel()
 	end, _ := ctx.Deadline()
 	d := net.Dialer{Timeout: 2 * time.Second, LocalAddr: c.local}
 	raw, e := d.DialContext(ctx, "tcp", c.c.Address)
@@ -303,14 +321,15 @@ func (c *Client) post(ctx context.Context, path string, request []byte, evidence
 	stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
 	defer stop()
 	conn := tls.Client(raw, c.tlsConfig)
-	subdeadline := func() time.Time {
-		t := time.Now().Add(2 * time.Second)
+	subdeadline := func(start time.Time) time.Time {
+		t := start.Add(2 * time.Second)
 		if end.Before(t) {
 			return end
 		}
 		return t
 	}
-	if conn.SetDeadline(subdeadline()) != nil || conn.HandshakeContext(ctx) != nil {
+	writeEnd := subdeadline(time.Now())
+	if conn.SetDeadline(writeEnd) != nil || conn.HandshakeContext(ctx) != nil || !time.Now().Before(writeEnd) {
 		return nil, ErrUnavailable
 	}
 	state := conn.ConnectionState()
@@ -322,29 +341,36 @@ func (c *Client) post(ctx context.Context, path string, request []byte, evidence
 	copy(frame, header)
 	copy(frame[len(header):], request)
 	n, err := conn.Write(frame)
+	sent := time.Now()
 	clear(frame)
-	if err != nil || n != len(frame) {
+	if err != nil || n != len(frame) || !sent.Before(writeEnd) {
 		return nil, ErrUnavailable
 	}
-	if conn.SetReadDeadline(subdeadline()) != nil {
+	x.written = sent
+	headerEnd := subdeadline(sent)
+	if conn.SetReadDeadline(headerEnd) != nil {
 		return nil, ErrUnavailable
 	}
-	result, err := c.reply(conn, end, path, request, evidence)
+	result, err := c.reply(conn, headerEnd, end, path, request, evidence, x)
 	if err != nil {
 		return nil, err
 	}
-	if ctx.Err() != nil || !c.active() || c.tlsConfig.VerifyConnection(state) != nil {
+	if ctx.Err() != nil || !c.active() || c.tlsConfig.VerifyConnection(state) != nil || !time.Now().Before(end) {
 		return nil, ErrUnavailable
 	}
 	return result, nil
 }
 
-func (c *Client) reply(conn net.Conn, end time.Time, path string, request []byte, evidence *Evidence) ([]byte, error) {
+func (c *Client) reply(conn net.Conn, headerEnd, end time.Time, path string, request []byte, evidence *Evidence, x *exchangeTimes) ([]byte, error) {
 	reader := bufio.NewReaderSize(conn, 4096)
 	headers := map[string]string{}
 	total := 0
 	for {
 		raw, e := reader.ReadSlice('\n')
+		// Deadlines on the socket cannot stop parsing buffered TLS bytes.
+		if !time.Now().Before(headerEnd) {
+			return nil, ErrUnavailable
+		}
 		total += len(raw)
 		// An interrupted response has no authenticated payload. Keep the
 		// scope closed but allow the original operation to be reconciled.
@@ -356,19 +382,25 @@ func (c *Client) reply(conn net.Conn, end time.Time, path string, request []byte
 		}
 		line := string(raw[:len(raw)-2])
 		if total == len(raw) {
-			switch line {
-			case "HTTP/1.1 200 OK":
+			// Negative HTTP responses have no signed decision. A parsed
+			// status is diagnostic only and cannot satisfy authentication.
+			switch {
+			case line == "HTTP/1.1 200 OK":
+				x.status = 200
+			case strings.HasPrefix(line, "HTTP/1.1 409 "):
+				x.status = 409
+				return nil, ErrConflict
+			case strings.HasPrefix(line, "HTTP/1.1 403 "):
+				x.status = 403
+				return nil, ErrRefused
+			case strings.HasPrefix(line, "HTTP/1.1 400 "):
+				x.status = 400
+				return nil, ErrInvalid
+			case line == "HTTP/1.1 503 Service Unavailable":
+				x.status = 503
+				return nil, ErrUnavailable
 			default:
-				switch {
-				case strings.HasPrefix(line, "HTTP/1.1 409 "):
-					return nil, ErrConflict
-				case strings.HasPrefix(line, "HTTP/1.1 403 "):
-					return nil, ErrRefused
-				case strings.HasPrefix(line, "HTTP/1.1 400 "):
-					return nil, ErrInvalid
-				default:
-					return nil, ErrUnavailable
-				}
+				return nil, ErrUnavailable
 			}
 			continue
 		}
@@ -393,9 +425,11 @@ func (c *Client) reply(conn net.Conn, end time.Time, path string, request []byte
 		headers["x-wave-signing-key"] != c.c.SigningSHA256 || e != nil || n <= 0 || n > 1<<20 || strconv.Itoa(n) != headers["content-length"] {
 		return nil, ErrInvalid
 	}
-	if conn.SetReadDeadline(end) != nil {
+	accepted := time.Now()
+	if !accepted.Before(headerEnd) || conn.SetReadDeadline(end) != nil {
 		return nil, ErrUnavailable
 	}
+	x.headers = accepted
 	body := make([]byte, n)
 	if _, e := io.ReadFull(reader, body); e != nil {
 		return nil, ErrUnavailable
@@ -405,10 +439,19 @@ func (c *Client) reply(conn net.Conn, end time.Time, path string, request []byte
 	} else if e != io.EOF {
 		return nil, ErrUnavailable
 	}
-	if body[n-1] != '\n' || SHA256(body) != headers["x-wave-content-sha256"] {
+	x.eof = time.Now()
+	if !x.eof.Before(end) {
+		return nil, ErrUnavailable
+	}
+	hash := SHA256(body)
+	if body[n-1] != '\n' || hash != headers["x-wave-content-sha256"] {
 		return nil, ErrInvalid
 	}
-	if !Verify(c.key, path, c.c.ClientSHA256, request, body, headers["x-wave-signature"]) {
+	verified := VerifyDigests(c.key, path, c.c.ClientSHA256, SHA256(request), hash, headers["x-wave-signature"])
+	if !time.Now().Before(end) {
+		return nil, ErrUnavailable
+	}
+	if !verified {
 		return nil, ErrRefused
 	}
 	evidence.Signature = headers["x-wave-signature"]

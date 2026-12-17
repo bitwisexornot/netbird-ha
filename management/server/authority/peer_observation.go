@@ -7,6 +7,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/bitwisexornot/netbranch/management/internal/readplan"
 	"gorm.io/gorm"
 )
 
@@ -200,67 +201,19 @@ func (s *Store) observePeer(ctx context.Context, db gorm.ConnPool, key, operatio
 	return observed, nil
 }
 
-// The browser projection has several intentionally nested security-barrier
-// policy views. Limit the exhaustive join enumeration for this exact read,
-// not the predicates and not the duration. The settings are transaction-local.
 func setExactPlan(ctx context.Context, db gorm.ConnPool) error {
-	if _, err := db.ExecContext(ctx, `SELECT set_config('join_collapse_limit','1',true),set_config('from_collapse_limit','1',true)`); err != nil {
+	if err := readplan.Set(ctx, db); err != nil {
 		return ErrUnavailable
 	}
 	return nil
 }
 
-// Read-only use: preserve any caller transaction and restore its settings
-// with a savepoint. A new transaction never changes the shared pool defaults.
 func withExactReadPlan(ctx context.Context, db gorm.ConnPool, read func(gorm.ConnPool) error) error {
-	if _, ok := db.(gorm.TxCommitter); ok {
-		if _, err := db.ExecContext(ctx, "SAVEPOINT netbranch_exact_read_plan"); err != nil {
-			return ErrUnavailable
-		}
-		result := setExactPlan(ctx, db)
-		if result == nil {
-			result = read(db)
-		}
-		if ctx.Err() != nil {
-			return ErrUnavailable
-		}
-		if _, err := db.ExecContext(ctx, "ROLLBACK TO SAVEPOINT netbranch_exact_read_plan"); err != nil {
-			return ErrUnavailable
-		}
-		if _, err := db.ExecContext(ctx, "RELEASE SAVEPOINT netbranch_exact_read_plan"); err != nil {
-			return ErrUnavailable
-		}
-		return result
-	}
-	// No setting is applied on a pool outside a transaction.
-	var tx gorm.ConnPool
-	var err error
-	switch pool := db.(type) {
-	case gorm.TxBeginner:
-		tx, err = pool.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	case gorm.ConnPoolBeginner:
-		tx, err = pool.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	default:
+	err := readplan.Do(ctx, db, read)
+	if err == readplan.ErrUnavailable {
 		return ErrUnavailable
 	}
-	if err != nil {
-		return ErrUnavailable
-	}
-	done, ok := tx.(gorm.TxCommitter)
-	if !ok {
-		return ErrUnavailable
-	}
-	defer done.Rollback()
-	if err := setExactPlan(ctx, tx); err != nil {
-		return err
-	}
-	if err := read(tx); err != nil {
-		return err
-	}
-	if err := done.Commit(); err != nil || ctx.Err() != nil {
-		return ErrUnavailable
-	}
-	return nil
+	return err
 }
 
 func observeProjection(ctx context.Context, db gorm.ConnPool, liveSQL, pendingSQL string, args []any) (peerObservation, error) {

@@ -95,9 +95,8 @@ type clientEntry struct {
 	// matching StopHandler. Nil when no inbound integration is active.
 	inbound any
 	// Per-backend in-flight limiting keyed by target host:port.
-	// TODO: clean up stale entries when backend targets change.
 	inflightMu  sync.Mutex
-	inflightMap map[backendKey]chan struct{}
+	inflightMap map[backendKey]int
 	maxInflight int
 }
 
@@ -123,19 +122,23 @@ func (e *clientEntry) acquireInflight(backend backendKey) (release func(), ok bo
 	}
 
 	e.inflightMu.Lock()
-	sem, exists := e.inflightMap[backend]
-	if !exists {
-		sem = make(chan struct{}, e.maxInflight)
-		e.inflightMap[backend] = sem
-	}
-	e.inflightMu.Unlock()
-
-	select {
-	case sem <- struct{}{}:
-		return func() { <-sem }, true
-	default:
+	defer e.inflightMu.Unlock()
+	if e.inflightMap[backend] >= e.maxInflight {
 		return noop, false
 	}
+	if e.inflightMap == nil {
+		e.inflightMap = make(map[backendKey]int)
+	}
+	e.inflightMap[backend]++
+	return sync.OnceFunc(func() {
+		e.inflightMu.Lock()
+		defer e.inflightMu.Unlock()
+		if e.inflightMap[backend] == 1 {
+			delete(e.inflightMap, backend)
+		} else {
+			e.inflightMap[backend]--
+		}
+	}), true
 }
 
 // ClientConfig holds configuration for the embedded NetBranch client.
@@ -441,7 +444,7 @@ func (n *NetBranch) createClientEntry(ctx context.Context, accountID types.Accou
 		insecureTransport: newUpstreamTransport(insecureTransport, n.transportCfg.upstreamHTTPVersion, n.logger),
 		createdAt:         time.Now(),
 		started:           false,
-		inflightMap:       make(map[backendKey]chan struct{}),
+		inflightMap:       make(map[backendKey]int),
 		maxInflight:       n.transportCfg.maxInflight,
 	}, nil
 }

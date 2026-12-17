@@ -1,11 +1,10 @@
-// recipient.go|proxy/backend/recipient.go|rev 4.1.0
+// recipient.go|proxy/backend/recipient.go|rev 4.2.0
 package backend
 
 import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"crypto/tls"
 	"database/sql"
 	"encoding/json"
 	"io"
@@ -41,36 +40,32 @@ type Receiver struct {
 	Execute   func(context.Context, *sql.Tx, Delivery) (bool, error)
 }
 
-func (h Receiver) allowed(r *http.Request) bool {
+func (h Receiver) requestUntil(r *http.Request) time.Time {
 	if !h.Recipient.valid() || h.Current == nil || h.Execute == nil || r == nil || r.Body == nil ||
 		r.Method != http.MethodPost || r.Host != h.Host || r.Proto != "HTTP/1.1" ||
 		(r.RequestURI != DispatchPath && r.RequestURI != ConfirmationPath) ||
 		r.ContentLength < 1 || r.ContentLength > 45056 || len(r.TransferEncoding) != 0 || len(r.Trailer) != 0 ||
-		one(r, "Content-Type") != "application/json" || r.TLS == nil || r.TLS.Version != tls.VersionTLS13 ||
-		r.TLS.DidResume || len(r.TLS.VerifiedChains) == 0 || len(r.TLS.PeerCertificates) == 0 {
-		return false
+		one(r, "Content-Type") != "application/json" || r.TLS == nil {
+		return time.Time{}
 	}
 	host, port, err := net.SplitHostPort(h.Host)
 	number, e := strconv.ParseUint(port, 10, 16)
 	if err != nil || e != nil || number == 0 || strconv.FormatUint(number, 10) != port ||
 		host == "" || r.TLS.ServerName != host {
-		return false
+		return time.Time{}
 	}
 	for name := range r.Header {
 		switch name {
 		case "Content-Type", "Content-Length", "Connection", "User-Agent", "Accept", "Accept-Encoding":
 		default:
-			return false
+			return time.Time{}
 		}
 	}
-	leaf := r.TLS.PeerCertificates[0]
-	if leaf == nil || deployment.SHA(leaf.Raw) != h.Recipient.SenderLeaf || time.Now().Before(leaf.NotBefore) || !time.Now().Before(leaf.NotAfter) {
-		return false
-	}
-	if pub, ok := leaf.PublicKey.(ed25519.PublicKey); ok && (pub.Equal(h.Recipient.Sender) || pub.Equal(h.Recipient.Key.Public())) {
-		return false
-	}
-	return true
+	return h.senderUntil(r)
+}
+
+func (h Receiver) senderUntil(r *http.Request) time.Time {
+	return verifiedUntil(r.TLS, h.Recipient.SenderLeaf, time.Now(), h.Recipient.Sender, h.Recipient.Key.Public().(ed25519.PublicKey))
 }
 
 func exactJSON(data []byte, v any) bool {
@@ -88,12 +83,11 @@ func exactJSON(data []byte, v any) bool {
 func (h Receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Connection", "close")
-	if !h.allowed(r) {
+	until := time.Now().Add(5 * time.Second)
+	if end := h.requestUntil(r); end.IsZero() {
 		w.WriteHeader(http.StatusNotFound)
 		return
-	}
-	until := time.Now().Add(5 * time.Second)
-	if end := r.TLS.PeerCertificates[0].NotAfter; end.Before(until) {
+	} else if end.Before(until) {
 		until = end
 	}
 	controller := http.NewResponseController(w)
@@ -124,7 +118,7 @@ func (h Receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			until = end
 		}
 	}
-	if !time.Now().Before(until) || controller.SetWriteDeadline(until) != nil {
+	if !time.Now().Before(until) || h.senderUntil(r).IsZero() || controller.SetWriteDeadline(until) != nil {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
@@ -139,13 +133,13 @@ func (h Receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer, err = h.Recipient.Lookup(ctx, ref.Operation, ref.Commitment)
 	} else {
 		answer, err = h.Recipient.Apply(ctx, d, func(ctx context.Context, tx *sql.Tx, _ []byte) (bool, error) {
-			if !h.Current(ctx, ref, false) {
+			if !h.Current(ctx, ref, false) || ctx.Err() != nil || h.senderUntil(r).IsZero() {
 				return false, ErrUnavailable
 			}
 			return h.Execute(ctx, tx, d)
 		})
 	}
-	if err != nil || !h.Current(ctx, ref, lookup) || ctx.Err() != nil || !time.Now().Before(until) {
+	if err != nil || !h.Current(ctx, ref, lookup) || ctx.Err() != nil || !time.Now().Before(until) || h.senderUntil(r).IsZero() {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}

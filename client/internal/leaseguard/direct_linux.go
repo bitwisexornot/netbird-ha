@@ -41,8 +41,9 @@ func (g *Gate) AllowPeers(until time.Time, remaining time.Duration, local string
 		return errGate
 	}
 	defer func() {
-		if err != nil {
-			_ = g.Suspend()
+		if err != nil && g.Suspend() != nil {
+			// Never classify an enforcement failure as an elapsed window.
+			err = errGate
 		}
 	}()
 	intf, err := net.InterfaceByName(g.name)
@@ -88,7 +89,10 @@ func (g *Gate) AllowPeers(until time.Time, remaining time.Duration, local string
 	}
 	policy.until = until.Add(-250 * time.Millisecond)
 	policy.remaining = min(remaining-250*time.Millisecond, time.Until(policy.until))
-	if policy.remaining < time.Millisecond || policy.remaining > 15*time.Second {
+	if policy.remaining < time.Millisecond {
+		return ErrPolicyWindow
+	}
+	if policy.remaining > 15*time.Second {
 		return errGate
 	}
 	return g.install(policy.until, policy.remaining, policy)

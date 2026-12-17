@@ -183,8 +183,15 @@ func TestPrivateResourceTLS(t *testing.T) {
 	server := httptest.NewUnstartedServer(handler)
 	server.TLS = &tls.Config{MinVersion: tls.VersionTLS13, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: trusted}
 	var handshakes atomic.Int32
+	var serverOnly atomic.Bool
 	server.TLS.GetConfigForClient = func(_ *tls.ClientHelloInfo) (*tls.Config, error) {
 		handshakes.Add(1)
+		if serverOnly.Load() {
+			cfg := server.TLS.Clone()
+			cfg.ClientAuth = tls.NoClientCert
+			cfg.ClientCAs = nil
+			return cfg, nil
+		}
 		return server.TLS, nil
 	}
 	server.StartTLS()
@@ -222,6 +229,20 @@ func TestPrivateResourceTLS(t *testing.T) {
 	if ok, status := send(live); !ok || calls.Load() != 1 || rpc.phase != 3 || handshakes.Load() != 1 {
 		t.Fatalf("forwarding failed: %d, %d, %d", status, calls.Load(), rpc.phase)
 	}
+	// Same pinned server, but this connection did not select the client
+	// identity. A preceding mutual handshake must not qualify this one.
+	serverOnly.Store(true)
+	rpc.phase = 0
+	if ok, status := send(live); ok || status != 503 || rpc.phase != 1 || handshakes.Load() != 2 || calls.Load() != 1 {
+		t.Fatal("server-only TLS advanced beyond reservation")
+	}
+	serverOnly.Store(false)
+	target.clientIssuers = []*x509.Certificate{{NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(3 * time.Second)}}
+	rpc.phase = 0
+	if ok, status := send(live); ok || status != 503 || rpc.phase != 1 || calls.Load() != 1 {
+		t.Fatal("short issuer lifetime advanced beyond reservation")
+	}
+	target.clientIssuers = nil
 	rpc.phase = 0
 	checks := 0
 	if ok, _ := send(func() bool { checks++; return checks < 3 }); ok || calls.Load() != 1 {
@@ -250,6 +271,23 @@ func TestPrivateResourceTLS(t *testing.T) {
 			}()
 			send(live)
 		})
+	}
+}
+
+func TestVerifiedPathWindow(t *testing.T) {
+	now := time.Unix(1800000000, 0)
+	end := now.Add(5 * time.Second)
+	valid := &x509.Certificate{NotBefore: now, NotAfter: end.Add(time.Second)}
+	if !chainCovers([]*x509.Certificate{valid, valid}, now, end) {
+		t.Fatal("valid path refused")
+	}
+	for _, path := range [][]*x509.Certificate{
+		nil, {valid, nil}, {valid, {NotBefore: now, NotAfter: end}},
+		{valid, {NotBefore: end, NotAfter: end.Add(time.Hour)}},
+	} {
+		if chainCovers(path, now, end) {
+			t.Fatal("path does not cover the full interval")
+		}
 	}
 }
 

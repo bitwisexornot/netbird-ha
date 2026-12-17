@@ -1,3 +1,4 @@
+// server_test.go|client/ssh/server/server_test.go|rev 4.2.0
 package server
 
 import (
@@ -104,7 +105,7 @@ func TestServer_RemoveRemoteForwardListenerIfCurrent(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = lnNew.Close() }()
 
-	const fk = forwardKey("example.com:2222")
+	fk := forwardKey{owner: &cryptossh.ServerConn{}, address: "example.com:2222"}
 
 	t.Run("removes its own entry", func(t *testing.T) {
 		server.storeRemoteForwardListener(fk, lnOld)

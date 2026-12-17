@@ -1,4 +1,4 @@
-// trust.go|management/server/mcptrust/trust.go|rev 3.0.0
+// trust.go|management/server/mcptrust/trust.go|rev 4.2.0
 
 // Package mcptrust authenticates one explicitly commissioned MCP client.
 // Issuer assertions have no meaning outside the dedicated mTLS listener.
@@ -239,16 +239,38 @@ func (v *Verifier) Authenticate(r *http.Request) (*Proof, error) {
 	if !check(data, "assertion", v.p.Key, &a) || a.V != 1 || a.Profile != v.c.ProfileSHA256 || a.Aud != audience || a.Client != v.c.Client || a.Sub != v.c.Subject || a.Leaf != v.p.Leaf || a.Iss != v.c.Issuer || a.Tenant != v.c.Tenant || a.Epoch != v.c.Epoch || a.Mode < 1 || a.Mode > v.p.Mode || a.Mode > 2 || !tools(a.Mode, a.Tools) || !subset(a.Tools, v.p.Tools) || !uuid(a.JTI) || !uuid(a.Grant) || !uuid(a.Session) || a.Iat < v.p.Iat || a.Exp > v.p.Exp || !validTime(a.Iat, a.Exp, v.now().Unix(), 120) {
 		return nil, errDenied
 	}
+	// Handshake validation is a point-in-time result. Bound every disclosure
+	// to one complete verified chain, including its issuing certificates.
+	// A later heartbeat cannot extend either the assertion or this identity.
+	now := v.now()
+	var validFrom, validUntil int64
+	for _, chain := range r.TLS.VerifiedChains {
+		if len(chain) == 0 || !chain[0].Equal(r.TLS.PeerCertificates[0]) || chain[0].IsCA {
+			continue
+		}
+		from, end := chain[0].NotBefore.Unix(), chain[0].NotAfter.Unix()
+		for _, cert := range chain[1:] {
+			from = max(from, cert.NotBefore.Unix())
+			end = min(end, cert.NotAfter.Unix())
+		}
+		if from <= now.Unix() && now.Unix() < end {
+			validFrom, validUntil = from, end
+			break
+		}
+	}
+	if validUntil == 0 {
+		return nil, errDenied
+	}
 	hash := sum(data)
 	// A response already in flight never acquires time from a later heartbeat.
 	var until atomic.Int64
-	until.Store(a.Exp)
+	until.Store(min(a.Exp, validUntil))
 	recheck := func(ctx context.Context, name string) error {
 		if ctx.Err() != nil || (name != "" && !slices.Contains(a.Tools, name)) {
 			return errDenied
 		}
 		s, e := v.current()
-		if e != nil || s.Iat < a.Iat || !slices.Contains(s.Active, hash) || ctx.Err() != nil || v.now().Unix() >= until.Load() {
+		if e != nil || v.now().Unix() < max(a.Iat, validFrom) || s.Iat < a.Iat || !slices.Contains(s.Active, hash) || ctx.Err() != nil || v.now().Unix() >= until.Load() {
 			return errDenied
 		}
 		for {

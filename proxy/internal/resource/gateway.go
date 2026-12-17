@@ -59,10 +59,11 @@ type Profile struct {
 	Targets        []Target `json:"targets"`
 }
 type gatewayTarget struct {
-	policy    resourcegate.Policy
-	tls       *tls.Config
-	validator *jwt.Verifier
-	decisions *transport.Client
+	policy        resourcegate.Policy
+	tls           *tls.Config
+	clientIssuers []*x509.Certificate
+	validator     *jwt.Verifier
+	decisions     *transport.Client
 }
 type Gateway struct {
 	rpc     management
@@ -212,9 +213,16 @@ func prepare(path, proxyID, cluster string, m management) (*Gateway, error) {
 			return nil, resourcegate.ErrDenied
 		}
 		gate := &gatewayTarget{policy: p, tls: &tls.Config{
-			MinVersion: tls.VersionTLS13, ServerName: p.SAN, RootCAs: roots, SessionTicketsDisabled: true,
+			MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, ServerName: p.SAN, RootCAs: roots, SessionTicketsDisabled: true,
 			NextProtos: []string{"http/1.1"}, Certificates: []tls.Certificate{pair},
 		}}
+		for _, raw := range pair.Certificate[1:] {
+			issuer, err := x509.ParseCertificate(raw)
+			if err != nil || !issuer.IsCA {
+				return nil, resourcegate.ErrDenied
+			}
+			gate.clientIssuers = append(gate.clientIssuers, issuer)
+		}
 		if v := t.Vendor; v != nil {
 			if p.DecisionKey != v.Decision.SigningKey || p.ClientLeaf != v.Decision.ClientSHA256 || v.Identity.Issuer != p.Issuer || v.Identity.ClientOrigin == p.Origin || v.Identity.DashboardOrigin == p.Origin ||
 				v.Decision.SigningSHA256 == deployment.SHA(p.PublicKey()) || v.Floor < 1 || !deployment.ValidHash(v.Keyset) ||
@@ -284,35 +292,70 @@ func readRequest(r *http.Request, p resourcegate.Policy) ([]byte, string, bool) 
 	}
 	return b, id, true
 }
+
+// Check the verified path through the request window. A certificate may
+// still be valid at handshake time but expire before a response is released.
+func chainCovers(chain []*x509.Certificate, now, end time.Time) bool {
+	for _, cert := range chain {
+		if cert == nil || now.Before(cert.NotBefore) || !end.Before(cert.NotAfter) {
+			return false
+		}
+	}
+	return len(chain) > 0
+}
+
 func (t *gatewayTarget) check(conn *tls.Conn) bool {
 	state := conn.ConnectionState()
 	now := time.Now()
+	end := now.Add(5 * time.Second)
 	client := t.tls.Certificates[0].Leaf
-	if client == nil || now.Before(client.NotBefore) || !now.Add(5*time.Second).Before(client.NotAfter) ||
+	if client == nil || now.Before(client.NotBefore) || !end.Before(client.NotAfter) ||
+		(len(t.clientIssuers) > 0 && !chainCovers(t.clientIssuers, now, end)) ||
 		!state.HandshakeComplete || state.DidResume || len(state.PeerCertificates) == 0 || len(state.VerifiedChains) == 0 ||
 		state.Version != tls.VersionTLS13 || (state.NegotiatedProtocol != "" && state.NegotiatedProtocol != "http/1.1") {
 		return false
 	}
 	leaf := state.PeerCertificates[0]
-	if deployment.SHA(leaf.Raw) != t.policy.Leaf || !now.Add(5*time.Second).Before(leaf.NotAfter) {
+	if deployment.SHA(leaf.Raw) != t.policy.Leaf || bytes.Equal(leaf.RawSubjectPublicKeyInfo, client.RawSubjectPublicKeyInfo) {
 		return false
 	}
 	for _, san := range leaf.DNSNames {
 		if san == t.policy.SAN {
-			return true
+			for _, chain := range state.VerifiedChains {
+				if chainCovers(chain, now, end) {
+					return true
+				}
+			}
+			return false
 		}
 	}
 	return false
 }
 
 func (t *gatewayTarget) dial(ctx context.Context) (*tls.Conn, error) {
-	dial := tls.Dialer{Config: t.tls, NetDialer: &net.Dialer{Timeout: 1500 * time.Millisecond}}
+	if t.tls == nil || len(t.tls.Certificates) != 1 {
+		return nil, resourcegate.ErrDenied
+	}
+	// The TLS client otherwise accepts a server that never requests its
+	// certificate. Keep selection local to this one complete handshake.
+	cfg := t.tls.Clone()
+	identity := &t.tls.Certificates[0]
+	cfg.Certificates = nil
+	presented := false
+	cfg.GetClientCertificate = func(req *tls.CertificateRequestInfo) (*tls.Certificate, error) {
+		if err := req.SupportsCertificate(identity); err != nil {
+			return nil, resourcegate.ErrDenied
+		}
+		presented = true
+		return identity, nil
+	}
+	dial := tls.Dialer{Config: cfg, NetDialer: &net.Dialer{Timeout: 1500 * time.Millisecond}}
 	c, err := dial.DialContext(ctx, "tcp4", t.policy.Address())
 	if err != nil {
 		return nil, resourcegate.ErrDenied
 	}
 	conn, ok := c.(*tls.Conn)
-	if !ok || !t.check(conn) {
+	if !ok || !presented || !t.check(conn) {
 		_ = c.Close()
 		return nil, resourcegate.ErrDenied
 	}
@@ -421,7 +464,7 @@ func (g *Gateway) Serve(w http.ResponseWriter, r *http.Request, account, service
 	}
 	defer resetDeadline(rc.SetWriteDeadline)
 	status, content, media, e := forward(conn, r, b, p, i, deadline)
-	if e != nil || !time.Now().Before(deadline) || ctx.Err() != nil {
+	if e != nil || !time.Now().Before(deadline) || ctx.Err() != nil || !t.check(conn) {
 		clear(content)
 		return false, 502
 	}

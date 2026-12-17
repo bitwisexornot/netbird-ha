@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/bitwisexornot/netbranch/client/internal/leaseguard"
+	mgmProto "github.com/bitwisexornot/netbranch/shared/management/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -42,6 +43,73 @@ func TestInterruptedInstallationClosesKernelGate(t *testing.T) {
 			t.Fatalf("real kernel traffic = %t want %t", got, want)
 		}
 	}
+	for _, name := range []string{"queued map", "queued heartbeat", "shortened human cutoff"} {
+		t.Run(name, func(t *testing.T) {
+			l := newPeerLease()
+			l.direct = true
+			defer l.close()
+			g, err := leaseguard.New("lo")
+			if err != nil {
+				t.Fatal(err)
+			}
+			l.gate = g
+			now := time.Now()
+			ts := timestamppb.New(now.Add(time.Minute))
+			if !l.authorize(ts, now.Unix()+14, true, now) {
+				t.Fatal("lease initialization")
+			}
+			m := &mgmProto.SyncResponse{SessionExpiresAt: ts, Endpoint: &mgmProto.EndpointFrame{}}
+			if name == "queued map" {
+				m.NetworkMap = &mgmProto.NetworkMap{RemotePeersIsEmpty: true, FirewallRulesIsEmpty: true, RoutesFirewallRulesIsEmpty: true}
+				if !l.armInitialSync(now, l.bootStart) {
+					t.Fatal("cannot arm initial wait")
+				}
+			} else {
+				l.ready = true
+				if err := g.Allow(l.effective(), l.remainingNow()); err != nil {
+					t.Fatal(err)
+				}
+				probe(true)
+			}
+			if name == "shortened human cutoff" {
+				m.SessionExpiresAt = timestamppb.New(now.Add(40 * time.Second))
+			}
+			wall, policy, initial := l.wall, l.policy, l.initialSyncUntil
+			m.PolicyExpiresAt = time.Now().Unix() + 2
+			m.Endpoint.Deadline = m.PolicyExpiresAt
+			l.mu.Lock()
+			started := make(chan struct{})
+			outcome := make(chan [2]bool, 1)
+			go func() {
+				close(started)
+				ok, queued := l.authorizeSync(m)
+				outcome <- [2]bool{ok, queued}
+			}()
+			<-started
+			time.Sleep(time.Until(time.Unix(m.PolicyExpiresAt, 0)))
+			l.mu.Unlock()
+			got := <-outcome
+			probe(false)
+			if name == "shortened human cutoff" {
+				if got != [2]bool{} || !l.expired || l.policyTimedOut {
+					t.Fatal("changed earlier cutoff treated as ordinary delay")
+				}
+				return
+			}
+			if got != [2]bool{false, true} || l.ready || l.expired || l.policyTimedOut ||
+				l.initialSyncUntil != initial || l.wall != wall || l.policy != policy {
+				t.Fatal("queued expiry changed an existing bound or installation state")
+			}
+			if !l.interruptInstallation(true) || l.ready || l.expired {
+				t.Fatal("valid delayed frame could not suspend for a fresh stream")
+			}
+			probe(false)
+			if l.interruptInstallation(false) || !l.expired || l.policyTimedOut {
+				t.Fatal("explicit refusal became retryable")
+			}
+		})
+	}
+
 	now := time.Now()
 	l := newPeerLease()
 	l.direct = true

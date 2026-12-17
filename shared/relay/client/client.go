@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/pion/transport/v3/deadline"
 	log "github.com/sirupsen/logrus"
 
 	"github.com/bitwisexornot/netbranch/client/netevents/sweep"
@@ -86,10 +87,11 @@ func newConnContainer(log *log.Entry, s *session, peerID messages.PeerID, instan
 	ctx, cancel := context.WithCancelCause(context.Background())
 	msgChan := make(chan Msg, connChannelSize)
 	cn := &Conn{
-		dstID:       peerID,
-		messageChan: msgChan,
-		instanceURL: instanceURL,
-		ctx:         ctx,
+		readDeadline: deadline.New(),
+		dstID:        peerID,
+		messageChan:  msgChan,
+		instanceURL:  instanceURL,
+		ctx:          ctx,
 	}
 	cc := &connContainer{
 		log:      log,
@@ -132,6 +134,7 @@ func (cc *connContainer) writeMsg(msg Msg) {
 
 func (cc *connContainer) close(cause error) {
 	cc.cancel(cause)
+	cc.conn.readDeadline.Set(time.Time{})
 
 	cc.msgChanLock.Lock()
 	defer cc.msgChanLock.Unlock()

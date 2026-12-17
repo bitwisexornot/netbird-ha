@@ -30,6 +30,7 @@ import (
 	"github.com/bitwisexornot/netbranch/client/system"
 	"github.com/bitwisexornot/netbranch/encryption"
 	"github.com/bitwisexornot/netbranch/shared/management/domain"
+	"github.com/bitwisexornot/netbranch/shared/management/endpoint"
 	nbmgmtgrpc "github.com/bitwisexornot/netbranch/shared/management/grpc"
 	"github.com/bitwisexornot/netbranch/shared/management/proto"
 	"github.com/bitwisexornot/netbranch/util/wsproxy"
@@ -541,6 +542,10 @@ func syncRefusal(ctx context.Context, err error) error {
 	return err
 }
 
+// ErrFrameExpiredBeforeApply requests a second binding check after the
+// managed engine's lock wait. It does not itself authorize a retry.
+var ErrFrameExpiredBeforeApply = errors.New("endpoint deadline elapsed before application")
+
 func (c *GrpcClient) receiveUpdatesEvents(stream proto.ManagementService_SyncClient, serverPubKey wgtypes.Key, msgHandler func(msg *proto.SyncResponse) error, hello *proto.EndpointHello) error {
 	var previous *proto.EndpointFrame
 	for {
@@ -571,12 +576,21 @@ func (c *GrpcClient) receiveUpdatesEvents(stream proto.ManagementService_SyncCli
 		}
 
 		frame := decryptedResp.GetEndpoint()
-		if !acceptFrame(hello, previous, frame, c.key.PublicKey().String()) {
-			err := errors.New("invalid endpoint stream binding")
+		if err := frameError(hello, previous, decryptedResp, c.key.PublicKey().String()); err != nil {
 			installationInterrupted(stream.Context(), err)
 			return err
 		}
 		if err := msgHandler(decryptedResp); err != nil {
+			if hello != nil && err == ErrFrameExpiredBeforeApply {
+				// Retain the actual stream nonce and last acknowledged frame.
+				// Only the exact late-frame disposition may suspend and retry.
+				checked := frameError(hello, previous, decryptedResp, c.key.PublicKey().String())
+				if gstatus.Code(checked) != codes.DeadlineExceeded {
+					checked = endpoint.ErrPolicy
+				}
+				installationInterrupted(stream.Context(), checked)
+				return checked
+			}
 			if hello != nil {
 				// The managed engine owns application and its fail-closed
 				// cleanup; it closes the gate before returning an error.

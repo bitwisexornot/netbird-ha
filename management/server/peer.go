@@ -1367,6 +1367,12 @@ func (am *DefaultAccountManager) LoginPeer(ctx context.Context, login types.Peer
 	accountID, err := am.Store.GetAccountIDByPeerPubKey(ctx, login.WireGuardPubKey)
 	if err != nil {
 		if reconnect != nil || claim != nil && claim.Committed {
+			// A lookup failure cannot start registration or invalidate an
+			// existing proof. Only an authoritative absence or a refusal can.
+			if reason, ok := status.FromError(err); ok && reason.Type() == status.Internal ||
+				errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, authority.ErrUnavailable) {
+				return nil, nil, nil, false, authority.ErrUnavailable
+			}
 			return nil, nil, nil, false, authority.ErrDenied
 		}
 		return am.handlePeerLoginNotFound(ctx, login, err)
