@@ -7,6 +7,7 @@ package authority
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
@@ -14,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/bitwisexornot/netbranch/management/server/deployment"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -135,10 +136,10 @@ func inTransaction(db *gorm.DB) bool {
 
 // Storage errors can include parameter values. Never pass driver diagnostics
 // from this boundary to the RPC or HTTP layer.
-func (s *Store) transaction(ctx context.Context, fn func(gorm.ConnPool) error) error {
+func (s *Store) transaction(ctx context.Context, fn func(gorm.ConnPool) error, options ...*sql.TxOptions) error {
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return fn(tx.Statement.ConnPool)
-	})
+	}, options...)
 	switch err {
 	case nil, ErrStaleMap, ErrDenied, ErrPending:
 		return err

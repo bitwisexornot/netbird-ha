@@ -1,9 +1,10 @@
-// dashboard.go|client/ssh/server/dashboard.go|rev 4.1.0
+// dashboard.go|client/ssh/server/dashboard.go|rev 4.2.0
 package server
 
 import (
 	"context"
-	"encoding/hex"
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"net/netip"
 	"runtime"
@@ -15,7 +16,6 @@ import (
 	cryptossh "golang.org/x/crypto/ssh"
 
 	"github.com/bitwisexornot/netbranch/client/internal/portal"
-	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 	"github.com/bitwisexornot/netbranch/shared/auth/jwt"
 )
 
@@ -86,9 +86,16 @@ func (s *Server) signalAuthChange() {
 	s.authChanged = make(chan struct{})
 }
 
+// dashboardGeneration binds a verified token to its SSH map entry. The wire
+// format prefixes each field with its eight-byte big-endian byte count.
 func dashboardGeneration(issuer, jti string) [32]byte {
-	digest, _ := hex.DecodeString(transport.Hash("netbranch", "token", issuer, jwt.DashboardAudience, jti))
-	return [32]byte(digest)
+	const domain, kind = "netbranch", "token"
+	frame := make([]byte, 0, 5*8+len(domain)+len(kind)+len(issuer)+len(jwt.DashboardAudience)+len(jti))
+	for _, field := range [...]string{domain, kind, issuer, jwt.DashboardAudience, jti} {
+		frame = binary.BigEndian.AppendUint64(frame, uint64(len(field)))
+		frame = append(frame, field...)
+	}
+	return sha256.Sum256(frame)
 }
 
 func (s *Server) passwordHandler(ctx ssh.Context, password string) bool {

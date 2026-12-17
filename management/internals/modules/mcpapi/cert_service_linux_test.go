@@ -44,7 +44,8 @@ func TestCertificateDuty(t *testing.T) {
 		want = "current"
 	}
 	require.Equal(t, want, out["status"])
-	if *signalDuty != "" && want == "current" {
+	switch {
+	case *signalDuty != "" && want == "current":
 		expected := object{"arms": int64(2), "ready": true}
 		if *signalDuty == "degraded" {
 			expected = object{"arms": int64(1), "ready": false}
@@ -53,7 +54,7 @@ func TestCertificateDuty(t *testing.T) {
 		t.Logf("Signal pair %s, ready=%t arms=%d", *signalDuty, expected["ready"], expected["arms"])
 		require.False(t, out["partial"].(bool))
 		require.Less(t, elapsed, 750*time.Millisecond)
-	} else if *certificateDuty == "current" {
+	case *certificateDuty == "current":
 		pem, err := os.ReadFile(base + "public.pem")
 		require.NoError(t, err)
 		expected := projectSample(unavailable(), op, certificates(pem, time.Now().Unix()), time.Now().Unix(), false)
@@ -61,7 +62,7 @@ func TestCertificateDuty(t *testing.T) {
 		require.Equal(t, expected["values"], out["values"])
 		require.False(t, out["partial"].(bool))
 		require.Less(t, elapsed, 750*time.Millisecond)
-	} else {
+	default:
 		require.NotContains(t, out, "values")
 	}
 	p.AccountID = "other-account"

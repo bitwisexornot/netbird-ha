@@ -1,4 +1,4 @@
-// ssh.go|client/internal/portal/ssh.go|rev 4.1.0
+// ssh.go|client/internal/portal/ssh.go|rev 4.2.0
 package portal
 
 import (
@@ -33,8 +33,8 @@ func (s *Site) VerifyDashboard(ctx context.Context, raw string) (auth.UserAuth, 
 // InteractiveSSH never makes a peer or replaces a CLI generation. The
 // password and current factor are consumed in the foreground process only.
 // On success the caller owns this single Dashboard session until it logs out.
-func InteractiveSSH(ctx context.Context, management string, prompt Prompt, submit func(context.Context, string) error) (*Session, error) {
-	if runtime.GOOS != "linux" {
+func InteractiveSSH(ctx context.Context, management, operation string, prompt Prompt, submit func(context.Context, string) error) (*Session, error) {
+	if runtime.GOOS != "linux" || !validDashboardOperation(operation) {
 		return nil, ErrDenied
 	}
 	var approved *Session
@@ -44,7 +44,7 @@ func InteractiveSSH(ctx context.Context, management string, prompt Prompt, submi
 		if err != nil {
 			return ErrSite
 		}
-		session := &Session{site: site, client: client, dashboard: true}
+		session := &Session{site: site, client: client, dashboard: true, operation: operation}
 		if err = session.Login(ctx, c); err != nil {
 			session.Close()
 			return err

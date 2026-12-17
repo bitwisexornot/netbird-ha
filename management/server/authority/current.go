@@ -244,7 +244,7 @@ func (c *Claim) bindIssuer(ctx context.Context, tx gorm.ConnPool) error {
 	}
 	// Includes target-specific withdrawals even when the bearer remains valid.
 	var live bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM authority_live_peers WHERE peer_key=$1 AND policy_deadline>clock_timestamp())`, c.peerKey).Scan(&live); err != nil || !live {
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM authority_live_cli WHERE peer_key=$1 AND policy_deadline>clock_timestamp())`, c.peerKey).Scan(&live); err != nil || !live {
 		return ErrDenied
 	}
 	return nil
@@ -276,16 +276,16 @@ func (s *Store) horizon(ctx context.Context, key string, serial int64) (int64, e
 	if !s.profile.Placed() {
 		return 0, ErrDenied
 	}
-	var end time.Time
-	var latest int64
-	err := s.db.Statement.ConnPool.QueryRowContext(ctx, `SELECT least(p.policy_deadline,p.deadline),a.network_serial
- FROM authority_live_peers p JOIN accounts a ON a.id=p.account_id CROSS JOIN authority_deployment d WHERE p.peer_key=$1 AND d.active
- AND d.config_digest=$2 AND p.policy_deadline>clock_timestamp()`, key, s.profile.Digest).Scan(&end, &latest)
-	if err != nil || end.Unix() <= time.Now().Unix() {
-		return 0, ErrDenied
+	observed, err := s.observePeer(ctx, s.db.Statement.ConnPool, key, "", "")
+	if err != nil {
+		return 0, err
 	}
-	if serial >= 0 && serial != latest {
+	end := min(observed.policy.Unix(), observed.deadline.Unix())
+	if end <= time.Now().Unix() {
+		return 0, ErrUnavailable
+	}
+	if serial >= 0 && serial != observed.serial {
 		return 0, ErrStaleMap
 	}
-	return end.Unix(), nil
+	return end, nil
 }

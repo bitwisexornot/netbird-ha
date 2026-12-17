@@ -169,12 +169,14 @@ func TestBuildResourcePolicies_ViaPolicyToDestinationGroupIdx(t *testing.T) {
 }
 
 type fakeNmdataStore struct {
-	name     string
-	serial   atomic.Int64
-	readErr  error
-	stall    bool
-	begins   atomic.Int32
-	finishes atomic.Int32
+	name      string
+	serial    atomic.Int64
+	readErr   error
+	commitErr error
+	onCommit  func()
+	stall     bool
+	begins    atomic.Int32
+	finishes  atomic.Int32
 }
 
 func (f *fakeNmdataStore) BeginTx(ctx context.Context) (NetworkMapDBStoreConn, error) {
@@ -246,7 +248,10 @@ func (c *fakeNmdataConn) GetProxyTargetedDomainResourceIDs(context.Context, stri
 
 func (c *fakeNmdataConn) CommitTx(context.Context) error {
 	c.store.finishes.Add(1)
-	return nil
+	if c.store.onCommit != nil {
+		c.store.onCommit()
+	}
+	return c.store.commitErr
 }
 
 func (c *fakeNmdataConn) RollbackTx(context.Context) error {
@@ -328,6 +333,37 @@ func TestReadNetworkMapData_WithoutReplicaReadsPrimaryOnce(t *testing.T) {
 	assert.Equal(t, "primary", data.Network.Identifier)
 	assert.Equal(t, int32(1), primary.begins.Load())
 	assert.Equal(t, int32(1), primary.finishes.Load())
+}
+
+func TestReadNetworkMapData_CommitsRequired(t *testing.T) {
+	t.Run("primary commit failure", func(t *testing.T) {
+		cause := errors.New("read transaction could not commit")
+		primary := &fakeNmdataStore{name: "primary", commitErr: cause}
+		s := &NetworkMapDBStoreImpl{Store: primary}
+		data, err := s.readNetworkMapData(t.Context(), "account")
+		require.ErrorIs(t, err, cause)
+		require.Nil(t, data)
+		require.Equal(t, primary.begins.Load(), primary.finishes.Load())
+	})
+	t.Run("replica commit failure", func(t *testing.T) {
+		s, primary, replica := newReplicaTestStores(5, 5)
+		replica.commitErr = errors.New("replica transaction lost")
+		data, err := s.readNetworkMapData(t.Context(), "account")
+		require.NoError(t, err)
+		require.Equal(t, "primary", data.Network.Identifier)
+		require.Equal(t, primary.begins.Load(), primary.finishes.Load())
+		require.Equal(t, replica.begins.Load(), replica.finishes.Load())
+	})
+	t.Run("caller canceled at commit", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		primary := &fakeNmdataStore{name: "primary", onCommit: cancel}
+		s := &NetworkMapDBStoreImpl{Store: primary}
+		data, err := s.readNetworkMapData(ctx, "account")
+		require.ErrorIs(t, err, context.Canceled)
+		require.Nil(t, data)
+		require.Equal(t, primary.begins.Load(), primary.finishes.Load())
+	})
 }
 
 func TestReadNetworkMapData_CancelledWhileWaitingForReplica(t *testing.T) {

@@ -1,4 +1,4 @@
-// gateway.go|management/server/workload/gateway.go|rev 4.0.0
+// gateway.go|management/server/workload/gateway.go|rev 4.2.0
 package workload
 
 import (
@@ -70,7 +70,7 @@ func (d duty) valid(v scope) bool {
 	if !opaque(d.Executor) || len(d.Executor) > 63 || !pin(d.Posture) || err != nil || se != nil || originErr != nil || ae != nil || !g.valid(time.Now().UnixMilli()) || g.Family != v.Family ||
 		!a.Addr().IsPrivate() || !source.IsPrivate() || !address.Addr().IsPrivate() || a.Addr().Zone() != "" || source.Zone() != "" ||
 		u.Port() != dec(int64(a.Port())) || int(address.Port()) != v.Port ||
-		v.Grant != d.IssuerGrant || v.Policy != d.Policy || g.Account != v.Account || v.Client != d.Transport.ClientSHA256 || v.Server != d.Transport.ServerSHA256 ||
+		v.Grant != d.IssuerGrant || v.Policy != d.Policy || g.Account != v.Account || g.Revision != v.Revision || v.Client != d.Transport.ClientSHA256 || v.Server != d.Transport.ServerSHA256 ||
 		v.Response != d.Transport.SigningSHA256 || !id(d.ReviewA) || !id(d.ReviewB) || !pin(d.StepUp) || !pin(d.Leaf) ||
 		!unique(d.ReviewA, d.ReviewB, g.Subject, g.ID) || !unique(d.Posture, d.Leaf, g.DeviceLeaf, v.Client, v.Server, v.Signer, v.Response, d.StepUp, d.Policy) ||
 		!unique(d.ChallengeFile, d.SignerFile, d.KeyFile, d.Transport.KeyFile, d.ExecutionDSN, d.ImportDSN) {
@@ -140,7 +140,8 @@ func open(ctx context.Context, path, f string, importing bool) (*Gateway, error)
 	if e != nil || p.CredentialFile == "" || (!importing && !p.Placed()) {
 		return nil, errDenied
 	}
-	doc, ref, e := loadEnrollment(p, f)
+	var approvals approvalSnapshot
+	doc, ref, e := approvals.load(p, f)
 	if e != nil {
 		return nil, errDenied
 	}
@@ -148,7 +149,7 @@ func open(ctx context.Context, path, f string, importing bool) (*Gateway, error)
 	v := a.Scopes[f]
 	var d duty
 	body, e := transport.ReadFile(ref.File, true)
-	if e != nil || digest(body) != ref.Digest || transport.Decode(body, &d) != nil || d.Arm != ref.Arm || !d.valid(v) || !d.rightsApproved() {
+	if e != nil || digest(body) != ref.Digest || transport.Decode(body, &d) != nil || d.Arm != ref.Arm || !ref.matches(d.Grant) || !d.valid(v) || !d.rightsApproved() {
 		return nil, errDenied
 	}
 	s := &Gateway{binding: Binding{p.DeploymentID, p.OrganizationID, p.Issuer, p.CLIStream, a.Epoch},
@@ -199,23 +200,29 @@ func open(ctx context.Context, path, f string, importing bool) (*Gateway, error)
 		s.db.Close()
 		return nil, errDenied
 	}
-	s.current = func() bool {
-		now := time.Now().UnixMilli()
-		if now >= min(d.Grant.Expires, s.validUntil) {
-			return false
-		}
-		next, e := deployment.Load(path)
-		if e != nil || next.Digest != p.Digest || !next.Placed() {
-			return false
-		}
-		_, r, e := loadEnrollment(next, f)
-		if e != nil || r != ref {
-			return false
-		}
-		b, e := transport.ReadFile(r.File, true)
-		return e == nil && digest(b) == ref.Digest && d.rightsApproved()
-	}
+	s.current = approvals.current(path, p, d, ref)
 	return s, nil
+}
+
+// current binds the exact profile, allocation and optional resource bytes
+// verified by deployment.Load. Replacements require a new verified startup.
+func (a approvalSnapshot) current(path string, p deployment.Profile, d duty, ref reference) func() bool {
+	a.files = append(a.files[:len(a.files):len(a.files)], approvalFile{path, p.Digest})
+	if p.PlacementFile != "" {
+		a.files = append(a.files, approvalFile{p.PlacementFile, p.PlacementSHA256})
+	}
+	if p.ResourceFile != "" {
+		a.files = append(a.files, approvalFile{p.ResourceFile, p.ResourceSHA256})
+	}
+	return func() bool {
+		if !a.active(d.Grant, time.Now().UnixMilli()) || !a.sameFiles() {
+			return false
+		}
+		b, err := transport.ReadFile(ref.File, true)
+		defer clear(b)
+		return err == nil && digest(b) == ref.Digest && d.rightsApproved() && p.Placed() &&
+			a.active(d.Grant, time.Now().UnixMilli())
+	}
 }
 
 func (s *Gateway) tlsConfig() (*tls.Config, error) {
@@ -353,7 +360,9 @@ func (s *Gateway) handle(r *http.Request) (any, error) {
 // Neither a retry nor a lookup is a second chance to retrieve protected data.
 func (s *Gateway) disclosure(ctx context.Context, w http.ResponseWriter, r Result) error {
 	until, err := s.beforeWrite(ctx, r)
-	if err != nil || !s.current() {
+	// beforeWrite validates the owner on return. deliver checks it once
+	// more under the scope and account locks before releasing any bytes.
+	if err != nil {
 		return errDenied
 	}
 	data, e := json.Marshal(r)
@@ -425,6 +434,22 @@ func Run(ctx context.Context, path, family string, commission bool) error {
 	defer clear(s.challengeKey)
 	defer clear(s.pepper)
 	defer clear(s.signer.Key)
+	// Preserve four independent request slots alongside the owner session.
+	s.db.SetMaxOpenConns(5)
+	lease, e := claimOwner(ctx, s.db, s.binding)
+	if e != nil {
+		return errDenied
+	}
+	defer lease.release()
+	current := s.current
+	s.current = func() bool {
+		// Probe first so a blocked session cannot age a successful time or
+		// placement check while it waits for the database.
+		return lease.live(ctx) && current()
+	}
+	if !s.current() || !s.authorizedToStart(ctx) {
+		return errDenied
+	}
 	config, e := s.tlsConfig()
 	if e != nil {
 		return errDenied
@@ -437,22 +462,31 @@ func Run(ctx context.Context, path, family string, commission bool) error {
 		return errDenied
 	}
 	defer l.Close()
-	serveCtx, stop := context.WithCancel(ctx)
-	defer stop()
+	tick := time.NewTicker(2 * time.Second)
+	defer tick.Stop()
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(tls.NewListener(netutil.LimitListener(l, 4), config)) }()
-	select {
-	case <-serveCtx.Done():
-		closing, cancel := context.WithTimeout(context.Background(), 7*time.Second)
-		defer cancel()
-		if server.Shutdown(closing) != nil {
+	for {
+		select {
+		case <-ctx.Done():
+		case <-tick.C:
+			if s.current() {
+				continue
+			}
+		case <-done:
+			_ = server.Close()
 			return errDenied
 		}
-		if <-done == http.ErrServerClosed {
+		closing, cancel := context.WithTimeout(context.Background(), 7*time.Second)
+		err := server.Shutdown(closing)
+		cancel()
+		if err != nil {
+			_ = server.Close()
+			return errDenied
+		}
+		if <-done == http.ErrServerClosed && ctx.Err() != nil {
 			return nil
 		}
-	case <-done:
-		_ = server.Close()
+		return errDenied
 	}
-	return errDenied
 }

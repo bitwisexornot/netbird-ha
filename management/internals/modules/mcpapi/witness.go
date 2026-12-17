@@ -1,4 +1,4 @@
-// witness.go|management/internals/modules/mcpapi/witness.go|rev 4.0.0
+// witness.go|management/internals/modules/mcpapi/witness.go|rev 4.2.0
 package mcpapi
 
 import (
@@ -93,10 +93,18 @@ func signedEvidence(raw, body []byte) []byte {
 }
 
 func (w *Witnesses) query(ctx context.Context, p *mcptrust.Proof, o operation) object {
+	start := time.Now()
+	bound, cancel := context.WithDeadline(ctx, start.Add(750*time.Millisecond))
+	defer cancel()
+	deadline, _ := bound.Deadline()
+	trace := beginTrace("reader", start, deadline)
+	valid := false
+	defer func() { trace.finish(valid) }()
+	trace.phase("challenge")
 	out := unavailable()
 	out["source"] = "live-witness"
 	pin, ok := w.Sources[o.Name]
-	if !ok || p.UserID != w.User || p.AccountID != w.Account || !external(o.Name) {
+	if !ok || p == nil || p.UserID != w.User || p.AccountID != w.Account || !external(o.Name) {
 		return out
 	}
 	pub, e := hex.DecodeString(pin.Key)
@@ -109,48 +117,86 @@ func (w *Witnesses) query(ctx context.Context, p *mcptrust.Proof, o operation) o
 	if e != nil {
 		return out
 	}
-	bound, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
-	defer cancel()
+	trace.phase("dial")
 	d := net.Dialer{}
 	c, e := d.DialContext(bound, "unix", pin.Socket)
 	if e != nil {
 		return out
 	}
 	defer c.Close()
-	deadline, _ := bound.Deadline()
+	trace.phase("set_deadline")
 	uc, ok := c.(*net.UnixConn)
 	if !ok || c.SetDeadline(deadline) != nil {
 		return out
 	}
+	trace.phase("write")
 	n, e := c.Write(raw)
-	if e != nil || n != len(raw) || uc.CloseWrite() != nil {
+	if e != nil || n != len(raw) {
 		return out
 	}
+	trace.phase("close_write")
+	if uc.CloseWrite() != nil {
+		return out
+	}
+	trace.phase("read")
 	reply, e := io.ReadAll(io.LimitReader(c, 4097))
 	if e != nil || len(reply) > 4096 || len(reply) <= ed25519.SignatureSize {
 		return out
 	}
 	body := reply[ed25519.SignatureSize:]
 	var result sample
-	if !ed25519.Verify(pub, signedEvidence(raw, body), reply[:ed25519.SignatureSize]) || transport.Decode(body, &result) != nil || bound.Err() != nil || !time.Now().Before(deadline) || result.ExpiresAt-result.ObservedAt > 5 {
+	trace.phase("verify")
+	if !ed25519.Verify(pub, signedEvidence(raw, body), reply[:ed25519.SignatureSize]) {
 		return out
 	}
-	return projectSample(out, o, result, time.Now().Unix(), false)
+	trace.phase("decode")
+	if transport.Decode(body, &result) != nil || bound.Err() != nil || !time.Now().Before(deadline) || result.ExpiresAt-result.ObservedAt > 5 {
+		return out
+	}
+	trace.phase("project")
+	projected := projectSample(out, o, result, time.Now().Unix(), false)
+	stop := time.Now()
+	if bound.Err() != nil || !stop.Before(deadline) || stop.Unix() < result.ObservedAt || projected["status"] == "current" && stop.Unix() >= result.ExpiresAt {
+		refused := unavailable()
+		refused["source"] = "live-witness"
+		return refused
+	}
+	valid = projected["status"] == "current"
+	return projected
 }
 
 // Publish answers one bounded socket-activated request. The input, metric and
 // signing duty come only from a protected role configuration.
 func Publish(path string, in io.Reader, out io.Writer) error {
+	return publish(path, in, out, nil, time.Now())
+}
+
+// PublishSocket charges dispatch latency to the accepted socket's fixed budget.
+func PublishSocket(path string, peer net.Conn, accepted time.Time) error {
+	return publish(path, peer, peer, peer, accepted)
+}
+
+func publish(path string, in io.Reader, out io.Writer, peer net.Conn, accepted time.Time) (err error) {
+	deadline := accepted.Add(500 * time.Millisecond)
+	trace := beginTrace("publisher", accepted, deadline)
+	defer func() { trace.finish(err == nil) }()
+	trace.phase("set_deadline")
+	if !time.Now().Before(deadline) || peer != nil && peer.SetDeadline(deadline) != nil {
+		return errDenied
+	}
+	trace.phase("role")
 	var cfg witnessConfig
 	b, err := deployment.Read(path)
 	if err != nil || len(b) > 4096 || transport.Decode(b, &cfg) != nil || cfg.Version != 1 || !external(cfg.Tool) || !deployment.ValidHash(cfg.Scope) || cfg.KeyFile == cfg.Input {
 		return errDenied
 	}
+	trace.phase("request")
 	raw, err := io.ReadAll(io.LimitReader(in, 513))
 	var q question
 	if err != nil || len(raw) > 512 || transport.Decode(raw, &q) != nil || q.Version != 1 || q.Tool != cfg.Tool || q.Scope != cfg.Scope || !deployment.ValidHash(q.Nonce) {
 		return errDenied
 	}
+	trace.phase("seed")
 	key, err := deployment.ReadSecret(cfg.KeyFile)
 	defer clear(key)
 	if err != nil || len(key) != ed25519.SeedSize {
@@ -158,21 +204,26 @@ func Publish(path string, in io.Reader, out io.Writer) error {
 	}
 	secret := ed25519.NewKeyFromSeed(key)
 	defer clear(secret)
+	trace.phase("input")
 	data, err := deployment.Read(cfg.Input)
 	if err != nil || len(data) > 65536 {
 		return errDenied
 	}
 	var record evidence
 	now := time.Now().Unix()
-	if cfg.Source == "signal-pair" && cfg.Tool == "get_cluster_health" {
-		record = evidence{cfg.Tool, cfg.Scope, signalReadiness(data, now)}
-	} else if cfg.Source != "" {
+	switch {
+	case cfg.Source == "signal-pair" && cfg.Tool == "get_cluster_health":
+		record = evidence{cfg.Tool, cfg.Scope, signalReadiness(data, now, deadline, trace)}
+	case cfg.Source != "":
 		return errDenied
-	} else if cfg.Tool == "list_expiring_certificates" {
+	case cfg.Tool == "list_expiring_certificates":
 		record = evidence{cfg.Tool, cfg.Scope, certificates(data, now)}
-	} else if len(data) > 4096 || transport.Decode(data, &record) != nil || record.Scope != cfg.Scope || record.Tool != q.Tool {
-		return errDenied
+	default:
+		if len(data) > 4096 || transport.Decode(data, &record) != nil || record.Scope != cfg.Scope || record.Tool != q.Tool {
+			return errDenied
+		}
 	}
+	trace.phase("project")
 	op, _ := lookup(cfg.Tool)
 	if record.Sample.ExpiresAt-record.Sample.ObservedAt > 5 || projectSample(unavailable(), op, record.Sample, now, false)["status"] != "current" {
 		return errDenied
@@ -181,10 +232,13 @@ func Publish(path string, in io.Reader, out io.Writer) error {
 	if err != nil || len(body) > 4096-ed25519.SignatureSize {
 		return errDenied
 	}
+	trace.phase("sign")
 	response := append(ed25519.Sign(secret, signedEvidence(raw, body)), body...)
-	if time.Now().Unix() >= record.Sample.ExpiresAt {
+	finish := time.Now()
+	if !finish.Before(deadline) || finish.Unix() < record.Sample.ObservedAt || finish.Unix() >= record.Sample.ExpiresAt {
 		return errDenied
 	}
+	trace.phase("write")
 	n, err := out.Write(response)
 	if err != nil || n != len(response) {
 		return errDenied

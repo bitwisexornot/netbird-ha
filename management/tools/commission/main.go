@@ -153,8 +153,9 @@ func main() {
 	action := flag.String("action", "plan", "plan, apply or status")
 	flag.Parse()
 	ctx, stop := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer stop()
-	if err := run(ctx, *cfg, *trust, *signaturesPath, *action); err != nil {
+	err := run(ctx, *cfg, *trust, *signaturesPath, *action)
+	stop()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "commissioning refused:", err)
 		os.Exit(1)
 	}

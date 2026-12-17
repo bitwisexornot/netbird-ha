@@ -1,4 +1,4 @@
-// dispatch.go|management/internals/modules/mcpapi/dispatch.go|rev 4.0.0
+// dispatch.go|management/internals/modules/mcpapi/dispatch.go|rev 4.2.0
 package mcpapi
 
 import (
@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gorilla/mux"
 	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
 	"github.com/bitwisexornot/netbranch/management/server/mcptrust"
 	"github.com/bitwisexornot/netbranch/shared/auth"
+	"github.com/gorilla/mux"
 )
 
 // An internal capability exists only during replay against the pinned GET.
@@ -60,7 +60,14 @@ func (w *boundedResponse) Write(b []byte) (int, error) {
 func (s *server) call(ctx context.Context, p *mcptrust.Proof, o operation, a arguments) (result object, err error) {
 	if o.Path == "" {
 		if observe := s.controls.Observe; observe != nil {
-			values, at, expiry := observe(ctx, p, o.Name)
+			bounded, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
+			values, at, expiry := observe(bounded, p, o.Name)
+			deadline, _ := bounded.Deadline()
+			finished := bounded.Err() == nil && time.Now().Before(deadline)
+			cancel()
+			if !finished {
+				return unavailable(), nil
+			}
 			if at != 0 || values != nil {
 				out := unavailable()
 				out["source"] = "management-authority"
@@ -81,7 +88,11 @@ func (s *server) call(ctx context.Context, p *mcptrust.Proof, o operation, a arg
 				if e != nil || len(raw) > 2048 || transport.Decode(raw, &fields) != nil {
 					return out, nil
 				}
-				return projectSample(out, o, sample{at, expiry, fields}, time.Now().Unix(), true), nil
+				projected := projectSample(out, o, sample{at, expiry, fields}, time.Now().Unix(), true)
+				if ctx.Err() != nil || !time.Now().Before(deadline) {
+					return unavailable(), nil
+				}
+				return projected, nil
 			}
 		}
 		if s.controls.Witnesses != nil {
@@ -135,23 +146,25 @@ func (s *server) call(ctx context.Context, p *mcptrust.Proof, o operation, a arg
 		projected := object{}
 		for _, field := range strings.Split(o.Projection, ",") {
 			var value any
-			if json.Unmarshal(row[field], &value) != nil {
-				return nil, errDenied
-			}
 			switch field {
 			case "name", "id":
-				label, ok := value.(string)
-				if !ok || len(label) > 512 {
+				var label string
+				if transport.Decode(row[field], &label) != nil || len(label) > 512 {
 					return nil, errDenied
 				}
+				value = label
 			case "enabled", "connected":
-				if _, ok := value.(bool); !ok {
+				var flag bool
+				if transport.Decode(row[field], &flag) != nil {
 					return nil, errDenied
 				}
+				value = flag
 			default:
-				if _, ok := value.(float64); !ok {
+				var count int64
+				if transport.Decode(row[field], &count) != nil || count < 0 || count > 1<<53-1 {
 					return nil, errDenied
 				}
+				value = count
 			}
 			projected[field] = value
 		}
@@ -219,7 +232,7 @@ func projectSample(out object, o operation, s sample, now int64, partial bool) o
 			vals[field] = n
 		}
 	}
-	if o.Name == "get_cluster_health" && (vals["arms"].(int64) > 2 || vals["ready"] == true && vals["arms"].(int64) == 0) ||
+	if o.Name == "get_cluster_health" && (vals["arms"].(int64) > 2 || vals["ready"] != (vals["arms"].(int64) == 2)) ||
 		o.Name == "list_management_replicas" && vals["generation"] == int64(0) ||
 		o.Name == "get_resource_authorization_status" && vals["policyEpoch"] == int64(0) ||
 		(o.Name == "get_gateway_health" && vals["eligible"] == true && vals["draining"] == true) ||

@@ -3,7 +3,7 @@
   "install_root": "/opt/netbranch",
   "source_dir": "/srv/netbranch-sources",
   "artifact_dir": "/srv/netbranch-build",
-  "release": "4.1.0",
+  "release": "4.2.0",
   "payloads": {
     "bin/netbranch-server": {
       "path": "bin/netbranch-server",

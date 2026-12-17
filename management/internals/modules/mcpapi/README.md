@@ -1,4 +1,4 @@
-<!-- README.md|management/internals/modules/mcpapi/README.md|rev 4.1.0 -->
+<!-- README.md|management/internals/modules/mcpapi/README.md|rev 4.2.0 -->
 
 # Management read-only MCP profile
 
@@ -88,7 +88,9 @@ For the six external operations use distinct socket publishers. Management reads
 
 The CLI stream summaries do not measure MCP withdrawal. Do not elevate the database role to expose unapproved topology. A missing replication privilege or ambiguous standby view is unavailable. Questions about a wider site than the stated scope require independent evidence.
 
-The private responder serializes at most 128 KiB before its last authorization check. It limits writes to 8 KiB and repeats live checks between chunks. It never raises the initial deadline. Discard truncated replies even if they appear parseable. A local flush cannot establish the time of receipt or retract bytes already handed to the kernel.
+For lease counts, require both an enabled, unconflicted identity binding and a current CLI stream on the writer. A stale stream cannot establish zero active leases. Pending receipts also require the current owner binding. Measure CLI issue time and acknowledgment only within the signed window and the local deadline. The smaller deadline prevails, including the 15-second stream cap. A query that consumes the entire 500 ms database budget yields no values. Reject contradictory Signal observations such as readiness with only one arm.
+
+The complete verified client certificate chain bounds the assertion, including each issuing certificate. A live channel cannot extend the initial chain validity. Reconnect with the newly approved certificate after rotation. The private responder serializes at most 128 KiB before its last authorization check. It limits writes to 8 KiB and repeats live checks between chunks. It never raises the initial deadline. Discard truncated replies even if they appear parseable. A local flush cannot establish the time of receipt or retract bytes already handed to the kernel.
 
 ## Qualification and provenance
 

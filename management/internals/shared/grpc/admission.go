@@ -20,6 +20,24 @@ import (
 
 func deniedPeer() error { return status.Error(codes.Unauthenticated, "peer authorization required") }
 
+func unavailablePeer() error {
+	return status.Error(codes.Unavailable, "peer authorization unavailable")
+}
+
+// A failed check never grants a deadline. Temporary authority errors should
+// not mark a client terminally logged out; its existing packet horizon still
+// expires on schedule. Only an exact positive check authorizes any refresh.
+func peerAuthorityError(err error) error {
+	switch {
+	case errors.Is(err, authority.ErrUnavailable):
+		return unavailablePeer()
+	case errors.Is(err, authority.ErrStaleMap):
+		return errStaleMap
+	default:
+		return deniedPeer()
+	}
+}
+
 // Keep diagnostics on the server. Never include peer keys, user names,
 // operation IDs, request contexts, token contents or raw driver errors.
 func refusedPeer(check string) error {
@@ -35,7 +53,10 @@ func (s *Server) liveLease(ctx context.Context, key string) (time.Time, error) {
 	query, cancel := context.WithTimeout(ctx, syncSessionCheckTimeout)
 	defer cancel()
 	deadline, err := m.Authority().Lease(query, key)
-	if err != nil || !time.Now().Before(deadline) {
+	if err != nil {
+		return time.Time{}, peerAuthorityError(err)
+	}
+	if !time.Now().Before(deadline) {
 		return time.Time{}, deniedPeer()
 	}
 	return deadline, nil
@@ -58,7 +79,9 @@ func (s *Server) admit(ctx context.Context, key, compact, id, kind string, reque
 		switch {
 		case errors.Is(err, authority.ErrEvidence):
 			return nil, "", refusedPeer("issuer-generation")
-		case errors.Is(err, authority.ErrDenied), errors.Is(err, authority.ErrGroupWithdrawal), errors.Is(err, authority.ErrUnavailable):
+		case errors.Is(err, authority.ErrUnavailable):
+			return nil, "", unavailablePeer()
+		case errors.Is(err, authority.ErrDenied), errors.Is(err, authority.ErrGroupWithdrawal):
 			return nil, "", refusedPeer("principal")
 		default:
 			return nil, "", refusedPeer("token-verification")
@@ -77,6 +100,9 @@ func (s *Server) admit(ctx context.Context, key, compact, id, kind string, reque
 	}
 	claim, err := m.Authority().Begin(ctx, user, id, key, kind, intent)
 	if err != nil {
+		if errors.Is(err, authority.ErrUnavailable) {
+			return nil, "", unavailablePeer()
+		}
 		return nil, "", refusedPeer("reservation")
 	}
 	if s.sessionStore != nil {
@@ -111,7 +137,10 @@ func (s *Server) ReceiptStatus(ctx context.Context, req *rpc.EncryptedMessage) (
 	query, cancel := context.WithTimeout(ctx, syncSessionCheckTimeout)
 	defer cancel()
 	deadline, err := m.Authority().ReceiptStatus(query, key.String(), message.OperationId, message.Kind)
-	if err != nil || !time.Now().Before(deadline) {
+	if err != nil {
+		return nil, peerAuthorityError(err)
+	}
+	if !time.Now().Before(deadline) {
 		return nil, deniedPeer()
 	}
 	serverKey, err := s.secretsManager.GetWGKey()
@@ -143,11 +172,11 @@ func (s *Server) mapHorizon(ctx context.Context, key string, serial uint64) (int
 	q, cancel := context.WithTimeout(ctx, syncSessionCheckTimeout)
 	defer cancel()
 	h, e := s.authManager.(auth.PeerManager).Authority().MapHorizon(q, key, serial)
-	if errors.Is(e, authority.ErrStaleMap) {
-		return 0, errStaleMap
+	if e != nil {
+		return 0, peerAuthorityError(e)
 	}
-	if e != nil || h <= time.Now().Unix() {
-		return 0, deniedPeer()
+	if h <= time.Now().Unix() {
+		return 0, unavailablePeer()
 	}
 	return h, nil
 }
@@ -159,8 +188,11 @@ func (s *Server) policyHorizon(ctx context.Context, key string) (int64, error) {
 	q, cancel := context.WithTimeout(ctx, syncSessionCheckTimeout)
 	defer cancel()
 	end, err := s.authManager.(auth.PeerManager).Authority().PolicyHorizon(q, key)
-	if err != nil || end <= time.Now().Unix() {
-		return 0, deniedPeer()
+	if err != nil {
+		return 0, peerAuthorityError(err)
+	}
+	if end <= time.Now().Unix() {
+		return 0, unavailablePeer()
 	}
 	return end, nil
 }

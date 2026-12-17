@@ -26,7 +26,11 @@ func TestRecoveryPrefix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer func() {
+		if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+			t.Errorf("fixture rollback: %v", err)
+		}
+	}()
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, e := tx.ExecContext(ctx, q, args...); e != nil {

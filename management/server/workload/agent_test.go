@@ -61,27 +61,7 @@ func TestPrivateAgent(t *testing.T) {
 			g.Origin = "https://private.example:" + dec(int64(l.Addr().(*net.TCPAddr).Port))
 			s.cfg.Source = ip
 			p := ClientProfile{Version: 2, Binding: m.binding, Address: l.Addr().String(), Source: ip, Journal: filepath.Join(root, "operation.json")}
-			caKey := ed25519.NewKeyFromSeed(random())
-			ca := &x509.Certificate{SerialNumber: big.NewInt(1), IsCA: true, KeyUsage: x509.KeyUsageCertSign, BasicConstraintsValid: true, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour)}
-			ca.Subject.CommonName = "test CA"
-			caDer, e := x509.CreateCertificate(rand.Reader, ca, ca, caKey.Public(), caKey)
-			must(t, e)
-			p.CAFile = write("ca", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDer}))
-			s.cfg.ClientCAFile = p.CAFile
-			pair := func(name string, k ed25519.PrivateKey, usage x509.ExtKeyUsage) (string, string, string) {
-				c := &x509.Certificate{SerialNumber: big.NewInt(int64(usage) + 2), NotBefore: ca.NotBefore, NotAfter: ca.NotAfter, DNSNames: []string{"private.example"}, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{usage}}
-				der, e := x509.CreateCertificate(rand.Reader, c, ca, k.Public(), caKey)
-				must(t, e)
-				seed, e := x509.MarshalPKCS8PrivateKey(k)
-				must(t, e)
-				return write(name+".crt", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), write(name+".key", pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: seed})), digest(der)
-			}
-			p.CertFile, p.KeyFile, g.DeviceLeaf = pair("device", m.sign, x509.ExtKeyUsageClientAuth)
-			s.cfg.CertFile, s.cfg.KeyFile, s.cfg.Leaf = pair("gateway", ed25519.NewKeyFromSeed(random()), x509.ExtKeyUsageServerAuth)
-			p.GatewayLeaf = s.cfg.Leaf
-			if family != "pat" {
-				p.PeerFile = write("peer", m.peer.Bytes())
-			}
+			issueDeviceTLS(t, m, s, &p, write)
 			if family == "setup" {
 				partner := m.makeDuty("machine")
 				partner.db = db
@@ -138,5 +118,34 @@ func TestPrivateAgent(t *testing.T) {
 				assert(t, status.Outcome == "committed" && status.Operation == r.Operation && status.Until == 0 && status.Online == nil)
 			}
 		})
+	}
+}
+
+// Each duty has its own local client and server certificates. The paired
+// test uses the same TLS setup as the standalone client regression.
+func issueDeviceTLS(t *testing.T, m material, s *Gateway, p *ClientProfile, write func(string, []byte) string) {
+	t.Helper()
+	g := &s.cfg.Grant
+	family := g.Family
+	caKey := ed25519.NewKeyFromSeed(random())
+	ca := &x509.Certificate{SerialNumber: big.NewInt(1), IsCA: true, KeyUsage: x509.KeyUsageCertSign, BasicConstraintsValid: true, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour)}
+	ca.Subject.CommonName = "test CA"
+	caDer, e := x509.CreateCertificate(rand.Reader, ca, ca, caKey.Public(), caKey)
+	must(t, e)
+	p.CAFile = write("ca", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDer}))
+	s.cfg.ClientCAFile = p.CAFile
+	pair := func(name string, k ed25519.PrivateKey, usage x509.ExtKeyUsage) (string, string, string) {
+		c := &x509.Certificate{SerialNumber: big.NewInt(int64(usage) + 2), NotBefore: ca.NotBefore, NotAfter: ca.NotAfter, DNSNames: []string{"private.example"}, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{usage}}
+		der, e := x509.CreateCertificate(rand.Reader, c, ca, k.Public(), caKey)
+		must(t, e)
+		seed, e := x509.MarshalPKCS8PrivateKey(k)
+		must(t, e)
+		return write(name+".crt", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), write(name+".key", pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: seed})), digest(der)
+	}
+	p.CertFile, p.KeyFile, g.DeviceLeaf = pair("device", m.sign, x509.ExtKeyUsageClientAuth)
+	s.cfg.CertFile, s.cfg.KeyFile, s.cfg.Leaf = pair("gateway", ed25519.NewKeyFromSeed(random()), x509.ExtKeyUsageServerAuth)
+	p.GatewayLeaf = s.cfg.Leaf
+	if family != "pat" {
+		p.PeerFile = write("peer", m.peer.Bytes())
 	}
 }

@@ -4,6 +4,8 @@ package authority
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/bitwisexornot/netbranch/shared/management/endpoint"
@@ -31,17 +33,20 @@ func (s *Store) WaitEndpoint(ctx context.Context, key string, previous *rpc.Endp
 		if e := s.db.Statement.ConnPool.QueryRowContext(wait, `SELECT applied_at IS NOT NULL
    FROM authority_endpoint_current WHERE peer_key=$1 AND deployment_digest=$2
    AND challenge=$3 AND NOT pg_is_in_recovery()`, key, s.profile.Digest, previous.Challenge).Scan(&applied); e != nil {
-			return ErrDenied
+			if errors.Is(e, sql.ErrNoRows) {
+				return ErrDenied
+			}
+			return ErrUnavailable
 		}
 		if applied {
 			return nil
 		}
 		if previous.Deadline <= time.Now().Unix() {
-			return ErrDenied
+			return ErrUnavailable
 		}
 		select {
 		case <-wait.Done():
-			return ErrDenied
+			return ErrUnavailable
 		case <-tick.C:
 		}
 	}
@@ -69,8 +74,11 @@ func (s *Store) ReplaceUnsentEndpoint(ctx context.Context, key string, hello *rp
 func (s *Store) offerEndpoint(ctx context.Context, key string, hello *rpc.EndpointHello, previous *rpc.EndpointFrame,
 	serial uint64, mapDigest []byte, hosts []endpoint.Host, until int64, replace bool) (*rpc.EndpointFrame, error) {
 	if s.Version() != 2 || s.EndpointPolicy() != endpoint.Version || !s.profile.Placed() || !endpoint.Hello(hello) || !endpoint.ValidDigest(mapDigest) ||
-		len(hosts) > 4096 || int64(serial) < 0 || until <= time.Now().Unix() || until > time.Now().Unix()+15 {
+		len(hosts) > 4096 || int64(serial) < 0 || until > time.Now().Unix()+15 {
 		return nil, ErrDenied
+	}
+	if until <= time.Now().Unix() {
+		return nil, ErrUnavailable
 	}
 	f := &rpc.EndpointFrame{Hello: hello, Challenge: make([]byte, 32), Serial: serial, MapDigest: mapDigest, Deadline: until, Recipient: key, Sequence: 1}
 	if _, e := rand.Read(f.Challenge); e != nil {
@@ -90,13 +98,25 @@ func (s *Store) offerEndpoint(ctx context.Context, key string, hello *rpc.Endpoi
 	e := s.transaction(ctx, func(db gorm.ConnPool) error {
 		var account string
 		var latest int64
-		if e := db.QueryRowContext(ctx, `SELECT p.account_id,i.acknowledged,i.epoch,a.network_serial FROM authority_live_peers p
+		if e := db.QueryRowContext(ctx, `SELECT p.account_id,i.acknowledged,i.epoch,a.network_serial FROM authority_live_cli p
     JOIN accounts a ON a.id=p.account_id JOIN authority_deployment d ON d.active
     JOIN issuer_scope i ON i.stream_id=d.cli_stream
     WHERE p.peer_key=$1 AND d.config_digest=$2
       AND p.policy_deadline>=to_timestamp($3) AND to_timestamp($3)>clock_timestamp()
       AND NOT pg_is_in_recovery() FOR SHARE OF a,d,i`, key, s.profile.Digest, until).Scan(&account, &f.Cursor, &f.Epoch, &latest); e != nil {
-			return ErrDenied
+			if !errors.Is(e, sql.ErrNoRows) {
+				return ErrUnavailable
+			}
+			observed, err := s.observePeer(ctx, db, key, "", "")
+			if err != nil {
+				return err
+			}
+			// The old bound cannot authorize this frame. An otherwise current
+			// peer may have a changed serial or a shorter/newer checkpoint.
+			if observed.serial != int64(serial) {
+				return ErrStaleMap
+			}
+			return ErrUnavailable
 		}
 		if latest != int64(serial) {
 			return ErrStaleMap
@@ -112,8 +132,25 @@ func (s *Store) offerEndpoint(ctx context.Context, key string, hello *rpc.Endpoi
 				}
 				keys[i] = p.Key
 			}
-			rows, e := db.QueryContext(ctx, `SELECT peer_key,policy_deadline FROM authority_live_peers
-       WHERE account_id=$1 AND peer_key=ANY($2::text[]) AND policy_deadline>clock_timestamp()`, account, keys)
+			// The recipient is a native endpoint; temporary browser peers can
+			// appear among its remote hosts. Avoid planning the expensive
+			// browser-policy projection for a native-only map. A concurrent
+			// browser enrollment omitted by this precheck receives no grant.
+			var browsers bool
+			if e := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM authority_browser_peers
+       WHERE account_id=$1 AND peer_key=ANY($2::text[]) AND activated)`, account, keys).Scan(&browsers); e != nil {
+				return ErrUnavailable
+			}
+			remoteSQL := `SELECT peer_key,policy_deadline FROM authority_live_cli
+       WHERE account_id=$1 AND peer_key=ANY($2::text[]) AND policy_deadline>clock_timestamp()`
+			if browsers {
+				if e := setExactPlan(ctx, db); e != nil {
+					return e
+				}
+				remoteSQL = `SELECT peer_key,policy_deadline FROM authority_live_peers
+       WHERE account_id=$1 AND peer_key=ANY($2::text[]) AND policy_deadline>clock_timestamp()`
+			}
+			rows, e := db.QueryContext(ctx, remoteSQL, account, keys)
 			if e != nil {
 				return e
 			}
@@ -145,7 +182,26 @@ func (s *Store) offerEndpoint(ctx context.Context, key string, hello *rpc.Endpoi
               AND deadline>clock_timestamp() AND serial<$7 AND cursor_floor<=$8 AND epoch<=$9`,
 				key, s.profile.Digest, hello.Connection, hello.Boot, f.Challenge, f.Sequence, serial, f.Cursor,
 				f.Epoch, mapDigest, endpoint.Digest(f), until, prior, endpoint.Digest(previous))
-			if !changedOne(result, err) {
+			if err != nil {
+				return ErrUnavailable
+			}
+			if !changedOne(result, nil) {
+				// A serial update can outlive a definitely unsent offer. Only
+				// classify that exact expired reservation as retryable. This
+				// transaction never revives it or hands out a replacement.
+				var elapsed bool
+				err := db.QueryRowContext(ctx, `SELECT EXISTS (
+                  SELECT FROM authority_endpoint_current
+                  WHERE peer_key=$1 AND deployment_digest=$2 AND connection_id=$3 AND boot_digest=$4
+                    AND sequence=$5 AND challenge=$6 AND frame_digest=$7 AND map_digest=$8
+                    AND serial=$9 AND cursor_floor=$10 AND epoch=$11 AND applied_at IS NULL
+                    AND deadline=to_timestamp($12) AND deadline<=clock_timestamp()
+                    AND NOT pg_is_in_recovery())`, key, s.profile.Digest, hello.Connection, hello.Boot,
+					previous.Sequence, prior, endpoint.Digest(previous), previous.MapDigest,
+					previous.Serial, previous.Cursor, previous.Epoch, previous.Deadline).Scan(&elapsed)
+				if err != nil || elapsed {
+					return ErrUnavailable
+				}
 				return ErrDenied
 			}
 			return nil
@@ -165,7 +221,10 @@ func (s *Store) offerEndpoint(ctx context.Context, key string, hello *rpc.Endpoi
        OR (old.sequence+1=excluded.sequence AND old.connection_id=excluded.connection_id
        AND old.boot_digest=excluded.boot_digest AND old.applied_at IS NOT NULL AND old.challenge=$13))`,
 			key, s.profile.Digest, hello.Connection, hello.Boot, f.Challenge, f.Sequence, serial, f.Cursor, f.Epoch, mapDigest, endpoint.Digest(f), until, prior)
-		if !changedOne(result, e) {
+		if e != nil {
+			return ErrUnavailable
+		}
+		if !changedOne(result, nil) {
 			return ErrDenied
 		}
 		return nil
@@ -185,28 +244,40 @@ func (s *Store) AcknowledgeEndpoint(ctx context.Context, key string, r *rpc.Endp
 	}
 	result, e := s.db.Statement.ConnPool.ExecContext(ctx, `UPDATE authority_endpoint_current e
    SET applied_at=clock_timestamp(),last_applied_at=clock_timestamp(),last_receipt=$6
-   FROM authority_live_peers p JOIN accounts a ON a.id=p.account_id
+   FROM authority_live_cli p JOIN accounts a ON a.id=p.account_id
    JOIN authority_deployment d ON d.active JOIN issuer_live_scope i ON i.stream_id=d.cli_stream
    WHERE e.peer_key=$1 AND p.peer_key=e.peer_key AND d.config_digest=$2 AND e.deployment_digest=d.config_digest
    AND e.challenge=$3 AND e.frame_digest=$4 AND e.map_digest=$5 AND e.applied_at IS NULL
    AND e.serial=a.network_serial AND i.epoch>=e.epoch AND i.acknowledged>=e.cursor_floor
    AND p.policy_deadline>=e.deadline AND e.deadline>clock_timestamp()`, key, s.profile.Digest, r.Challenge, r.FrameDigest, r.InstalledMap, endpoint.Digest(r))
-	if !changedOne(result, e) {
-		// The writer may have advanced between the last send check and the
-		// receipt. Identify only a matching, live, unapplied offer. Do not
-		// acknowledge its superseded serial or change its deadline.
-		var stale bool
-		if e == nil && s.db.Statement.ConnPool.QueryRowContext(ctx, `SELECT EXISTS(
-   SELECT FROM authority_endpoint_current e JOIN authority_live_peers p ON p.peer_key=e.peer_key
-   JOIN accounts a ON a.id=p.account_id
-   WHERE e.peer_key=$1 AND e.deployment_digest=$2 AND e.challenge=$3 AND e.frame_digest=$4
-     AND e.map_digest=$5 AND e.applied_at IS NULL AND e.serial<>a.network_serial
-     AND p.policy_deadline>=e.deadline AND e.deadline>clock_timestamp())`,
-			key, s.profile.Digest, r.Challenge, r.FrameDigest, r.InstalledMap).Scan(&stale) == nil && stale {
+	if e != nil {
+		return ErrUnavailable
+	}
+	if !changedOne(result, nil) {
+		// Check the exact unapplied frame separately from the live projection.
+		// A failed ACK never consumes the challenge or changes any deadline.
+		// An unknown/substituted frame remains denied, not retryable.
+		var serial int64
+		var deadline time.Time
+		err := s.db.Statement.ConnPool.QueryRowContext(ctx, `SELECT e.serial,e.deadline
+ FROM authority_endpoint_current e
+ WHERE e.peer_key=$1 AND e.deployment_digest=$2 AND e.challenge=$3 AND e.frame_digest=$4
+   AND e.map_digest=$5 AND e.applied_at IS NULL`,
+			key, s.profile.Digest, r.Challenge, r.FrameDigest, r.InstalledMap).Scan(&serial, &deadline)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrDenied
+		}
+		if err != nil {
+			return ErrUnavailable
+		}
+		observed, err := s.observePeer(ctx, s.db.Statement.ConnPool, key, "", "")
+		if err != nil {
+			return err
+		}
+		if deadline.After(time.Now()) && !observed.policy.Before(deadline) && observed.serial != serial {
 			return ErrStaleMap
 		}
-
-		return ErrDenied
+		return ErrUnavailable
 	}
 	return nil
 }

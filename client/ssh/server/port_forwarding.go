@@ -1,3 +1,5 @@
+// port_forwarding.go|client/ssh/server/port_forwarding.go|rev 4.2.0
+
 // Package server implements port forwarding for the SSH server.
 //
 // Security note: Port forwarding runs in the main server process without privilege separation.
@@ -7,6 +9,7 @@
 package server
 
 import (
+	"context"
 	"encoding/binary"
 	"fmt"
 	"net"
@@ -25,8 +28,17 @@ const privilegedPortThreshold = 1024
 // sessionKey uniquely identifies an SSH session
 type sessionKey string
 
-// forwardKey uniquely identifies a port forwarding listener
-type forwardKey string
+// Only the SSH transport that opened a listener may cancel it, including
+// when another connection belongs to the same subject or remote host.
+type forwardKey struct {
+	owner   *cryptossh.ServerConn
+	address string
+}
+
+type remoteListenerCountKey struct{}
+type remoteConnectionCountKey struct{}
+
+const maxRemoteListenersPerConn = 64
 
 // tcpipForwardMsg represents the structure for tcpip-forward SSH requests
 type tcpipForwardMsg struct {
@@ -189,10 +201,11 @@ func (s *Server) cancelTcpipForwardHandler(ctx ssh.Context, _ *ssh.Server, req *
 	}
 
 	hostPort := net.JoinHostPort(payload.Host, strconv.Itoa(int(payload.Port)))
-	key := forwardKey(hostPort)
-	if s.removeRemoteForwardListener(key) {
-		forwardAddr := "-R " + hostPort
-		s.removeConnectionPortForward(ctx.RemoteAddr(), forwardAddr)
+	owner, err := s.getSSHConnection(ctx)
+	if err != nil {
+		return false, nil
+	}
+	if s.removeRemoteForwardListener(forwardKey{owner: owner, address: hostPort}) {
 		logger.Infof("remote port forwarding cancelled: %s", hostPort)
 		return true, nil
 	}
@@ -217,34 +230,29 @@ func (s *Server) handleRemoteForwardListener(ctx ssh.Context, ln net.Listener, k
 		s.removeRemoteForwardListenerIfCurrent(key, ln)
 	}()
 
-	acceptChan := make(chan acceptResult, 1)
-
-	go func() {
-		for {
-			conn, err := ln.Accept()
-			select {
-			case acceptChan <- acceptResult{conn: conn, err: err}:
-				if err != nil {
-					return
-				}
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-
+	// Close unblocks Accept on logout. Keep the accepted socket in one
+	// goroutine until it is either handed off or explicitly closed.
+	stop := context.AfterFunc(ctx, func() { _ = ln.Close() })
+	defer stop()
 	for {
-		select {
-		case result := <-acceptChan:
-			if result.err != nil {
-				logger.Debugf("remote forward accept error: %v", result.err)
-				return
-			}
-			go s.handleRemoteForwardConnection(ctx, result.conn, host, port)
-		case <-ctx.Done():
-			logger.Debugf("remote forward listener shutting down for %s", net.JoinHostPort(host, strconv.Itoa(int(port))))
+		conn, err := ln.Accept()
+		if err != nil {
+			logger.Debugf("remote forward accept ended: %v", err)
 			return
 		}
+		if ctx.Err() != nil {
+			_ = conn.Close()
+			return
+		}
+		release, ok := acquireConnSlot(ctx, remoteConnectionCountKey{}, maxDirectTCPIPPerConn)
+		if !ok {
+			_ = conn.Close()
+			continue
+		}
+		go func() {
+			defer release()
+			s.handleRemoteForwardConnection(ctx, conn, host, port)
+		}()
 	}
 }
 
@@ -308,10 +316,19 @@ func (s *Server) getSSHConnection(ctx ssh.Context) (*cryptossh.ServerConn, error
 
 // setupDirectForward sets up a direct port forward
 func (s *Server) setupDirectForward(ctx ssh.Context, logger *log.Entry, sshConn *cryptossh.ServerConn, payload *tcpipForwardMsg) (bool, []byte) {
+	if len(payload.Host) > 255 || payload.Port > 65535 {
+		return false, nil
+	}
+	release, ok := acquireConnSlot(ctx, remoteListenerCountKey{}, maxRemoteListenersPerConn)
+	if !ok {
+		return false, nil
+	}
 	bindAddr := net.JoinHostPort(payload.Host, strconv.FormatUint(uint64(payload.Port), 10))
 
-	ln, err := net.Listen("tcp", bindAddr)
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", bindAddr)
 	if err != nil {
+		release()
 		logger.Errorf("tcpip-forward listen failed on %s: %v", bindAddr, err)
 		return false, nil
 	}
@@ -323,24 +340,26 @@ func (s *Server) setupDirectForward(ctx ssh.Context, logger *log.Entry, sshConn 
 		logger.Debugf("tcpip-forward allocated port %d for %s", actualPort, payload.Host)
 	}
 
-	key := forwardKey(net.JoinHostPort(payload.Host, strconv.Itoa(int(payload.Port))))
+	// A port-zero request is cancelled using the actual allocated port.
+	key := forwardKey{owner: sshConn, address: net.JoinHostPort(payload.Host, strconv.Itoa(int(actualPort)))}
+	untrack, ok := s.trackForward(ctx, "-R "+key.address)
+	if !ok {
+		_ = ln.Close()
+		release()
+		return false, nil
+	}
 	s.storeRemoteForwardListener(key, ln)
-
-	forwardAddr := "-R " + net.JoinHostPort(payload.Host, strconv.Itoa(int(actualPort)))
-	s.addConnectionPortForward(ctx.User(), ctx.RemoteAddr(), forwardAddr)
-	go s.handleRemoteForwardListener(ctx, ln, key, payload.Host, actualPort)
+	go func() {
+		defer release()
+		defer untrack()
+		s.handleRemoteForwardListener(ctx, ln, key, payload.Host, actualPort)
+	}()
 
 	response := make([]byte, 4)
 	binary.BigEndian.PutUint32(response, actualPort)
 
 	logger.Infof("remote port forwarding established: %s", net.JoinHostPort(payload.Host, strconv.Itoa(int(actualPort))))
 	return true, response
-}
-
-// acceptResult holds the result of a listener Accept() call
-type acceptResult struct {
-	conn net.Conn
-	err  error
 }
 
 // handleRemoteForwardConnection handles a single remote port forwarding connection

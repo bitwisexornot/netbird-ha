@@ -1,4 +1,4 @@
-// cancellation.go|management/server/workload/cancellation.go|rev 4.1.0
+// cancellation.go|management/server/workload/cancellation.go|rev 4.2.0
 package workload
 
 import (
@@ -64,9 +64,14 @@ func (s *Gateway) fresh(ctx context.Context, op, intent, request, decision strin
 		g.ID, op, d.Sequence, d.Decision, request, intent, *d.Active, *d.Terminal, d.Issued, d.Expires, digest(wire), digest(body), ev.SigningSHA256, ev.Signature)) {
 		return 0, errDenied
 	}
+	if !*d.Active || *d.Terminal || c.Err() != nil || !s.current() {
+		return 0, errDenied
+	}
+	// Include the live owner, placement and approval checks in the same
+	// monotonic interval as the signed credential check.
 	now := time.Now()
-	if !*d.Active || *d.Terminal || c.Err() != nil || d.Issued > now.UnixMilli() || now.UnixMilli() >= d.Expires ||
-		now.Sub(start) >= time.Duration(d.Expires-d.Issued)*time.Millisecond || !s.current() {
+	if !withinDeadline(c, now) || d.Issued > now.UnixMilli() || now.UnixMilli() >= d.Expires ||
+		now.Sub(start) >= time.Duration(d.Expires-d.Issued)*time.Millisecond {
 		return 0, errDenied
 	}
 	return min(d.Expires, start.UnixMilli()+d.Expires-d.Issued), nil

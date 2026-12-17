@@ -2,7 +2,6 @@
 package resource
 
 import (
-	"bufio"
 	"context"
 	"io"
 	"net/http"
@@ -91,19 +90,32 @@ func (t *gatewayTarget) reconcile(ctx context.Context, q Lookup) (Evidence, erro
 	if conn.SetDeadline(until) != nil || req.Write(conn) != nil {
 		return Evidence{}, resourcegate.ErrDenied
 	}
-	res, err := http.ReadResponse(bufio.NewReader(io.LimitReader(conn, 8192)), req)
-	if err != nil {
+	receipt, err := readStatusReceipt(conn, req)
+	if err != nil || ctx.Err() != nil || !t.check(conn) {
 		return Evidence{}, resourcegate.ErrDenied
 	}
-	defer res.Body.Close()
-	if ctx.Err() != nil || !t.check(conn) || res.StatusCode != http.StatusNoContent || len(res.Header.Values("X-NetBranch-Receipt")) != 1 ||
-		res.Header.Get("Cache-Control") != "no-store" || len(res.Header.Values("Set-Cookie")) > 0 || len(res.Header.Values("Location")) > 0 {
-		return Evidence{}, resourcegate.ErrDenied
-	}
-	receipt := res.Header.Get("X-NetBranch-Receipt")
 	outcome, err := p.VerifyReceipt(key, q.Intent, receipt)
 	if err != nil {
 		return Evidence{}, resourcegate.ErrDenied
 	}
 	return Evidence{Operation: op, Backend: key, Intent: q.Intent, Receipt: receipt, Application: &outcome}, nil
+}
+
+// The historical outcome path has the same framing requirements as a live
+// resource response. It returns exactly one signed, bodyless receipt. Parsing
+// the raw header first prevents HTTP normalization from hiding invalid framing.
+func readStatusReceipt(wire io.Reader, req *http.Request) (string, error) {
+	res, err := response(io.LimitReader(wire, 8192), req)
+	if err != nil {
+		return "", resourcegate.ErrDenied
+	}
+	defer res.Body.Close()
+	cache := res.Header.Values("Cache-Control")
+	if res.StatusCode != http.StatusNoContent || len(res.Header.Values("X-NetBranch-Receipt")) != 1 ||
+		len(cache) != 1 || cache[0] != "no-store" || len(res.Header.Values("Set-Cookie")) > 0 ||
+		len(res.Header.Values("Location")) > 0 || res.ContentLength != 0 ||
+		len(res.TransferEncoding) > 0 || len(res.Trailer) > 0 {
+		return "", resourcegate.ErrDenied
+	}
+	return res.Header.Get("X-NetBranch-Receipt"), nil
 }

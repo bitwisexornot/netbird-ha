@@ -329,9 +329,16 @@ func TestIndependentPeerPackets(t *testing.T) {
 	checked(t, gate.AllowPeers(b.Until, time.Until(b.Until), dev.PublicKey.String(), []Peer{a, b}))
 	packets(t, first, false)
 	packets(t, second, true)
+	if err := gate.AllowPeers(b.Until, 200*time.Millisecond, dev.PublicKey.String(), []Peer{a, b}); !errors.Is(err, ErrPolicyWindow) {
+		t.Fatal("guarded cutoff not classified as elapsed", err)
+	}
+	packets(t, second, false)
 	a.Addresses, b.Addresses = b.Addresses, a.Addresses
-	if gate.AllowPeers(b.Until, time.Until(b.Until), dev.PublicKey.String(), []Peer{a, b}) == nil {
+	if err := gate.AllowPeers(b.Until, time.Until(b.Until), dev.PublicKey.String(), []Peer{a, b}); err == nil || errors.Is(err, ErrPolicyWindow) {
 		t.Fatal("accepted swapped cryptokey mapping")
+	}
+	if err := gate.AllowPeers(b.Until, 200*time.Millisecond, dev.PublicKey.String(), []Peer{a, b}); err == nil || errors.Is(err, ErrPolicyWindow) {
+		t.Fatal("swapped cryptokey mapping was accepted or classified as timeout")
 	}
 	packets(t, second, false)
 }

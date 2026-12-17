@@ -3,10 +3,12 @@ package controller
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
 	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map/update_channel"
+	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
 	"github.com/bitwisexornot/netbranch/management/internals/shared/requestbuffer"
 	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
 	"github.com/bitwisexornot/netbranch/management/server/telemetry"
@@ -163,4 +165,26 @@ func TestUpdateAffectedPeers_CountsReason(t *testing.T) {
 		}
 	}
 	assert.Equal(t, map[string]int64{"zone_record/create": 1}, counts)
+}
+
+// A stalled snapshot must not indefinitely occupy the serialized per-account
+// buffer after all request-scoped callers have timed out.
+type stalledSnapshotStore struct{}
+
+func (stalledSnapshotStore) BeginTx(ctx context.Context) (networkmapdb.NetworkMapDBStoreConn, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+func (stalledSnapshotStore) Exec(context.Context, string, ...any) error { return nil }
+func (stalledSnapshotStore) Close() error                               { return nil }
+
+func TestFetchNetworkMapData_ExistingMapBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := Controller{nmdataStore: &networkmapdb.NetworkMapDBStoreImpl{Store: stalledSnapshotStore{}}}
+		start := time.Now()
+		data, err := c.fetchNetworkMapData(t.Context(), "account")
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.Nil(t, data)
+		require.Equal(t, mapOperationTimeout, time.Since(start))
+	})
 }

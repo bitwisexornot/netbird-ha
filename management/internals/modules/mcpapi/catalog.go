@@ -1,4 +1,4 @@
-// catalog.go|management/internals/modules/mcpapi/catalog.go|rev 4.1.0
+// catalog.go|management/internals/modules/mcpapi/catalog.go|rev 4.2.0
 
 // Package mcpapi implements the commissioned stateless, read-only MCP profile.
 package mcpapi
@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"strings"
+	"sync"
 )
 
 // Catalog order defines the cursor order. The digest includes the transport
@@ -93,7 +94,11 @@ func (o operation) outputSchema() object {
 	return object{"type": "object", "properties": object{"items": object{"type": "array", "items": row, "maxItems": 50}, "nextAfter": object{"type": "string", "pattern": idPattern.String()}}, "required": []string{"items"}, "additionalProperties": false}
 }
 
-func CatalogSHA256() string {
+// Only the digest of the immutable program catalog is shared. Principal,
+// per-client scope, challenge and live results are never cached.
+func CatalogSHA256() string { return catalogDigest() }
+
+var catalogDigest = sync.OnceValue(func() string {
 	entries := make([]object, 0, len(catalog))
 	for _, o := range catalog {
 		entries = append(entries, object{"operation": o, "descriptor": o.descriptor()})
@@ -104,7 +109,7 @@ func CatalogSHA256() string {
 	}
 	digest := sha256.Sum256(raw)
 	return hex.EncodeToString(digest[:])
-}
+})
 
 func lookup(name string) (operation, bool) {
 	for _, o := range catalog {

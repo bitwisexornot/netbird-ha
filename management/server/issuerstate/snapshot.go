@@ -1,4 +1,4 @@
-// snapshot.go|management/server/issuerstate/snapshot.go|rev 4.1.0
+// snapshot.go|management/server/issuerstate/snapshot.go|rev 4.2.0
 
 package issuerstate
 
@@ -129,6 +129,23 @@ func (w *worker) restore(ctx context.Context, old cursor) (cursor, error) {
 	if a.mark.Cursor < old.Cursor {
 		return old, ErrGap
 	}
+	// A restored event table without the corresponding committed prefix is
+	// not a recoverable interruption. Check the entire retained cursor range
+	// before accepting any durable effects as already applied.
+	if err := w.transaction(ctx, func(t *sql.Tx) error {
+		var contiguous bool
+		if err := t.QueryRowContext(ctx, `SELECT count(*)=coalesce(max(cursor),0)
+		  AND count(*) BETWEEN $2 AND $3 FROM issuer_events WHERE stream_id=$1`,
+			id, old.Cursor, a.mark.Cursor).Scan(&contiguous); err != nil {
+			return err
+		}
+		if !contiguous {
+			return ErrGap
+		}
+		return nil
+	}); err != nil {
+		return old, err
+	}
 	// Verify the pinned snapshot, existing prefix and complete manifest before
 	// doing any work. Partial work remains closed. Terminal fences may take
 	// effect immediately. A crash resumes the same operation, and identical
@@ -149,6 +166,12 @@ func (w *worker) restore(ctx context.Context, old cursor) (cursor, error) {
 			}
 			first, err := appliedPrefix(ctx, t, id, page.Items)
 			if err != nil {
+				return err
+			}
+			// Do not trust the event journal alone. A selective restore might
+			// leave the journal ahead of withdrawal projections; that must
+			// never reopen a formerly retired identity or signer.
+			if err := appliedEffects(ctx, t, id, page.Items[:first]); err != nil {
 				return err
 			}
 			for _, ev := range page.Items[first:] {
@@ -183,6 +206,64 @@ func (w *worker) restore(ctx context.Context, old cursor) (cursor, error) {
 		return old, err
 	}
 	return a.mark, nil
+}
+
+// appliedEffects confirms monotonic effects of the existing authenticated
+// event prefix. A later revision may legitimately supersede an entitlement,
+// but a terminal generation and explicit withdrawal fence are immutable.
+// This is a check only: a missing effect requires owner reconciliation.
+func appliedEffects(ctx context.Context, t *sql.Tx, id string, items []Event) error {
+	if len(items) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(items)
+	if err != nil {
+		return err
+	}
+	var agrees bool
+	err = t.QueryRowContext(ctx, `SELECT NOT EXISTS (
+	 SELECT FROM jsonb_to_recordset($2::jsonb)
+	   AS ev(cursor bigint,scope text,reason text,target text,subject uuid,revision bigint,
+	         group_digest text,horizon_ms bigint,complete boolean)
+	 WHERE CASE
+	   WHEN ev.scope='generation' THEN (NOT EXISTS (
+	     SELECT FROM issuer_generation g WHERE g.stream_id=$1
+	     AND g.correlation=ev.target AND g.subject=ev.subject
+	     AND g.revision=ev.revision
+	     AND (ev.group_digest IS NULL OR g.entitlement=ev.group_digest)
+	     AND (ev.horizon_ms=0 OR g.horizon_ms=ev.horizon_ms)
+	     AND (CASE WHEN ev.reason IN ('issued','host_granted') THEN g.complete=ev.complete ELSE g.retired END))
+	    OR (ev.reason IN ('issued','host_granted') AND NOT EXISTS (
+	     SELECT FROM issuer_subject q WHERE q.stream_id=$1 AND q.subject=ev.subject
+	     AND (q.revision>ev.revision OR
+	      (q.revision=ev.revision AND q.digest=ev.group_digest AND q.complete=ev.complete)))))
+	   WHEN ev.scope='entitlement' THEN NOT EXISTS (
+	     SELECT FROM issuer_subject q WHERE q.stream_id=$1 AND q.subject=ev.subject
+	     AND (q.revision>ev.revision OR
+	      (q.revision=ev.revision AND q.digest=ev.group_digest AND q.complete=ev.complete)))
+	   WHEN ev.scope='peer' AND ev.group_digest IS NOT NULL THEN NOT EXISTS (
+	     SELECT FROM issuer_generation g JOIN issuer_events i
+	     ON i.stream_id=g.stream_id AND i.scope='generation' AND i.reason<>'issued'
+	     AND i.cursor=ev.cursor-1 AND i.target=g.correlation AND i.subject=g.subject AND i.revision=g.revision
+	     WHERE g.stream_id=$1 AND g.subject=ev.subject AND g.correlation=ev.group_digest
+	     AND g.horizon_ms=ev.horizon_ms AND g.retired AND ev.revision=ev.cursor
+	     AND NOT EXISTS (SELECT FROM authority_receipts r WHERE r.token_sha256=g.correlation
+	      AND (r.subject<>g.subject OR encode(sha256(convert_to('netbranch/resource-peer','UTF8')
+	       ||decode('00','hex')||decode(r.peer_key,'base64')),'hex')<>ev.target)))
+	   WHEN (ev.scope='peer' AND ev.group_digest IS NULL)
+	      OR ev.scope IN ('subject','resource')
+	      OR (ev.scope='application' AND ev.reason IN ('scope_suspended','organization_disabled','signer_withdrawn')) THEN NOT EXISTS (
+	     SELECT FROM issuer_fence f WHERE f.stream_id=$1 AND f.target=ev.target
+	     AND f.subject IS NOT DISTINCT FROM ev.subject AND f.revision=ev.revision AND f.reason=ev.reason
+	     AND f.scope=CASE WHEN ev.reason='signer_withdrawn' THEN 'signer' ELSE ev.scope END)
+	   ELSE false END)`, id, string(raw)).Scan(&agrees)
+	if err != nil {
+		return err
+	}
+	if !agrees {
+		return ErrGap
+	}
+	return nil
 }
 
 // appliedPrefix verifies a page already committed before a crash without

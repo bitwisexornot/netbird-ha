@@ -1,4 +1,4 @@
-# services.py|infrastructure_files/native/services.py|rev 4.0.0
+# services.py|infrastructure_files/native/services.py|rev 4.2.0
 """Prepare the native NetBranch systemd services."""
 
 import argparse
@@ -18,7 +18,8 @@ import sys
 import tempfile
 import uuid
 
-from activation import ISSUER_ROLE, InstallerError, PENDING, host_abi, locked_root
+from activation import (ISSUER_ROLE, InstallerError, PENDING, host_abi, locked_root,
+                        read_current, trusted_dir, verify_generation)
 from postgresql import verify_postgresql
 
 
@@ -485,6 +486,30 @@ def check_combined(raw, destination, deployment):
         raise ServiceError("invalid or incomplete Combined service profile") from None
 
 
+def review_credential(root, family, path, raw):
+    """Use the actual prepared gateway parser before writing a disabled unit."""
+    releases = root / "releases"
+    if not releases.exists():
+        raise ServiceError("prepare the immutable credential gateway release first")
+    trusted_dir(releases)
+    names = [entry.name for entry in releases.iterdir()]
+    if len(names) != 1 or read_current(root) not in (None, names[0]):
+        raise ServiceError("credential review requires one unambiguous installed generation")
+    generation = names[0]
+    manifest = verify_generation(root, generation)
+    target = "bin/credential-gateway"
+    if manifest["files"].get(target, {}).get("mode") != 0o755:
+        raise ServiceError("missing credential gateway in prepared release")
+    binary = releases / generation / target
+    with binary.open("rb") as executable:
+        if executable.read(4) != b"\x7fELF":
+            raise ServiceError("expected a compiled credential gateway")
+    checked_command([binary, "--review", "--family", family, "--config", path],
+                    "review of signed credential enrollment")
+    if private_read(path) != raw:
+        raise ServiceError("credential deployment changed during review")
+
+
 def configure_identity(root, controls, configs):
     # Validate role separation before creating any accounts or writing units.
     deployment = None
@@ -561,16 +586,18 @@ def configure_identity(root, controls, configs):
     if resources and deployment and resources != resource_scopes(deployment):
         raise ServiceError("resource readers must cover the complete pinned inventory")
 
-    for name in configs.keys() & GATEWAYS:
+    gateways = configs.keys() & GATEWAYS
+    if len(gateways) > 1:
+        raise ServiceError("prepare only one private credential service at a time")
+    for name in gateways:
         raw = configs[name][name + ".conf"]
         profile = deployment_profile(raw)
         if deployment is not None and raw != configs["netbranch"]["deployment.json"]:
             raise ServiceError("credential gateway requires the identical deployment bytes")
-        enrollment = shared_reference(profile, "credential")
-        duties = enrollment.get("duties")
         family = name.removeprefix("credential-")
-        if not isinstance(duties, dict) or not isinstance(duties.get(family), dict):
-            raise ServiceError("credential service lacks an enrolled duty")
+        if "credentialFile" not in profile:
+            raise ServiceError("credential service requires a signed site enrollment")
+        review_credential(root, family, checked_path(controls["services"][name]), raw)
         try:
             group = grp.getgrnam("nb-credentials")
         except KeyError as exc:
@@ -674,6 +701,8 @@ def native_layout(root, name, files):
     if name == "redis":
         arguments += f" --daemonize no --supervised no --dir {state}"
     capability = "CapabilityBoundingSet="
+    if ISSUER_ROLE.fullmatch(name):
+        capability += "\nRestartPreventExitStatus=2"
     if bind:
         capability = "AmbientCapabilities=CAP_NET_BIND_SERVICE\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE"
     if name == "roster":

@@ -1,4 +1,4 @@
-// policy.go|management/server/workload/policy.go|rev 2.0.0
+// policy.go|management/server/workload/policy.go|rev 4.2.0
 // Package workload is the isolated private credential gateway. It has no JWT
 // fallback and is deliberately not registered on the public HTTP or peer mux.
 package workload
@@ -20,8 +20,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/bitwisexornot/netbranch/management/server/issuerstate/transport"
+	nbjwt "github.com/bitwisexornot/netbranch/shared/auth/jwt"
+	"github.com/google/uuid"
 )
 
 const (
@@ -225,7 +226,7 @@ type Binding struct {
 }
 
 func (b Binding) valid() bool {
-	return id(b.Deployment) && id(b.Org) && id(b.Stream) && unique(b.Deployment, b.Org, b.Stream) && b.Epoch > 0 && opaque(b.Issuer)
+	return id(b.Deployment) && id(b.Org) && id(b.Stream) && unique(b.Deployment, b.Org, b.Stream) && b.Epoch > 0 && nbjwt.ValidPairedIssuer(b.Issuer)
 }
 func (g Grant) commitments(b Binding) (proof, scope string) {
 	return g.commitmentFields(b, keyHash(g.device()), g.peer(), rightsDigest(g))

@@ -51,7 +51,11 @@ func TestHostGrant(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		defer tx.Rollback()
+		defer func() {
+			if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+				t.Errorf("fixture rollback: %v", err)
+			}
+		}()
 		run := func(q string, args ...any) {
 			t.Helper()
 			if _, e := tx.ExecContext(ctx, q, args...); e != nil {

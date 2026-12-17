@@ -1,4 +1,4 @@
-// outcome_test.go|proxy/internal/resource/outcome_test.go|rev 2.1.0
+// outcome_test.go|proxy/internal/resource/outcome_test.go|rev 4.2.0
 package resource
 
 import (
@@ -19,21 +19,39 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
-	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/bitwisexornot/netbranch/management/server/deployment"
 	"github.com/bitwisexornot/netbranch/management/server/resourcegate"
 	"github.com/bitwisexornot/netbranch/proxy/backend"
 	pb "github.com/bitwisexornot/netbranch/shared/management/proto"
+	"github.com/google/uuid"
+	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
-var useAppPG = flag.Bool("backend-local-pg", false, "use isolated disposable nbha_outcomes_v3_test guest database")
+var useAppPG = flag.Bool("backend-local-pg", false, "use two isolated disposable application databases in a guest")
 
 func TestApplicationOutcome(t *testing.T) {
 	if !*useAppPG {
 		t.Skip("requires a disposable application PostgreSQL database")
 	}
-	db, err := sql.Open("pgx", "host=/var/run/postgresql dbname=nbha_outcomes_v3_test sslmode=disable")
+	// Each controlled owner has its own database, TLS identity, deployment,
+	// resource and receipt key. Reuse a prior owner's exact operation and
+	// intent on the second endpoint to verify that it cannot recover that
+	// owner's prior authorization or effect.
+	var prior Lookup
+	t.Run("first-owner", func(t *testing.T) {
+		prior = applicationOutcome(t, "nbha_outcomes_v3_test", "owner-one.example", Lookup{})
+	})
+	if prior.Operation == "" {
+		t.Fatal("first owner did not produce a receipt")
+	}
+	t.Run("second-owner", func(t *testing.T) {
+		applicationOutcome(t, "nbha_outcomes_second_test", "owner-two.example", prior)
+	})
+}
+
+func applicationOutcome(t *testing.T, database, hostname string, prior Lookup) Lookup {
+	t.Helper()
+	db, err := sql.Open("pgx", "host=/var/run/postgresql dbname="+database+" sslmode=disable")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,16 +133,41 @@ func TestApplicationOutcome(t *testing.T) {
 		w.WriteHeader(result.Status)
 		_, _ = io.WriteString(w, "{}")
 	})
+	// httptest's default leaf is shared between all instances. Give each
+	// application its own TLS server key and DNS identity, independently of
+	// the receipt key and either gateway client identity.
+	serverPublic, serverPrivate, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serverTemplate := &x509.Certificate{
+		SerialNumber: big.NewInt(1), DNSNames: []string{hostname},
+		NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	serverDER, err := x509.CreateCertificate(rand.Reader, serverTemplate, serverTemplate, serverPublic, serverPrivate)
+	if err != nil {
+		t.Fatal(err)
+	}
 	s := httptest.NewUnstartedServer(h)
-	s.TLS = &tls.Config{MinVersion: tls.VersionTLS13, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: clients}
+	s.TLS = &tls.Config{
+		MinVersion: tls.VersionTLS13, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: clients,
+		Certificates: []tls.Certificate{{Certificate: [][]byte{serverDER}, PrivateKey: serverPrivate}},
+	}
 	s.StartTLS()
 	defer s.Close()
 	roots := x509.NewCertPool()
 	roots.AddCert(s.Certificate())
 	addr := s.Listener.Addr().(*net.TCPAddr)
-	p := resourcegate.Policy{Deployment: j.Deployment, Resource: j.Resource, SAN: "example.com", BackendIP: addr.IP.String(), BackendPort: uint16(addr.Port), Leaf: deployment.SHA(s.Certificate().Raw), ReceiptKey: hex.EncodeToString(key)}
+	p := resourcegate.Policy{Deployment: j.Deployment, Resource: j.Resource, SAN: hostname, BackendIP: addr.IP.String(), BackendPort: uint16(addr.Port), Leaf: deployment.SHA(s.Certificate().Raw), ReceiptKey: hex.EncodeToString(key)}
 	target := gatewayTarget{policy: p, tls: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13, ServerName: p.SAN, Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: clientPriv, Leaf: clientCert}}}}
 	ctx := context.Background()
+	if prior.Operation != "" {
+		if got, err := target.reconcile(ctx, prior); err == nil || got.Application != nil {
+			t.Fatal("foreign owner outcome disclosed")
+		}
+	}
+	var lost Lookup
 	for _, path := range []string{"/lost", "/deny", "/update", "/abort"} {
 		in := httptest.NewRequest("POST", path, nil)
 		in.Header.Set("X-Application-Authorization", "private")
@@ -157,6 +200,9 @@ func TestApplicationOutcome(t *testing.T) {
 		}
 		if e != nil || got.Application == nil || got.Application.Status != map[string]int{"/lost": 201, "/deny": 403, "/update": 201}[path] {
 			t.Fatalf("%s reconciliation %v", path, e)
+		}
+		if path == "/lost" {
+			lost = query
 		}
 		if _, e = attempt(); e == nil {
 			t.Fatal("duplicate accepted")
@@ -224,4 +270,5 @@ func TestApplicationOutcome(t *testing.T) {
 	if err != nil || effects != 3 || count != 4 || calls.Load() != 5 {
 		t.Fatalf("%d committed, %d receipts, %d calls: %v", effects, count, calls.Load(), err)
 	}
+	return lost
 }

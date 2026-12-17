@@ -1,4 +1,4 @@
-// server_test.go|management/internals/modules/mcpapi/server_test.go|rev 4.1.0
+// server_test.go|management/internals/modules/mcpapi/server_test.go|rev 4.2.0
 package mcpapi
 
 import (
@@ -352,6 +352,8 @@ func TestCommissionedObservations(t *testing.T) {
 			switch key {
 			case "ready", "readyA", "readyB", "eligible", "continuous":
 				vals[key] = []byte("true")
+			case "arms":
+				vals[key] = []byte("2")
 			case "draining":
 				vals[key] = []byte("false")
 			case "expiresAt":
@@ -608,5 +610,34 @@ func TestWithdrawalDuringReply(t *testing.T) {
 				return !withdrawn
 			})
 		}()
+	}
+}
+
+func TestStrictRESTScalars(t *testing.T) {
+	for _, metric := range []string{"null", "-1", "1.5", "9007199254740992", "`bad`"} {
+		t.Run(metric, func(t *testing.T) {
+			s, p := setup()
+			s.router.HandleFunc("/api/routes", func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = fmt.Fprintf(w, `[{"id":"r","enabled":true,"metric":%s}]`, metric)
+			}).Methods(http.MethodGet)
+			o, _ := lookup("list_routes")
+			if result, err := s.call(t.Context(), p, o, arguments{Limit: 20}); err == nil || result != nil {
+				t.Fatal("unsafe scalar accepted")
+			}
+		})
+	}
+}
+
+func TestLateLocalObservationUnavailable(t *testing.T) {
+	s, p := setup()
+	s.controls.Observe = func(ctx context.Context, _ *mcptrust.Proof, _ string) (map[string]any, int64, int64) {
+		<-ctx.Done()
+		now := time.Now().Unix()
+		return map[string]any{"pending": 0, "ack": 1}, now, now + 5
+	}
+	o, _ := lookup("get_withdrawal_status")
+	result, err := s.call(t.Context(), p, o, arguments{})
+	if err != nil || result["status"] != "unavailable" || result["partial"] != true {
+		t.Fatal("late source accepted")
 	}
 }

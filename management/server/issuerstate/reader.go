@@ -1,4 +1,4 @@
-// reader.go|management/server/issuerstate/reader.go|rev 2.1.0
+// reader.go|management/server/issuerstate/reader.go|rev 4.2.0
 
 package issuerstate
 
@@ -65,7 +65,10 @@ func (w *worker) transaction(ctx context.Context, fn func(*sql.Tx) error) error 
 	defer w.rollback(t)
 	var id string
 	if e = t.QueryRowContext(ctx, `SELECT stream_id FROM issuer_scope WHERE stream_id=$1 AND anchor_digest=$2 FOR UPDATE`, w.scope.StreamID, w.cfg.hash()).Scan(&id); e != nil {
-		return ErrDenied
+		if errors.Is(e, sql.ErrNoRows) {
+			return ErrDenied
+		}
+		return ErrUnavailable
 	}
 	if e = fn(t); e != nil {
 		return e
@@ -145,6 +148,102 @@ func (w *worker) enroll(ctx context.Context, enable bool) error {
 	return t.Commit()
 }
 
+const (
+	readerStartupBudget          = 5 * time.Second
+	readerIdleSessionLimitMS     = 15000
+	readerIdleTransactionLimitMS = 45000
+)
+
+// A dedicated reader session is never reusable. Session-local timeout policy
+// and any ambiguously retained advisory lock must not reach another pool user.
+func retireReaderSession(conn *sql.Conn) {
+	_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+	_ = conn.Close()
+}
+
+// PostgreSQL, not the reader's TCP connection, owns session-level advisory
+// locks. A disconnected client can leave an idle backend (and its lock) alive
+// indefinitely. Bound idle ownership on the dedicated session before locking;
+// retain any stricter configured limit. The normal remote call budget is 8s,
+// and each successful or refused exchange returns to SQL before another call.
+// An in-transaction timeout applies only to idle time, not active statements;
+// the retained projection verification may legitimately take 45s.
+func configureReaderIdleLimits(ctx context.Context, conn *sql.Conn) error {
+	var ok bool
+	err := conn.QueryRowContext(ctx, `SELECT
+ pg_catalog.set_config('idle_session_timeout',
+  (CASE WHEN a.setting::bigint=0 THEN $1::bigint ELSE least(a.setting::bigint,$1::bigint) END)::text || 'ms',false) IS NOT NULL
+ AND pg_catalog.set_config('idle_in_transaction_session_timeout',
+  (CASE WHEN b.setting::bigint=0 THEN $2::bigint ELSE least(b.setting::bigint,$2::bigint) END)::text || 'ms',false) IS NOT NULL
+ FROM pg_catalog.pg_settings a CROSS JOIN pg_catalog.pg_settings b
+ WHERE a.name='idle_session_timeout' AND a.unit='ms'
+ AND b.name='idle_in_transaction_session_timeout' AND b.unit='ms'`,
+		readerIdleSessionLimitMS, readerIdleTransactionLimitMS).Scan(&ok)
+	if err != nil || !ok {
+		return ErrUnavailable
+	}
+	// Observe the effective values in a separate statement. An unsupported,
+	// refused or unexpectedly disabled timeout must not precede lock ownership.
+	err = conn.QueryRowContext(ctx, `SELECT count(*)=2 AND coalesce(bool_and(unit='ms' AND setting::bigint BETWEEN 1 AND
+ CASE name WHEN 'idle_session_timeout' THEN $1::bigint ELSE $2::bigint END),false)
+ FROM pg_catalog.pg_settings WHERE name IN ('idle_session_timeout','idle_in_transaction_session_timeout')`,
+		readerIdleSessionLimitMS, readerIdleTransactionLimitMS).Scan(&ok)
+	if err != nil || !ok {
+		return ErrUnavailable
+	}
+	return nil
+}
+
+// Acquire a dedicated, durable writer session and its advisory lock within
+// one bounded startup budget. The dial timeout alone does not bound pool
+// checkout or SQL responses. A failed or late lock response may have taken
+// the session lock server-side, so that physical connection must not return
+// to the pool. The budget ends on successful acquisition, not during cycles.
+func acquireReaderSession(ctx context.Context, db *sql.DB, streamID string) (*sql.Conn, error) {
+	startup, cancel := context.WithTimeout(ctx, readerStartupBudget)
+	defer cancel()
+	deadline, _ := startup.Deadline()
+	late := func() bool { return startup.Err() != nil || !time.Now().Before(deadline) }
+	conn, e := db.Conn(startup)
+	if e != nil {
+		return nil, readerStage("database connection", e)
+	}
+	accepted := false
+	defer func() {
+		if !accepted {
+			retireReaderSession(conn)
+		}
+	}()
+	if late() {
+		return nil, readerStage("database connection", ErrUnavailable)
+	}
+	// An asynchronous or non-durable database acknowledgment cannot prove
+	// a committed import to an external party.
+	var durable bool
+	if e = conn.QueryRowContext(startup, `SELECT NOT pg_is_in_recovery() AND
+ current_setting('transaction_read_only')='off' AND current_setting('fsync')='on'
+ AND current_setting('synchronous_commit') IN ('on','remote_apply','remote_write')
+ AND current_setting('transaction_isolation')='read committed'`).Scan(&durable); e != nil || late() {
+		return nil, readerStage("database durability check", ErrUnavailable)
+	}
+	if !durable {
+		return nil, readerStage("database durability check", ErrUnavailable)
+	}
+	if e = configureReaderIdleLimits(startup, conn); e != nil || late() {
+		return nil, readerStage("database idle ownership limits", ErrUnavailable)
+	}
+	var owner bool
+	e = conn.QueryRowContext(startup, `SELECT pg_try_advisory_lock(hashtextextended($1,0))`, "issuerstate/2/"+streamID).Scan(&owner)
+	if e != nil || late() {
+		return nil, readerStage("exclusive stream lock", ErrUnavailable)
+	}
+	if !owner {
+		return nil, readerStage("exclusive stream lock", ErrUnavailable)
+	}
+	accepted = true
+	return conn, nil
+}
+
 // Run holds a dedicated session-level lock across remote exchanges. No network
 // operation is performed while the shared Management transaction is open.
 func Run(ctx context.Context, db *sql.DB, c Config, action string) error {
@@ -155,32 +254,17 @@ func Run(ctx context.Context, db *sql.DB, c Config, action string) error {
 	if action != "enable-sponsors" && action != "init" && action != "once" && action != "run" && action != "snapshot" {
 		return ErrInvalid
 	}
-	conn, e := db.Conn(ctx)
+	conn, e := acquireReaderSession(ctx, db, c.Scope.StreamID)
 	if e != nil {
-		return ErrUnavailable
+		return e
 	}
-	defer conn.Close()
-	// An asynchronous or non-durable database acknowledgment cannot prove
-	// a committed import to an external party.
-	var durable bool
-	if e = conn.QueryRowContext(ctx, `SELECT NOT pg_is_in_recovery() AND
- current_setting('transaction_read_only')='off' AND current_setting('fsync')='on'
- AND current_setting('synchronous_commit') IN ('on','remote_apply','remote_write')
- AND current_setting('transaction_isolation')='read committed'`).Scan(&durable); e != nil || !durable {
-		return ErrUnavailable
-	}
-	var owner bool
-	e = conn.QueryRowContext(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1,0))`, "issuerstate/2/"+c.Scope.StreamID).Scan(&owner)
-	if e != nil || !owner {
-		return ErrUnavailable
-	}
+	defer retireReaderSession(conn)
 	defer func() {
 		cancelCtx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
 		var released bool
 		if err := conn.QueryRowContext(cancelCtx, `SELECT pg_advisory_unlock(hashtextextended($1,0))`, "issuerstate/2/"+c.Scope.StreamID).Scan(&released); err != nil || !released {
 			log.Print("issuer lock release unconfirmed, retiring database session")
-			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
 		}
 	}()
 	w := worker{r, conn, c}
@@ -188,7 +272,24 @@ func Run(ctx context.Context, db *sql.DB, c Config, action string) error {
 		return redact(w.enroll(ctx, action == "enable-sponsors"))
 	}
 	if e = w.close(false); e != nil {
-		return ErrUnavailable
+		return readerStage("initial authorization fence", e)
+	}
+	// A selective database restore must not reopen a complete-looking
+	// cursor while its terminal projections or outbox records are absent.
+	// Verify once while admission is closed and the advisory lock is held.
+	// The bounded active-cycle path does not repeat this history scan.
+	verifyCtx, cancelVerify := context.WithTimeout(ctx, 45*time.Second)
+	e = w.transaction(verifyCtx, func(t *sql.Tx) error {
+		return verifyRetainedProjection(verifyCtx, t, w.scope)
+	})
+	cancelVerify()
+	if e != nil {
+		if errors.Is(e, ErrGap) {
+			if fenceErr := w.close(true); fenceErr != nil {
+				return readerStage("retained-state fault fence", fenceErr)
+			}
+		}
+		return readerStage("retained projection verification", e)
 	}
 	if action == "run" {
 		defer func() {
@@ -207,8 +308,8 @@ func Run(ctx context.Context, db *sql.DB, c Config, action string) error {
 		cancel()
 		if e != nil {
 			latch := errors.Is(e, ErrGap) || errors.Is(e, ErrInvalid) || errors.Is(e, transport.ErrInvalid) || errors.Is(e, transport.ErrConflict)
-			if w.close(latch) != nil {
-				return ErrUnavailable
+			if closeErr := w.close(latch); closeErr != nil {
+				return readerStage("cycle authorization fence", closeErr)
 			}
 			if latch {
 				return redact(e)
@@ -226,6 +327,14 @@ func Run(ctx context.Context, db *sql.DB, c Config, action string) error {
 		case <-time.After(1900*time.Millisecond + time.Duration(rand.IntN(201))*time.Millisecond):
 		}
 	}
+}
+
+// Only fixed phase labels and the sanitized outcome are logged. Driver,
+// configuration, identity and transport data never cross this boundary.
+func readerStage(phase string, err error) error {
+	result := redact(err)
+	log.Printf("issuer reader %s: %v", phase, result)
+	return result
 }
 func redact(err error) error {
 	if err == nil {

@@ -136,3 +136,17 @@ sudo -u postgres /opt/issuer-state.test -test.v -issuer-guest-fixture -issuer-co
 ```
 
 The signed transcript check requires a real independent conformance vector. The transaction test uses synthetic events and a limited authority schema. Exercise the installed reader separately against a real TLS publisher, a distinct Management writer and the least-privilege database roles. Check receipt replay, a currently active generation and a revoked one, signed snapshot restoration, an application-specific withdrawal and disabled stream refusal. Do not infer production traffic cutoff from transaction or transcript tests alone.
+
+For an installed continuous `run` service, a temporary database, connection,
+stream-lock, or fence failure uses an in-process bounded retry (one second,
+then two/four seconds, capped at five seconds). Each retry goes through the
+complete protected startup, fresh database session, advisory ownership,
+retained signed projection check, and original floor. It cannot offer an
+extended horizon or clear a fault. `init`, `once`, `snapshot`, and probes do
+not acquire this automatic retry behavior. A terminal invalid configuration,
+refusal, or retained-state fault exits with status 2; the managed issuer unit
+uses `RestartPreventExitStatus=2` so operator review is required rather than a
+restart storm. Logs identify the failed phase and the sanitized error without
+identity, credential, or driver details. After an operator establishes that the
+original protected floor and retained state are intact, normal service recovery
+may be requested; never reinitialize or lower the floor to cure a failed unit.

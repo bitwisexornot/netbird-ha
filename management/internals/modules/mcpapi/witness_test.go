@@ -1,4 +1,4 @@
-// witness_test.go|management/internals/modules/mcpapi/witness_test.go|rev 4.0.0
+// witness_test.go|management/internals/modules/mcpapi/witness_test.go|rev 4.2.0
 package mcpapi
 
 import (
@@ -57,6 +57,8 @@ func TestIndependentPublisher(t *testing.T) {
 				switch name {
 				case "ready", "readyA", "readyB", "eligible", "continuous":
 					fields[name] = []byte("true")
+				case "arms":
+					fields[name] = []byte("2")
 				case "draining":
 					fields[name] = []byte("false")
 				default:

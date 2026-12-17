@@ -1,5 +1,5 @@
 #!/bin/bash
-# build.sh|infrastructure_files/native/build.sh|rev 4.1.0
+# build.sh|infrastructure_files/native/build.sh|rev 4.2.0
 # Build on an amd64 host. Do not run guest tests or launch services here.
 set -euo pipefail
 if [[ $# != 1 || $1 != /* || $1 == / || -e $1 || -L $1 ]]; then
@@ -17,7 +17,7 @@ build_program() {
   local binary=$1 package=$2
   CGO_ENABLED=1 CGO_CFLAGS='-O2 -g0' CGO_CXXFLAGS='-O2 -g0' CGO_LDFLAGS='-O2 -g0' \
     go build -mod=readonly -trimpath -buildvcs=false -p 8 \
-    -ldflags='-s -w -X github.com/bitwisexornot/netbranch/version.version=4.1.0' \
+    -ldflags='-s -w -X github.com/bitwisexornot/netbranch/version.version=4.2.0' \
     -o "$out/bin/$binary" "./$package"
 }
 build_program netbranch-server combined

@@ -1,4 +1,4 @@
-// main.go|management/tools/mcp-observer/main.go|rev 4.0.0
+// main.go|management/tools/mcp-observer/main.go|rev 4.2.0
 // Command mcp-observer answers scoped queries on one systemd Unix socket.
 package main
 
@@ -25,21 +25,24 @@ func main() {
 	if err != nil || listener.Addr().Network() != "unix" {
 		os.Exit(1)
 	}
+	if !preflight(os.Args[1]) {
+		_ = listener.Close()
+		os.Exit(1)
+	}
 	slots := make(chan struct{}, 4)
 	for {
 		peer, err := listener.Accept()
 		if err != nil {
 			os.Exit(1)
 		}
+		accepted := time.Now()
 		select {
 		case slots <- struct{}{}:
 			go func() {
 				defer func() { <-slots }()
 				defer peer.Close()
-				if peer.SetDeadline(time.Now().Add(500*time.Millisecond)) == nil {
-					// A failed query returns no bytes. Never log request material.
-					_ = mcpapi.Publish(os.Args[1], peer, peer)
-				}
+				// A failed query returns no measurement. Never log request material.
+				_ = mcpapi.PublishSocket(os.Args[1], peer, accepted)
 			}()
 		default:
 			_ = peer.Close()

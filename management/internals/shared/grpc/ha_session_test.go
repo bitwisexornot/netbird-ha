@@ -17,6 +17,7 @@ import (
 	"github.com/bitwisexornot/netbranch/management/internals/controllers/network_map"
 	nbconfig "github.com/bitwisexornot/netbranch/management/internals/server/config"
 	"github.com/bitwisexornot/netbranch/management/server/account"
+	"github.com/bitwisexornot/netbranch/management/server/authority"
 	nbpeer "github.com/bitwisexornot/netbranch/management/server/peer"
 	"github.com/bitwisexornot/netbranch/management/server/store"
 	"github.com/bitwisexornot/netbranch/shared/management/proto"
@@ -133,5 +134,34 @@ func TestPeerUpdateGuardCancelsBlockedSend(t *testing.T) {
 	defer close(release)
 	if err := guard.send(ctx, func() error { <-release; return nil }); status.Code(err) != codes.Aborted {
 		t.Fatalf("flow-controlled superseded stream stayed open: %v", err)
+	}
+}
+
+func TestAuthorityUnavailableStopsBlockedSend(t *testing.T) {
+	if status.Code(mapError(t.Context(), authority.ErrUnavailable)) != codes.Unavailable ||
+		status.Code(peerAuthorityError(authority.ErrUnavailable)) != codes.Unavailable ||
+		status.Code(peerAuthorityError(authority.ErrDenied)) != codes.Unauthenticated ||
+		status.Code(peerAuthorityError(authority.ErrStaleMap)) != codes.Aborted {
+		t.Fatal("authority failure class lost")
+	}
+	var checks atomic.Int32
+	release := make(chan struct{})
+	defer close(release)
+	ctx, cancel := context.WithTimeout(t.Context(), 7*time.Second)
+	defer cancel()
+	check := syncSessionCheck(func(context.Context) error {
+		if checks.Add(1) > 1 {
+			return peerAuthorityError(authority.ErrUnavailable)
+		}
+		return nil
+	})
+	var completed atomic.Bool
+	err := check.send(ctx, func() error {
+		<-release
+		completed.Store(true)
+		return nil
+	})
+	if status.Code(err) != codes.Unavailable || completed.Load() || checks.Load() != 2 {
+		t.Fatalf("blocked send not withheld on unavailable authority: %v", err)
 	}
 }

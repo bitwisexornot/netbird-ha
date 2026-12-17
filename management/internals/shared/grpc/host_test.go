@@ -21,8 +21,13 @@ func TestHostGenerationProjection(t *testing.T) {
 	vnc.SessionKey = base64.StdEncoding.EncodeToString([]byte(strings.Repeat("x", 32)))
 	nm := &rpc.NetworkMap{}
 	cfg, e := projectHostRules(p, []authority.HostRule{ssh, ssh, second, vnc}, nm)
-	if e != nil || !cfg.SshEnabled || cfg.JwtConfig.MaxTokenAge != 600 || len(cfg.JwtConfig.Audiences) != 1 || cfg.JwtConfig.Audiences[0] != "netbranch-dashboard" || cfg.JwtConfig.Audience != "" {
+	if e != nil || !cfg.SshEnabled || cfg.JwtConfig.MaxTokenAge != 600 || len(cfg.JwtConfig.Audiences) != 1 || cfg.JwtConfig.Audiences[0] != "netbranch-dashboard" {
 		t.Fatal("issuer profile")
+	}
+	jwt := cfg.JwtConfig.ProtoReflect()
+	legacy := jwt.Descriptor().Fields().ByName("audience")
+	if legacy == nil || jwt.Get(legacy).String() != "" {
+		t.Fatal("expected an empty legacy audience")
 	}
 	a := nm.SshAuth
 	if len(a.AuthorizedUsers) != 1 || len(a.GenerationSha256) != 2 || len(a.GenerationUserIndexes) != 2 || a.GenerationUserIndexes[1] != 0 || a.MachineUsers["*"] != nil || len(a.MachineUsers["operator"].Indexes) != 1 || len(nm.VncAuth.SessionPubKeys) != 1 {

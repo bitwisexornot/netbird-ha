@@ -264,8 +264,11 @@ func (c *Claim) Commit(ctx context.Context, peerID string) error {
         WHERE r.operation_id=$1 AND r.token_sha256=$2 AND r.intent_sha256=$3 AND r.peer_id=$4
         AND l.peer_id=r.peer_id AND l.revision=r.expected_revision+1 AND r.outcome='committed'
         AND r.deadline=l.deadline AND r.deadline>clock_timestamp()`, c.operation, c.token, c.intent, peerID).Scan(&deadline)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
 		return ErrDenied
+	}
+	if err != nil {
+		return ErrUnavailable
 	}
 	live, err := c.store.ReceiptStatus(ctx, c.peerKey, c.operation, c.kind)
 	if err != nil {
@@ -284,34 +287,48 @@ func (s *Store) ReceiptStatus(ctx context.Context, key, operationID, kind string
 	if key == "" || !validID(operationID) || kind != "register" && kind != "extend" {
 		return time.Time{}, ErrDenied
 	}
-	var deadline time.Time
-	err := s.db.Statement.ConnPool.QueryRowContext(ctx, `SELECT v.deadline
-        FROM authority_receipts r JOIN authority_leases l USING(peer_key)
-        JOIN authority_live_peers v ON v.peer_key=l.peer_key AND v.peer_id=l.peer_id
-        CROSS JOIN authority_site s
-        WHERE r.peer_key=$1 AND r.operation_id=$2 AND r.kind=$3 AND r.outcome='committed'
-          AND r.peer_id=l.peer_id AND r.subject=l.subject AND r.expected_revision+1=l.revision
-          AND r.deadline=l.deadline AND v.deadline>clock_timestamp()
-          AND s.tenant=$4 AND s.issuer=$5 AND s.version=$6`,
-		key, operationID, kind, s.tenant, s.issuer, s.Version()).Scan(&deadline)
-	if err != nil || !deadline.After(time.Now()) {
-		return time.Time{}, ErrDenied
+	if s.Version() != 2 {
+		// Unplaced primitive fixtures use the base schema; production
+		// admission uses the commissioned signed projection below.
+		var deadline time.Time
+		err := s.db.Statement.ConnPool.QueryRowContext(ctx, `SELECT v.deadline
+ FROM authority_receipts r JOIN authority_leases l USING(peer_key)
+ JOIN authority_live_peers v ON v.peer_key=l.peer_key AND v.peer_id=l.peer_id
+ CROSS JOIN authority_site site
+ WHERE r.peer_key=$1 AND r.operation_id=$2 AND r.kind=$3 AND r.outcome='committed'
+ AND r.peer_id=l.peer_id AND r.subject=l.subject AND r.expected_revision+1=l.revision
+ AND r.deadline=l.deadline AND site.tenant=$4 AND site.issuer=$5 AND site.version=$6`,
+			key, operationID, kind, s.tenant, s.issuer, s.Version()).Scan(&deadline)
+		return leaseResult(deadline, err)
 	}
-	return deadline, nil
+	observed, err := s.observePeer(ctx, s.db.Statement.ConnPool, key, operationID, kind)
+	return observed.deadline, err
 }
 
 // Lease is a read-only, fail-closed check for a proved WireGuard identity.
 // A successful reconnect never updates issued_at, last_login or deadline.
 func (s *Store) Lease(ctx context.Context, key string) (time.Time, error) {
-	if !s.profile.Placed() {
+	if s.Version() != 2 {
+		if !s.profile.Placed() {
+			return time.Time{}, ErrDenied
+		}
+		var deadline time.Time
+		err := s.db.Statement.ConnPool.QueryRowContext(ctx, `SELECT l.deadline
+ FROM authority_live_peers l CROSS JOIN authority_site site
+ WHERE l.peer_key=$1 AND site.tenant=$2 AND site.issuer=$3 AND site.version=$4`,
+			key, s.tenant, s.issuer, s.Version()).Scan(&deadline)
+		return leaseResult(deadline, err)
+	}
+	observed, err := s.observePeer(ctx, s.db.Statement.ConnPool, key, "", "")
+	return observed.deadline, err
+}
+
+func leaseResult(deadline time.Time, err error) (time.Time, error) {
+	if errors.Is(err, sql.ErrNoRows) || err == nil && !deadline.After(time.Now()) {
 		return time.Time{}, ErrDenied
 	}
-	var deadline time.Time
-	err := s.db.Statement.ConnPool.QueryRowContext(ctx, `SELECT l.deadline
-        FROM authority_live_peers l CROSS JOIN authority_site s
-        WHERE l.peer_key=$1 AND s.tenant=$2 AND s.issuer=$3 AND s.version=$4`, key, s.tenant, s.issuer, s.Version()).Scan(&deadline)
-	if err != nil || !deadline.After(time.Now()) {
-		return time.Time{}, ErrDenied
+	if err != nil {
+		return time.Time{}, ErrUnavailable
 	}
 	return deadline, nil
 }

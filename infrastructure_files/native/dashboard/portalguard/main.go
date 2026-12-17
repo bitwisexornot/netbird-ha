@@ -1,4 +1,4 @@
-// main.go|infrastructure_files/native/dashboard/portalguard/main.go|rev 4.1.0
+// main.go|infrastructure_files/native/dashboard/portalguard/main.go|rev 4.2.0
 
 // Command portalguard protects the four public portal operations before a
 // general-purpose proxy can normalize the request target or rewrite headers.
@@ -34,10 +34,11 @@ import (
 )
 
 const (
-	jwks   = "/.well-known/jwks.json"
-	login  = "/session"
-	renew  = "/session/token"
-	logout = "/session/logout"
+	jwks                     = "/.well-known/jwks.json"
+	login                    = "/session"
+	renew                    = "/session/token"
+	logout                   = "/session/logout"
+	dashboardOperationHeader = "X-NetBranch-Operation-ID"
 )
 
 var (
@@ -47,12 +48,13 @@ var (
 		"X-WAVE-JWKS-Version", "X-WAVE-JWKS-Issuer", "X-WAVE-JWKS-Purpose",
 		"X-WAVE-JWKS-Epoch", "X-WAVE-JWKS-SHA256",
 	}
-	errInvalid = errors.New("invalid gateway input")
-	silent     = log.New(io.Discard, "", 0)
-	dns        = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
-	bearer     = regexp.MustCompile(`^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$`)
-	factor     = regexp.MustCompile(`^[0-9]{0,10}$`)
-	retired    = regexp.MustCompile(`(?i)^/(?:auth|setup|install|invite|nb-auth|nb-silent-auth|oauth2|mcp|reverse-proxy|\.well-known|peer/rdp|management\.ProxyService|api/(?:auth|identity-providers|instance|setup|mcp|oauth2|reverse-proxies|services|ssh|users/invites))(?:[./]|$)`)
+	errInvalid         = errors.New("invalid gateway input")
+	silent             = log.New(io.Discard, "", 0)
+	dns                = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+	bearer             = regexp.MustCompile(`^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$`)
+	factor             = regexp.MustCompile(`^[0-9]{0,10}$`)
+	dashboardOperation = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$`)
+	retired            = regexp.MustCompile(`(?i)^/(?:auth|setup|install|invite|nb-auth|nb-silent-auth|oauth2|mcp|reverse-proxy|\.well-known|peer/rdp|management\.ProxyService|api/(?:auth|identity-providers|instance|setup|mcp|oauth2|reverse-proxies|services|ssh|users/invites))(?:[./]|$)`)
 )
 
 type endpoint struct {
@@ -307,6 +309,14 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Only an ordinary Dashboard JSON sign-in may carry a native operation
+	// reference. Validate before routing, so no other backend receives it.
+	if values := h.Values(dashboardOperationHeader); len(values) != 0 &&
+		(g.cfg.Role != "dashboard" || p != login || r.RequestURI != login || r.Method != http.MethodPost ||
+			len(values) != 1 || !dashboardOperation.MatchString(values[0])) {
+		problem(w, 400, "invalid_request")
+		return
+	}
 	if strings.HasPrefix(strings.ToLower(p), "/private") || (g.cfg.Role == "cli" && p != jwks && p != login && p != logout) {
 		problem(w, 404, "not_found")
 		return
@@ -468,6 +478,14 @@ func (g *gateway) portal(w http.ResponseWriter, r *http.Request) {
 			problem(w, 400, "invalid_request")
 			return
 		}
+		if h.Get(dashboardOperationHeader) != "" {
+			// A stop confirmation is a different duty and must never
+			// create an ordinary Dashboard reconciliation reference.
+			if _, err := parseObject(body, "username", "password", "totp"); err != nil {
+				problem(w, 400, "invalid_request")
+				return
+			}
+		}
 	}
 	// Refuse unsupported writers before issuing a credential operation.
 	_, response := portalDeadlines(p)
@@ -477,7 +495,7 @@ func (g *gateway) portal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer releaseDeadline(rc.SetWriteDeadline)
-	status, headers, data, err := g.send(r.Context(), p, body, h.Get("Authorization"))
+	status, headers, data, err := g.send(r.Context(), p, body, h.Get("Authorization"), h.Get(dashboardOperationHeader))
 	defer clear(data)
 	if err != nil {
 		problem(w, 503, "outcome_unknown")
@@ -506,7 +524,7 @@ func releaseDeadline(set func(time.Time) error) {
 	}
 }
 
-func (g *gateway) send(ctx context.Context, p string, body []byte, auth string) (int, http.Header, []byte, error) {
+func (g *gateway) send(ctx context.Context, p string, body []byte, auth, operation string) (int, http.Header, []byte, error) {
 	upstream, _ := portalDeadlines(p)
 	ctx, cancel := context.WithTimeout(ctx, upstream)
 	defer cancel()
@@ -533,6 +551,12 @@ func (g *gateway) send(ctx context.Context, p string, body []byte, auth string) 
 	}
 	if auth != "" {
 		req.Header.Set("Authorization", auth)
+	}
+	if operation != "" {
+		if g.cfg.Role != "dashboard" || p != login || !dashboardOperation.MatchString(operation) {
+			return 0, nil, nil, errInvalid
+		}
+		req.Header.Set(dashboardOperationHeader, operation)
 	}
 	res, err := g.client.Do(req)
 	if err != nil {
@@ -636,7 +660,7 @@ func run(ctx context.Context, cfg config, keyFile string) error {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	for {
-		status, _, _, err := g.send(ctx, jwks, nil, "")
+		status, _, _, err := g.send(ctx, jwks, nil, "", "")
 		g.ready.Store(status == 200 && err == nil)
 		select {
 		case <-ctx.Done():

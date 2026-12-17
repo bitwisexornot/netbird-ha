@@ -1,4 +1,4 @@
-// session.go | client/internal/portal/session.go | rev 4.1.0
+// session.go | client/internal/portal/session.go | rev 4.2.0
 package portal
 
 import (
@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/bitwisexornot/netbranch/shared/auth/jwt"
+	"github.com/google/uuid"
 )
 
 type Failure string
@@ -85,6 +86,9 @@ type grant struct {
 type Session struct {
 	site      *Site
 	dashboard bool
+	// The foreground terminal chooses this reference before its request.
+	// It identifies one Dashboard issuance; it is never an access credential.
+	operation string
 	peer      string
 	client    *http.Client
 	mu        sync.Mutex
@@ -124,6 +128,11 @@ func (s *Session) Login(ctx context.Context, c Credentials) error {
 	}
 	defer clear(payload)
 	return s.write(ctx, "/session", payload)
+}
+
+func validDashboardOperation(raw string) bool {
+	id, err := uuid.Parse(raw)
+	return err == nil && id.String() == raw && id.Version() == 4 && id.Variant() == uuid.RFC4122
 }
 
 func (s *Session) Logout(ctx context.Context) error {
@@ -212,6 +221,12 @@ func (s *Session) exchange(ctx context.Context, path string, body []byte, old gr
 	req.Header.Set("Cache-Control", "no-store")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+		if s.dashboard && path == "/session" {
+			if !validDashboardOperation(s.operation) {
+				return grant{}, ErrInvalid
+			}
+			req.Header.Set("X-NetBranch-Operation-ID", s.operation)
+		}
 	} else {
 		req.Header.Set("Authorization", "Bearer "+string(old.compact))
 	}
@@ -254,7 +269,10 @@ func (s *Session) exchange(ctx context.Context, path string, body []byte, old gr
 	}
 	claims, err := check(ctx, raw)
 	if err != nil || claims.PeerSHA256 != s.peer {
-		return grant{}, ErrIdentity
+		// A 200 response can represent a committed issuance even when this
+		// client cannot trust its contents. Do not equate local refusal with
+		// proof that no generation was created. No bearer is retained.
+		return grant{}, errors.Join(ErrIdentity, ErrUnknown)
 	}
 	// The signed lifetime starts at issuance, after password and factor
 	// verification. A full-hour token signed several seconds into the
@@ -262,7 +280,7 @@ func (s *Session) exchange(ctx context.Context, path string, body []byte, old gr
 	// the start of the request, so that latency can only shorten it.
 	remaining := min(time.Duration(seconds)*time.Second, claims.ExpiresAt.Sub(started))
 	if remaining <= 0 || !time.Now().Before(started.Add(remaining)) || !time.Now().Before(claims.ExpiresAt) || claims.ExpiresAt.After(claims.IssuedAt.Add(time.Hour)) {
-		return grant{}, ErrStale
+		return grant{}, errors.Join(ErrStale, ErrUnknown)
 	}
 	return grant{compact: []byte(raw), deadline: started.Add(remaining), signed: claims.ExpiresAt, tokenID: claims.TokenID}, nil
 }

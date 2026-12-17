@@ -1,4 +1,4 @@
-// cycle.go|management/server/issuerstate/cycle.go|rev 4.1.0
+// cycle.go|management/server/issuerstate/cycle.go|rev 4.2.0
 
 package issuerstate
 
@@ -205,6 +205,13 @@ func (w *worker) resolve(ctx context.Context) error {
 		var result Entitlement
 		p, e := w.call(ctx, "entitlements", v.request, &result)
 		if errors.Is(e, transport.ErrConflict) || errors.Is(e, transport.ErrRefused) {
+			// Consecutive refused remote calls do not otherwise touch SQL.
+			// Check that this same dedicated session still owns its lifecycle
+			// before the next call. This cannot renew a grant or accept a map.
+			var live int
+			if err := w.db.QueryRowContext(ctx, `SELECT 1`).Scan(&live); err != nil || live != 1 {
+				return ErrUnavailable
+			}
 			continue
 		}
 		if e != nil {

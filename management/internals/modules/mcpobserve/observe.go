@@ -1,36 +1,50 @@
-// observe.go|management/internals/modules/mcpobserve/observe.go|rev 3.0.0
+// observe.go|management/internals/modules/mcpobserve/observe.go|rev 4.2.0
 // Package mcpobserve derives small private metrics from authorized views.
 package mcpobserve
 
 import (
 	"context"
 	"database/sql"
+	"time"
+
+	"github.com/bitwisexornot/netbranch/management/internal/readplan"
 	"github.com/bitwisexornot/netbranch/management/server/deployment"
 	"github.com/bitwisexornot/netbranch/management/server/mcptrust"
-	"time"
+	"gorm.io/gorm"
 )
 
 type Reader interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-const peers = `SELECT floor(extract(epoch FROM min(v.policy_deadline)))::bigint,count(*)
+// The aggregate can be empty while a valid scope is about to expire. Carry
+// its cutoff separately. A missing scope yields NULL and must withhold data.
+const peers = `SELECT COALESCE(floor(extract(epoch FROM min(v.policy_deadline)))::bigint,0),count(*),
+ (SELECT least(floor(extract(epoch FROM s.deadline))::bigint,s.expires_ms/1000)
+    FROM issuer_live_scope s WHERE s.stream_id=$4 AND s.audience='netbranch-cli')
  FROM authority_live_peers v JOIN authority_leases l USING(peer_key,account_id)
  WHERE l.subject=$1 AND l.user_id=$2 AND v.account_id=$3 AND l.issuer_stream_id=$4
- AND NOT pg_is_in_recovery() AND v.policy_deadline>clock_timestamp()`
+ AND v.policy_deadline>clock_timestamp()
+ HAVING NOT pg_is_in_recovery()
+ AND EXISTS(
+ SELECT FROM authority_bindings b WHERE b.subject=$1 AND b.user_id=$2 AND b.account_id=$3
+ AND NOT b.disabled AND NOT b.conflicted)`
 
 const unresolved = `SELECT count(*) FROM authority_receipts r
  JOIN authority_leases l USING(peer_key,subject)
  WHERE r.subject=$1 AND l.user_id=$2 AND l.account_id=$3 AND r.outcome='pending'
- HAVING NOT pg_is_in_recovery()`
+ HAVING NOT pg_is_in_recovery() AND EXISTS (
+ SELECT FROM authority_bindings b WHERE b.subject=$1 AND b.user_id=$2 AND b.account_id=$3
+ AND NOT b.disabled AND NOT b.conflicted)`
 
 // The CLI stream is the sole source for these two metrics. Head cursors
 // measure backlog, never the number of actual network effects.
-const stream = `SELECT issued_ms/1000, floor(extract(epoch FROM deadline))::bigint,
+const stream = `SELECT issued_ms/1000, least(floor(extract(epoch FROM deadline))::bigint, expires_ms/1000),
  acknowledged, head_cursor-acknowledged FROM issuer_scope
  WHERE stream_id=$1 AND issuer=$2 AND org_id=$3 AND deployment_id=$4
  AND audience='netbranch-cli' AND epoch >= $5 AND NOT fault AND last_ack IS NOT NULL
  AND last_ack<=clock_timestamp() AND issued_ms<=extract(epoch FROM clock_timestamp())*1000
+ AND expires_ms-issued_ms BETWEEN 1 AND 15000 AND expires_ms>extract(epoch FROM clock_timestamp())*1000
  AND deadline>clock_timestamp() AND NOT pg_is_in_recovery()`
 
 // Suppress multi-standby, stale, privilege-masked and unknown-lag results.
@@ -54,11 +68,25 @@ func Read(ctx context.Context, db Reader, p *mcptrust.Proof, d deployment.Profil
 	data := make(map[string]any, 2)
 	switch tool {
 	case "get_peer_lease_status":
-		if db.QueryRowContext(q, peers, p.Subject, p.UserID, p.AccountID, d.CLIStream).Scan(&a, &b) != nil || a <= now || b < 1 {
+		// The live view includes both CLI and browser policy checks. Bound
+		// planning on the same session as this exact read, including for
+		// an empty scope. Never report an unavailable read as zero peers.
+		pool, ok := db.(gorm.ConnPool)
+		if !ok {
+			return missing()
+		}
+		var scopeUntil int64
+		err := readplan.Do(q, pool, func(tx gorm.ConnPool) error {
+			return tx.QueryRowContext(q, peers, p.Subject, p.UserID, p.AccountID, d.CLIStream).Scan(&a, &b, &scopeUntil)
+		})
+		if err != nil || scopeUntil <= now || b < 0 || b == 0 && a != 0 || b > 0 && a <= now {
 			return missing()
 		}
 		data["expiresAt"], data["active"] = a, b
-		until = min(until, a)
+		until = min(until, scopeUntil)
+		if b > 0 {
+			until = min(until, a)
+		}
 	case "get_pending_operations":
 		if db.QueryRowContext(q, unresolved, p.Subject, p.UserID, p.AccountID).Scan(&a) != nil || a < 0 {
 			return missing()
@@ -85,7 +113,9 @@ func Read(ctx context.Context, db Reader, p *mcptrust.Proof, d deployment.Profil
 	default:
 		return nil, 0, 0
 	}
-	if q.Err() != nil || time.Now().Unix() >= until {
+	deadline, _ := q.Deadline()
+	finished := time.Now()
+	if q.Err() != nil || !finished.Before(deadline) || finished.Unix() < now || finished.Unix() >= until {
 		return missing()
 	}
 	return data, now, until

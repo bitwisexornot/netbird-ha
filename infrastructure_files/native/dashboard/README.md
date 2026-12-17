@@ -1,4 +1,4 @@
-<!-- README.md|infrastructure_files/native/dashboard/README.md|rev 4.1.0 -->
+<!-- README.md|infrastructure_files/native/dashboard/README.md|rev 4.2.0 -->
 
 # Dashboard and public TLS gateway
 
@@ -74,7 +74,9 @@ openssl pkeyutl -sign -rawin -inkey /secure/dashboard-signing.pem -in site.tar.g
 
 The installer verifies the detached signature over a private copy, rejects links, duplicate paths and oversize archives, verifies the browser assets and publishes the fresh site by rename. A missing or mismatched signature stops installation.
 
-The static service verifies the browser module before opening its socket. It keeps the verified bytes and one gzip representation in memory, so reserve room for both in addition to the Python process. The module limit is 128 MiB. Allow startup time for hashing and compression when checking readiness. Do not install compressed sidecar files. The service negotiates only this public module, sends `Vary: Accept-Encoding`, and refuses requests that exclude both identity and gzip. The browser verifies the same decoded digest in both cases. The portal never compresses credential responses.
+The static service verifies the browser module before opening its socket. It keeps the verified bytes and one gzip representation in memory, so reserve room for both in addition to the Python process. The module limit is 128 MiB. Do not install compressed sidecar files. The service negotiates only this public module, sends `Vary: Accept-Encoding`, and refuses requests that exclude both identity and gzip. The browser verifies the same decoded digest in both cases. The portal never compresses credential responses.
+
+The static unit uses `Type=notify`. Its main process sends `READY=1` after checking the signed site binding, preparing both Wasm representations, binding the loopback listener and loading all response settings. Only the unit passes `--notify-ready`. This flag requires a working systemd notification socket. The manager supplies `NOTIFY_SOCKET` for local IPC. Keep it out of configuration files. Manual launches omit the flag and use no notification socket.
 
 After instantiating the module, the page waits up to 30 seconds for both the tunnel constructor and the desktop key generator. An early exit or missing binding stops setup before temporary access. The wait does not extend any sign-in, host or network deadline. A temporary-access failure with an uncertain outcome requires checking Management for an existing browser peer before reconnecting.
 
@@ -101,7 +103,7 @@ The signed site installer creates a fresh `/srv/netbranch` with mode `0755` even
 1. Provision Management, Signal, Relay and the dedicated portal. The portal must accept the public Host and exact browser Origin even on its private verified TLS listener. Firewall its socket to the edge hosts. No browser route addresses the private authority. Configure separate issuer verification and key freshness limits in Management.
 2. Install the pinned Traefik executable using the [native installer](../INSTALLER.md). Prepare its checked configuration with `sudo python3 infrastructure_files/native/services.py --profile /etc/netbranch/edge.json prepare` or merge the edge object into the selected service profile. Include the [runtime entries](../edge.runtime.example.json) in the installation profile after the local services.
 3. Install the static export and units on the edge node. Use a fresh edge host. Include `portalguard` in the native binary profile so `/opt/netbranch/current/bin/portalguard` exists.
-4. Start the Dashboard, activate Traefik with the installer, then start the public gateway. Keep the public listener blocked until the gateway health probe and authenticated end-to-end tests pass.
+4. Wait for the Dashboard start job to succeed before activating Traefik and starting the public gateway. Stop deployment on any error. The gateway orders its startup after the Dashboard but its weak dependency still permits startup if the Dashboard fails. Keep the public listener blocked until the gateway health probe and authenticated end-to-end tests pass.
 
 ```sh
 sudo install -d -m 0755 /usr/libexec/netbranch

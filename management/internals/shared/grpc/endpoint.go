@@ -124,17 +124,19 @@ func (p *endpointSession) issue(ctx context.Context, key string, m *rpc.SyncResp
 			return errStaleMap
 		}
 		offer = p.store.ReplaceUnsentEndpoint
-	} else if p.frame != nil && p.store.WaitEndpoint(ctx, key, p.frame) != nil {
-		return deniedPeer()
+	} else if p.frame != nil {
+		if err := p.store.WaitEndpoint(ctx, key, p.frame); err != nil {
+			return peerAuthorityError(err)
+		}
 	}
 	query, cancel := context.WithTimeout(ctx, syncSessionCheckTimeout)
 	defer cancel()
 	frame, e := offer(query, key, p.hello, p.frame, serial, digest, hosts, m.PolicyExpiresAt)
-	if e == authority.ErrStaleMap {
-		return errStaleMap
+	if e != nil {
+		return peerAuthorityError(e)
 	}
-	if e != nil || frame.Deadline <= time.Now().Unix() {
-		return deniedPeer()
+	if frame.Deadline <= time.Now().Unix() {
+		return unavailablePeer()
 	}
 	p.hosts, p.digest = hosts, digest
 	p.frame = frame
@@ -150,10 +152,7 @@ func (s *Server) applied(ctx context.Context, key string, msg *rpc.SyncMetaReque
 	q, cancel := context.WithTimeout(ctx, syncSessionCheckTimeout)
 	defer cancel()
 	if e := s.authManager.(auth.PeerManager).Authority().AcknowledgeEndpoint(q, key, msg.Applied); e != nil {
-		if e == authority.ErrStaleMap {
-			return nil, errStaleMap
-		}
-		return nil, deniedPeer()
+		return nil, peerAuthorityError(e)
 	}
 	return &rpc.Empty{}, nil
 }

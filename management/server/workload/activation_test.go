@@ -1,4 +1,4 @@
-// activation_test.go|management/server/workload/activation_test.go|rev 4.1.0
+// activation_test.go|management/server/workload/activation_test.go|rev 4.2.0
 package workload
 
 import (
@@ -68,7 +68,7 @@ func TestReviewCustody(t *testing.T) {
 				continue
 			}
 			b.Activation.Scopes[f] = scope{f, issuerPath, r.Port, audience, r.Actions, 5, 5, key(), key(), key(), key(), key(), key(), key(), key(), 2, acct}
-			e.Duties[f] = reference{"A", filepath.Join(root, f+".json"), key()}
+			e.Duties[f] = reference{Arm: "A", File: filepath.Join(root, f+".json"), Digest: key()}
 		}
 		path := filepath.Join(root, arm+".json")
 		e.Boundaries[arm] = path
@@ -78,14 +78,14 @@ func TestReviewCustody(t *testing.T) {
 	p.CredentialSHA256 = write(p.CredentialFile, domain+"/site-v3", e)
 	data, er := deployment.Read(p.CredentialFile)
 	must(t, er)
-	assert(t, signed(p.CredentialFile, domain+"/site-v3", data, e.ReviewKeys, reviewers))
+	assert(t, new(approvalSnapshot).signed(p.CredentialFile, domain+"/site-v3", data, e.ReviewKeys, reviewers))
 	var v enrollment
 	must(t, transport.Decode(data, &v))
 	data, er = deployment.Read(e.ReleaseFile)
 	must(t, er)
 	var rs release
 	must(t, transport.Decode(data, &rs))
-	assert(t, signed(e.ReleaseFile, releaseVersion, data, map[string]string{"release": e.ReleaseKey, "commissioning": e.ReviewKeys["commissioning"]}, []string{"release", "commissioning"}))
+	assert(t, new(approvalSnapshot).signed(e.ReleaseFile, releaseVersion, data, map[string]string{"release": e.ReleaseKey, "commissioning": e.ReviewKeys["commissioning"]}, []string{"release", "commissioning"}))
 	seen := map[string]bool{}
 	docs := map[string]boundary{}
 	for _, arm := range []string{"A", "B"} {
@@ -98,21 +98,56 @@ func TestReviewCustody(t *testing.T) {
 		docs[arm] = parsed
 	}
 	assert(t, compatible(docs["A"], docs["B"]))
-	doc, _, err := loadEnrollment(p, "pat")
+	var static approvalSnapshot
+	doc, _, err := static.load(p, "pat")
 	must(t, err)
 	assert(t, doc.Arm == "A" && doc.Activation.ValidUntil == b.Activation.ValidUntil)
+	assert(t, len(static.files) == 15 && static.sameFiles())
+	g := Grant{Staged: static.observedMS - 1, Expires: static.expiresMS + 1}
+	assert(t, !static.active(g, static.observedMS-1) && static.active(g, static.observedMS))
+	assert(t, static.active(g, static.expiresMS-1) && !static.active(g, static.expiresMS))
+	g.Staged, g.Expires = static.observedMS+1, static.expiresMS-1
+	assert(t, !static.active(g, g.Staged-1) && static.active(g, g.Staged))
+	assert(t, static.active(g, g.Expires-1) && !static.active(g, g.Expires))
+	for _, target := range static.files {
+		path := target.path
+		before, err := os.ReadFile(path)
+		must(t, err)
+		// A same-length atomic replacement must fail even when metadata
+		// including the original mtime is restored.
+		info, err := os.Stat(path)
+		must(t, err)
+		altered := append([]byte(nil), before...)
+		altered[len(altered)-1] ^= 1
+		tmp := path + ".next"
+		must(t, os.WriteFile(tmp, altered, 0600))
+		must(t, os.Chtimes(tmp, info.ModTime(), info.ModTime()))
+		must(t, os.Rename(tmp, path))
+		if static.sameFiles() {
+			t.Fatalf("accepted altered %s", filepath.Base(path))
+		}
+		must(t, os.WriteFile(path, before, 0600))
+		must(t, os.Chmod(path, 0666))
+		if static.sameFiles() {
+			t.Fatalf("accepted writable %s", filepath.Base(path))
+		}
+		must(t, os.Chmod(path, 0600))
+	}
+	assert(t, static.sameFiles())
 	for _, arm := range []string{"A", "B"} {
-		approved := e.Qualification[arm]
-		shorter := approved
+		originalArm := e.Qualification[arm]
+		shorter := originalArm
 		shorter.Expires -= 90
 		e.Qualification[arm] = shorter
 		p.CredentialSHA256 = write(p.CredentialFile, domain+"/site-v3", e)
-		runtime, _, err := loadEnrollment(p, "pat")
+		assert(t, !static.sameFiles())
+		var narrowed approvalSnapshot
+		runtime, _, err := narrowed.load(p, "pat")
 		must(t, err)
-		if runtime.Arm != "A" || runtime.Activation.ValidUntil != shorter.Expires {
+		if runtime.Arm != "A" || runtime.Activation.ValidUntil != shorter.Expires || narrowed.expiresMS != shorter.Expires*1000 {
 			t.Fatalf("runtime exceeded qualification of arm %s", arm)
 		}
-		e.Qualification[arm] = approved
+		e.Qualification[arm] = originalArm
 	}
 	original := e.Qualification["A"]
 	for _, invalid := range []string{"missing", "expired", "reused", "stream", "family", "arm", "mixed"} {
@@ -152,4 +187,102 @@ func TestReviewCustody(t *testing.T) {
 	must(t, os.WriteFile(e.Boundaries["B"]+".credential-reviewer-b.sig", random(), 0600))
 	_, _, err = loadEnrollment(p, "pat")
 	assert(t, err != nil)
+
+	// A setup qualification alone is never a bearer for its successor.
+	// Each family and arm has independent evidence and distinct scope pins.
+	delete(b.Activation.Scopes, "pat")
+	delete(e.Duties, "pat")
+	b.Policy["machineEnrollment"], b.Policy["setupEnrollment"], b.Policy["patAuthentication"] = true, true, false
+	b.Activation.Gates = pins("N1 N2 N4")
+	e.Qualification = map[string]qualification{}
+	setup, machine := uid(), uid()
+	e.Duties["setup"] = reference{Arm: "A", File: filepath.Join(root, "setup.json"), Digest: key(), Credential: setup, Partner: machine}
+	e.Duties["machine"] = reference{Arm: "A", File: filepath.Join(root, "machine.json"), Digest: key(), Credential: machine, Partner: setup}
+	for _, arm := range []string{"A", "B"} {
+		b.Arm = arm
+		for f := range e.Duties {
+			r := families[f]
+			b.Activation.Scopes[f] = scope{f, issuerPath, r.Port, audience, r.Actions, 5, 5, key(), key(), key(), key(), key(), key(), key(), key(), 2, acct}
+		}
+		e.BoundaryHashes[arm] = write(e.Boundaries[arm], boundaryVersion, b)
+		for f := range e.Duties {
+			e.Qualification[arm+"/"+f] = qualification{f, e.BoundaryHashes[arm], p.CLIStream, 1, time.Now().Unix() - 1, b.Activation.ValidUntil, pins("statusRequest statusResponse wrongCallerRefused peerWithdrawal scopeValidation reservationRecovery exclusiveStream")}
+		}
+	}
+	short := e.Qualification["B/machine"]
+	short.Expires -= 90
+	e.Qualification["B/machine"] = short
+	p.CredentialSHA256 = write(p.CredentialFile, domain+"/site-v3", e)
+	p.Version, p.DashboardStream, p.PublicSHA256, p.MinimumKeyset = 2, uid(), key(), key()
+	deploymentPath := filepath.Join(root, "deployment.json")
+	data, err = json.Marshal(p)
+	must(t, err)
+	must(t, os.WriteFile(deploymentPath, data, 0600))
+	for f, r := range e.Duties {
+		must(t, ReviewEnrollment(deploymentPath, f))
+		bound, ref, err := loadEnrollment(p, f)
+		must(t, err)
+		assert(t, bound.Activation.ValidUntil == short.Expires && ref == r)
+		assert(t, ref.matches(Grant{ID: r.Credential, Link: r.Partner}))
+		assert(t, !ref.matches(Grant{ID: uid(), Link: r.Partner}) && !ref.matches(Grant{ID: r.Credential, Link: uid()}))
+	}
+	assert(t, ReviewEnrollment(deploymentPath, "pat") != nil)
+	invalidPair := func() {
+		t.Helper()
+		p.CredentialSHA256 = write(p.CredentialFile, domain+"/site-v3", e)
+		for _, f := range []string{"machine", "setup"} {
+			_, _, err := loadEnrollment(p, f)
+			assert(t, err != nil)
+		}
+	}
+	approved := e.Duties["machine"]
+	for _, what := range []string{"arm", "handoff", "reused", "duplicate", "file"} {
+		bad := approved
+		switch what {
+		case "arm":
+			bad.Arm = "B"
+		case "handoff":
+			bad.Partner = uid()
+		case "reused":
+			bad.Digest = e.Duties["setup"].Digest
+		case "duplicate":
+			bad.Credential = setup
+		case "file":
+			bad.File = e.Duties["setup"].File
+		}
+		e.Duties["machine"] = bad
+		invalidPair()
+	}
+	e.Duties["machine"] = approved
+	for _, what := range []string{"expired", "shared", "transferred", "missing", "gate", "stream"} {
+		q := short
+		switch what {
+		case "expired":
+			q.Expires = time.Now().Unix()
+		case "shared":
+			q.Evidence = e.Qualification["A/setup"].Evidence
+		case "transferred":
+			q.Family = "setup"
+		case "missing":
+			q.Evidence = nil
+		case "gate":
+			q.Evidence = pins("statusRequest statusResponse wrongCallerRefused peerWithdrawal scopeValidation reservationRecovery exclusiveStream")
+			q.Evidence["exclusiveStream"] = b.Activation.Gates["N4"]
+		case "stream":
+			q.Stream = uid()
+		}
+		e.Qualification["B/machine"] = q
+		invalidPair()
+	}
+	delete(e.Qualification, "B/machine")
+	invalidPair()
+	e.Qualification["B/machine"] = short
+	delete(b.Activation.Gates, "N4")
+	e.BoundaryHashes["B"] = write(e.Boundaries["B"], boundaryVersion, b)
+	for _, f := range []string{"setup", "machine"} {
+		q := e.Qualification["B/"+f]
+		q.Boundary = e.BoundaryHashes["B"]
+		e.Qualification["B/"+f] = q
+	}
+	invalidPair()
 }

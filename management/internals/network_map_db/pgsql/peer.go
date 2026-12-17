@@ -5,13 +5,16 @@ package networkmap_pgsql
 import (
 	"context"
 
-	"github.com/jackc/pgx/v5"
 	networkmapdb "github.com/bitwisexornot/netbranch/management/internals/network_map_db"
 	"github.com/bitwisexornot/netbranch/shared/management/networkmap/nmdata"
+	"github.com/jackc/pgx/v5"
 )
 
 const (
 	GetPeersQuery = `
+	with live as materialized (
+	  select peer_id,peer_key,account_id from authority_live_peers where account_id=$1
+	)
 	select peers.id, key, ssh_key, dns_label, extra_dns_labels, user_id, ssh_enabled, login_expiration_enabled, last_login, ip, ipv6,
 	peer_status_requires_approval, peer_status_login_expired, pc.last_seen as peer_last_seen, pc.session_started_at as peer_session_started_at, mi.last_seen as instance_last_seen, proxy_meta_embedded, proxy_meta_cluster,
 	meta_wt_version, meta_go_os, meta_os_version, meta_kernel_version, meta_network_addresses, meta_files, meta_certificates, meta_capabilities, meta_flags, meta_sync_message_version,
@@ -22,7 +25,7 @@ const (
 	where peers.account_id = $1
       and (
         (peers.proxy_meta_embedded and peers.user_id='' and peers.auth_pub_key<>'')
-        or exists (select from authority_live_peers l
+        or exists (select from live l
                    where l.peer_id=peers.id and l.account_id=peers.account_id and l.peer_key=peers.key)
       )
 	`

@@ -1,4 +1,4 @@
-// gateway_test.go|management/server/workload/gateway_test.go|rev 4.1.0
+// gateway_test.go|management/server/workload/gateway_test.go|rev 4.2.0
 package workload
 
 import (
@@ -391,6 +391,7 @@ func TestWorkloadWriter(t *testing.T) {
 		must(t, e)
 		return p
 	}
+	assert(t, su.authorizedToStart(ctx) && !ma.authorizedToStart(ctx))
 	_, e := ma.challenge(ctx, newOperation(ma.cfg.Grant, "machine_connect"))
 	assert(t, e != nil)
 	_, e = ma.challenge(ctx, newOperation(ma.cfg.Grant, "machine_enroll"))
@@ -423,6 +424,7 @@ func TestWorkloadWriter(t *testing.T) {
 	assert(t, r.Outcome == "committed" && r.Until == 0)
 	_, e = su.challenge(ctx, newOperation(su.cfg.Grant, "setup_redeem"))
 	assert(t, e != nil)
+	assert(t, ma.authorizedToStart(ctx))
 	_, e = ma.use(ctx, prove(ma, "machine_enroll"), nil)
 	must(t, e)
 	_, e = ma.use(ctx, prove(ma, "machine_connect"), nil)
@@ -487,4 +489,32 @@ func TestCancellationBinding(t *testing.T) {
 		change(&other)
 		assert(t, !other.matches(r, id, 9))
 	}
+}
+
+func TestLinkedOwnership(t *testing.T) {
+	ctx := context.Background()
+	m := fixtures()
+	db := databaseFixture(t, m, key())
+	owner, err := claimOwner(ctx, db, m.binding)
+	must(t, err)
+	defer owner.release()
+	assert(t, owner.live(ctx))
+	var idle int
+	must(t, owner.conn.QueryRowContext(ctx, "SELECT setting::int FROM pg_settings WHERE name='idle_session_timeout'").Scan(&idle))
+	assert(t, idle > 0 && idle <= 15000)
+	_, err = claimOwner(ctx, db, m.binding)
+	assert(t, err != nil)
+	// A session reset must invalidate the owner even while the socket is live.
+	_, err = owner.conn.ExecContext(ctx, "SELECT pg_advisory_unlock_all()")
+	must(t, err)
+	assert(t, !owner.live(ctx))
+	next, err := claimOwner(ctx, db, m.binding)
+	must(t, err)
+	assert(t, next.live(ctx))
+	next.release()
+	assert(t, !next.live(ctx))
+	recovered, err := claimOwner(ctx, db, m.binding)
+	must(t, err)
+	defer recovered.release()
+	assert(t, recovered.live(ctx))
 }

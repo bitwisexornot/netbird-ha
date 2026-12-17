@@ -281,7 +281,11 @@ func (s *Server) Sync(req *proto.EncryptedMessage, srv proto.ManagementService_S
 	}
 	storeAuth := s.authManager.(auth.PeerManager).Authority()
 	browser, err := storeAuth.Browser(ctx, peerKey.String())
-	if err != nil || browser && (syncReq.GetEndpoint() != nil || syncReq.GetMeta().GetGoOS() != "js") {
+	if err != nil {
+		s.syncSem.Add(-1)
+		return peerAuthorityError(err)
+	}
+	if browser && (syncReq.GetEndpoint() != nil || syncReq.GetMeta().GetGoOS() != "js") {
 		s.syncSem.Add(-1)
 		return deniedPeer()
 	}
@@ -636,6 +640,9 @@ func (s *Server) acquirePeerLockByUID(ctx context.Context, uniqueID string) (unl
 
 // maps internal internalStatus.Error to gRPC status.Error
 func mapError(ctx context.Context, err error) error {
+	if errors.Is(err, authority.ErrUnavailable) {
+		return unavailablePeer()
+	}
 	if errors.Is(err, authority.ErrDenied) || errors.Is(err, authority.ErrPending) {
 		return deniedPeer()
 	}
@@ -811,7 +818,9 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 	accountID, err := s.accountManager.GetAccountIDForPeerKey(ctx, peerKey.String())
 	accountKnown := err == nil
 	if err != nil {
-		// this case should not happen and already indicates an issue but we don't want the system to fail due to being unable to log in detail
+		if reason, ok := internalStatus.FromError(err); !ok || reason.Type() != internalStatus.NotFound {
+			return nil, unavailablePeer()
+		}
 		accountID = "UNKNOWN"
 	}
 	//nolint
@@ -840,9 +849,10 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 	}
 	browser, err := manager.Authority().Browser(ctx, peerKey.String())
 	if err != nil {
-		return nil, deniedPeer()
+		return nil, peerAuthorityError(err)
 	}
-	if browser {
+	switch {
+	case browser:
 		if !accountKnown || loginReq.JwtToken == "" || loginReq.OperationId != "" || peerMeta.GoOS != "js" || len(loginReq.GetDnsLabels()) > 0 {
 			return nil, deniedPeer()
 		}
@@ -857,7 +867,7 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 			return nil, deniedPeer()
 		}
 		ctx = authority.WithReconnect(ctx, manager.Authority())
-	} else if loginReq.JwtToken != "" {
+	case loginReq.JwtToken != "":
 		token := loginReq.JwtToken
 		loginReq.JwtToken = ""
 		claim, userID, err = s.admit(ctx, peerKey.String(), token, loginReq.OperationId, "register", loginReq)
@@ -865,7 +875,7 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 			return nil, err
 		}
 		ctx = claim.WithContext(ctx)
-	} else {
+	default:
 		if loginReq.OperationId != "" || !accountKnown {
 			return nil, deniedPeer()
 		}
@@ -909,8 +919,10 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 		return nil, mapError(ctx, err)
 	}
 
-	if claim != nil && claim.Commit(ctx, peer.ID) != nil {
-		return nil, refusedPeer("commit")
+	if claim != nil {
+		if err := claim.Commit(ctx, peer.ID); err != nil {
+			return nil, peerAuthorityError(err)
+		}
 	}
 	loginResp, err := s.prepareLoginResponse(ctx, peer, network, postureChecks, enableSSH, settings)
 	if err != nil {
@@ -937,7 +949,7 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 	}
 	rules, err := manager.Authority().HostRules(ctx, peerKey.String())
 	if err != nil {
-		return nil, deniedPeer()
+		return nil, peerAuthorityError(err)
 	}
 	loginResp.PeerConfig.SshConfig, err = projectHostRules(s.config.Identity, rules, nil)
 	if err != nil {
@@ -1001,8 +1013,8 @@ func (s *Server) ExtendAuthSession(ctx context.Context, req *proto.EncryptedMess
 			return nil, mapError(ctx, err)
 		}
 	}
-	if claim.Commit(ctx, peer.ID) != nil {
-		return nil, refusedPeer("commit")
+	if err := claim.Commit(ctx, peer.ID); err != nil {
+		return nil, peerAuthorityError(err)
 	}
 	deadline, err := s.liveLease(ctx, peerKey.String())
 	if err != nil {
@@ -1166,8 +1178,11 @@ func (s *Server) sendInitialSync(ctx context.Context, peerKey wgtypes.Key, peer 
 			if e != nil {
 				return e
 			}
-			if !ok || current < plainResp.PolicyExpiresAt || plainResp.PolicyExpiresAt <= time.Now().Unix() {
+			if !ok {
 				return deniedPeer()
+			}
+			if current < plainResp.PolicyExpiresAt || plainResp.PolicyExpiresAt <= time.Now().Unix() {
+				return unavailablePeer()
 			}
 		}
 		return srv.Send(&proto.EncryptedMessage{

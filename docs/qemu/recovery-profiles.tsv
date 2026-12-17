@@ -1,0 +1,13 @@
+# recovery-profiles.tsv|docs/qemu/recovery-profiles.tsv|rev 4.2.0
+# name cpus ram_MiB tcg_MiB affinity ordinal purpose
+A	2	640	192	0-8	1	primary
+B	2	640	192	0-8	2	survivor
+D	2	768	192	0-8	4	database-reader
+E	2	680	128	5,7	5	peer-one
+F	2	680	128	6,8	6	peer-two
+G	4	1290	256	4-8	7	regression
+H	2	1024	192	1,4	8	admin
+L	2	512	64	0-8	12	other-tenant
+N	4	1450	512	0,1,3,4	14	directory
+X	2	1000	256	5-8	24	issuer
+Z	2	400	48	2,6	26	clock
