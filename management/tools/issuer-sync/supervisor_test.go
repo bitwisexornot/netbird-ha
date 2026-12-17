@@ -58,3 +58,26 @@ func TestReaderSupervisorCancel(t *testing.T) {
 		}
 	})
 }
+
+func TestReaderSupervisorStopBoundaries(t *testing.T) {
+	for _, when := range []string{"before-start", "during-attempt"} {
+		t.Run(when, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			want := 1
+			if when == "before-start" {
+				cancel()
+				want = 0
+			}
+			calls := 0
+			err := superviseReader(ctx, "run", func(context.Context) error {
+				calls++
+				cancel()
+				return context.Canceled
+			})
+			if err != nil || calls != want {
+				t.Fatalf("stop at %s: calls=%d want=%d err=%v", when, calls, want, err)
+			}
+		})
+	}
+}

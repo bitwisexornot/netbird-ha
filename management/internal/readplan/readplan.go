@@ -69,7 +69,9 @@ func Do(ctx context.Context, db gorm.ConnPool, read func(gorm.ConnPool) error) e
 	if !ok {
 		return ErrUnavailable
 	}
-	defer done.Rollback()
+	// Always release an unfinished read, preserving the original callback or
+	// commit error. A completed transaction already rejects Rollback.
+	defer func() { _ = done.Rollback() }()
 	if err := Set(ctx, tx); err != nil {
 		return err
 	}

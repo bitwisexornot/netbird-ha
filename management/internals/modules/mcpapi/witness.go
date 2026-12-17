@@ -211,14 +211,17 @@ func publish(path string, in io.Reader, out io.Writer, peer net.Conn, accepted t
 	}
 	var record evidence
 	now := time.Now().Unix()
-	if cfg.Source == "signal-pair" && cfg.Tool == "get_cluster_health" {
+	switch {
+	case cfg.Source == "signal-pair" && cfg.Tool == "get_cluster_health":
 		record = evidence{cfg.Tool, cfg.Scope, signalReadiness(data, now, deadline, trace)}
-	} else if cfg.Source != "" {
+	case cfg.Source != "":
 		return errDenied
-	} else if cfg.Tool == "list_expiring_certificates" {
+	case cfg.Tool == "list_expiring_certificates":
 		record = evidence{cfg.Tool, cfg.Scope, certificates(data, now)}
-	} else if len(data) > 4096 || transport.Decode(data, &record) != nil || record.Scope != cfg.Scope || record.Tool != q.Tool {
-		return errDenied
+	default:
+		if len(data) > 4096 || transport.Decode(data, &record) != nil || record.Scope != cfg.Scope || record.Tool != q.Tool {
+			return errDenied
+		}
 	}
 	trace.phase("project")
 	op, _ := lookup(cfg.Tool)

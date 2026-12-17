@@ -128,7 +128,13 @@ func TestHostChangesConcurrentIssuance(t *testing.T) {
 	if _, e = conn.ExecContext(ctx, "SELECT pg_advisory_lock($1)", lockID); e != nil {
 		t.Fatal(e)
 	}
-	defer conn.ExecContext(context.Background(), "SELECT pg_advisory_unlock_all()")
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		if _, err := conn.ExecContext(cleanup, "SELECT pg_advisory_unlock_all()"); err != nil {
+			t.Errorf("release publication barrier: %v", err)
+		}
+	}()
 	exec(`UPDATE issuer_scope SET issued_ms=extract(epoch FROM clock_timestamp())*1000-100,
  expires_ms=extract(epoch FROM clock_timestamp())*1000+14500,
  deadline=clock_timestamp()+interval '14 seconds' WHERE stream_id=?`, stream)

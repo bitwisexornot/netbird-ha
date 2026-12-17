@@ -46,35 +46,7 @@ func verifyRetainedProjection(ctx context.Context, t *sql.Tx, s Scope) error {
 	// Bound working memory even when the retained journal is large.
 	var after int64
 	for {
-		rows, err := t.QueryContext(ctx, `SELECT e.cursor,e.event_id,e.operation_id,e.reason,e.scope,e.target,e.subject,e.revision,e.effective_ms,e.digest,
-   coalesce(i.digest,''),coalesce(i.target,''),coalesce(g.horizon_ms,0)
-   FROM issuer_events e LEFT JOIN issuer_events i
-    ON i.stream_id=e.stream_id AND i.cursor=e.cursor-1 AND i.scope='generation' AND i.reason NOT IN ('issued','host_granted') AND i.subject=e.subject
-   LEFT JOIN issuer_generation g ON g.stream_id=i.stream_id AND g.correlation=i.target AND g.subject=i.subject AND g.revision=i.revision AND g.retired
-   WHERE e.stream_id=$1 AND e.scope='peer' AND e.cursor>$2
-    AND NOT EXISTS(SELECT FROM issuer_fence f WHERE f.stream_id=e.stream_id AND f.scope=e.scope AND f.target=e.target AND f.subject IS NOT DISTINCT FROM e.subject AND f.reason=e.reason AND f.revision=e.revision)
-   ORDER BY e.cursor LIMIT 64`, s.StreamID, after)
-		if err != nil {
-			return err
-		}
-		var events []Event
-		for rows.Next() {
-			var ev Event
-			var subject, group string
-			if err = rows.Scan(&ev.Cursor, &ev.ID, &ev.OperationID, &ev.Reason, &ev.Scope, &ev.Target, &subject, &ev.Revision, &ev.Effective, &ev.Digest, &ev.Previous, &group, &ev.Horizon); err != nil {
-				rows.Close()
-				return err
-			}
-			ev.Subject, ev.Group = &subject, &group
-			if s.Audience != "netbranch-cli" || !ev.valid(s, Checkpoint{Issued: ev.Effective}) {
-				rows.Close()
-				return ErrGap
-			}
-			events = append(events, ev)
-			after = ev.Cursor
-		}
-		err = rows.Err()
-		rows.Close()
+		events, err := retainedPeerBatch(ctx, t, s, after)
 		if err != nil {
 			return err
 		}
@@ -84,5 +56,36 @@ func verifyRetainedProjection(ctx context.Context, t *sql.Tx, s Scope) error {
 		if err = appliedEffects(ctx, t, s.StreamID, events); err != nil {
 			return err
 		}
+		after = events[len(events)-1].Cursor
 	}
+}
+
+// retainedPeerBatch closes the cursor before appliedEffects reuses the transaction.
+func retainedPeerBatch(ctx context.Context, t *sql.Tx, s Scope, after int64) ([]Event, error) {
+	rows, err := t.QueryContext(ctx, `SELECT e.cursor,e.event_id,e.operation_id,e.reason,e.scope,e.target,e.subject,e.revision,e.effective_ms,e.digest,
+   coalesce(i.digest,''),coalesce(i.target,''),coalesce(g.horizon_ms,0)
+   FROM issuer_events e LEFT JOIN issuer_events i
+    ON i.stream_id=e.stream_id AND i.cursor=e.cursor-1 AND i.scope='generation' AND i.reason NOT IN ('issued','host_granted') AND i.subject=e.subject
+   LEFT JOIN issuer_generation g ON g.stream_id=i.stream_id AND g.correlation=i.target AND g.subject=i.subject AND g.revision=i.revision AND g.retired
+   WHERE e.stream_id=$1 AND e.scope='peer' AND e.cursor>$2
+    AND NOT EXISTS(SELECT FROM issuer_fence f WHERE f.stream_id=e.stream_id AND f.scope=e.scope AND f.target=e.target AND f.subject IS NOT DISTINCT FROM e.subject AND f.reason=e.reason AND f.revision=e.revision)
+   ORDER BY e.cursor LIMIT 64`, s.StreamID, after)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var events []Event
+	for rows.Next() {
+		var ev Event
+		var subject, group string
+		if err = rows.Scan(&ev.Cursor, &ev.ID, &ev.OperationID, &ev.Reason, &ev.Scope, &ev.Target, &subject, &ev.Revision, &ev.Effective, &ev.Digest, &ev.Previous, &group, &ev.Horizon); err != nil {
+			return nil, err
+		}
+		ev.Subject, ev.Group = &subject, &group
+		if s.Audience != "netbranch-cli" || !ev.valid(s, Checkpoint{Issued: ev.Effective}) {
+			return nil, ErrGap
+		}
+		events = append(events, ev)
+	}
+	return events, rows.Err()
 }

@@ -131,7 +131,9 @@ func TestSSHClient_ConnectionHandling(t *testing.T) {
 
 func TestSSHClient_NoAuthModeRefused(t *testing.T) {
 	server, addr := conventionalServer(t, false)
-	defer server.Stop()
+	defer func() {
+		assert.NoError(t, server.Stop())
+	}()
 	c, err := Dial(t.Context(), addr, testutil.GetTestUsername(t), DialOptions{InsecureSkipVerify: true})
 	require.Error(t, err)
 	require.Nil(t, c)

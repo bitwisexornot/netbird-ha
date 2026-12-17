@@ -518,20 +518,22 @@ func runRecoveryReader(t *testing.T, dir string) {
 	// secret does not exist in this guest.
 	pub, err := hex.DecodeString(cfg.Transport.SigningKey)
 	must(err)
-	evidence, err := c.QueryContext(ctx, `SELECT action,request_sha256,response_sha256,envelope,response_signature,signing_sha256,client_sha256 FROM issuer_evidence ORDER BY received_at`)
-	must(err)
 	var verified int
-	for evidence.Next() {
-		var action, request, response, sig, pin, leaf string
-		var envelope []byte
-		must(evidence.Scan(&action, &request, &response, &envelope, &sig, &pin, &leaf))
-		if pin != cfg.Transport.SigningSHA256 || leaf != cfg.Transport.ClientSHA256 || response != transport.SHA256(envelope) || !transport.VerifyDigests(pub, "/private/"+action, leaf, request, response, sig) || transport.Verify(pub, "/private/poll", leaf, envelope, envelope, sig) {
-			t.Fatal("invalid retained proof")
+	func() {
+		evidence, err := c.QueryContext(ctx, `SELECT action,request_sha256,response_sha256,envelope,response_signature,signing_sha256,client_sha256 FROM issuer_evidence ORDER BY received_at`)
+		must(err)
+		defer func() { must(evidence.Close()) }()
+		for evidence.Next() {
+			var action, request, response, sig, pin, leaf string
+			var envelope []byte
+			must(evidence.Scan(&action, &request, &response, &envelope, &sig, &pin, &leaf))
+			if pin != cfg.Transport.SigningSHA256 || leaf != cfg.Transport.ClientSHA256 || response != transport.SHA256(envelope) || !transport.VerifyDigests(pub, "/private/"+action, leaf, request, response, sig) || transport.Verify(pub, "/private/poll", leaf, envelope, envelope, sig) {
+				t.Fatal("invalid retained proof")
+			}
+			verified++
 		}
-		verified++
-	}
-	must(evidence.Err())
-	must(evidence.Close())
+		must(evidence.Err())
+	}()
 	if verified < networkPages {
 		t.Fatal("missing signed evidence")
 	}

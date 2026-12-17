@@ -37,7 +37,13 @@ func TestPortalPasswordBudget(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := DoPortalRequest(base, login.WithContext(ctx)); !errors.Is(err, context.Canceled) {
+	resp, err := DoPortalRequest(base, login.WithContext(ctx))
+	if err == nil {
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			t.Errorf("close unexpected portal response: %v", closeErr)
+		}
+	}
+	if !errors.Is(err, context.Canceled) {
 		t.Fatal("ignored caller cancellation", err)
 	}
 	pinned.portal = false

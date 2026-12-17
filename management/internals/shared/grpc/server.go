@@ -851,7 +851,8 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 	if err != nil {
 		return nil, peerAuthorityError(err)
 	}
-	if browser {
+	switch {
+	case browser:
 		if !accountKnown || loginReq.JwtToken == "" || loginReq.OperationId != "" || peerMeta.GoOS != "js" || len(loginReq.GetDnsLabels()) > 0 {
 			return nil, deniedPeer()
 		}
@@ -866,7 +867,7 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 			return nil, deniedPeer()
 		}
 		ctx = authority.WithReconnect(ctx, manager.Authority())
-	} else if loginReq.JwtToken != "" {
+	case loginReq.JwtToken != "":
 		token := loginReq.JwtToken
 		loginReq.JwtToken = ""
 		claim, userID, err = s.admit(ctx, peerKey.String(), token, loginReq.OperationId, "register", loginReq)
@@ -874,7 +875,7 @@ func (s *Server) Login(ctx context.Context, req *proto.EncryptedMessage) (*proto
 			return nil, err
 		}
 		ctx = claim.WithContext(ctx)
-	} else {
+	default:
 		if loginReq.OperationId != "" || !accountKnown {
 			return nil, deniedPeer()
 		}

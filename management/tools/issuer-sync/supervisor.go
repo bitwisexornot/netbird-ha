@@ -22,13 +22,10 @@ func superviseReader(ctx context.Context, action string, attempt func(context.Co
 		return attempt(ctx)
 	}
 	delay := time.Second
-	for {
-		if ctx.Err() != nil {
-			return nil
-		}
+	for ctx.Err() == nil {
 		err := attempt(ctx)
 		if ctx.Err() != nil {
-			return nil
+			break
 		}
 		if !errors.Is(err, issuerstate.ErrUnavailable) {
 			return err
@@ -43,4 +40,6 @@ func superviseReader(ctx context.Context, action string, attempt func(context.Co
 		}
 		delay = min(5*time.Second, 2*delay)
 	}
+	// A stop requested by the service manager is a normal shutdown.
+	return nil
 }

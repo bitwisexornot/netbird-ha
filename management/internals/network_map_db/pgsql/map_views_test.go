@@ -4,6 +4,7 @@ package networkmap_pgsql
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"flag"
 	"os"
 	"reflect"
@@ -60,7 +61,11 @@ func TestCommissionedMapSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal("cannot begin bounded map read")
 	}
-	defer conn.RollbackTx(ctx)
+	defer func() {
+		if err := conn.RollbackTx(ctx); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+			t.Errorf("roll back map snapshot: %v", err)
+		}
+	}()
 	tx := conn.(*PgStoreConn).Conn.(pgx.Tx)
 	if tx.QueryRow(ctx, settings).Scan(&pidIn, &joinDuringTx, &fromDuringTx) != nil || pidIn != pid || joinDuringTx != "1" || fromDuringTx != "1" {
 		t.Fatal("map planner settings not local to snapshot")
