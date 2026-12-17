@@ -52,7 +52,7 @@ func TestCommissionedMapSnapshot(t *testing.T) {
 	store := PgStore{Pool: pool}
 	const settings = `SELECT pg_backend_pid(),current_setting('join_collapse_limit'),current_setting('from_collapse_limit')`
 	var pid, pidAfter, pidIn int
-	var join, from, joinAfter, fromAfter, joinIn, fromIn string
+	var join, from, joinAfter, fromAfter, joinDuringTx, fromDuringTx string
 	if pool.QueryRow(ctx, settings).Scan(&pid, &join, &from) != nil {
 		t.Fatal("cannot observe runtime planner defaults")
 	}
@@ -62,7 +62,7 @@ func TestCommissionedMapSnapshot(t *testing.T) {
 	}
 	defer conn.RollbackTx(ctx)
 	tx := conn.(*PgStoreConn).Conn.(pgx.Tx)
-	if tx.QueryRow(ctx, settings).Scan(&pidIn, &joinIn, &fromIn) != nil || pidIn != pid || joinIn != "1" || fromIn != "1" {
+	if tx.QueryRow(ctx, settings).Scan(&pidIn, &joinDuringTx, &fromDuringTx) != nil || pidIn != pid || joinDuringTx != "1" || fromDuringTx != "1" {
 		t.Fatal("map planner settings not local to snapshot")
 	}
 	var mode, iso string

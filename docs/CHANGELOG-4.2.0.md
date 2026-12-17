@@ -5,6 +5,10 @@ December 17, 2026 · Linux amd64 · Source candidate
 
 **Production approval remains open.** This candidate preserves the changes since RC.2. Use a fresh site, matching components and an independently commissioned issuer. The program version remains 4.2.0. The source archive excludes installed binaries, credentials, operational databases and VM disks.
 
+## Client package boundary
+
+The SSH client now derives the Dashboard generation using only standard library framing and SHA-256. This removes a Management transport import from the client while retaining exactly the same representation. Six fixed vectors protect the encoding. The PostgreSQL map regression also uses more descriptive names for transaction-local join and FROM settings.
+
 ## Network and session recovery
 
 - The client checks the signed policy after waiting for both the engine and lease locks. If a map or heartbeat expires in the queue, the client suspends traffic and rechecks the stream identity, sequence, digest, grant membership and user lifetime. It never acknowledges an uninstalled frame. Any fresh proof must stay within the original wall, monotonic and boot-time bounds.
@@ -43,7 +47,7 @@ The source includes the native credential caller under management/server/workloa
 
 The first offline profile check stopped because the checker compared the role description against the wrong field. After correction the guest prepared 31 distinct overlays covering four network cases, 16 normal roles and 11 recovery roles. It refused 44 invalid cases and the input media remained unchanged. This check concerns offline disk and seed preparation only.
 
-The effective host manifest SHA-256 is `55f65620a71c92ba459a39e709170937fd0b5a325673da925077a04d227de78e`. See docs/QUALIFICATION.md in the source tree for the artifact identities and earlier results. Some regressions overlap between builds. Do not sum the historical and current counts.
+The initial RC.3 host manifest SHA-256 is `55f65620a71c92ba459a39e709170937fd0b5a325673da925077a04d227de78e`. See docs/QUALIFICATION.md in the source tree for the artifact identities and earlier results. Some regressions overlap between builds. Do not sum the historical and current counts.
 
 ## Remaining release conditions
 

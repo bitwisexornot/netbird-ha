@@ -227,6 +227,20 @@ func dialFixture(ctx context.Context, addr, login string) (*sshclient.Client, er
 }
 
 func TestDashboardSSHRevocation(t *testing.T) {
+	// Independent SHA-256 vectors over u64be(length) and the UTF-8 bytes of
+	// each field. Synthetic inputs exercise framing only, never token admission.
+	for _, v := range []struct{ name, issuer, jti, want string }{
+		{"published", fixtureIssuer, "00000000-0000-4000-8000-00000000000a", "869c15f4f48c7949a1d19c5cae2ad6da11f80fd1444b8b3a68a411427b2ef0ed"},
+		{"login fixture", fixtureIssuer, fixtureJTI, "e1fb2d935a609d969364c02fbced2de75a2562933a6afb061d3e6eab5740206b"},
+		{"two-byte length", fixtureIssuer, strings.Repeat("a", 256), "798d52ae7f76d900100112b013d19531db0302520792125028b779eab03ace26"},
+		{"UTF-8", "https://issuer.example/节点", "café-Δ", "7032c8e3d87328bbf4dc48452e9dcb8e44ff5966196188424ed2272dd9246052"},
+		// These tuples have identical concatenated bytes without length prefixes.
+		{"left boundary", "a", "netbranch-dashboardb", "0c2b1ee5421beeb85820e96f3672f3d86cb2389a6ecfbe9abebbaaee9f44d851"},
+		{"right boundary", "anetbranch-dashboard", "b", "639c85ee76eb88cf1729819db8b9f1293b7f6fafdf80e0338d27917374bd467b"},
+	} {
+		require.Equal(t, v.want, fmt.Sprintf("%x", dashboardGeneration(v.issuer, v.jti)), v.name)
+	}
+
 	key, err := nbssh.GeneratePrivateKey(nbssh.ED25519)
 	require.NoError(t, err)
 	s := New(&Config{HostKeyPEM: key})

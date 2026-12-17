@@ -9,6 +9,12 @@ RC.3 contains the recovered work since RC.2. Its client rechecks a network updat
 
 The Dashboard's systemd service now signals readiness after it verifies the site, prepares the identity and gzip representations, binds its loopback socket and loads response settings. The service manager supplies the notification channel. Operators still provide application configuration through protected files. The test controller now records the original boot marker independently of the current marker and refuses a retry after a changed boot, PID, disk identity or altered backup.
 
+### Client dependency correction
+
+The first PR check found an existing SSH client import of a Management transport package. The client now frames the same five fields locally using a big-endian 64-bit byte length for each and hashes the frame with the standard library. Six fixed vectors in the revocation test cover the deployment fixture, a published value, byte length, Unicode and ambiguous field boundaries. The database snapshot test uses clearer local names for its planner settings. Neither change alters an application permission or test assertion.
+
+The table and guest observations below describe the first RC.3 build at Git tree `c8caf43bbe1c0b74db015563e386eb8517c54362`. Rebuild after the client import change and match the corresponding manifests in the release evidence before using any binary.
+
 | Host artifact | SHA-256 |
 | --- | --- |
 | Manifest of 17 programs | `55f65620a71c92ba459a39e709170937fd0b5a325673da925077a04d227de78e` |
