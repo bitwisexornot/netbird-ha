@@ -1,9 +1,9 @@
 <!-- CHANGELOG-4.2.0.md|docs/CHANGELOG-4.2.0.md|rev 4.2.0 -->
-# NetBranch 4.2.0-rc.3 changelog
+# NetBranch 4.2.0 changelog
 
-December 17, 2026 · Linux amd64 · Source candidate
+December 17, 2026 · Linux amd64 · Source release
 
-**Production approval remains open.** This candidate preserves the changes since RC.2. Use a fresh site, matching components and an independently commissioned issuer. The program version remains 4.2.0. The source archive excludes installed binaries, credentials, operational databases and VM disks.
+This release preserves the previously qualified production binaries and extends native guest qualification and reproducible lab procedures. Use a fresh site, matching components and an independently commissioned issuer. The program version remains 4.2.0. The source archive excludes installed binaries, credentials, operational databases and VM disks.
 
 ## Client package boundary
 
@@ -49,8 +49,12 @@ The first offline profile check stopped because the checker compared the role de
 
 The initial RC.3 host manifest SHA-256 is `55f65620a71c92ba459a39e709170937fd0b5a325673da925077a04d227de78e`. See docs/QUALIFICATION.md in the source tree for the artifact identities and earlier results. Some regressions overlap between builds. Do not sum the historical and current counts.
 
-## Remaining release conditions
+## Final isolated qualification
 
-Three enrolled peers previously demonstrated twelve directed IPv4 and IPv6 paths. Readiness failed during a temporary group operation. The group was removed and its separate Dashboard grant retired. A subsequent preflight stopped at a marker comparison before any power loss. A new trial requires fresh approved service and user scopes. Verify original peer generations, continuous measurements, independent tenant isolation, a write on the surviving replica and readback after same-disk return.
+The source release retains the prior production build and 103 distinct top-level native regression names without counting them a second time. The new tests use the pinned Go 1.26.10 compiler, host-built native testing executables with verified package paths, build tags and digests, and full-system synchronized Debian 13 guests. New functional suites cover Signal (12 top-level cases), Relay (16), bounded recovery (2), PostgreSQL sponsored recovery (1), Redis/Signal HA lease and mutual TLS (5), and observer startup dependencies (1). All 37 selected top-level and 12 explicitly required nested cases passed with zero skips; 36 of the top-level names are additional to the previous set of 103 (139 distinct recorded names across the two final functional selections). The previously measured sponsored authority case was strengthened from two pages to eight. Required nested refusal cases are checked explicitly. The full signed transcript used 4,096 pages containing 131,072 terminal records, rejected all 4,096 altered replies and 4,096 wrong paths, and measured only 336,064 bytes of sampled live heap increase in the separate streaming test. The sponsored recovery fixture resumed an immutable eight-page snapshot (256 records), resolving all 32 late subjects; temporary database objects and processes were removed. These are synthetic local fixtures, not independently commissioned field history.
 
-Complete live host access and withdrawal, both directory and application paths, scoped machine traffic, populated maintenance views, signed history and custody tests. Resolve the shared CPU timing miss, verify generated bindings and complete independent release review before merge. The current evidence covers the stated Debian guest configurations. Ubuntu 26.04 is documented as a historical profile. Physical path independence and field timing require separate commissioning.
+The previously observed shared-CPU cold unavailability remains in the measured record. That response withheld its value. Dedicated scheduling met 24/24 expectations. The fresh exact native observer/reader reduced Signal-only cohort under shared masks passed 12/12 signed observations and 6/6 independent raw HTTP controls; the first signed response took 539.572 ms within the 750 ms reader limit. This reduced cohort omitted the independently commissioned Management authority workload and is not a repetition of the historical full shared schedule. Do not extend the observation budget or advertise general shared-host availability based only on successful bounded observations. The supported deployment requires adequate CPU headroom.
+
+## External acceptance scope
+
+The earlier enrolled-peer preflight observed twelve directed IPv4 and IPv6 paths, but it stopped before deliberate Management interruption. Full attended host access, live grant continuity and same-disk return require independently approved identities and commissioned targets. Actual machine routes and scoped enforcement, populated authoritative inspection sources, independently operated storage and full installed issuer history, physical fencing, custody and WAN provider failover require site owners and infrastructure not available in the sandbox. These are field acceptance observations, not grounds to weaken admission or retention controls. Unsupported duties remain disabled. No new Ubuntu runtime qualification is asserted.

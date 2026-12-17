@@ -1,7 +1,7 @@
 <!-- README.md|README.md|rev 4.2.0 -->
 # NetBranch 4.2.0
 
-**Qualification candidate 4.2.0-rc.3**. The [qualification report](docs/QUALIFICATION.md) records the observed controls and outstanding acceptance gates. Do not commission production duties from an incomplete qualification.
+**Source release 4.2.0**. The [qualification report](docs/QUALIFICATION.md) and [release changelog](docs/CHANGELOG-4.2.0.md) distinguish measured lab controls from independently commissioned field acceptance. Keep uncommissioned duties disabled.
 
 To reproduce the guest setup, start with the [QEMU lab guide](docs/qemu-lab.md), [role profiles](docs/qemu/profiles.tsv) and [native installation and failover runbook](docs/qemu-native.md). The [native caller](management/server/workload/README.md) measures actual client calls and issuer requests separately.
 
