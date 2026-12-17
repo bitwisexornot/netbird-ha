@@ -148,7 +148,51 @@ func (w *worker) enroll(ctx context.Context, enable bool) error {
 	return t.Commit()
 }
 
-const readerStartupBudget = 5 * time.Second
+const (
+	readerStartupBudget          = 5 * time.Second
+	readerIdleSessionLimitMS     = 15000
+	readerIdleTransactionLimitMS = 45000
+)
+
+// A dedicated reader session is never reusable. Session-local timeout policy
+// and any ambiguously retained advisory lock must not reach another pool user.
+func retireReaderSession(conn *sql.Conn) {
+	_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+	_ = conn.Close()
+}
+
+// PostgreSQL, not the reader's TCP connection, owns session-level advisory
+// locks. A disconnected client can leave an idle backend (and its lock) alive
+// indefinitely. Bound idle ownership on the dedicated session before locking;
+// retain any stricter configured limit. The normal remote call budget is 8s,
+// and each successful or refused exchange returns to SQL before another call.
+// An in-transaction timeout applies only to idle time, not active statements;
+// the retained projection verification may legitimately take 45s.
+func configureReaderIdleLimits(ctx context.Context, conn *sql.Conn) error {
+	var ok bool
+	err := conn.QueryRowContext(ctx, `SELECT
+ pg_catalog.set_config('idle_session_timeout',
+  (CASE WHEN a.setting::bigint=0 THEN $1::bigint ELSE least(a.setting::bigint,$1::bigint) END)::text || 'ms',false) IS NOT NULL
+ AND pg_catalog.set_config('idle_in_transaction_session_timeout',
+  (CASE WHEN b.setting::bigint=0 THEN $2::bigint ELSE least(b.setting::bigint,$2::bigint) END)::text || 'ms',false) IS NOT NULL
+ FROM pg_catalog.pg_settings a CROSS JOIN pg_catalog.pg_settings b
+ WHERE a.name='idle_session_timeout' AND a.unit='ms'
+ AND b.name='idle_in_transaction_session_timeout' AND b.unit='ms'`,
+		readerIdleSessionLimitMS, readerIdleTransactionLimitMS).Scan(&ok)
+	if err != nil || !ok {
+		return ErrUnavailable
+	}
+	// Observe the effective values in a separate statement. An unsupported,
+	// refused or unexpectedly disabled timeout must not precede lock ownership.
+	err = conn.QueryRowContext(ctx, `SELECT count(*)=2 AND coalesce(bool_and(unit='ms' AND setting::bigint BETWEEN 1 AND
+ CASE name WHEN 'idle_session_timeout' THEN $1::bigint ELSE $2::bigint END),false)
+ FROM pg_catalog.pg_settings WHERE name IN ('idle_session_timeout','idle_in_transaction_session_timeout')`,
+		readerIdleSessionLimitMS, readerIdleTransactionLimitMS).Scan(&ok)
+	if err != nil || !ok {
+		return ErrUnavailable
+	}
+	return nil
+}
 
 // Acquire a dedicated, durable writer session and its advisory lock within
 // one bounded startup budget. The dial timeout alone does not bound pool
@@ -164,17 +208,13 @@ func acquireReaderSession(ctx context.Context, db *sql.DB, streamID string) (*sq
 	if e != nil {
 		return nil, readerStage("database connection", e)
 	}
-	accepted, retire := false, false
+	accepted := false
 	defer func() {
 		if !accepted {
-			if retire {
-				_ = conn.Raw(func(any) error { return driver.ErrBadConn })
-			}
-			_ = conn.Close()
+			retireReaderSession(conn)
 		}
 	}()
 	if late() {
-		retire = true
 		return nil, readerStage("database connection", ErrUnavailable)
 	}
 	// An asynchronous or non-durable database acknowledgment cannot prove
@@ -184,16 +224,17 @@ func acquireReaderSession(ctx context.Context, db *sql.DB, streamID string) (*sq
  current_setting('transaction_read_only')='off' AND current_setting('fsync')='on'
  AND current_setting('synchronous_commit') IN ('on','remote_apply','remote_write')
  AND current_setting('transaction_isolation')='read committed'`).Scan(&durable); e != nil || late() {
-		retire = true
 		return nil, readerStage("database durability check", ErrUnavailable)
 	}
 	if !durable {
 		return nil, readerStage("database durability check", ErrUnavailable)
 	}
+	if e = configureReaderIdleLimits(startup, conn); e != nil || late() {
+		return nil, readerStage("database idle ownership limits", ErrUnavailable)
+	}
 	var owner bool
 	e = conn.QueryRowContext(startup, `SELECT pg_try_advisory_lock(hashtextextended($1,0))`, "issuerstate/2/"+streamID).Scan(&owner)
 	if e != nil || late() {
-		retire = true
 		return nil, readerStage("exclusive stream lock", ErrUnavailable)
 	}
 	if !owner {
@@ -217,14 +258,13 @@ func Run(ctx context.Context, db *sql.DB, c Config, action string) error {
 	if e != nil {
 		return e
 	}
-	defer conn.Close()
+	defer retireReaderSession(conn)
 	defer func() {
 		cancelCtx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
 		var released bool
 		if err := conn.QueryRowContext(cancelCtx, `SELECT pg_advisory_unlock(hashtextextended($1,0))`, "issuerstate/2/"+c.Scope.StreamID).Scan(&released); err != nil || !released {
 			log.Print("issuer lock release unconfirmed, retiring database session")
-			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
 		}
 	}()
 	w := worker{r, conn, c}
